@@ -7,6 +7,7 @@ import type {
   Industry, OnboardingView, SupportDesk, SupportHandbook, SupportQueueItem, Task, TaskTemplate,
 } from '../types';
 import { platform } from '../platform';
+import { funnelGoalActive } from './metrika';
 import type { MobileConfig } from './mobile-config';
 import { enqueue, newChangeId, type QueuedChange } from './offline-queue';
 import { noteFailedRequest, noteRequestId, noteSupportError } from './support-context';
@@ -912,7 +913,7 @@ export const api = {
   mobileSync: (cursor: string | null, limit = 200) =>
     request<SyncPage>('GET', `/mobile/sync?limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`),
   // auth
-  register: (b: { tenantName?: string; email: string; password: string; fullName?: string; dataRegion?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string }) =>
+  register: (b: { tenantName?: string; email: string; password: string; fullName?: string; dataRegion?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string; partnerCode?: string; metrikaClientId?: string }) =>
     rawRequest<AuthResult | import('../types').VerifyRequired>('POST', '/auth/register', b, false),
   /** Пароль верный — сессия, а при включённом втором факторе — просьба ввести код. */
   login: (b: { email: string; password: string }) =>
@@ -1433,7 +1434,8 @@ export const api = {
     /** соисполнители и наблюдатели сразу при постановке (#4661) */
     coAssigneeIds?: string[]; watcherIds?: string[];
   }) =>
-    request<Task>('POST', '/tasks', b),
+    // #5039: цель Метрики first_task — только для пространства, зарегистрированного здесь, один раз
+    request<Task>('POST', '/tasks', b).then((t) => { funnelGoalActive('first_task'); return t; }),
   /**
    * Правка полей задачи. `version` — на какую версию правили: сервер сверит (If-Match)
    * и при расхождении ответит 409 с текущей задачей. Без сети — в очередь.
@@ -1915,12 +1917,14 @@ export const api = {
   updateGroup: (id: string, b: { name?: string; leadUserId?: string | null; directions?: string[] }) => request<any>('PATCH', `/groups/${id}`, b),
   removeGroupMember: (id: string, userId: string) => request<any>('DELETE', `/groups/${id}/members/${userId}`),
   // invites
-  createInvite: (b: { email: string; role: string; positionId?: string }) => request<{ token: string; email: string }>('POST', '/invites', b),
+  createInvite: (b: { email: string; role: string; positionId?: string }) =>
+    request<{ token: string; email: string }>('POST', '/invites', b).then((r) => { funnelGoalActive('invite_sent'); return r; }),
   acceptInvite: (b: { token: string; fullName: string; password: string; acceptPrivacy: boolean }) =>
     rawRequest<any>('POST', '/invites/accept', b, false),
   // многоразовые ссылки-приглашения
   createInviteLink: (b: { role?: string; positionId?: string; maxUses?: number; expiresInDays?: number }) =>
-    request<{ token: string; id: string; role: string; maxUses: number | null; expiresAt: string | null }>('POST', '/invites/links', b),
+    request<{ token: string; id: string; role: string; maxUses: number | null; expiresAt: string | null }>('POST', '/invites/links', b)
+      .then((r) => { funnelGoalActive('invite_sent'); return r; }),
   listInviteLinks: () => request<any[]>('GET', '/invites/links'),
   deleteInviteLink: (id: string) => request<any>('DELETE', `/invites/links/${id}`),
   inviteLinkInfo: (token: string) => rawRequest<{ tenantName: string; role: string }>('GET', `/invites/links/${token}/info`, undefined, false),

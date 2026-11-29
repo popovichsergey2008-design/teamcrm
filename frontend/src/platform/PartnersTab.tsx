@@ -1,0 +1,99 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { fmtDate, pc, PcError } from './api';
+
+interface Partner {
+  code: string; name: string; active: boolean; test: boolean; createdAt: string;
+  signups: number; paidCompanies: number; tenthPaidAt: string | null;
+}
+
+/** Сохранить CSV из ответа сервера файлом (выгрузки идут JSON-ом: { name, csv }). */
+async function download(kind: string, q: Record<string, string> = {}) {
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
+  const r = await pc<{ name: string; csv: string }>('GET', `/pc/owner/exports/${kind}${qs ? `?${qs}` : ''}`);
+  const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = r.name; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Неделя назад и сегодня — для отчёта по регистрациям по умолчанию. */
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const weekAgo = () => { const d = new Date(); d.setDate(d.getDate() - 7); return iso(d); };
+
+/**
+ * #5039 (ТЗ сайта, п. 9 и 22): партнёрские коды, расчёт с партнёрами, отчёт по
+ * регистрациям и офлайн-конверсии Метрики. В выгрузках нет имён, почты и телефонов.
+ */
+export default function PartnersTab({ canManage }: { canManage: boolean }) {
+  const [rows, setRows] = useState<Partner[] | null>(null);
+  const [err, setErr] = useState('');
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState(weekAgo);
+  const [to, setTo] = useState(() => iso(new Date()));
+  const [busy, setBusy] = useState('');
+  const fail = (e: unknown) => setErr(e instanceof PcError ? e.message : 'Не получилось');
+  useEffect(() => {
+    pc<Partner[]>('GET', '/pc/owner/partners').then(setRows).catch((e) => setErr(e instanceof PcError ? e.message : 'Не загрузилось'));
+  }, []);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault(); setErr('');
+    try { setRows(await pc<Partner[]>('POST', '/pc/owner/partners', { code: code.trim(), name: name.trim() })); setCode(''); setName(''); } catch (x) { fail(x); }
+  };
+  const toggle = async (p: Partner) => {
+    try { setRows(await pc<Partner[]>('POST', `/pc/owner/partners/${encodeURIComponent(p.code)}/active`, { active: !p.active })); } catch (x) { fail(x); }
+  };
+  const get = async (kind: string, q?: Record<string, string>) => {
+    setBusy(kind); setErr('');
+    try { await download(kind, q); } catch (x) { fail(x); } finally { setBusy(''); }
+  };
+
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {err && <p className="pc-err" role="alert">{err}</p>}
+
+      <h3>Партнёрские коды</h3>
+      <p className="dim">Код приходит при регистрации: поле «Промокод» → ?ref= в адресе → cookie qevo_partner сайта. Клиенту партнёра — скидка 5 % на подписку 12 месяцев с первой оплаты. С 10-й оплатившей компании ставка партнёра — 25 %.</p>
+      {!rows ? <p className="dim">Загрузка…</p> : (
+        <div className="pc-table-wrap"><table className="pc-table">
+          <thead><tr><th>Код</th><th>Партнёр</th><th>Регистраций</th><th>Оплатили</th><th>10-я компания оплатила</th><th>Выдан</th><th /></tr></thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.code} className={p.active ? '' : 'dim'}>
+                <td><code>{p.code}</code>{p.test ? ' · тест' : ''}</td>
+                <td>{p.name}</td>
+                <td>{p.signups}</td>
+                <td>{p.paidCompanies}</td>
+                <td>{p.tenthPaidAt ? fmtDate(p.tenthPaidAt) : '—'}</td>
+                <td>{fmtDate(p.createdAt)}</td>
+                <td>{canManage && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void toggle(p)}>{p.active ? 'Отключить' : 'Включить'}</button>}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={7} className="dim">Кодов пока нет.</td></tr>}
+          </tbody>
+        </table></div>
+      )}
+      {canManage && (
+        <form className="pc-row" style={{ flexWrap: "wrap" }} onSubmit={(e) => void add(e)}>
+          <input className="pc-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="КОД (латиница, цифры, _ -)" maxLength={80} required aria-label="Код партнёра" />
+          <input className="pc-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Партнёр" maxLength={160} required aria-label="Партнёр" />
+          <button type="submit" className="pc-btn">Добавить код</button>
+        </form>
+      )}
+
+      <h3>Выгрузки</h3>
+      <div className="pc-row" style={{ flexWrap: "wrap" }}>
+        <label>с <input className="pc-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>по <input className="pc-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>
+      <div className="pc-row" style={{ flexWrap: "wrap" }}>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('signups', { from, to })}>Регистрации за период (CSV)</button>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partner-payments', { from, to })}>Оплаты клиентов партнёров (CSV)</button>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partners')}>Итоги по партнёрам (CSV)</button>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('offline-conversions', { days: '1' })}>Офлайн-конверсии Метрики за сутки (CSV)</button>
+      </div>
+      <p className="dim">Регистрации: ID, дата, UTM, домен источника, код партнёра, создано ли пространство, сколько приглашений, есть ли первая задача. Офлайн-конверсии — ClientId, Target, DateTime для загрузки в Метрику.</p>
+    </section>
+  );
+}

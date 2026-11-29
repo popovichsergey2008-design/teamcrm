@@ -1,3 +1,4 @@
+import { PartnersService } from '../partners/partners.service';
 import { attributionParams, SIGNUP_ATTRIBUTION_SQL, signupAttribution } from './signup-attribution';
 import { Injectable, Optional } from '@nestjs/common';
 import { OrgService } from '../org/org.service';
@@ -87,6 +88,8 @@ export class AuthService {
     private readonly throttle: AuthThrottleService,
     /** #4615, 23.10: готовые должности новой компании (Генеральный директор, Руководитель отдела…). */
     @Optional() private readonly org?: OrgService,
+    /** #5039: партнёрские коды и скидка клиентам партнёров. */
+    @Optional() private readonly partners?: PartnersService,
   ) {}
 
   private orgRefs(rows: any[]): OrgRef[] {
@@ -131,6 +134,21 @@ export class AuthService {
       );
       // #4804: источник первой регистрации — для недельного отчёта по площадкам
       await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(utm, dto.referrerHost, dto.referralCode)));
+      /*
+        #5039: код партнёра — один раз, у первого пространства (следующие пространства и
+        повторный вход его не трогают): даёт скидку 5 % на 12 месяцев с первой оплаты.
+      */
+      const partner = await this.partners?.resolve(dto.partnerCode) ?? null;
+      if (partner) await client.query(`UPDATE tenants SET signup_ref = $2 WHERE id = $1 AND signup_ref IS NULL`, [tenant.id, partner]);
+      else if (dto.partnerCode?.trim() && dto.partnerCode.trim().toUpperCase() !== String(dto.referralCode ?? '').trim().toUpperCase()) {
+        this.partners?.warnUnknown(dto.partnerCode, `регистрация ${dto.email.replace(/^[^@]+/, '***')}`);
+      }
+      const cid = /^\d{5,30}$/.test(String(dto.metrikaClientId ?? '')) ? String(dto.metrikaClientId) : null;
+      if (partner || cid) {
+        await client.query(
+          `UPDATE signup_attribution SET partner_code = COALESCE(partner_code, $3), metrika_client_id = COALESCE(metrika_client_id, $4)
+            WHERE account_id = $1 AND tenant_id = $2`, [account.id, tenant.id, partner, cid]);
+      }
       // согласие — в той же транзакции: аккаунта без записи о нём быть не должно
       await this.consents.record(
         { tenantId: tenant.id, userId: res.rows[0].id, policy: 'privacy', context: { flow: 'register' } },

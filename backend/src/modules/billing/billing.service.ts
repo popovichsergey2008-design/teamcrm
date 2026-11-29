@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PartnersService } from '../partners/partners.service';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
 import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS } from './billing-rules';
@@ -27,7 +28,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
 
-  constructor(private readonly repo: BillingRepository, private readonly config: ConfigService) {
+  constructor(
+    private readonly repo: BillingRepository,
+    private readonly config: ConfigService,
+    /** #5039: скидка 5 % клиентам партнёров. */
+    @Optional() private readonly partners?: PartnersService,
+  ) {
     const shop = String(config.get('YOOKASSA_SHOP_ID') ?? '').trim();
     const key = String(config.get('YOOKASSA_SECRET_KEY') ?? '').trim();
     this.kassa = shop && key ? new YooKassaClient(shop, key) : null;
@@ -106,8 +112,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       autopayAvailable: this.autopayAllowed,
       members,
       plans: plans.map((p) => this.planOut(p)),
+      /** #5039: скидка клиенту партнёра — строкой на экране оплаты. */
+      partnerDiscount: this.partners ? await this.partners.discountFor(tenantId) : null,
       payments: payments.map((p) => ({
         id: p.id, plan: p.plan_code, amount: Number(p.amount_rub), status: p.status, kind: p.kind, months: p.period_months, test: p.is_test,
+        discount: (p as { discount_rub?: string | null }).discount_rub != null ? Number((p as { discount_rub?: string | null }).discount_rub) : null,
+        before: (p as { amount_before_rub?: string | null }).amount_before_rub != null ? Number((p as { amount_before_rub?: string | null }).amount_before_rub) : null,
         createdAt: p.created_at, paidAt: p.paid_at, periodEnd: p.period_end,
       })),
       configured: !!this.kassa,
@@ -191,12 +201,18 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       владельцем), больше — можно: места для тех, кого ещё пригласят.
     */
     const seats = plan.per_member ? Math.min(1000, Math.max(Math.max(1, members), Math.round(seatsWanted ?? 0))) : null;
-    const price = String(plan.per_member ? unit * (seats ?? 1) : unit);
+    const full = String(plan.per_member ? unit * (seats ?? 1) : unit);
+    // #5039: клиенту партнёра — 5 % 12 месяцев с первой оплаты; в платеже — до скидки и скидка
+    const partner = this.partners ? await this.partners.price(tenantId, amountValue(full)) : { amount: full, before: null, discount: null, code: null };
+    const price = partner.amount;
     if (plan.max_members !== null && members > plan.max_members) {
       throw AppException.validation(`В компании ${members} сотрудников, а тариф «${plan.title}» — до ${plan.max_members}. Выберите тариф побольше`);
     }
     const sub = await this.repo.sub(tenantId);
-    const id = await this.repo.createPayment({ tenantId, planCode, amountRub: price, kind: 'checkout', createdBy: userId, periodMonths: months, planVersion: plan.version, seats });
+    const id = await this.repo.createPayment({
+      tenantId, planCode, amountRub: price, kind: 'checkout', createdBy: userId, periodMonths: months, planVersion: plan.version, seats,
+      beforeRub: partner.before, discountRub: partner.discount, partnerCode: partner.code,
+    });
     let pay: ProviderPayment;
     const who = seats ? `, ${seats} ${seats % 10 === 1 && seats % 100 !== 11 ? 'пользователь' : seats % 10 >= 2 && seats % 10 <= 4 && (seats % 100 < 10 || seats % 100 >= 20) ? 'пользователя' : 'пользователей'}` : '';
     const description = `QEVO, тариф «${plan.title}», ${periodLabel(months)}${who} — ${sub?.tenant_name ?? 'компания'}`;
@@ -379,11 +395,15 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const months = row.period_months || 1;
     const move = moveFor(row, periodEnd, moves);
     const moved = move && moveReady(row.notified?.[moveKey(move.id)], periodEnd) ? move : null;
-    const price = moved ? amountValue(movePrice(moved, months)) : row.price_rub ?? amountValue(periodPrice(Number(plan.price_rub), plan.price_year_rub == null ? null : Number(plan.price_year_rub), months));
+    const full = moved ? amountValue(movePrice(moved, months)) : row.price_rub ?? amountValue(periodPrice(Number(plan.price_rub), plan.price_year_rub == null ? null : Number(plan.price_year_rub), months));
+    // #5039: продление тоже со скидкой партнёра, пока не прошло 12 месяцев с первой оплаты
+    const partner = this.partners ? await this.partners.price(row.tenant_id, amountValue(full)) : { amount: full, before: null, discount: null, code: null };
+    const price = partner.amount;
     const key = `qevo-renew-${row.tenant_id}-${periodEnd.toISOString().slice(0, 10)}`;
     const id = await this.repo.createPayment({
       tenantId: row.tenant_id, planCode: plan.code, amountRub: price, kind: 'autopay', createdBy: null,
       periodMonths: months, planVersion: moved ? moved.to_version : row.plan_version,
+      beforeRub: partner.before, discountRub: partner.discount, partnerCode: partner.code,
     });
     const pay = await this.kassa.createRecurring({
       amount: amountValue(price), paymentMethodId: row.payment_method_id,

@@ -1,3 +1,4 @@
+import { claimFresh, setActiveTenant } from '../lib/metrika';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { api, SIGNED_OUT_EVENT, tokens } from '../lib/api';
 import { disconnectSocket, reconnectSocket } from '../lib/socket';
@@ -9,7 +10,7 @@ interface AuthState {
   organizations: OrgRef[];
   loading: boolean;
   login: (email: string, password: string) => Promise<string | null>;
-  register: (b: { tenantName?: string; email: string; password: string; fullName?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string }) => Promise<string | null>;
+  register: (b: { tenantName?: string; email: string; password: string; fullName?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string; partnerCode?: string; metrikaClientId?: string }) => Promise<string | null>;
   /** Перечитать себя с сервера — после знакомства (#4779) имя и настройки новые. */
   reloadUser: () => Promise<void>;
   /** Принять ответ входа: так заходят через Google и Telegram — пароля там нет. */
@@ -34,6 +35,9 @@ export let authNotice = '';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  // #5039: цели Метрики привязываем к пространству, зарегистрированному в этом браузере
+  const uTenant = user?.tenantId ?? null; const uEmail = user?.email ?? null;
+  useEffect(() => { setActiveTenant(uTenant); claimFresh(uEmail, uTenant); }, [uTenant, uEmail]);
   const [organizations, setOrganizations] = useState<OrgRef[]>([]);
   const [loading, setLoading] = useState(true);
   /** Токен второго шага: живёт только в памяти, пять минут — на ввод шести цифр. */
@@ -116,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await take(await api.loginMfa(mfaToken, code));
   };
 
-  const register = async (b: { tenantName?: string; email: string; password: string; fullName?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string }) => {
+  const register = async (b: { tenantName?: string; email: string; password: string; fullName?: string; acceptPrivacy: boolean; website?: string; utm?: Record<string, string>; referrerHost?: string; referralCode?: string; partnerCode?: string; metrikaClientId?: string }) => {
     const r = await api.register(b);
     if (isVerifyRequired(r)) return r.email; // #4949: сначала ссылка из письма
     tokens.set(r.accessToken, r.refreshToken);

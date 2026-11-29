@@ -16,6 +16,7 @@ import { AiGuardService } from '../ai/ai-guard.service';
 import { AppErrorsService } from '../app-errors/app-errors.service';
 import { BillingService } from '../billing/billing.service';
 import { normalizeGuard } from '../ai/ai-guard';
+import { PartnersService } from '../partners/partners.service';
 
 class RegisterDto {
   @IsString() @MaxLength(255) email!: string;
@@ -90,6 +91,13 @@ class ErrorStatusDto {
 
 const meta = (req: Request) => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
 
+/** #5039: новый партнёрский код. */
+class PartnerDto {
+  @IsString() @MaxLength(80) @Matches(/^[A-Za-z0-9_-]{1,80}$/, { message: 'Код: латиница, цифры, «_» и «-»' }) code!: string;
+  @IsString() @MaxLength(160) name!: string;
+}
+class PartnerActiveDto { @IsBoolean() active!: boolean }
+
 /**
  * Вход в консоли платформы. @Public — только для guard'а CRM: у консоли своя проверка,
  * и токен CRM здесь ничего не открывает.
@@ -132,6 +140,7 @@ export class PcController {
     private readonly billing: BillingService,
     private readonly support: PcSupportService,
     private readonly secretsSvc: SharedSecretsService,
+    private readonly partners: PartnersService,
   ) {}
 
   @Get('me') @PcNeed('any')
@@ -213,6 +222,28 @@ export class PcController {
     await this.stats.clearNotice();
     await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'notice.clear', ip: req.ip });
     return { ok: true };
+  }
+
+  // ── #5039: партнёры и регистрации (ТЗ сайта, п. 9 и 22) ──
+  @Get('owner/partners') @PcNeed('owner.view')
+  partnerList() { return this.partners.list(); }
+
+  @Post('owner/partners') @PcNeed('owner.manage') @HttpCode(200)
+  partnerCreate(@Body() dto: PartnerDto) { return this.partners.create(dto); }
+
+  @Post('owner/partners/:code/active') @PcNeed('owner.manage') @HttpCode(200)
+  partnerActive(@Param('code') code: string, @Body() dto: PartnerActiveDto) { return this.partners.setActive(code, dto.active); }
+
+  /** Выгрузки CSV: строкой в ответе — консоль сохраняет её файлом. */
+  @Get('owner/exports/:kind') @PcNeed('owner.view')
+  async exportCsv(@Param('kind') kind: string, @Query('from') from?: string, @Query('to') to?: string, @Query('days') days?: string) {
+    const d = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    const day = new Date().toISOString().slice(0, 10);
+    if (kind === 'partner-payments') return { name: `qevo-partner-payments-${day}.csv`, csv: await this.partners.paymentsCsv(d(from), d(to)) };
+    if (kind === 'partners') return { name: `qevo-partners-${day}.csv`, csv: await this.partners.partnersCsv() };
+    if (kind === 'signups') return { name: `qevo-signups-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.signupsCsv(d(from), d(to)) };
+    if (kind === 'offline-conversions') return { name: `qevo-offline-conversions-${day}.csv`, csv: await this.partners.offlineCsv(Number(days) || 1) };
+    throw AppException.notFound('Такой выгрузки нет');
   }
 
   // ── Тарифы: месяц и год, версии цен ──

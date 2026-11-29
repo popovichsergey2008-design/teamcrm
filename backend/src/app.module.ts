@@ -60,6 +60,7 @@ import { ChatAnalysisModule } from './modules/chat-analysis/chat-analysis.module
 import { SecurityModule } from './modules/security/security.module';
 import { AiPlanModule } from './modules/ai-plan/ai-plan.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { PartnersModule } from './modules/partners/partners.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { DiagModule } from './modules/diagnostics/diag.module';
 import { BitrixModule } from './modules/integrations/bitrix/bitrix.module';
@@ -182,6 +183,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     // тарифы ИИ (ТЗ-33): что ИИ можно, интернет-кредиты
     AiPlanModule,
     BillingModule,
+    PartnersModule,
     BitrixModule,
     YougileModule,
     FileImportModule,

@@ -58,6 +58,21 @@ export class RegisterDto {
   referralCode?: string;
 
   /**
+   * #5039: код партнёра, уже выбранный по приоритету (поле «Промокод» → ?ref= → cookie
+   * qevo_partner). Неизвестный код регистрации не мешает. Чистит и проверяет сервис.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  partnerCode?: string;
+
+  /** #5039, этап 2: ClientID Метрики — только после согласия на аналитику. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  metrikaClientId?: string;
+
+  /**
    * #4675: галочка «Я принимаю Политику конфиденциальности». Необязательна для
    * валидатора, чтобы отказ был понятным текстом из сервиса, а не «must be a boolean».
    */

@@ -161,11 +161,15 @@ export class BillingRepository {
   async createPayment(p: {
     tenantId: string; planCode: string; amountRub: string; kind: 'checkout' | 'autopay'; createdBy: string | null;
     periodMonths?: number; planVersion?: number | null; seats?: number | null;
+    /** #5039: скидка партнёра — сумма до неё, сама скидка и код (для расчёта с партнёром). */
+    beforeRub?: string | null; discountRub?: string | null; partnerCode?: string | null;
   }): Promise<string> {
     const row = await this.db.one<{ id: string }>(
-      `INSERT INTO billing_payments (tenant_id, plan_code, amount_rub, kind, created_by, period_months, plan_version, seats)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::int) RETURNING id::text`,
-      [p.tenantId, p.planCode, p.amountRub, p.kind, p.createdBy, p.periodMonths ?? 1, p.planVersion ?? null, p.seats ?? null],
+      `INSERT INTO billing_payments (tenant_id, plan_code, amount_rub, kind, created_by, period_months, plan_version, seats,
+                                     amount_before_rub, discount_rub, partner_code)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::int,$9,$10,$11) RETURNING id::text`,
+      [p.tenantId, p.planCode, p.amountRub, p.kind, p.createdBy, p.periodMonths ?? 1, p.planVersion ?? null, p.seats ?? null,
+        p.beforeRub ?? null, p.discountRub ?? null, p.partnerCode ?? null],
     );
     return row!.id;
   }
@@ -186,7 +190,7 @@ export class BillingRepository {
   payments(tenantId: string, limit = 24): Promise<PaymentRow[]> {
     return this.db.many<PaymentRow>(
       `SELECT id::text, tenant_id::text, provider_payment_id, plan_code, amount_rub::text, status, kind, created_at, paid_at, period_end, cancel_reason,
-              period_months, plan_version, is_test
+              period_months, plan_version, is_test, amount_before_rub::text, discount_rub::text
          FROM billing_payments WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT $2`,
       [tenantId, limit],
     );

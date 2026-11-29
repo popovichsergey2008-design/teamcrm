@@ -151,6 +151,17 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
                         {year && <div className="dim bil-note">≈ {rub(Math.round(p.priceYear! / 12))} в месяц{p.priceYear! < p.price * 12 ? `, выгода ${rub(p.price * 12 - p.priceYear!)}` : ''}</div>}
                         <div className="dim bil-plan-text">{p.maxMembers ? `До ${p.maxMembers} сотрудников. ` : 'Без ограничения сотрудников. '}{p.description}</div>
                         </>)}
+                        {/* #5039: клиенту партнёра — отдельной строкой скидка и итог */}
+                        {v.partnerDiscount && (() => {
+                          const base = p.perMember ? sum * seatsFor(v) : sum;
+                          const off = Math.round(base * v.partnerDiscount.pct) / 100;
+                          return (
+                            <div className="bil-note">
+                              Скидка {v.partnerDiscount.pct} % по приглашению партнёра: −{rub(off)} · к оплате <b>{rub(base - off)}</b>
+                              {v.partnerDiscount.until ? <span className="dim"> · до {day(v.partnerDiscount.until)}</span> : <span className="dim"> · 12 месяцев с первой оплаты</span>}
+                            </div>
+                          );
+                        })()}
                         {/* 17.11: в приложении для Android оплаты нет — только в веб-версии */}
                         {canPay && v.configured && !isNativeShell() && (
                           <button
@@ -189,7 +200,7 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
                     <li key={p.id}>
                       <span>{day(p.createdAt)}</span>
                       <span>{v.plans.find((x) => x.code === p.plan)?.title ?? p.plan}</span>
-                      <span>{rub(p.amount)}{p.months && p.months > 1 ? ` · ${periodLabel(p.months)}` : ''}{p.test ? ' · тест' : ''}</span>
+                      <span>{rub(p.amount)}{p.discount ? <span className="dim"> (скидка партнёра −{rub(p.discount)})</span> : null}{p.months && p.months > 1 ? ` · ${periodLabel(p.months)}` : ''}{p.test ? ' · тест' : ''}</span>
                       <span className="dim">{PAY_STATUS[p.status] ?? p.status}{p.periodEnd && p.status === 'succeeded' ? ` · до ${day(p.periodEnd)}` : ''}</span>
                       {p.status === 'pending' && (
                         <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy === `cancel:${p.id}`}

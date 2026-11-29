@@ -21,7 +21,9 @@ export interface BillingView {
   autopayAvailable: boolean;
   members: number;
   plans: BillingPlan[];
-  payments: { id: string; plan: string; amount: number; status: string; kind: string; createdAt: string; paidAt: string | null; periodEnd: string | null; months?: number; test?: boolean }[];
+  payments: { id: string; plan: string; amount: number; status: string; kind: string; createdAt: string; paidAt: string | null; periodEnd: string | null; months?: number; test?: boolean; discount?: number | null; before?: number | null }[];
+  /** #5039: скидка клиенту партнёра (5 % на 12 месяцев с первой оплаты); null — не положена. */
+  partnerDiscount?: { code: string; pct: number; until: string | null } | null;
   configured: boolean;
   testMode: boolean;
   /** #4778: пробный период — 14 дней сразу, без условий. */

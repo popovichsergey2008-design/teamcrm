@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { authNotice, useAuth } from '../state/auth';
 import { Logo } from '../components/Logo';
 import { ApiError } from '../lib/api';
@@ -6,6 +6,22 @@ import { SocialButtons } from '../components/SocialButtons';
 import { lazyComponent } from '../lib/lazy';
 import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
+import { clientId, goal, markFreshEmail } from '../lib/metrika';
+import { ConsentBanner } from '../components/auth/ConsentBanner';
+
+/** #5039: cookie сайта с кодом партнёра (qevo.one/?ref=КОД → qevo_partner, 90 дней). */
+function partnerCookie(): string {
+  const m = document.cookie.match(/(?:^|;\s*)qevo_partner=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+/** Промокод из поля → ?ref= адреса регистрации → cookie сайта: первый непустой (п. 1-b ТЗ). */
+function pickPartner(field: string): string | undefined {
+  for (const v of [field, signupReferralCode() ?? '', partnerCookie()]) {
+    const s = v.trim();
+    if (/^[A-Za-z0-9_-]{1,80}$/.test(s)) return s;
+  }
+  return undefined;
+}
 // галочки согласий нужны только при регистрации — первый экран входа без них легче (#4680)
 const PolicyCheck = lazyComponent(() => import('../components/legal/PolicyCheck').then((m) => m.PolicyCheck));
 // «Забыли пароль?» и код второго фактора нужны редко — тоже лениво
@@ -27,6 +43,15 @@ export function LoginPage() {
   /** #4949: адрес, на который ушло письмо подтверждения; пока не подтвердят — внутрь не пускаем. */
   const [verifyFor, setVerifyFor] = useState<string | null>(null);
   const [verifyNote, setVerifyNote] = useState('');
+  /** #5039: «Есть промокод партнёра?» — необязательное поле, раскрывается по ссылке. */
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promo, setPromo] = useState('');
+  // #5039, п. 2-c: у регистрации свой заголовок вкладки, а не «Фокус дня»
+  useEffect(() => {
+    const prev = document.title;
+    document.title = mode === 'register' ? 'Регистрация · QEVO' : 'Вход · QEVO';
+    return () => { document.title = prev; };
+  }, [mode]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -36,7 +61,11 @@ export function LoginPage() {
       const need = mode === 'login'
         ? await login(email, password)
         // #4779: имя и название пространства — после входа, здесь только почта и согласия
-        : await register({ email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupReferralCode() });
+        : await register({
+          email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupReferralCode(),
+          partnerCode: pickPartner(promo), metrikaClientId: await clientId(),
+        });
+      if (mode === 'register') { goal('registration_complete'); markFreshEmail(email); }
       if (need) { setVerifyFor(need); setVerifyNote(''); setMode('login'); }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Что-то пошло не так');
@@ -163,7 +192,22 @@ export function LoginPage() {
         >
           {mode === 'login' ? 'Создать новое пространство' : 'У меня уже есть аккаунт'}
         </button>
+
+        {/* #5039, п. 1-a: под «У меня уже есть аккаунт» — необязательный промокод партнёра */}
+        {mode === 'register' && (!promoOpen ? (
+          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle" onClick={() => setPromoOpen(true)}>
+            Есть промокод партнёра?
+          </button>
+        ) : (
+          <div className="field" style={{ marginTop: 8 }}>
+            <label htmlFor="partner-promo">Промокод</label>
+            <input id="partner-promo" className="input" value={promo} maxLength={80} autoComplete="off"
+              onChange={(e) => setPromo(e.target.value)} placeholder="Необязательно" />
+            <span className="dim" style={{ fontSize: 12 }}>Скидка 5 % на подписку в течение 12 месяцев с первой оплаты.</span>
+          </div>
+        ))}
       </form>
+      <ConsentBanner />
     </div>
   );
 }
