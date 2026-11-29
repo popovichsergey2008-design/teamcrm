@@ -93,33 +93,23 @@
 /* контейнер может стать своим слоем — поднимаем карточку целиком над описанием, иначе окошки уходят под него */
 .ts3 .ts-facts { container-type: inline-size; container-name: ts-facts; position: relative; z-index: 1; }
 .ts3 .ts-facts-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  /* #4973 (27.11): гибкая сетка вместо колонок — что не влезает, уходит во второй ряд, и ячейки
+     ряда растягиваются на всю ширину (3 + 2 — по половине, без пустой клетки). Пять в ряд —
+     когда каждой хватает ~200 px (карточка от ~1000 px: Full HD и шире). Разделители —
+     тенью, а не рамкой: не нужно знать, какая ячейка последняя в ряду. */
+  display: flex; flex-wrap: wrap;
 }
-.ts3 .ts-fact { position: relative; padding: 11px 14px; border-right: 1px solid var(--ts-line); cursor: pointer; min-width: 0; outline-offset: -2px; }
-.ts3 .ts-fact:last-child { border-right: 0; }
-@container ts-facts (max-width: 999px) {
-  .ts3 .ts-facts-main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ts3 .ts-fact:nth-child(3) { border-right: 0; }
-  .ts3 .ts-fact:nth-child(-n+3) { border-bottom: 1px solid var(--ts-line); }
-  .ts3 .ts-fact.ts-watch { grid-column: span 2; }
-  .ts3 .ts-fact:first-child:hover { border-top-left-radius: 10px; }
-  .ts3 .ts-fact:nth-child(3):hover { border-top-right-radius: 10px; }
-  .ts3 .ts-fact:last-child:hover { border-top-right-radius: 0; }
+.ts3 .ts-fact {
+  position: relative; padding: 11px 14px; cursor: pointer; min-width: 0; outline-offset: -2px;
+  flex: 1 1 200px; box-shadow: 1px 0 0 var(--ts-line), 0 1px 0 var(--ts-line);
 }
+.ts3 .ts-fact.ts-watch { flex-basis: 220px; }
 @container ts-facts (max-width: 539px) {
-  .ts3 .ts-facts-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ts3 .ts-fact:nth-child(3) { border-right: 1px solid var(--ts-line); }
-  .ts3 .ts-fact:nth-child(2n) { border-right: 0; }
-  .ts3 .ts-fact:nth-child(-n+4) { border-bottom: 1px solid var(--ts-line); }
-  .ts3 .ts-fact.ts-watch { grid-column: 1 / -1; }
-  .ts3 .ts-fact:nth-child(3):hover { border-top-right-radius: 0; }
-  .ts3 .ts-fact:nth-child(2):hover { border-top-right-radius: 10px; }
+  .ts3 .ts-fact { flex-basis: 40%; }
   .ts3 .ts-pop-right { right: auto; left: 8px; }
 }
 .ts3 .ts-fact:hover { background: var(--ts-alt); }
 .ts3 .ts-fact:first-child:hover { border-top-left-radius: 10px; }
-.ts3 .ts-fact:last-child:hover { border-top-right-radius: 10px; }
 .ts3 .ts-lbl { font-size: 11.5px; color: var(--ts-faint); text-transform: uppercase; letter-spacing: .4px; font-weight: 600; margin-bottom: 4px; }
 .ts3 .ts-val { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14.5px; min-width: 0; min-height: 24px; }
 .ts3 .ts-sub { font-size: 12.5px; color: var(--text-mut); margin-top: 2px; overflow-wrap: anywhere; }

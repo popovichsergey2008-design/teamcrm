@@ -80,8 +80,17 @@ function BotButton({ active }: { active: boolean }) {
   const held = useRef(false);
   const cancelled = useRef(false);
 
+  /*
+    #5084/#5085: нажатие на бота — сразу окно постановки: текст руками (когда говорить нельзя)
+    или голос кнопкой микрофона. Чат с ботом — ссылкой из этого окна.
+  */
+  const [compose, setCompose] = useState(false);
+  const [draft, setDraft] = useState('');
+  const composeRef = useRef(false);
+  composeRef.current = compose;
   const voice = useVoiceInput((text) => {
     if (cancelled.current) return;
+    if (composeRef.current) { setDraft((d) => `${d}${d.trim() ? ' ' : ''}${text.trim()}`); return; }
     route(text);
   });
 
@@ -98,6 +107,12 @@ function BotButton({ active }: { active: boolean }) {
     Раньше по умолчанию был стикер, и «поставь задачу Сергею…» превращалось в стикер.
   */
   const [choice, setChoice] = useState<{ text: string; guess: IntentKind } | null>(null);
+  /** #5086: синим — только то, что человек сам нажал; догадка — подписью, не цветом. */
+  const [picked, setPicked] = useState<IntentKind | null>(null);
+  const pick = (k: IntentKind, text: string) => {
+    setPicked(k);
+    window.setTimeout(() => { setPicked(null); void run(k, text); }, 180);
+  };
   const route = (text: string) => {
     const t = text.trim();
     if (t) setChoice({ text: t, guess: guessIntent(t) });
@@ -118,7 +133,8 @@ function BotButton({ active }: { active: boolean }) {
       const s = await stickersApi.create({ text: t.replace(/^(напомни(те)?(\s+мне)?|не\s+забыть|стикер)\s*[:,—-]?\s*/i, '') || t, source: 'voice', fallback: 'today' });
       stickersChanged();
       setMade(s);
-      window.setTimeout(() => setMade((m) => (m?.id === s.id ? null : m)), 6000);
+      // #5087: есть «ОК» — карточка висит дольше, чтобы успеть прочитать и подтвердить
+      window.setTimeout(() => setMade((m) => (m?.id === s.id ? null : m)), 15000);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось сохранить'); window.setTimeout(() => setErr(''), 4000); }
   };
 
@@ -139,7 +155,7 @@ function BotButton({ active }: { active: boolean }) {
   };
   const upP = () => {
     window.clearTimeout(timer.current);
-    if (!held.current) { navigate({ section: 'chat', chatId: 'anthill' }); return; }
+    if (!held.current) { setChoice(null); setCompose(true); return; }
     held.current = false; setHolding(false);
     // #5006: смахнули вверх — отмена: запись выбрасываем, не распознаём и не ругаемся
     if (cancelled.current) voice.cancel(); else voice.stop();
@@ -148,7 +164,7 @@ function BotButton({ active }: { active: boolean }) {
   return (
     <>
       <button className={`bn-bot${active ? ' active' : ''}${voice.recording ? ' is-rec' : ''}`} data-tour="tab-bot"
-        aria-label="QEVO-бот — нажать: открыть, удерживать: сказать"
+        aria-label="QEVO-бот — нажать: поставить задачу текстом или голосом, удерживать: сказать"
         onPointerDown={down} onPointerMove={moveP} onPointerUp={upP}
         onPointerCancel={() => { window.clearTimeout(timer.current); if (held.current) { cancelled.current = true; held.current = false; setHolding(false); voice.cancel(); } }}
         onContextMenu={(e) => e.preventDefault()}>
@@ -159,7 +175,7 @@ function BotButton({ active }: { active: boolean }) {
           {voice.recording ? <span style={{ color: '#fff', display: 'grid' }}><Icon name="mic" size={26} /></span> : <QevoBotMark size={34} />}
         </span>
       </button>
-      {(holding || voice.recording) && (
+      {(holding || (voice.recording && !compose)) && (
         <div style={HOLD} role="status">
           <b>{cancel ? 'Отпустите — отменю' : 'Слушаю…'}</b>
           <div className="dim">Отпустите — спрошу, что сделать · смахните вверх — отменить</div>
@@ -175,6 +191,39 @@ function BotButton({ active }: { active: boolean }) {
             style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, lineHeight: 1, padding: '0 2px', cursor: 'pointer' }}>×</button>
         </div>
       )}
+      {compose && !voice.recording && !voice.transcribing && (
+        <div style={HOLD} role="dialog" aria-label="Поставить задачу или стикер">
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <b style={{ flex: 1 }}>Что сделать?</b>
+            <button type="button" aria-label="Закрыть" onClick={() => { setCompose(false); setDraft(''); }}
+              style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, lineHeight: 1, padding: '0 2px', cursor: 'pointer' }}>×</button>
+          </div>
+          <textarea className="input" rows={3} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
+            placeholder="Напишите или надиктуйте: «Сергею подготовить отчёт до пятницы», «завтра в 10 позвонить Ивану»"
+            aria-label="Текст задачи или напоминания" style={{ width: '100%', margin: '8px 0', resize: 'vertical' }} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={!draft.trim()}
+              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('task', t); }}>Поставить задачу</button>
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
+              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('sticker', t); }}>Стикер-напоминание</button>
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
+              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); route(t); }}>Другое…</button>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Надиктовать" title="Надиктовать — нажмите ещё раз, чтобы закончить"
+              onClick={() => void voice.start()}><Icon name="mic" size={16} /> Голосом</button>
+          </div>
+          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginTop: 6 }}
+            onClick={() => { setCompose(false); navigate({ section: 'chat', chatId: 'anthill' }); }}>Открыть чат с ботом</button>
+        </div>
+      )}
+      {compose && voice.recording && (
+        <div style={HOLD} role="status">
+          <b>Слушаю…</b>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => voice.stop()}>Готово</button>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => { cancelled.current = true; voice.cancel(); window.setTimeout(() => { cancelled.current = false; }, 0); }}>Отмена</button>
+          </div>
+        </div>
+      )}
       {choice && (
         <div style={HOLD} role="dialog" aria-label="Что сделать">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -182,11 +231,12 @@ function BotButton({ active }: { active: boolean }) {
             <button type="button" aria-label="Закрыть" onClick={() => setChoice(null)}
               style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, lineHeight: 1, padding: '0 2px', cursor: 'pointer' }}>×</button>
           </div>
-          <div className="dim" style={{ margin: '4px 0 10px' }}>«{choice.text}»</div>
+          <div className="dim" style={{ margin: '4px 0 4px' }}>«{choice.text}»</div>
+          <div className="dim" style={{ margin: '0 0 10px', fontSize: 12 }}>Похоже на: {INTENT_LABEL[choice.guess].toLowerCase()} — выберите сами</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {(['task', 'sticker', 'event', 'message', 'ask'] as IntentKind[]).map((k) => (
-              <button key={k} type="button" className={`ui-btn ui-btn-sm ${k === choice.guess ? 'ui-btn-primary' : 'ui-btn-outline'}`}
-                onClick={() => void run(k, choice.text)}>{INTENT_LABEL[k]}</button>
+              <button key={k} type="button" aria-pressed={picked === k} className={`ui-btn ui-btn-sm ${picked === k ? 'ui-btn-primary' : 'ui-btn-outline'}`}
+                disabled={!!picked} onClick={() => pick(k, choice.text)}>{INTENT_LABEL[k]}</button>
             ))}
           </div>
         </div>
@@ -196,6 +246,8 @@ function BotButton({ active }: { active: boolean }) {
           <b>📌 Стикер на {made.date ? dayLabel(made.date) : 'без даты'}{made.time ? `, ${made.time}` : ''}</b>
           <div>{made.text}</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            {/* #5087: всё верно — «ОК»; поправить — «Изменить»; не нужен — «Отменить» */}
+            <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => setMade(null)}>ОК</button>
             <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => { setMade(null); navigate({ section: 'stickers' }); }}>Изменить</button>
             <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => { const id = made.id; setMade(null); void stickersApi.mark([id], 'delete').then(stickersChanged); }}>Отменить</button>
           </div>
