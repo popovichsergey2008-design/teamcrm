@@ -2,6 +2,7 @@ import { dropHallucinations } from './stt-hallucinations';
 import { hedge, HedgeRun } from './hedge';
 import { createHash } from 'crypto';
 import { Logger } from '@nestjs/common';
+import { AppException } from '../../common/http/app-exception';
 
 const providerLog = new Logger('AiProvider');
 
@@ -514,6 +515,7 @@ export class RealAiProvider implements AiProvider {
         const json = await this.whisperRaw(audio, filename || 'audio.webm', 'json', hint, fastModel);
         if (typeof json?.text === 'string') { this.lastSttModel = fastModel; return json.text; }
       } catch (e) {
+        if (e instanceof AppException) throw e; // пустой счёт: вторая модель того же ключа не поможет
         providerLog.warn(`быстрое распознавание ${fastModel}: ${(e as Error).message} — whisper-1`);
       }
     }
@@ -583,7 +585,17 @@ export class RealAiProvider implements AiProvider {
       await new Promise((r) => setTimeout(r, 1000));
       return send();
     });
-    if (!res.ok) throw new Error(`Whisper HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+    if (!res.ok) {
+      const body = (await res.text().catch(() => '')).slice(0, 200);
+      /*
+        29.11.2026: на счёте OpenAI кончились деньги — голос не распознавался нигде, а человек
+        видел «ошибку сервера». Счёт пустой — говорим прямо; второй модели не мучаем.
+      */
+      if (res.status === 429 && /no credits|insufficient_quota|billing|exceeded your current quota/i.test(body)) {
+        throw new AppException('UNPROCESSABLE', 'Распознавание речи временно недоступно: закончился баланс сервиса распознавания. Напишите текстом — мы уже знаем и пополняем.', { reason: 'stt_no_credits' });
+      }
+      throw new Error(`Whisper HTTP ${res.status}: ${body}`);
+    }
     return res.json();
   }
 
