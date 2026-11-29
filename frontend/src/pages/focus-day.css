@@ -302,6 +302,9 @@
 .fp-agree { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .fp-quote { margin: 0; padding-left: 10px; border-left: 3px solid var(--accent-line); font-size: 14px; overflow-wrap: anywhere; }
 .fp-first textarea { width: 100%; resize: vertical; }
+/* #5070: на человеке нет задач */
+.fp-notasks { display: flex; flex-direction: column; gap: 8px; }
+.fp-notasks-input { flex: 1 1 260px; min-width: 0; }
 .fp-time { width: 110px; }
 .fp-date { width: 160px; }
 .fd-close-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }

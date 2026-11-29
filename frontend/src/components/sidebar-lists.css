@@ -61,3 +61,13 @@
 .sbl-favadd:hover { background: var(--hover); color: var(--text); }
 .sbl-favprojects .sbl-item svg { color: var(--attn); margin-left: auto; flex: none; }
 .sbl-mark { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+
+/*
+  #5072 (меню): здесь, а не в app.css — у CSS первого экрана предел веса.
+  Стрелка раздела — сразу за названием. Шестерёнка при наведении закрывала счётчик и
+  стрелку у правого края — на время наведения пункт освобождает ей место.
+*/
+.nav-fold { display: inline-flex; margin-left: -4px; opacity: .7; }
+@media (hover: hover) {
+  .nav-group:hover > .nav-item { padding-right: 38px; transition: padding .15s ease .9s; }
+}

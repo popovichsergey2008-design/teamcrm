@@ -123,12 +123,12 @@ export class FocusPlusService {
       brief: { yesterday: yesterday.line, text: brief },
       decisions, waitingReview: t.waitingReview ?? 0,
       why: top.filter((i) => i.status !== 'done').map((i) => ({
-        rank: i.rank, title: shortTitle(i.title ?? ''), reasons: i.reasons.slice(0, 3),
+        rank: i.rank, title: shortTitle(i.title ?? ''), taskId: i.taskId ?? null, reasons: i.reasons.slice(0, 3),
         deadline: i.deadlineAt ? `срок из задачи #${i.taskId}: ${new Date(i.deadlineAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz })} (${tz === 'Europe/Moscow' ? 'МСК' : tz})` : 'срока у задачи нет',
       })),
       notIncluded: [
-        ...plan.unplaced.map((id) => ({ title: shortTitle(top.find((i) => i.id === id)?.title ?? ''), why: 'не поместилось в свободное время дня' })),
-        ...overdue.map((o) => ({ title: o.title, why: `просрочено ${o.days} дн. — не в тройке` })),
+        ...plan.unplaced.map((id) => ({ title: shortTitle(top.find((i) => i.id === id)?.title ?? ''), taskId: top.find((i) => i.id === id)?.taskId ?? null, why: 'не поместилось в свободное время дня' })),
+        ...overdue.map((o) => ({ title: o.title, taskId: String(o.id), why: `просрочено ${o.days} дн. — не в тройке` })),
       ],
       overload, overdue,
       main: mission ? this.mainCard(mission, top, notes.get(mission.taskId ?? '')) : null,

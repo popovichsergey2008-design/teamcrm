@@ -249,7 +249,8 @@ export class FocusHabitService implements OnModuleInit {
       `Глубокая работа: ${hours(deepMin)} (${compareMinutes(deepMin, prevMin, hours)}).`,
       results.length ? `Главные результаты: ${results.map((r) => `«${shortTitle(r.title, 50)}»`).join(', ')}.` : 'Главных результатов в Фокусе на этой неделе не отмечено.',
       best !== null ? `Лучшее время для фокуса: ${hourRange(best)}.` : '',
-      noisy !== null ? `Больше всего прерываний: ${hourRange(noisy)}.` : '',
+      // #5073: тот же час — «лучшее время для пауз»: работать там всё равно не дают
+      noisy !== null ? `Лучшее время для пауз: ${hourRange(noisy)}.` : '',
       streak > 1 ? `Дней с планом подряд: ${streak}.` : '',
     ].filter(Boolean);
     return {

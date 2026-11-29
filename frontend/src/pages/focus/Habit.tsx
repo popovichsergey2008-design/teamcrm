@@ -69,7 +69,7 @@ export function WeekCard({ onClose }: { onClose: () => void }) {
         <div><b>{dur(w.deepMin)}</b><span>глубокой работы · {w.compare}</span></div>
         <div><b>{w.results.length}</b><span>главных результатов</span></div>
         <div><b>{w.bestTime ?? '—'}</b><span>лучшее время для фокуса</span></div>
-        <div><b>{w.interruptions ?? '—'}</b><span>больше всего прерываний</span></div>
+        <div><b>{w.interruptions ?? '—'}</b><span>лучшее время для пауз</span></div>
       </div>
       {w.results.length > 0 && <div className="fp-small">{w.results.map((r) => `«${r}»`).join(', ')}</div>}
     </section>

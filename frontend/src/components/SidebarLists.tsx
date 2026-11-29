@@ -1,3 +1,4 @@
+import { DropdownMenu, MenuGroup, MenuItem } from './ui/dropdown-menu';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { useAuth } from '../state/auth';
@@ -174,9 +175,21 @@ export default function SidebarLists({ onGo, part = 'fav' }: { onGo: () => void;
     <div className="sbl">
       <div className="sbl-favhead">
         <span>Избранное</span>
-        <button type="button" className="sbl-favadd" onClick={() => { onGo(); navigate({ section: 'projects' }); }} title="Отметить проект звёздочкой — он появится здесь" aria-label="Добавить в избранное">
-          <Icon name="plus" size={13} />
-        </button>
+        {/*
+          #5072: плюс молча уводил в «Проекты» — было непонятно, что он делает. Теперь меню:
+          что можно добавить и куда для этого перейти; звёздочка ставится там же.
+        */}
+        <DropdownMenu align="start" trigger={(
+          <button type="button" className="sbl-favadd" title="Добавить в избранное" aria-label="Добавить в избранное">
+            <Icon name="plus" size={13} />
+          </button>
+        )}>
+          <MenuGroup label="Добавить в избранное">
+            <MenuItem icon={<Icon name="board" size={14} />} onSelect={() => { onGo(); navigate({ section: 'projects' }); }}>Проект — звёздочка в списке проектов</MenuItem>
+            <MenuItem icon={<Icon name="check-circle" size={14} />} onSelect={() => { onGo(); navigate({ section: 'tasks' }); }}>Задачу — звёздочка в карточке задачи</MenuItem>
+            <MenuItem icon={<Icon name="list" size={14} />} onSelect={() => { onGo(); navigate({ section: 'tasks' }); }}>«Мои задачи» — звёздочка в разделе «Задачи»</MenuItem>
+          </MenuGroup>
+        </DropdownMenu>
       </div>
       {favProjects.length > 0 && (
         <ul className="sbl-list sbl-favprojects">

@@ -1,3 +1,4 @@
+import { dropEcho } from './meeting-echo';
 import { TRIAL_TEXT } from '../billing/trial-limits.service';
 import { NpsStateService } from '../feedback/nps-state.service';
 import { ProjectResolverService } from '../nl/project-resolver.service';
@@ -541,7 +542,8 @@ export class MeetingsService implements OnModuleInit {
     });
     // дорожки писались параллельно: сводим в одну ленту по времени, иначе диалог не читается
     replies.sort((a, b) => a.start - b.start);
-    return replies;
+    // #5075: чужой голос из колонок на соседней дорожке — повтор не того говорящего
+    return tracks.length > 1 ? dropEcho(replies) : replies;
   }
 
   /** Повторная обработка — после сбоя или когда появился ключ распознавания. */

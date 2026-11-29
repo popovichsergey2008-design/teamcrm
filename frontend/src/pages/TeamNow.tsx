@@ -1,3 +1,4 @@
+import { TaskLink } from '../components/TaskLink';
 import { memo, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/Avatar';
@@ -80,7 +81,7 @@ const Row = memo(function Row({ p, me, open, onToggle, link }: { p: TeamPresence
       {open && !me && (
         <div className="tn-pop">
           {p.until && p.status !== 'available' && <span className="dim">до {hm(p.until)}</span>}
-          {p.taskTitle && p.status !== 'available' && <span className="dim">над задачей: {p.taskTitle}</span>}
+          {p.taskTitle && p.status !== 'available' && <span className="dim">над задачей: <TaskLink taskId={p.taskId}>{p.taskTitle}</TaskLink></span>}
           <span className="tn-acts">
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void write()}><Icon name="chat" size={13} /> Написать</Button>
             {p.status === 'deep_focus' && (

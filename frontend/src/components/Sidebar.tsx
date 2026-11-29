@@ -817,6 +817,10 @@ export function Sidebar({
                   <>
                     <Icon name={item.icon} size={18} />
                     <span className="nav-label">{item.label}</span>
+                    {/* #5072: стрелка у раздела с подпунктами видна всегда и стоит сразу после названия */}
+                    {hasChildren && !collapsed && (
+                      <span className="nav-fold" aria-hidden="true"><Icon name={unfolded ? 'chevron-down' : 'chevron-right'} size={14} /></span>
+                    )}
                     {/* #4901: колокольчик у «Входящих» — чтобы не путать их с чатом и входящими сообщениями */}
                     {item.section === 'inbox' && !collapsed && (
                       <span aria-hidden="true" style={{ display: 'inline-flex', color: '#f5a524', marginLeft: -4, filter: 'drop-shadow(0 0 3px rgba(245,165,36,.45))' }}>
@@ -839,9 +843,7 @@ export function Sidebar({
                     )}
                     {/* Стрелка — часть самого пункта и только показывает состояние:
                         сворачивает повторное нажатие на пункт, отдельной кнопки нет. */}
-                    {hasChildren && active && !collapsed && (
-                      <Icon name={unfolded ? 'chevron-down' : 'chevron-right'} size={14} />
-                    )}
+
                   </>
                 ), hasChildren ? () => toggleFold(item.section) : undefined)}
                 {/*

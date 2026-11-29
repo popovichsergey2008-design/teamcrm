@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
+import { TaskLink } from '../../components/TaskLink';
 import { DropdownMenu, MenuItem } from '../../components/ui/dropdown-menu';
 import { ApiError, FocusCandidate } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
-import { dur, focusApi, MainCard as Card } from './focus-api';
+import { dur, focusApi, MainCard as Card, perTasks } from './focus-api';
 import { FavoriteStar } from '../../components/FavoriteStar';
 
 /**
@@ -115,7 +116,7 @@ export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed
     <section className="fp-card fp-reviews" aria-label="Проверки и решения">
       <div className="fp-head">
         {/* #4890: то же число, что в Пульсе и брифинге; разбор — по одной карточке, пачками по 10 */}
-        <span><b>Ждут вашего решения: {count}</b> · ≈ {dur(minutes)}{at ? ` · блок в ${at}` : ''}</span>
+        <span><b>Ждут вашего решения: {count}</b> · {perTasks(minutes, count)}{at ? ` · забронировано время с ${at}` : ''}</span>
         {count > 0 && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => onStart(reviews)}>Начать разбор · {Math.min(10, count)} шт.</button>}
       </div>
       {quick.length > 0 && (
@@ -124,7 +125,7 @@ export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => onStart(quick)}>Сделать подряд</button></div>
           {quick.slice(0, 6).map((q) => (
             <div key={q.key} className="fp-quick-row">
-              <span>{q.title}</span>
+              <span><TaskLink taskId={q.taskId} projectId={q.projectId}>{q.title}</TaskLink></span>
               <DropdownMenu align="end" trigger={<button type="button" className="ui-btn ui-btn-ghost ui-btn-sm">Отложить…</button>}>
                 <MenuItem onSelect={() => void snooze(q.key, 1, false)}>Отложить до завтра</MenuItem>
                 <MenuItem onSelect={() => void snooze(q.key, 3, false)}>Отложить на 3 дня</MenuItem>

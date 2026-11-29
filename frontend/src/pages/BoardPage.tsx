@@ -16,7 +16,7 @@ import {
   countMatching, filterActive, filterBoard, PAUSED_STAGES, QuickKey, realPosition, REVIEW_STAGES,
 } from '../lib/board-filter';
 import { takeDraftOpen, TASK_DRAFT_OPEN, type TaskDraft } from '../lib/task-draft';
-import { BoardQuery, hasConditions, hasSavedQuery, loadQuery, normalize, QUICK, saveQuery, showAll, toFilter } from '../lib/board-query';
+import { BoardQuery, hasConditions, loadQuery, normalize, QUICK, saveQuery, showAll, toFilter } from '../lib/board-query';
 import { commonLabels } from '../lib/board-card';
 import { BoardBar } from '../components/board/BoardBar';
 import { ViewsMenu } from '../components/board/ViewsMenu';
@@ -248,13 +248,16 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   const [query, setQueryState] = useState<BoardQuery>(() => loadQuery(user?.tenantId, user?.id, selected));
   /** Открытый сохранённый вид — его имя на кнопке «Виды», пока условия не меняли. */
   const [activeView, setActiveView] = useState<string | null>(null);
+  /** #5071: режим на этой доске выбран руками — авто-переход на «Все» больше не делаем. */
+  const pickedScope = useRef(false);
   const setQuery = useCallback((q: BoardQuery) => {
+    pickedScope.current = true;
     const n = normalize(q);
     setQueryState(n);
     setActiveView(null);
     saveQuery(user?.tenantId, user?.id, selected, n);
   }, [user?.tenantId, user?.id, selected]);
-  useEffect(() => { setQueryState(loadQuery(user?.tenantId, user?.id, selected)); setActiveView(null); }, [selected, user?.tenantId, user?.id]);
+  useEffect(() => { pickedScope.current = false; setQueryState(loadQuery(user?.tenantId, user?.id, selected)); setActiveView(null); }, [selected, user?.tenantId, user?.id]);
   /** Ссылка на сохранённый вид (?view=12) — откроем, когда загрузится доска. */
   const pendingView = useRef<string | null>(new URLSearchParams(window.location.search).get('view'));
   /** Сообщение о том, что часть условий снята: доступ или состав доски изменились. */
@@ -688,7 +691,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     if (!board || !user || String(board.project?.id ?? '') !== String(selected)) return;
     if (query.scope !== 'mine' || query.quick.length || query.search || shownCount > 0) return;
     if (!board.columns.some((c) => c.tasks.length)) return;
-    if (hasSavedQuery(user.tenantId, user.id, selected)) return;
+    if (pickedScope.current) return;
     setQueryState((q) => ({ ...q, scope: 'all' }));
     setAccessNote('Ваших задач на этой доске пока нет — показаны все задачи проекта. Вернуться к своим — кнопка «Мои задачи».');
   }, [board, user, selected, query.scope, query.quick.length, query.search, shownCount]);

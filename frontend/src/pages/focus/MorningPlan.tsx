@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
+import { TaskLink } from '../../components/TaskLink';
 import { confirmAction } from '../../components/ui/dialog';
 import { ApiError, request } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
-import { dur, focusApi, hm, PlusDay, DaySlot } from './focus-api';
+import { dur, focusApi, hm, perTasks, PlusDay, DaySlot } from './focus-api';
 
 /**
  * Утро (#4891, п. 1, 1а, 2): бриф в 2–3 предложения, ёмкость дня (рабочий день − встречи =
@@ -79,7 +80,7 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
         {c.overloadMin > 0 && (
           <div className="fp-warn" role="status">
             <b>День перегружен на {dur(c.overloadMin)}.</b>
-            {day.overload ? <> Перенести «{day.overload.title}» на {day.overload.label} — там есть место.
+            {day.overload ? <> Перенести «<TaskLink taskId={day.overload.taskId}>{day.overload.title}</TaskLink>» на {day.overload.label} — там есть место.
               <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={working} onClick={() => void run(async () => { onDay(await focusApi.overload()); toastSaved('Перенесено', `${day.overload!.title} → ${day.overload!.label}`); })}>Перенести</button></>
               : ' Уберите задачу из тройки или сократите оценку.'}
           </div>
@@ -91,7 +92,7 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
               <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={working} onClick={() => void run(async () => setOverdue((await focusApi.overduePreview()).placements))}>Разложить по дням</button>
             ) : (
               <div className="fp-preview">
-                {overdue.length ? overdue.map((p) => <div key={p.taskId} className="fp-small">{p.title} → <b>{p.label}</b></div>) : <div className="dim fp-small">Свободных окон в ближайшие дни нет.</div>}
+                {overdue.length ? overdue.map((p) => <div key={p.taskId} className="fp-small"><TaskLink taskId={p.taskId}>{p.title}</TaskLink> → <b>{p.label}</b></div>) : <div className="dim fp-small">Свободных окон в ближайшие дни нет.</div>}
                 <div className="fp-acts">
                   {overdue.length > 0 && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={working} onClick={() => void run(async () => { await focusApi.overdueApply(overdue); setOverdue(null); toastSaved('Разложено по дням', 'сроки задач не менялись'); onReload(); })}>Применить</button>}
                   <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setOverdue(null)}>Отмена</button>
@@ -114,9 +115,9 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
         {why && (
           <div className="fp-why">
             {day.why.map((w) => (
-              <div key={w.rank}><b>#{w.rank} {w.title}</b><div className="dim fp-small">{[...w.reasons, w.deadline].join(' · ')}</div></div>
+              <div key={w.rank}><b>#{w.rank} <TaskLink taskId={w.taskId}>{w.title}</TaskLink></b><div className="dim fp-small">{[...w.reasons, w.deadline].join(' · ')}</div></div>
             ))}
-            {day.notIncluded.length > 0 && <div className="fp-small"><b>Не вошло в план:</b> {day.notIncluded.map((n) => `${n.title} — ${n.why}`).join('; ')}</div>}
+            {day.notIncluded.length > 0 && <div className="fp-small"><b>Не вошло в план:</b> {day.notIncluded.map((n, i) => <span key={i}>{i > 0 ? '; ' : ''}<TaskLink taskId={n.taskId}>{n.title}</TaskLink> — {n.why}</span>)}</div>}
           </div>
         )}
         {err && <div className="tv2-callout tv2-callout-danger" role="alert">{err}</div>}
@@ -177,7 +178,7 @@ export function Timeline({ slots, onMoved }: { slots: DaySlot[]; onMoved: () => 
             title={s.kind === 'task' ? 'Открыть задачу · перетащите на резерв, чтобы перенести' : s.kind === 'meeting' ? 'Открыть в календаре' : s.kind === 'reviews' ? 'Начать разбор решений' : undefined}>
             <b>{s.kind === 'reviews' ? `Проверки и решения` : s.title}</b>
             <span className="dim fp-small">
-              {s.kind === 'reviews' ? `${s.count} шт. · ${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`
+              {s.kind === 'reviews' ? perTasks(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000), s.count ?? 0)
                 : `${s.kind === 'task' ? 'глубокая работа · ' : ''}${s.estimated ? '≈ ' : ''}${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`}
             </span>
           </span>

@@ -18,8 +18,8 @@ export interface PlusDay {
   timeline: DaySlot[];
   brief: { yesterday: string | null; text: string };
   decisions: number; waitingReview: number;
-  why: { rank: number; title: string; reasons: string[]; deadline: string }[];
-  notIncluded: { title: string; why: string }[];
+  why: { rank: number; title: string; taskId?: string | null; reasons: string[]; deadline: string }[];
+  notIncluded: { title: string; taskId?: string | null; why: string }[];
   overload: { itemId: string; taskId: string | null; title: string; minutes: number; startsAt: string; endsAt: string; label: string } | null;
   overdue: { id: string; title: string; days: number; estimate_min: number | null; project_id: string }[];
   main: MainCard | null;
@@ -86,6 +86,15 @@ export const focusApi = {
 };
 
 export const hm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+/** #5073: «20 минут на 10 задач» — понятнее, чем «10 шт. · ≈ 20 мин». */
+export const perTasks = (min: number, n: number) => {
+  const m = Math.max(1, Math.round(min));
+  const word = (x: number, a: string, b: string, c: string) => { const t = x % 100; const u = x % 10; return t > 10 && t < 20 ? c : u === 1 ? a : u >= 2 && u <= 4 ? b : c; };
+  const time = m < 60 ? `${m} ${word(m, 'минута', 'минуты', 'минут')}` : dur(m);
+  return `${time} на ${n} ${word(n, 'задачу', 'задачи', 'задач')}`;
+};
+/** #5073: вместо «блок 15:55–16:55» — «Забронировано событие с 15:55». */
+export const bookedFrom = (iso: string) => `Забронировано событие с ${new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 export const dur = (min: number) => {
   const h = Math.floor(min / 60); const m = min % 60;
   return h && m ? `${h} ч ${m} мин` : h ? `${h} ч` : `${m} мин`;

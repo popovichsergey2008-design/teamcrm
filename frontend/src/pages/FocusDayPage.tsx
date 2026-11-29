@@ -23,6 +23,8 @@ import { DropdownMenu, MenuItem } from '../components/ui/dropdown-menu';
 import { CloseDayDialog } from './CloseDayDialog';
 import { TeamNow } from './TeamNow';
 import { MorningPlan } from './focus/MorningPlan';
+import { NoTasks } from './focus/NoTasks';
+import { TaskLink } from '../components/TaskLink';
 import { MainCard, ReviewsBlock } from './focus/MainCard';
 import { DecisionRun } from './focus/DecisionRun';
 import { DecisionListDialog, PassportDialog } from './pulse/Passport';
@@ -32,7 +34,7 @@ import { Replan } from './focus/Replan';
 import { Agreements } from './focus/Agreements';
 import { FirstDay } from './focus/FirstDay';
 import { HabitSettings, WeekCard } from './focus/Habit';
-import { dur, focusApi, PlusDay } from './focus/focus-api';
+import { bookedFrom, dur, focusApi, perTasks, PlusDay } from './focus/focus-api';
 import { useAuth } from '../state/auth';
 import { helloName } from '../lib/hello-name';
 import { feedback } from '../lib/feedback';
@@ -359,7 +361,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
         <article key={item.id} className={`fd-card${item.rank === 1 ? ' fd-mission' : ''}`} aria-label={`#${item.rank} Разбор решений`}>
           <div className="fd-card-top"><span className="fd-rank">#{item.rank} {RANK_LABEL[item.rank]}</span></div>
           <button type="button" className="fd-title" onClick={() => setRunOpen('inline')}>
-            <Icon name="check-circle" size={item.rank === 1 ? 18 : 15} /> Разобрать {take} {plural(take, 'проверку', 'проверки', 'проверок')} · ≈ {take * 2} мин
+            <Icon name="check-circle" size={item.rank === 1 ? 18 : 15} /> Разобрать {take} {plural(take, 'проверку', 'проверки', 'проверок')} · {perTasks(take * 2, take)}
           </button>
           <p className="fd-about fd-bundle-sub">Ждут вашего решения: {decisionCount} · самые старые первыми, по одной карточке</p>
           <div className="fd-actions">
@@ -442,7 +444,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
               {prio && <Badge tone={prio.tone}>{prio.label}</Badge>}
               {/* #4892, п. 8: тот же блок, что в календаре, — сдвинули там, видно здесь */}
               {item.calendarBlock && (
-                <Badge tone="outline" title="Время на задачу в календаре"><Icon name="calendar" size={11} />{new Date(item.calendarBlock.startsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}–{new Date(item.calendarBlock.endsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</Badge>
+                <Badge tone="outline" title={`Время на задачу в календаре: до ${new Date(item.calendarBlock.endsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}><Icon name="calendar" size={11} />{bookedFrom(item.calendarBlock.startsAt)}</Badge>
               )}
               {/* #4767: короткое решение / глубокая работа — по оценке задачи */}
               {item.status !== 'done' && <Badge tone="outline" title={size.minutes === null ? 'У задачи нет оценки — время фокуса выберите сами' : 'По оценке задачи'}>{size.label}</Badge>}
@@ -632,7 +634,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           <Icon name="video" size={16} />
           {one ? (
             <span>
-              На встрече «{h.title}» зафиксировано: <b>{one.title}</b>{due ? ` · ${due.label}` : ''}.
+              На встрече «{h.title}» зафиксировано: <b><TaskLink taskId={one.taskId}>{one.title}</TaskLink></b>{due ? ` · ${due.label}` : ''}.
               {h.suggestRank && <> QEVO AI считает это важнее вашего #{h.suggestRank}.</>}
             </span>
           ) : h.items.length > 1 ? (
@@ -665,7 +667,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           <ul className="fd-huddle-list">
             {h.items.map((c) => (
               <li key={c.key}>
-                <span>{c.title}{c.reasons[0] ? <span className="dim"> · {c.reasons.filter((r) => !r.startsWith('поручили')).slice(0, 1).join('')}</span> : null}</span>
+                <span><TaskLink taskId={c.taskId}>{c.title}</TaskLink>{c.reasons[0] ? <span className="dim"> · {c.reasons.filter((r) => !r.startsWith('поручили')).slice(0, 1).join('')}</span> : null}</span>
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => place({ key: c.key, kind: 'task', taskId: c.taskId, approvalId: null, title: c.title, projectName: null, score: c.score, reasons: c.reasons })}>
                   <Icon name="target" size={13} /> В фокус
                 </Button>
@@ -740,7 +742,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           </div>
           {doneInfo.next && (
             <div className="fp-acts">
-              <span>Дальше: <b>{doneInfo.next.title}</b></span>
+              <span>Дальше: <b><TaskLink taskId={doneInfo.next.taskId}>{doneInfo.next.title}</TaskLink></b></span>
               <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy} onClick={() => {
                 const it = top.find((i) => i.id === doneInfo.next!.itemId); setDoneInfo(null); if (it) void startFocus(it);
               }}><Icon name="play" size={13} /> Начать</button>
@@ -760,6 +762,12 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       {plus && <HabitSettings open={habitOpen} onClose={() => setHabitOpen(false)} workStart={plus.workStart} />}
 
       {/* #4891, п. 1–2: утро — бриф, ёмкость дня, таймлайн; принятый план — полоса и таймлайн остаются */}
+      {/* #5070: задач на человеке нет — сказать об этом и дать выбор ДО «Принять план» */}
+      {plus && top.length === 0 && !plus.firstDay && !plus.dayOff && (
+        <NoTasks day={plus} hasBacklog={day.backlogCount > 0}
+          onDay={(d) => { setPlus(d); void reload(); }}
+          onPick={() => { if (day.backlogCount > 0) setBacklogOpen('all'); else navigate({ section: 'tasks' }); }} />
+      )}
       {plus && (phase === 'morning' || proposed || plus.dayOff) && (
         <div className="fd-secondary">
           <MorningPlan day={plus} accepted={!proposed} busy={busy} onDay={(d) => { setPlus(d); void reload(); }}
@@ -815,7 +823,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           <div className="fd-critical-line">
             <Icon name="zap" size={16} />
             <span>
-              {briefOn ? <><b>Появилось важное изменение.</b> «{critical.title}» стала критичной — может заменить #{critical.replaceRank}.</>
+              {briefOn ? <><b>Появилось важное изменение.</b> «<TaskLink taskId={critical.taskId} projectId={critical.projectId}>{critical.title}</TaskLink>» стала критичной — может заменить #{critical.replaceRank}.</>
                 : <>Появилась новая критичная задача. Она может заменить #{critical.replaceRank}.</>}
             </span>
             {briefOn && (
@@ -827,7 +835,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           </div>
           {criticalOpen && (
             <div className="fd-critical-body">
-              <b>{critical.title}</b>
+              <b><TaskLink taskId={critical.taskId} projectId={critical.projectId}>{critical.title}</TaskLink></b>
               {critical.reasons.length > 0 && <ul className="fd-why">{critical.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
               <span className="fd-banner-acts">
                 <Button variant="primary" size="sm" disabled={busy} onClick={() => setAsking({ key: critical.key, rank: critical.replaceRank, mode: 'replace' })}>
@@ -847,7 +855,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
 
       {top.length === 0 && plus?.firstDay ? (
         <FirstDay day={plus} onDone={(d) => { setPlus(d); void reload(); }} />
-      ) : top.length === 0 ? (
+      ) : top.length === 0 && plus && !plus.dayOff ? null : top.length === 0 ? (
         <EmptyState
           icon="target"
           title="На сегодня критичных задач нет"
@@ -935,13 +943,14 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
                 request<WaitingTask[]>('GET', '/focus/today/waiting-review').then(setReviewList).catch(() => setReviewList([]));
               }
             }}>
-            <Icon name="check-circle" size={15} /> Ждут проверки: <b>{day.waitingReview}</b>
+            {/* #5076: однозначно — это задачи НА ВАС, сданные вами; проверяет постановщик */}
+            <Icon name="check-circle" size={15} /> Задачи, поставленные на вас, ждут проверки: <b>{day.waitingReview}</b>
             <span className="dim"> — работа сдана, срок за вами не числится</span>
             <span className="dim" style={{ marginLeft: 'auto' }}>{reviewOpen ? 'Свернуть' : 'Развернуть'}</span>
             <Icon name={reviewOpen ? 'chevron-up' : 'chevron-down'} size={14} />
           </button>
           {reviewOpen && (
-            <section className="fd-backlog fd-secondary" aria-label="Ждут проверки">
+            <section className="fd-backlog fd-secondary" aria-label="Задачи, поставленные на вас, ждут проверки">
               {reviewList === null ? <SkeletonList rows={3} />
                 : !reviewList.length ? <div className="dim">Список не загрузился — откройте доску проекта.</div>
                 : reviewList.map((t) => (

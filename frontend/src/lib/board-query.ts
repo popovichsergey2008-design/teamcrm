@@ -47,8 +47,8 @@ function legacy(): BoardQuery {
   const q: BoardQuery = { ...DEFAULT_QUERY, roles: [...ALL_ROLES] };
   try {
     const mode = localStorage.getItem('teamcrm.boardMine2');
-    if (mode === 'off') q.scope = 'all';
-    else if (mode && ALL_ROLES.includes(mode as TaskView)) q.roles = [mode as TaskView];
+    // #5071: старое «off» больше не переводит доску во «Все задачи» — старт всегда с «Моих»
+    if (mode && ALL_ROLES.includes(mode as TaskView)) q.roles = [mode as TaskView];
     q.hideDone = localStorage.getItem('teamcrm.boardInWork') === '1';
   } catch { /* нет хранилища — умолчания */ }
   return q;
@@ -60,7 +60,12 @@ export function loadQuery(tenantId: string | undefined, userId: string | undefin
     const raw = localStorage.getItem(key(tenantId, userId, projectId));
     if (!raw) return legacy();
     const s = JSON.parse(raw) as Partial<BoardQuery>;
-    return normalize({ ...DEFAULT_QUERY, ...s, search: '' });
+    /*
+      #5071: доска открывается с «Моих задач» всегда. Раньше запоминался и режим: один раз
+      нажал «Все задачи» — и на этой доске «Мои» больше не стартовали. Роли, «в работе» и
+      фильтры по-прежнему помнятся.
+    */
+    return normalize({ ...DEFAULT_QUERY, ...s, scope: 'mine', search: '' });
   } catch {
     return legacy();
   }
