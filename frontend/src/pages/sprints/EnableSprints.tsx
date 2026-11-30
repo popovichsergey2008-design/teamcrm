@@ -37,6 +37,13 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
   const [auto, setAuto] = useState(true);
   const [carry, setCarry] = useState<'next' | 'backlog' | 'ask'>('next');
   const [planner, setPlanner] = useState(users[0]?.id ?? '');
+  // #5078: в полном режиме Scrum настраивается сразу — оценки, роли, стендап
+  const [scrumOn, setScrumOn] = useState(full);
+  const [estimate, setEstimate] = useState<'points' | 'hours' | 'none'>('points');
+  const [po, setPo] = useState('');
+  const [sm, setSm] = useState('');
+  const [standupTime, setStandupTime] = useState('10:00');
+  const [channel, setChannel] = useState<'chat' | 'telegram'>('chat');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const n = useMemo(() => nextWeekNumber(dow), [dow]);
@@ -48,14 +55,15 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
       const r = await sprintsApi.enable({
         ...(kind === 'team' ? { team: { title: teamTitle.trim() || 'Команда', projectIds: teamProjects } } : { projectId }),
         durationWeeks: weeks, startDow: dow, startTime: time, nameTemplate: template, autoCreate: auto, carryOver: carry,
-        plannerUserId: planner || null, ...(full && kind === 'project' ? { scrum: true } : {}),
+        plannerUserId: planner || null,
+        ...(full && scrumOn ? { scrum: true, estimateMode: estimate, productOwnerId: po || null, scrumMasterId: sm || planner || null, standupTime, standupChannel: channel } : {}),
       });
       onEnabled(r.space.id, r.sprintId);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось включить'); } finally { setBusy(false); }
   };
   return (
     <section className="spr-card" style={{ maxWidth: 1040 }}>
-      <h2 style={{ margin: '0 0 6px' }}>{kind === 'team' ? 'Спринт команды по нескольким проектам' : 'Включить спринты для проекта'}</h2>
+      <h2 style={{ margin: '0 0 6px' }}>{kind === 'team' ? 'Спринт команды по нескольким проектам' : full ? 'Включить Scrum для проекта' : 'Включить спринты для проекта'}</h2>
       <p className="dim" style={{ marginTop: 0 }}>Доска проекта не меняется. Спринты ведутся здесь, в задаче появится только поле «Спринт».</p>
       <div className="spr-form">
         {full && (<>
@@ -105,6 +113,26 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
           <Select ariaLabel="Кто отвечает за планирование" value={planner} onValueChange={setPlanner} options={users.map((u) => ({ value: u.id, label: u.name }))} />
           <span className="dim">получит напоминание в {remind}</span>
         </div>
+        {full && (<>
+          <label>Режим Scrum</label>
+          <label className="spr-inline"><input type="checkbox" checked={scrumOn} onChange={(e) => setScrumOn(e.target.checked)} /> <b>{scrumOn ? 'включён' : 'выключен'}</b> <span className="dim">оценка, роли, стендап и обзор</span></label>
+          {scrumOn && (<>
+            <label>Оценка задач</label>
+            <div className="spr-seg" role="group" aria-label="Оценка задач">
+              {(['points', 'hours', 'none'] as const).map((k) => <button key={k} type="button" aria-pressed={estimate === k} onClick={() => setEstimate(k)}>{{ points: 'Story points', hours: 'Часы', none: 'Без оценки' }[k]}</button>)}
+            </div>
+            {estimate === 'points' && (<><label>Шкала</label><div className="spr-inline"><span className="spr-pill">1 · 2 · 3 · 5 · 8 · 13</span><span className="dim">меняется в ⚙ настройках</span></div></>)}
+            <label>Владелец продукта</label>
+            <div className="spr-inline"><Select ariaLabel="Владелец продукта" value={po} onValueChange={setPo} options={[{ value: '', label: 'не выбран' }, ...users.map((u) => ({ value: u.id, label: u.name }))]} /><span className="dim">ведёт порядок бэклога</span></div>
+            <label>Скрам-мастер</label>
+            <div className="spr-inline"><Select ariaLabel="Скрам-мастер" value={sm} onValueChange={setSm} options={[{ value: '', label: 'ответственный за планирование' }, ...users.map((u) => ({ value: u.id, label: u.name }))]} /><span className="dim">видит препятствия со стендапа</span></div>
+            <label>Ежедневный стендап</label>
+            <div className="spr-inline">
+              <input className="input" type="time" value={standupTime} onChange={(e) => setStandupTime(e.target.value)} style={{ width: 110 }} aria-label="Время стендапа" /> <span className="dim">пн–пт</span>
+              <div className="spr-seg" role="group"><button type="button" aria-pressed={channel === 'chat'} onClick={() => setChannel('chat')}>Чат проекта</button><button type="button" aria-pressed={channel === 'telegram'} onClick={() => setChannel('telegram')}>Telegram</button></div>
+            </div>
+          </>)}
+        </>)}
       </div>
       {err && <div className="error-text" style={{ marginTop: 10 }}>{err}</div>}
       <div className="spr-inline" style={{ marginTop: 16 }}>

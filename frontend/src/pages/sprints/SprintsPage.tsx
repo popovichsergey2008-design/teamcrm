@@ -111,22 +111,34 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
   };
 
   const title = full ? 'Scrum' : 'Спринты';
+  /*
+    #5078: «Спринты» и «Scrum» — разные режимы, и это видно сразу: своя шапка, свой цвет и
+    строка «что входит», даже пока спринты нигде не включены.
+  */
+  const modeLine = full
+    ? <div className="spr-mode"><span className="spr-mode-badge">Полный режим</span> Оценка задач в очках · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity · спринт команды по нескольким проектам</div>
+    : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги — без оценок и ролей</div>;
   const crumbs = (
     <div className="spr-crumbs">
       <button type="button" onClick={() => navigate({ section: 'projects' })}>Проекты и Задачи</button> / {title}
     </div>
   );
 
-  if (spaces === null) return <div className="spr">{crumbs}<h1 style={{ margin: 0 }}>{title}</h1><div className="dim">Загрузка…</div></div>;
+  if (spaces === null) return <div className={`spr${full ? ' spr-full' : ''}`}>{crumbs}<h1 style={{ margin: 0 }}>{title}</h1>{modeLine}<div className="dim">Загрузка…</div></div>;
 
   // нет ни одного проекта со спринтами — экран включения (п. 0)
   if (!spaces.length || dialog === 'enable') {
     return (
-      <div className="spr">
+      <div className={`spr${full ? ' spr-full' : ''}`}>
         {crumbs}
         <div className="spr-head"><h1>{title}</h1>
-          {!full && <div className="spr-head-right"><button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'scrum' })}>Перейти на полный спринт</button></div>}
+          <div className="spr-head-right">
+            {full
+              ? <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'sprints' })}>Упрощённый спринт</button>
+              : <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'scrum' })}>Перейти на полный спринт</button>}
+          </div>
         </div>
+        {modeLine}
         {err && <div className="error-text">{err}</div>}
         {(full ? projects : enableable).length || full ? (
           <EnableSprints projects={full ? projects : enableable} users={users} full={full} onEnabled={(s, sp) => void afterEnable(s, sp)}
@@ -142,7 +154,7 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
     : null;
 
   return (
-    <div className="spr">
+    <div className={`spr${full ? ' spr-full' : ''}`}>
       {crumbs}
       <div className="spr-head">
         <h1>{title}</h1>
@@ -159,6 +171,7 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
           <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={!d || d.sprint.status === 'closed'} onClick={() => void plusTask()}>+ Задача</button>
         </div>
       </div>
+      {modeLine}
       <div className="spr-tabs" role="tablist" aria-label="Вкладки спринта">
         {TABS.map((t) => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => pickTab(t.key)}>{t.label}</button>)}
       </div>
