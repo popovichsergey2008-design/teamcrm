@@ -1,4 +1,4 @@
-import { meetingPlans, parseModelJson, validateMeetingAnalysis } from './meeting-schema';
+import { meetingPlans, parseDeadline, parseModelJson, tzOf, validateMeetingAnalysis } from './meeting-schema';
 
 describe('Встречи: валидация разбора LLM', () => {
   const ok = {
@@ -59,8 +59,8 @@ describe('#4749: договорённости о следующей встреч
       { title: 'Время словами', date: '2026-11-07', time: 'утром' },
       { title: '', date: '2026-11-07', time: '10:00' },
     ])).toEqual([
-      { title: 'Созвон по сайту', date: '2026-11-06', time: '09:30', participants: ['Глеб Ковалёв'], durationMinutes: null, quote: 'созвонимся в пятницу в полдесятого', sec: 723 },
-      { title: 'Время словами', date: '2026-11-07', time: null, participants: [], durationMinutes: null, quote: null, sec: null },
+      { title: 'Созвон по сайту', date: '2026-11-06', time: '09:30', participants: ['Глеб Ковалёв'], durationMinutes: null, quote: 'созвонимся в пятницу в полдесятого', sec: 723, tz: null },
+      { title: 'Время словами', date: '2026-11-07', time: null, participants: [], durationMinutes: null, quote: null, sec: null, tz: null },
     ]);
     expect(meetingPlans([{ title: 'X', date: '2026-11-07', time: '25:00' }])[0].time).toBeNull();
     expect(meetingPlans('мусор')).toEqual([]);
@@ -92,5 +92,19 @@ describe('26.11: ответ модели оборван потолком дли�
     expect(parseModelJson('Вот разбор:\n```json\n{"summary":"x","tasks":[]}\n```\nГотово')).toEqual({ summary: 'x', tasks: [] });
     expect(parseModelJson('не знаю')).toBeNull();
     expect(parseModelJson('{"summary":')).toBeNull();
+  });
+});
+
+describe('#5090: срок и время встречи — с поясом', () => {
+  it('время из речи сохраняется в названном поясе, только дата — 18:00 по поясу компании', () => {
+    expect(parseDeadline('2026-12-03T15:00', 'Asia/Omsk', 'Europe/Moscow')).toBe('2026-12-03T12:00:00.000Z');
+    expect(parseDeadline('2026-12-03T15:00', 'Europe/Moscow')).toBe('2026-12-03T12:00:00.000Z');
+    expect(parseDeadline('2026-12-03', 'Europe/Moscow')).toBe('2026-12-03T15:00:00.000Z');
+    expect(parseDeadline('2026-12-03T15:00+03:00', 'Asia/Omsk')).toBe('2026-12-03T12:00:00.000Z');
+    expect(parseDeadline('мусор')).toBeNull();
+  });
+  it('пояс встречи берётся из ответа, мусор отбрасывается', () => {
+    expect(meetingPlans([{ title: 'Проверка макета', date: '2026-12-04', time: '10:00', tz: 'Europe/Moscow' }])[0].tz).toBe('Europe/Moscow');
+    expect(tzOf('Луна/База')).toBeNull();
   });
 });

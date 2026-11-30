@@ -423,10 +423,33 @@ export class ChatTaskDraftService {
     }));
 
     const around = await this.repo.contextText(tenantId, String(draft.message_id));
-    const text = String(src.text ?? '').trim();
+    let text = String(src.text ?? '').trim();
+    /*
+      30.11.2026 (#5091): скриншоты ИИ не читал — сообщение «Screenshot_1.png» превращалось в
+      задачу с именем файла вместо сути. Теперь: (1) подписи у скриншотов нет — берём
+      предыдущее сообщение того же автора за 10 минут (голосовое или текст: «вот смотри» +
+      картинки); (2) картинки (до трёх) уходят модели, она описывает, что на них, — это
+      идёт в разбор вместе с текстом.
+    */
+    const images = files.filter((f) => /^image\/(png|jpe?g|webp|gif)$/i.test(String(f.mime ?? '')));
+    let caption = '';
+    if (images.length && (text.length < 3 || /^[\w\s.-]+\.(png|jpe?g|webp|gif)$/i.test(text))) {
+      const prev = await this.db.one<{ body: string | null; transcript: string | null }>(
+        `SELECT p.body, p.transcript FROM chat_messages m JOIN chat_messages p
+            ON p.chat_id = m.chat_id AND p.author_id = m.author_id AND p.id < m.id AND p.deleted_at IS NULL
+           AND p.created_at > m.created_at - interval '10 minutes'
+         WHERE m.tenant_id = $1 AND m.id = $2 ORDER BY p.id DESC LIMIT 1`, [tenantId, String(draft.message_id)]).catch(() => null);
+      caption = String((prev?.body && !bodyless(prev.body) ? prev.body : prev?.transcript) ?? '').trim().slice(0, 3000);
+      if (caption) text = caption;
+    }
+    let seen = '';
+    if (images.length) seen = await this.readScreens(tenantId, images.slice(0, 3).map((f) => f.fileId), text).catch((e) => {
+      this.log.warn(`скриншоты черновика ${draft.id}: ${(e as Error).message}`); return '';
+    });
     // Скриншот без единого слова — обычное дело: «вот что сломалось». Тогда за фразу
     // берём имя файла, а картинка всё равно уедет в задачу вложением.
-    const base = text.length >= 3 ? text : String(src.fileNameFallback ?? 'Разобраться со скриншотом');
+    const base = text.length >= 3 && !/^[\w\s.-]+\.(png|jpe?g|webp|gif)$/i.test(text) ? text
+      : seen ? seen.split(/(?<=[.!?])\s/)[0].slice(0, 200) : String(src.fileNameFallback ?? 'Разобраться со скриншотом');
     const context = [around?.root_body, around?.reply_body]
       .map((x) => String(x ?? '').trim())
       .filter((x) => x && x !== base)
@@ -444,6 +467,7 @@ export class ChatTaskDraftService {
       : '';
     const forParse = [
       base,
+      seen ? `(на приложенных скриншотах: ${seen.slice(0, 1500)})` : '',
       context ? `(это ответ на сообщение — только чтобы понять, о чём речь: ${context.slice(0, 400)})` : '',
       before ? `(контекст переписки — только чтобы понять ссылки «это», «там же»; из него в задачу ничего не добавлять: ${before.slice(0, 600)})` : '',
     ].filter(Boolean).join('\n');
@@ -486,7 +510,7 @@ export class ChatTaskDraftService {
       patch = {
         title: String(t.title ?? base).slice(0, 255),
         // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
-        description: withSource(String(t.description ?? ''), base),
+        description: withSource([String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
         projectId,
         deadline: /^\d{4}-\d{2}-\d{2}$/.test(String(t.deadline ?? '')) ? String(t.deadline) : null,
         priority: String(t.priority ?? 'normal'),
@@ -540,6 +564,27 @@ export class ChatTaskDraftService {
       status: patch.projectId ? 'ready' : 'needs_clarification',
     });
     return updated ?? draft;
+  }
+
+  /** #5091: что на скриншотах — коротко и по делу, для постановки задачи. */
+  private async readScreens(tenantId: string, fileIds: string[], text: string): Promise<string> {
+    const images: { mime: string; base64: string }[] = [];
+    for (const id of fileIds) {
+      const meta = await this.files.meta(tenantId, id).catch(() => null) as { content_type?: string; size_bytes?: string | number } | null;
+      if (!meta || Number(meta.size_bytes ?? 0) > 6 * 1024 * 1024) continue;
+      const { stream } = await this.files.getForDownload(tenantId, id);
+      const chunks: Buffer[] = [];
+      for await (const c of stream as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+      const mime = String(meta.content_type ?? 'image/png');
+      images.push({ mime: mime === 'image/jpg' ? 'image/jpeg' : mime, base64: Buffer.concat(chunks).toString('base64') });
+    }
+    if (!images.length) return '';
+    const raw = await this.ai.generate(tenantId,
+      'Ты помогаешь поставить задачу по скриншотам из рабочего чата. Опиши, что на них важно для задачи: что за экран, ' +
+      'какая ошибка или расхождение, какие цифры, даты, тексты и места отмечены (стрелками, рамками). 2–5 предложений, ' +
+      'по-русски, без вступлений. Если есть подпись автора — опирайся на неё.',
+      `Подпись автора: ${text || 'нет'}`, 'chat_task_screens', { maxTokens: 600, timeoutMs: 60_000, images });
+    return String(raw ?? '').trim().slice(0, 2000);
   }
 
   /**

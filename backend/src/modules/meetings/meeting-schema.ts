@@ -1,3 +1,4 @@
+import { zonedToUtc } from '../tasks/recurrence';
 /**
  * Контракт разбора встречи. Вывод LLM НЕ является авторитетом: всё, что не проходит
  * проверку, отбрасывается, а не «чинится» догадками. Лучше показать человеку три
@@ -44,6 +45,8 @@ export interface MeetingPlan {
   durationMinutes: number | null;
   quote: string | null;
   sec: number | null;
+  /** #5090: названный пояс («10:00 по Москве» → Europe/Moscow); null — пояс компании. */
+  tz?: string | null;
 }
 
 export interface MeetingAnalysis {
@@ -95,10 +98,31 @@ function sourcedList(v: unknown, max: number, limit = 15): SourcedText[] {
 const CONFIDENCE = new Set(['high', 'medium', 'low']);
 
 /** ISO-дата без времени или с ним; мусор и прошлое-«вчера» отбрасываем. */
-function parseDeadline(v: unknown): string | null {
+/** Часовой пояс IANA или null («Europe/Moscow»; мусор отбрасываем). */
+export function tzOf(v: unknown): string | null {
+  const s = str(v, 60);
+  if (!s || !/^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/.test(s)) return null;
+  try { new Intl.DateTimeFormat('ru-RU', { timeZone: s }); return s; } catch { return null; }
+}
+
+/**
+ * Срок задачи. 30.11.2026 (#5090): «к 3 декабря, 15:00 по Москве» сохранялось как 3 декабря
+ * 18:00 UTC — время терялось (модели разрешали только дату), а «18:00» считалось по UTC.
+ * У человека в UTC+6 это выглядело как «4 декабря, 00:00». Теперь: прозвучало время — оно,
+ * в названном поясе («по Москве») или в поясе компании; только дата — 18:00 по поясу компании.
+ */
+export function parseDeadline(v: unknown, tz = 'Europe/Moscow', named?: unknown): string | null {
   const s = str(v, 40);
   if (!s) return null;
-  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T18:00:00` : s);
+  const zone = tzOf(named) ?? tz;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?$/.exec(s);
+  if (m) {
+    const at = m[4] ? `${m[4].padStart(2, '0')}:${m[5]}` : '18:00';
+    if (Number(at.slice(0, 2)) > 23 || Number(at.slice(3)) > 59) return null;
+    const d = zonedToUtc(Number(m[1]), Number(m[2]), Number(m[3]), at, zone);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const d = new Date(s); // со смещением: 2026-12-03T15:00+03:00
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
@@ -122,6 +146,7 @@ export function meetingPlans(v: unknown, limit = 5): MeetingPlan[] {
       durationMinutes: Number.isFinite(dur) && dur >= 10 && dur <= 480 ? Math.round(dur) : null,
       quote: str(rec.quote, 500),
       sec: parseStamp(rec.at ?? rec.sec),
+      tz: tzOf(rec.tz),
     });
     if (out.length >= limit) break;
   }
@@ -187,7 +212,7 @@ function repairTruncated(s: string): unknown {
   return null;
 }
 
-export function validateMeetingAnalysis(raw: unknown): { value: MeetingAnalysis | null; errors: string[] } {
+export function validateMeetingAnalysis(raw: unknown, opts: { tz?: string } = {}): { value: MeetingAnalysis | null; errors: string[] } {
   const errors: string[] = [];
   if (!raw || typeof raw !== 'object') return { value: null, errors: ['ответ модели не является объектом'] };
   const o = raw as Record<string, unknown>;
@@ -212,7 +237,7 @@ export function validateMeetingAnalysis(raw: unknown): { value: MeetingAnalysis 
       authorHint: str(rec.author ?? rec.authorHint, 120),
       projectHint: str(rec.project ?? rec.projectHint, 120),
       columnHint: str(rec.column ?? rec.columnHint, 120),
-      deadline: parseDeadline(rec.deadline),
+      deadline: parseDeadline(rec.deadline, opts.tz ?? 'Europe/Moscow', rec.deadline_tz ?? rec.tz),
       quote: str(rec.quote, 500),
       sec: parseStamp(rec.at ?? rec.sec),
       confidence: CONFIDENCE.has(String(rec.confidence)) ? rec.confidence as 'high' | 'medium' | 'low' : null,
@@ -237,15 +262,20 @@ export const MEETING_PROMPT =
   '"questions":[{"text":"вопрос, который не решили или нужно уточнить","at":"мм:сс"}],' +
   '"tasks":[{"title":"что сделать","description":"детали","assignee":"имя исполнителя или null",' +
   '"author":"кто поручил или null","project":"проект или null","column":"колонка или null",' +
-  '"deadline":"YYYY-MM-DD или null","urgent":false,"confidence":"high|medium|low",' +
+  '"deadline":"YYYY-MM-DD или YYYY-MM-DDTHH:MM, если время прозвучало, или null","deadline_tz":"часовой пояс IANA, если назван, иначе null","urgent":false,"confidence":"high|medium|low",' +
   '"at":"мм:сс","quote":"дословная цитата из стенограммы, породившая задачу"}],' +
-  '"meetings":[{"title":"о чём следующая встреча","date":"YYYY-MM-DD","time":"ЧЧ:ММ или null",' +
+  '"meetings":[{"title":"о чём следующая встреча","date":"YYYY-MM-DD","time":"ЧЧ:ММ или null","tz":"часовой пояс IANA, если назван, иначе null",' +
   '"duration_minutes":null,"participants":["полные имена из списка сотрудников"],"at":"мм:сс","quote":"дословная цитата"}]}\n' +
   // #4749: договорились о следующей встрече — агент ставит её в календарь сам
   'meetings — только ДОГОВОРЁННОСТЬ о следующей встрече или созвоне («созвонимся в четверг в 15:00», ' +
   '«встречаемся завтра в 10»), а не «надо бы как-нибудь обсудить». Дату считай от даты встречи. ' +
   'time — только если время прозвучало, иначе null. participants — кого назвали поимённо; ' +
   'договорились «все», «командой» — пустой список. Договорённости не было — пустой массив.\n' +
+  // #5090: «проверку макета проведём 4 декабря в 10:00» — это встреча, а не только решение
+  'Встречей считай и договорённость провести проверку, демо, обзор, планёрку, разбор в конкретный день — ' +
+  'даже если это же записано в решения. ' +
+  'Часовой пояс: «по Москве», «мск» → Europe/Moscow; «по Самаре» → Europe/Samara; не назван — null. ' +
+  'Время пиши так, как его назвали, без пересчёта в другой пояс.\n' +
   // Источник у каждого пункта (ТЗ-22): человек проверяет решение, переходя к секунде записи.
   'В "at" пиши метку реплики [мм:сс] из стенограммы, где это прозвучало. Не нашёл — null.\n' +
   'confidence — насколько уверен в исполнителе: high — назван прямо, medium — понятно по контексту, low — догадка. ' +

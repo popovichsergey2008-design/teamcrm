@@ -875,7 +875,7 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANA
     if (answer.degraded) { await quick; throw new AiUnavailableError(); }
     const raw = answer.text;
     const parsed = parseModelJson(raw);
-    const { value, errors } = validateMeetingAnalysis(parsed);
+    const { value, errors } = validateMeetingAnalysis(parsed, { tz: await this.repo.timezoneOf(tenantId).catch(() => 'Europe/Moscow') });
     if (errors.length) this.log.warn(`meeting ${meetingId}: разбор с замечаниями — ${errors.join('; ')}`);
     const quickSummary = await quick;
     if (!value) {
@@ -1006,14 +1006,15 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANA
       try {
         if (!p.time) continue;
         const [y, m, d] = p.date.split('-').map(Number);
-        const start = zonedToUtc(y, m, d, p.time, tz);
+        const start = zonedToUtc(y, m, d, p.time, p.tz ?? tz);
         if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) continue;
         const named = [...new Set(p.participants.map((n) => matchTeamMember(team, n)).filter((x): x is string => !!x))];
         const people = named.length >= 2 ? named : [...new Set([...named, ...audience])];
         const proposer = speakerAt(replies, p.sec, p.quote).speakerUserId;
         const organizer = (proposer && people.includes(String(proposer)) ? String(proposer) : null)
           ?? (meeting?.created_by ? String(meeting.created_by) : null) ?? people[0] ?? null;
-        if (!organizer || new Set([organizer, ...people]).size < 2) continue;
+        // #5090: на тестовом созвоне был один человек — встреча всё равно должна встать ему в календарь
+        if (!organizer) continue;
         if (await this.repo.hasEventAt(tenantId, organizer, start)) continue;
         const end = new Date(start.getTime() + (p.durationMinutes ?? 30) * 60_000);
         await this.db.query(
