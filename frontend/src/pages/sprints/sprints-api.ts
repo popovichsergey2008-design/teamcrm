@@ -4,7 +4,7 @@ import { api, request } from '../../lib/api';
 export interface Space {
   id: string; kind: 'project' | 'team'; projectId: string | null; title: string; projectIds: string[];
   durationWeeks: 1 | 2; startDow: number; startTime: string; nameTemplate: string; autoCreate: boolean;
-  carryOver: 'next' | 'backlog' | 'ask'; plannerUserId: string | null; scrum: boolean; estimateMode: 'points' | 'hours' | 'none';
+  carryOver: 'next' | 'backlog' | 'ask'; plannerUserId: string | null; names?: Record<string, string>; scrum: boolean; estimateMode: 'points' | 'hours' | 'none';
   scale: number[]; productOwnerId: string | null; scrumMasterId: string | null; standupEnabled: boolean; standupTime: string;
   standupDays: number[]; standupChannel: 'chat' | 'telegram'; reviewEnabled: boolean; reviewTime: string; retroEnabled: boolean; retroTime: string;
 }
@@ -20,9 +20,9 @@ export interface SprintDetail {
     reviewNotes: string | null; retro: Retro | null; summary: Record<string, number> | null; daysLeft: number; started: boolean };
   keyResults: { id: string; title: string; ownerId: string | null; ownerName: string | null; done: boolean }[];
   tasks: SprintTask[]; backlog: SprintTask[];
-  load: { userId: string; name: string; planned: number; capacity: number; tone: 'ok' | 'full' | 'over'; over: number }[];
+  load: { userId: string; name: string; planned: number; capacity: number | null; tone: 'ok' | 'full' | 'over'; over: number }[];
   progress: { done: number; total: number; unit: 'tasks' | 'points' };
-  plan: number; teamTempo: number; velocity: number | null;
+  plan: number | null; teamTempo: number; velocity: number | null;
   columns: { id: string; name: string; stage: string | null }[];
   canManage: boolean; isProductOwner: boolean;
 }
@@ -43,8 +43,18 @@ export interface Standup {
   impediments: { id: string; text: string; status: string; name: string | null; taskId: string | null; userId: string | null }[];
 }
 export interface ForTask {
-  enabled: boolean; spaceId?: string; sprintId?: string | null; options?: { id: string; name: string; startsOn: string; endsOn: string; current: boolean }[];
+  enabled: boolean; spaceId?: string; sprintId?: string | null; options?: { id: string; name: string; startsOn: string; endsOn: string; current: boolean; started?: boolean }[];
   scrum?: boolean; estimateMode?: string; scale?: number[]; points?: number | null;
+}
+
+/** «осталось N дней» / «начнётся через N дней» / «завершён» — одна подпись на все экраны (баг 13). */
+export function sprintWhen(d: { sprint: { status: string; started: boolean; daysLeft: number; startsOn: string } }): string {
+  if (d.sprint.status === 'closed') return 'завершён';
+  if (!d.sprint.started) {
+    const n = Math.max(1, Math.round((new Date(`${d.sprint.startsOn}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000));
+    return `начнётся через ${n} ${plural(n, 'день', 'дня', 'дней')}`;
+  }
+  return `осталось ${d.sprint.daysLeft} ${plural(d.sprint.daysLeft, 'день', 'дня', 'дней')}`;
 }
 
 export const sprintsApi = {

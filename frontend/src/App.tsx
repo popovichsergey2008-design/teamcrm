@@ -871,7 +871,7 @@ export function App() {
             {!route.projectId && (route.view === 'sprints' || route.view === 'scrum') ? (
               <div className="pane-fill" style={{ overflow: 'auto' }}>
                 <Suspense fallback={null}>
-                  <SprintsPage key={route.view} full={route.view === 'scrum'} onOpenTask={(projectId, taskId) => navigate({ section: 'projects', projectId, taskId })} />
+                  <SprintsPage key="sprints" onOpenTask={(projectId, taskId) => navigate({ section: 'projects', projectId, taskId })} />
                 </Suspense>
               </div>
             ) : !route.projectId && (

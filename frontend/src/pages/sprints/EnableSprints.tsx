@@ -27,10 +27,12 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
   onEnabled: (spaceId: string, sprintId: string) => void; onCancel?: () => void;
 }) {
   const [kind, setKind] = useState<'project' | 'team'>('project');
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
+  // п. 0: проект не выбран заранее — иначе включали спринты в чужом проекте
+  const [projectId, setProjectId] = useState('');
+  const [goal, setGoal] = useState('');
   const [teamTitle, setTeamTitle] = useState('Команда: ');
   const [teamProjects, setTeamProjects] = useState<string[]>([]);
-  const [weeks, setWeeks] = useState<1 | 2>(full ? 2 : 1);
+  const [weeks, setWeeks] = useState<1 | 2>(1);
   const [dow, setDow] = useState(1);
   const [time, setTime] = useState('10:00');
   const [template, setTemplate] = useState('Спринт {номер недели}');
@@ -38,7 +40,7 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
   const [carry, setCarry] = useState<'next' | 'backlog' | 'ask'>('next');
   const [planner, setPlanner] = useState(users[0]?.id ?? '');
   // #5078: в полном режиме Scrum настраивается сразу — оценки, роли, стендап
-  const [scrumOn, setScrumOn] = useState(full);
+  const [scrumOn, setScrumOn] = useState(false);
   const [estimate, setEstimate] = useState<'points' | 'hours' | 'none'>('points');
   const [po, setPo] = useState('');
   const [sm, setSm] = useState('');
@@ -55,7 +57,7 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
       const r = await sprintsApi.enable({
         ...(kind === 'team' ? { team: { title: teamTitle.trim() || 'Команда', projectIds: teamProjects } } : { projectId }),
         durationWeeks: weeks, startDow: dow, startTime: time, nameTemplate: template, autoCreate: auto, carryOver: carry,
-        plannerUserId: planner || null,
+        plannerUserId: planner || null, firstGoal: goal.trim() || undefined,
         ...(full && scrumOn ? { scrum: true, estimateMode: estimate, productOwnerId: po || null, scrumMasterId: sm || planner || null, standupTime, standupChannel: channel } : {}),
       });
       onEnabled(r.space.id, r.sprintId);
@@ -63,8 +65,8 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
   };
   return (
     <section className="spr-card" style={{ maxWidth: 1040 }}>
-      <h2 style={{ margin: '0 0 6px' }}>{kind === 'team' ? 'Спринт команды по нескольким проектам' : full ? 'Включить Scrum для проекта' : 'Включить спринты для проекта'}</h2>
-      <p className="dim" style={{ marginTop: 0 }}>Доска проекта не меняется. Спринты ведутся здесь, в задаче появится только поле «Спринт».</p>
+      <h2 style={{ margin: '0 0 6px' }}>{kind === 'team' ? 'Спринт команды по нескольким проектам' : 'Включить спринты для проекта'}</h2>
+      <p className="dim" style={{ marginTop: 0 }}>Доска проекта не меняется. Спринты ведутся здесь, в задаче появится поле «Спринт»{scrumOn && estimate !== 'none' ? ' и «Оценка»' : ''}.</p>
       <div className="spr-form">
         {full && (<>
           <label>Что планируем</label>
@@ -88,6 +90,8 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
             ))}
           </div>
         </>)}
+        <label>Цель первого спринта</label>
+        <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={300} placeholder="Например: запустить лендинг" aria-label="Цель первого спринта" />
         <label>Длительность</label>
         <div className="spr-seg" role="group" aria-label="Длительность">
           <button type="button" aria-pressed={weeks === 1} onClick={() => setWeeks(1)}>1 неделя</button>
@@ -115,7 +119,7 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
         </div>
         {full && (<>
           <label>Режим Scrum</label>
-          <label className="spr-inline"><input type="checkbox" checked={scrumOn} onChange={(e) => setScrumOn(e.target.checked)} /> <b>{scrumOn ? 'включён' : 'выключен'}</b> <span className="dim">оценка, роли, стендап и обзор</span></label>
+          <label className="spr-inline"><input type="checkbox" checked={scrumOn} onChange={(e) => { setScrumOn(e.target.checked); if (e.target.checked) setWeeks(2); }} /> <b>{scrumOn ? 'включён' : 'выключен'}</b> <span className="dim">оценка, роли, стендап и обзор</span></label>
           {scrumOn && (<>
             <label>Оценка задач</label>
             <div className="spr-seg" role="group" aria-label="Оценка задач">

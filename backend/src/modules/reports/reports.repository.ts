@@ -107,13 +107,17 @@ export class ReportsRepository {
   /** #5079: спринты проектов, идущие в периоде, — «Спринт 48: сделано 8 из 14». */
   sprintLines(tenantId: string, projectId: string | null, from: string, to: string) {
     return this.db.many<{ project: string; name: string; done: number; total: number }>(
+      // 30.11 (баг 1): у завершённого спринта незавершённое уже перенесено — «2 из 2»; берём итог спринта
       `SELECT COALESCE(p.name, ss.title, 'Команда') AS project, s.name,
-              count(t.id) FILTER (WHERE t.closed_at IS NOT NULL)::int AS done, count(t.id)::int AS total
+              CASE WHEN s.status = 'closed' AND s.summary IS NOT NULL THEN (s.summary->>'done')::int
+                   ELSE count(t.id) FILTER (WHERE t.closed_at IS NOT NULL)::int END AS done,
+              CASE WHEN s.status = 'closed' AND s.summary IS NOT NULL THEN (s.summary->>'total')::int
+                   ELSE count(t.id)::int END AS total
          FROM sprints s JOIN sprint_spaces ss ON ss.id = s.space_id LEFT JOIN projects p ON p.id = ss.project_id
          LEFT JOIN tasks t ON t.sprint_id = s.id AND t.deleted_at IS NULL
         WHERE s.tenant_id = $1 AND ss.is_active AND s.starts_on <= $4::date AND s.ends_on >= $3::date
           AND ($2::bigint IS NULL OR ss.project_id = $2::bigint OR $2::bigint = ANY(ss.project_ids))
-        GROUP BY p.name, ss.title, s.name, s.starts_on ORDER BY s.starts_on LIMIT 6`,
+        GROUP BY p.name, ss.title, s.name, s.starts_on, s.status, s.summary ORDER BY s.starts_on LIMIT 6`,
       [tenantId, projectId, from, to]);
   }
 }

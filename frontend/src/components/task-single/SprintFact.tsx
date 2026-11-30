@@ -33,7 +33,7 @@ export function SprintFact({ taskId, closed }: { taskId: string; closed: boolean
         <div className="ts-lbl">Спринт</div>
         <div className="ts-val">
           <select className="input" style={{ maxWidth: '100%', fontWeight: 600 }} value={f.sprintId ?? ''} disabled={busy || closed} aria-label="Спринт" onChange={(e) => void pick(e.target.value)}>
-            {opts.map((o) => <option key={o.id} value={o.id}>{sprintLabel(o)}{o.current ? ' (текущий)' : ''}</option>)}
+            {opts.map((o) => <option key={o.id} value={o.id}>{sprintLabel(o)}{o.current ? (o.started === false ? ' (следующий)' : ' (текущий)') : ''}</option>)}
             <option value="">Без спринта (бэклог)</option>
           </select>
         </div>

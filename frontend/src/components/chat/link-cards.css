@@ -3,6 +3,8 @@
 /* #4933: крестик как у предпросмотра в Telegram */
 .lc-close { position: absolute; top: 4px; right: 4px; z-index: 1; display: inline-flex; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--text-dim); cursor: pointer; }
 .lc-close:hover { background: var(--hover); color: var(--text); }
+/* #5092: крестик не наезжает на «14 комментариев» — у первой карточки справа место под него */
+.lc-close ~ .lc-card:first-of-type { padding-right: 34px; }
 .lc-restore { display: block; margin-top: 4px; font-size: 12px; color: var(--text-dim); }
 .lc-card { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-sm, 8px); background: var(--bg-elev); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .lc-card.lc-done { border-left-color: var(--ok); }

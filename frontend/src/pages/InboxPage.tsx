@@ -329,6 +329,14 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
                   {(current.it.details!.fields as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
                 </dl>
               )}
+              {/* #5079, п. 8: у уведомления о спринте свои кнопки — «Мои задачи», «Доска спринта», «Перенести в 49» */}
+              {Array.isArray(current.it.details?.links) && (
+                <div className="ib-pv-acts">
+                  {(current.it.details!.links as { text: string; path: string }[]).map((l) => (
+                    <Button key={l.path + l.text} size="sm" variant="outline" onClick={() => navigate(l.path)}>{l.text}</Button>
+                  ))}
+                </div>
+              )}
               {current.it.actors.length > 1 && <p className="dim">От: {current.it.actors.join(', ')}</p>}
               {dateFor === current.it.id && (
                 <form className="ib-date" onSubmit={(e) => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('until') as HTMLInputElement).value; if (v) { setDateFor(null); void act(current.it.ids, 'snooze', new Date(v)); } }}>

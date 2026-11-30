@@ -126,7 +126,7 @@ const MENU: Item[] = [
     subs: [
       { label: 'Все проекты', icon: 'board', route: { section: 'projects' } },
       { label: 'Спринты', icon: 'target', route: { section: 'projects', view: 'sprints' }, need: 'sprints' },
-      { label: 'Scrum', icon: 'zap', route: { section: 'projects', view: 'scrum' }, need: 'scrum' },
+      // 30.11 (п. 12 ТЗ): отдельного «Scrum» нет — режим включается переключателем в ⚙ спринтов
     ],
     // «Клиенты и сделки» переехали в личный кабинет и видны только тому, кто завёл
     // компанию: приглашённым сотрудникам этот раздел не нужен, а место в меню занимал

@@ -33,9 +33,10 @@ export class SprintsAiService {
     const space = await this.sprints.space(v, d.space.id);
     const goal = (goalHint ?? '').trim() || d.sprint.goal || '';
     const byPoints = space.scrum && space.estimate_mode !== 'none';
-    const plan = Math.max(1, d.plan - (byPoints ? d.progress.total : d.tasks.length));
+    // в Scrum без velocity (первый спринт) — ориентир по темпу команды в задачах
+    const plan = Math.max(1, (d.plan ?? d.teamTempo) - (byPoints && d.plan != null ? d.progress.total : d.tasks.length));
     // темп каждого: уже взятое в спринт уменьшает запас
-    const load = new Map(d.load.map((l) => [l.userId, { left: Math.max(0, l.capacity - l.planned), name: l.name }]));
+    const load = new Map(d.load.map((l) => [l.userId, { left: (l.capacity == null ? 99 : Math.max(0, l.capacity - l.planned)), name: l.name }]));
     const tempoRows = await this.db.many<{ uid: string; name: string; n: number }>(
       `SELECT t.assignee_id::text AS uid, u.full_name AS name, count(*)::int AS n FROM tasks t JOIN users u ON u.id = t.assignee_id
         WHERE t.tenant_id = $1 AND t.closed_at > now() - interval '28 days' AND t.assignee_id IS NOT NULL GROUP BY 1, 2`, [v.tenantId]);
@@ -61,7 +62,8 @@ export class SprintsAiService {
         }).slice(0, 14000), 'sprint_plan');
       const p = json(raw) as { pick?: { id: string; why?: string }[]; skip?: { id: string; why: string }[] } | null;
       picked = (p?.pick ?? []).filter((x) => candidates.some((c) => c.id === String(x.id))).map((x) => ({ id: String(x.id), why: x.why }));
-      skipped = (p?.skip ?? []).filter((x) => candidates.some((c) => c.id === String(x.id))).map((x) => ({ id: String(x.id), why: String(x.why ?? '') }));
+      // причины пропуска пишем сами (по темпу): у модели проскакивало «left=0» и прочие поля запроса
+      skipped = [];
     } catch (e) { this.log.warn(`состав спринта, модель: ${(e as Error).message} — по правилам`); }
     if (!picked.length) picked = candidates.map((t) => ({ id: t.id }));
 
@@ -91,7 +93,7 @@ export class SprintsAiService {
       const t = candidates.find((c) => c.id === s.id);
       return t ? `Не беру «${t.title}»: ${s.why}.` : null;
     }).filter(Boolean);
-    const src = ['цель спринта', 'приоритеты в бэклоге', ...[...new Set(sources.map((s) => `${s.src === 'созвон' ? 'созвон' : 'чат'} ${s.at}`))].slice(0, 3)];
+    const src = [goal ? 'цель спринта' : null, 'приоритеты и сроки в бэклоге', ...[...new Set(sources.map((s) => `${s.src === 'созвон' ? 'созвон' : 'чат'} ${s.at}`))].slice(0, 3)].filter(Boolean);
     const text = [
       `Предлагаю ${out.length} ${byPoints ? `${plural(out.length, 'задачу', 'задачи', 'задач')} (${used} ${plural(used, 'очко', 'очка', 'очков')})` : plural(out.length, 'задачу', 'задачи', 'задач')}. ${byPoints && d.velocity ? `Это velocity команды за 5 спринтов (${d.velocity}).` : `Это темп команды за последние 4 недели (${tempoLo === tempoHi ? tempoLo : `${tempoLo}-${tempoHi}`} в неделю).`}`,
       ...skipLines,
@@ -116,7 +118,7 @@ export class SprintsAiService {
         WHERE s.sprint_id = $1 AND s.status = 'sent' AND COALESCE(s.blockers, '') <> '' LIMIT 30`, [sprintId]).catch(() => []);
     const sources = await this.decisions(v.tenantId, pids, d.sprint.startsOn);
     const facts = {
-      sprint: d.sprint.name, goal: d.sprint.goal, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
+      sprint: d.sprint.name, goal: d.sprint.goal, total: d.tasks.length, withoutAssignee: d.tasks.filter((t) => !t.assigneeId).length, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
       notDone: d.tasks.filter((t) => !t.done).map((t) => `${t.title} (${t.assigneeName ?? 'без исполнителя'}, ${t.columnName ?? ''})`).slice(0, 20),
       keyResults: d.keyResults.map((k) => `${k.done ? '✓' : '✗'} ${k.title}`),
       chat: msgs.map((m) => `${m.at} ${m.name ?? ''}: ${m.body}`), decisions: sources.map((s) => `${s.at} ${s.src}: ${s.text}`),
@@ -124,7 +126,7 @@ export class SprintsAiService {
     };
     try {
       const raw = await this.ai.generate(v.tenantId,
-        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей.
+        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов.
 Ответь JSON: {"helped":"что помогло — 1-2 факта","hindered":"что мешало — 1-2 факта","change":"что меняем — одно конкретное действие на следующий спринт"}`,
         JSON.stringify(facts).slice(0, 14000), 'sprint_retro');
       const r = json(raw) as { helped?: string; hindered?: string; change?: string } | null;

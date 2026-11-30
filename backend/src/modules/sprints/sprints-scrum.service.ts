@@ -37,19 +37,24 @@ export class SprintsScrumService {
     const prev = await this.db.one<{ d: string }>(`SELECT (CASE extract(isodow FROM $1::date) WHEN 1 THEN $1::date - 3 ELSE $1::date - 1 END)::text AS d`, [day]);
     const since = prev?.d ?? day;
     const closed = await this.db.many<{ title: string }>(
-      `SELECT title FROM tasks WHERE tenant_id = $1 AND assignee_id = $2 AND closed_at::date >= $3::date AND closed_at::date < $4::date AND deleted_at IS NULL LIMIT 8`,
-      [space.tenant_id, userId, since, day]);
+      `SELECT title FROM tasks WHERE tenant_id = $1 AND assignee_id = $2 AND closed_at::date >= $3::date AND closed_at::date < $4::date AND deleted_at IS NULL
+          AND sprint_id = $5 LIMIT 8`,
+      [space.tenant_id, userId, since, day, sprintId]);
     const moved = await this.db.many<{ title: string; to_stage: string }>(
       `SELECT DISTINCT ON (t.id) t.title, tr.to_stage FROM task_status_transitions tr JOIN tasks t ON t.id = tr.task_id
         WHERE tr.tenant_id = $1 AND tr.actor_user_id = $2 AND tr.changed_at::date >= $3::date AND tr.changed_at::date < $4::date AND t.closed_at IS NULL
-        ORDER BY t.id, tr.changed_at DESC LIMIT 8`, [space.tenant_id, userId, since, day]).catch(() => []);
+          AND t.sprint_id = $5
+        ORDER BY t.id, tr.changed_at DESC LIMIT 8`, [space.tenant_id, userId, since, day, sprintId]).catch(() => []);
     const inWork = await this.db.many<{ title: string }>(
       `SELECT title FROM tasks WHERE sprint_id = $1 AND assignee_id = $2 AND closed_at IS NULL AND deleted_at IS NULL ORDER BY deadline_at NULLS LAST LIMIT 6`, [sprintId, userId]);
     const problems = await this.db.many<{ body: string; at: string }>(
-      `SELECT left(m.body, 200) AS body, to_char(m.created_at, 'Dy HH24:MI') AS at FROM chat_messages m
+      `SELECT left(m.body, 200) AS body, to_char(m.created_at AT TIME ZONE 'Europe/Moscow', 'Dy HH24:MI') AS at FROM chat_messages m
+         JOIN chats c ON c.id = m.chat_id
         WHERE m.tenant_id = $1 AND m.author_id = $2 AND m.created_at::date >= $3::date AND m.created_at::date <= $4::date AND m.deleted_at IS NULL
+          AND (c.project_id = ANY($5::bigint[]) OR c.linked_project_id = ANY($5::bigint[])
+               OR m.task_id IN (SELECT id FROM tasks WHERE sprint_id = $6))
           AND m.body ~* '(не могу|нет доступа|мешает|блок|завис|не работает|жду|ошибк|сломал)' ORDER BY m.created_at DESC LIMIT 3`,
-      [space.tenant_id, userId, since, day]).catch(() => []);
+      [space.tenant_id, userId, since, day, await this.sprints.projectIdsOf(space), sprintId]).catch(() => []);
     const yesterday = [
       closed.length ? `закрыл ${closed.map((t) => `«${t.title}»`).join(', ')}` : null,
       ...moved.filter((m) => ['testing', 'review'].includes(m.to_stage)).map((m) => `отправил на проверку «${m.title}»`),

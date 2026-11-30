@@ -1175,9 +1175,10 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
 
             {err && <div className="tv2-callout tv2-callout-danger" role="alert"><Icon name="alert" size={15} /> {err}</div>}
             {warn && (
-              <div className="tv2-callout tv2-callout-warn">
+              <div className="tv2-callout tv2-callout-warn" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
                 <Icon name="alert" size={15} />
-                <span>Перегруз: риск {warn.riskPct ?? '—'}%, {warn.projectedHours} ч &gt; {warn.capacityHours} ч/нед.</span>
+                {/* 30.11 (спринты, баг 4): ответ «перегруз» выглядел как успех — исполнитель молча оставался прежним */}
+                <span><b>Исполнитель не сменён.</b> Перегруз: риск {warn.riskPct ?? '—'}%, {warn.projectedHours} ч &gt; {warn.capacityHours} ч/нед.</span>
                 <Button size="sm" variant="outline" onClick={() => saveAll(true)}>Всё равно назначить</Button>
               </div>
             )}

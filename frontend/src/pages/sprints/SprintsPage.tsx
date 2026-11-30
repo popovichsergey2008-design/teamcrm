@@ -6,7 +6,7 @@ import { Select } from '../../components/ui/select';
 import { confirmAction } from '../../components/ui/dialog';
 import { toastSaved } from '../../lib/notifications';
 import { TaskCreateModal } from '../../components/TaskCreateModal';
-import { Space, SprintDetail, SprintShort, sprintLabel, sprintsApi, plural } from './sprints-api';
+import { Space, SprintDetail, SprintShort, sprintLabel, sprintsApi, plural, sprintWhen } from './sprints-api';
 import { EnableSprints } from './EnableSprints';
 import { CloseDialog, NewSprintDialog, SettingsDialog } from './SprintDialogs';
 import { PlanningTab } from './PlanningTab';
@@ -26,17 +26,17 @@ const writeMem = (full: boolean, m: { space?: string; tab?: Tab }) => { try { lo
  * «сделано N из M · осталось K дней», «Новый спринт», ⚙ и «+ Задача» (сразу в спринт).
  * Под шапкой три вкладки. Последний проект и вкладка запоминаются.
  */
-export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (projectId: string, taskId: string) => void }) {
+export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, taskId: string) => void }) {
   const { user } = useAuth();
   const q = useMemo(() => new URLSearchParams(window.location.search), []);
   const [spaces, setSpaces] = useState<Space[] | null>(null);
   const [enableable, setEnableable] = useState<{ id: string; name: string }[]>([]);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [canManageAll, setCanManageAll] = useState(false);
-  const [spaceId, setSpaceId] = useState<string>(() => readMem(full).space ?? '');
+  const [spaceId, setSpaceId] = useState<string>(() => readMem(false).space ?? '');
   const [sprints, setSprints] = useState<SprintShort[]>([]);
   const [sprintId, setSprintId] = useState<string>(q.get('sprint') ?? '');
-  const [tab, setTab] = useState<Tab>(() => (['planning', 'board', 'results'].includes(q.get('tab') ?? '') ? q.get('tab') as Tab : readMem(full).tab ?? 'planning'));
+  const [tab, setTab] = useState<Tab>(() => (['planning', 'board', 'results'].includes(q.get('tab') ?? '') ? q.get('tab') as Tab : readMem(false).tab ?? 'planning'));
   const [d, setD] = useState<SprintDetail | null>(null);
   const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
   const [err, setErr] = useState('');
@@ -49,17 +49,17 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
 
   const loadSpaces = useCallback(async (prefer?: string) => {
     try {
-      const r = await sprintsApi.spaces(full ? 'full' : 'simple');
-      // полный режим (#5078): команды и проекты со Scrum; простой — проекты без Scrum и со Scrum тоже видны
-      const list = full ? r.spaces.filter((s) => s.kind === 'team' || s.scrum) : r.spaces;
+      // 30.11 (п. 12): один подпункт «Спринты» — все проекты и команды; режим Scrum — по настройке проекта
+      const r = await sprintsApi.spaces('full');
+      const list = r.spaces;
       setSpaces(list); setEnableable(r.enableable); setProjects(r.projects); setCanManageAll(r.canManage);
       const want = prefer ?? spaceId;
       const pick = list.find((s) => s.id === want) ?? list[0];
-      if (pick) { setSpaceId(pick.id); writeMem(full, { space: pick.id }); }
+      if (pick) { setSpaceId(pick.id); writeMem(false, { space: pick.id }); }
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не загрузилось'); setSpaces([]); }
-  }, [full, spaceId]);
+  }, [spaceId]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { void loadSpaces(); }, [full]);
+  useEffect(() => { void loadSpaces(); }, []);
 
   const loadSprints = useCallback(async (sid: string, prefer?: string) => {
     const r = await sprintsApi.list(sid);
@@ -82,8 +82,10 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
     return () => window.removeEventListener('teamcrm:tasks-changed', on);
   }, [reload]);
 
-  const pickTab = (t: Tab) => { setTab(t); writeMem(full, { tab: t }); };
+  const pickTab = (t: Tab) => { setTab(t); writeMem(false, { tab: t }); };
   const space = spaces?.find((s) => s.id === spaceId) ?? null;
+  /** Режим страницы — по выбранному проекту: Scrum включён в его ⚙ или нет (баг 11). */
+  const full = !!space?.scrum;
 
   const afterEnable = async (sid: string, sprint: string) => {
     setDialog(null);
@@ -110,14 +112,14 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось'); }
   };
 
-  const title = full ? 'Scrum' : 'Спринты';
+  const title = 'Спринты';
   /*
     #5078: «Спринты» и «Scrum» — разные режимы, и это видно сразу: своя шапка, свой цвет и
     строка «что входит», даже пока спринты нигде не включены.
   */
   const modeLine = full
-    ? <div className="spr-mode"><span className="spr-mode-badge">Полный режим</span> Оценка задач в очках · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity · спринт команды по нескольким проектам</div>
-    : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги — без оценок и ролей</div>;
+    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> Оценка задач · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity</div>
+    : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги. Scrum (оценки, роли, стендап) включается в ⚙</div>;
   const crumbs = (
     <div className="spr-crumbs">
       <button type="button" onClick={() => navigate({ section: 'projects' })}>Проекты и Задачи</button> / {title}
@@ -132,16 +134,11 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
       <div className={`spr${full ? ' spr-full' : ''}`}>
         {crumbs}
         <div className="spr-head"><h1>{title}</h1>
-          <div className="spr-head-right">
-            {full
-              ? <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'sprints' })}>Упрощённый спринт</button>
-              : <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'scrum' })}>Перейти на полный спринт</button>}
-          </div>
         </div>
         {modeLine}
         {err && <div className="error-text">{err}</div>}
-        {(full ? projects : enableable).length || full ? (
-          <EnableSprints projects={full ? projects : enableable} users={users} full={full} onEnabled={(s, sp) => void afterEnable(s, sp)}
+        {enableable.length ? (
+          <EnableSprints projects={enableable} users={users} full onEnabled={(s, sp) => void afterEnable(s, sp)}
             onCancel={spaces.length ? () => setDialog(null) : undefined} />
         ) : <div className="spr-card dim">Все проекты уже работают спринтами.</div>}
         {!canManageAll && <p className="dim">Спринты для проекта включает руководитель или ответственный за проект.</p>}
@@ -150,7 +147,7 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
   }
 
   const progressPill = d && d.sprint.status !== 'closed'
-    ? `${d.progress.done} из ${d.progress.total}${d.progress.unit === 'points' ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')}` : ''} · осталось ${d.sprint.daysLeft} ${plural(d.sprint.daysLeft, 'день', 'дня', 'дней')}`
+    ? `${d.progress.done} из ${d.progress.total}${d.progress.unit === 'points' ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')}` : ''} · ${sprintWhen(d)}`
     : null;
 
   return (
@@ -159,13 +156,11 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
       <div className="spr-head">
         <h1>{title}</h1>
         <Select ariaLabel="Проект" value={spaceId} onValueChange={(v) => { if (v === '__add') { setDialog('enable'); return; } setSpaceId(v); writeMem(full, { space: v }); setSprintId(''); }}
-          options={[...spaces.map((s) => ({ value: s.id, label: s.kind === 'team' ? s.title : s.title })), { value: '__add', label: full ? '+ Команда или проект' : '+ Подключить проект' }]} />
+          options={[...spaces.map((s) => ({ value: s.id, label: s.kind === 'team' ? s.title : s.title })), { value: '__add', label: '+ Проект или команда' }]} />
         <Select ariaLabel="Спринт" value={sprintId} onValueChange={setSprintId}
           options={sprints.map((s) => ({ value: s.id, label: `${sprintLabel(s)}${s.status === 'closed' ? ' · завершён' : s.status === 'planned' ? ' · следующий' : ''}` }))} placeholder="Спринт" />
         {progressPill && <span className="spr-pill">{progressPill}</span>}
         <div className="spr-head-right">
-          {!full && <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" title="Scrum: оценки, роли, стендап, спринт по нескольким проектам" onClick={() => navigate({ section: 'projects', view: 'scrum' })}>Перейти на полный спринт</button>}
-          {full && <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'sprints' })}>Упрощённый спринт</button>}
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => setDialog('new')}>Новый спринт</button>
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-label="Настройки спринтов" title="Настройки спринтов" onClick={() => setDialog('settings')}>⚙</button>
           <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={!d || d.sprint.status === 'closed'} onClick={() => void plusTask()}>+ Задача</button>
@@ -187,7 +182,7 @@ export function SprintsPage({ full, onOpenTask }: { full: boolean; onOpenTask: (
       )}
       {dialog === 'settings' && space && (
         <SettingsDialog space={space} users={users} projects={projects} onClose={() => setDialog(null)}
-          onSaved={(s) => { setDialog(null); setSpaces((xs) => (xs ?? []).map((x) => (x.id === s.id ? s : x))); void reload(); toastSaved('Настройки спринтов сохранены'); if (s.scrum && !full) navigate({ section: 'projects', view: 'scrum' }); }}
+          onSaved={(s) => { setDialog(null); setSpaces((xs) => (xs ?? []).map((x) => (x.id === s.id ? s : x))); void reload(); toastSaved('Настройки спринтов сохранены'); }}
           onDisable={canManageAll ? async () => {
             if (!(await confirmAction({ title: `Выключить спринты для «${space.title}»?`, description: 'Задачи останутся в проекте, история спринтов сохранится.', confirmLabel: 'Выключить', danger: true }))) return;
             await fetchDisable(space.id); setDialog(null); setSpaceId(''); void loadSpaces('');

@@ -61,7 +61,7 @@ export class SprintsReportService {
     const off = await this.db.one<{ enabled: boolean }>(
       `SELECT enabled FROM notification_prefs WHERE tenant_id = $1 AND user_id = $2 AND event_key = 'sprint'`, [tenantId, user.id]).catch(() => null);
     if (off && off.enabled === false) return false;
-    await this.push?.personal({ tenantId, userId: user.id, eventKey: 'sprint', title: n.title, body: n.body, path: n.path, push: true, toast: true }).catch(() => undefined);
+    await this.push?.personal({ tenantId, userId: user.id, eventKey: 'sprint', title: n.title, body: n.body, path: n.path, push: true, toast: true, details: n.buttons?.length ? { links: n.buttons } : null }).catch(() => undefined);
     const keyboard = (n.buttons ?? []).map((b) => ({ text: b.text, url: `${this.base()}${b.path}` }));
     const tgSent = await this.tg?.pushButtons(tenantId, user.id, `${n.title}\n${n.body}`, keyboard.length ? [keyboard] : []).catch(() => false) ?? false;
     if (this.mail && user.email) {

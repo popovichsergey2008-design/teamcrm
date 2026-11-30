@@ -87,6 +87,14 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
   const [dirsTouched, setDirsTouched] = useState(!!draft?.directions.length);
   // исполнителя из черновика выбрал человек — подбор его не перебивает
   const [assigneeTouched, setAssigneeTouched] = useState(!!draft?.assigneeId);
+  /*
+    30.11.2026 (спринты, баг 4): ответ автоподбора приходит через полсекунды и проверял
+    «человек сам выбрал?» по значению на момент запроса. Выбрали исполнителя, пока ответ
+    летел, — автоподбор перебивал выбор, и задача уходила другому (ему же — уведомление).
+    Живой флаг в ref: ответ смотрит на то, что есть сейчас.
+  */
+  const assigneeTouchedRef = useRef(assigneeTouched);
+  assigneeTouchedRef.current = assigneeTouched;
   const [autoNote, setAutoNote] = useState('');
   /** Пунктов в описании: два и больше — это ТЗ, его можно разложить по специалистам. */
   const [items, setItems] = useState(0);
@@ -96,6 +104,22 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
   const [priority, setPriority] = useState(draft?.priority ?? 'normal');
   const [deadline, setDeadline] = useState(draft?.deadline ?? '');
   const [estimate, setEstimate] = useState(draft?.estimate ?? '');
+  /*
+    #5079, п. 3 (правки 30.11): поле «Спринт» в форме создания — в проекте со спринтами.
+    Варианты — открытые спринты проекта и «Без спринта (бэклог)»; со страницы «Спринты»
+    приходит текущий спринт.
+  */
+  const [sprintSel, setSprintSel] = useState(sprintId ?? '');
+  const [sprintOpts, setSprintOpts] = useState<{ id: string; name: string; status: string; current: boolean }[] | null>(null);
+  useEffect(() => {
+    setSprintOpts(null);
+    if (!projectId) return;
+    let alive = true;
+    void request<{ enabled: boolean; sprints: { id: string; name: string; status: string; current: boolean }[] }>('GET', `/sprints/project/${projectId}`)
+      .then((r) => { if (alive && r.enabled) setSprintOpts(r.sprints.filter((x) => x.status !== 'closed')); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [projectId]);
   /** Соисполнители и наблюдатели (#4661): уходят тем же запросом, что и задача. */
   const [coIds, setCoIds] = useState<string[]>([]);
   const [watcherIds, setWatcherIds] = useState<string[]>([]);
@@ -109,7 +133,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
       }).then((r) => {
         setItems(r.items);
         if (!dirsTouched) setDirections(r.directions);
-        if (!assigneeTouched && r.assigneeId) {
+        if (!assigneeTouchedRef.current && r.assigneeId) {
           setAssigneeId(String(r.assigneeId));
           setAutoNote(`Подобран автоматически: ${r.assigneeName} — ${r.reason}. Можно сменить.`);
         }
@@ -260,7 +284,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
     setPriority(t.priority || 'normal');
     setAssigneeId(t.assignee_id ? String(t.assignee_id) : '');
     // Исполнитель из шаблона — выбор человека: автоподбор его не перебивает.
-    if (t.assignee_id) setAssigneeTouched(true);
+    if (t.assignee_id) assigneeTouchedRef.current = true; setAssigneeTouched(true);
     setEstimate(t.estimate_hours ? String(Number(t.estimate_hours)) : '');
     setRequiresApproval(t.requires_approval);
     setTags({ ...EMPTY_TAGS, tagIds: (t.label_ids ?? []).map(String) });
@@ -397,7 +421,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
       });
       setCreatedId(String(created.id));
       feedback('task.created');
-      if (sprintId) await request('PUT', `/sprints/tasks/${created.id}`, { sprintId }).catch(() => undefined);
+      if (sprintSel) await request('PUT', `/sprints/tasks/${created.id}`, { sprintId: sprintSel }).catch(() => undefined);
       // подзадача: задача уже есть, сбой привязки не должен её терять — скажем ниже
       let parentLost = false;
       if (parent) {
@@ -633,14 +657,14 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
               action={(
                 /* Совет модели — по кнопке, для случаев, где слов не хватило (ТЗ-10). */
                 <SuggestAssignee title={title} description={description} projectId={projectId}
-                  onPick={(id) => { setAssigneeTouched(true); setAutoNote(''); setAssigneeId(id); }} />
+                  onPick={(id) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(id); }} />
               )}
             >
               <Select
                 ariaLabel="Исполнитель"
                 className="tv2-wide"
                 value={assigneeId}
-                onValueChange={(v) => { setAssigneeTouched(true); setAutoNote(''); setAssigneeId(v); }}
+                onValueChange={(v) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(v); }}
                 options={userOptions('Не назначен')}
               />
             </Field>
@@ -681,6 +705,12 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             <Field label="Оценка, ч">
               <Input type="number" min="0" step="0.5" value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="не задана" />
             </Field>
+            {sprintOpts && sprintOpts.length > 0 && (
+              <Field label="Спринт">
+                <Select ariaLabel="Спринт" className="tv2-wide" value={sprintSel} onValueChange={setSprintSel}
+                  options={[{ value: '', label: 'Без спринта (бэклог)' }, ...sprintOpts.map((x) => ({ value: x.id, label: `${x.name}${x.status === 'active' ? ' (текущий)' : ' (следующий)'}` }))]} />
+              </Field>
+            )}
           </div>
 
           <TaskTagsField
@@ -748,7 +778,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
                   if (workload) void submit({ deadline: v, confirmWorkload: true });
                 } : undefined}
                 onReassign={(id) => {
-                  setAssigneeId(id); setAssigneeTouched(true);
+                  setAssigneeId(id); assigneeTouchedRef.current = true; setAssigneeTouched(true);
                   if (workload) void submit({ assigneeId: id });
                 }}
                 onKeep={() => {

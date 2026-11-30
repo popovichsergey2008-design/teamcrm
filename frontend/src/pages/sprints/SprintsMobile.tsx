@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { useAuth } from '../../state/auth';
-import { dowShort, plural, Space, SprintDetail, sprintsApi } from './sprints-api';
+import { dowShort, Space, SprintDetail, sprintsApi, sprintWhen } from './sprints-api';
 import './sprints.css';
 
 const KEY = 'qevo.sprints.mobile';
@@ -51,7 +51,7 @@ export function SprintsMobile() {
       {err && <div className="error-text">{err}</div>}
       {!d ? <div className="dim">Текущего спринта нет.</div> : (<>
         <section className="spr-card">
-          <div className="dim">{d.sprint.name} · осталось {d.sprint.daysLeft} {plural(d.sprint.daysLeft, 'день', 'дня', 'дней')}</div>
+          <div className="dim">{d.sprint.name} · {sprintWhen(d)}</div>
           <div style={{ fontWeight: 750, margin: '8px 0' }}>{d.sprint.goal || 'Цель не задана'}</div>
           <div className="spr-bar spr-tone-ok"><span style={{ width: `${pct}%` }} /></div>
           <div className="dim" style={{ fontSize: 13 }}>сделано {d.progress.done} из {d.progress.total}</div>

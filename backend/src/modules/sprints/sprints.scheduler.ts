@@ -87,7 +87,7 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
       cur = (await this.sprints.currentSprint(s)) ?? cur;
     }
     // напоминание ответственному за 30 минут до старта (п. 0)
-    if (cur.starts_on === now.day && now.hm >= minus(s.start_time || '10:00', 30) && s.planner_user_id) {
+    if (cur.status === 'planned' && cur.starts_on === now.day && now.hm >= minus(s.start_time || '10:00', 30) && now.hm < (s.start_time || '10:00') && s.planner_user_id) {
       const p = await this.db.one<{ id: string; email: string }>(`SELECT id::text, email FROM users WHERE id = $1`, [s.planner_user_id]);
       if (p) await this.report.notify(v.tenantId, cur.id, p, 'plan_soon', {
         title: `Через 30 минут — ${cur.name}`, body: 'Пора спланировать спринт: цель, задачи из бэклога и загрузка людей.',
@@ -100,11 +100,12 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
         const mine = await this.db.many<{ title: string; deadline_at: Date | null }>(
           `SELECT title, deadline_at FROM tasks WHERE sprint_id = $1 AND assignee_id = $2 AND deleted_at IS NULL AND closed_at IS NULL ORDER BY deadline_at NULLS LAST`, [cur.id, u.id]);
         const first = mine[0];
-        const due = first?.deadline_at ? new Date(new Date(first.deadline_at).getTime() + 3 * 3600_000) : null;
-        const dueTxt = due ? ` до ${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][due.getUTCDay()]} ${due.toISOString().slice(11, 16)}` : '';
+        const tz = (await this.db.one<{ timezone: string | null }>(`SELECT timezone FROM users WHERE id = $1`, [u.id]))?.timezone || 'Europe/Moscow';
+        const dueTxt = first?.deadline_at ? ` до ${new Date(first.deadline_at).toLocaleString('ru-RU', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}` : '';
+        const list = mine.slice(0, 5).map((x) => `— ${x.title}`).join('\n');
         await this.report.notify(v.tenantId, cur.id, u, 'started', {
           title: `🚀 ${cur.name} начался`,
-          body: [cur.goal ? `Цель: ${cur.goal}` : null, mine.length ? `У вас ${mine.length} ${plural(mine.length, 'задача', 'задачи', 'задач')}, первая: «${first.title}»${dueTxt}` : 'Ваших задач в спринте пока нет.'].filter(Boolean).join('\n'),
+          body: [cur.goal ? `Цель: ${cur.goal}` : 'Цель спринта не задана', mine.length ? `У вас ${mine.length} ${plural(mine.length, 'задача', 'задачи', 'задач')}, первая: «${first.title}»${dueTxt}` : 'Ваших задач в спринте пока нет.', list || null].filter(Boolean).join('\n'),
           path: sprintPath(cur.id, 'board', s.scrum),
           buttons: [{ text: 'Мои задачи', path: '/tasks' }, { text: 'Доска спринта', path: sprintPath(cur.id, 'board', s.scrum) }],
         });

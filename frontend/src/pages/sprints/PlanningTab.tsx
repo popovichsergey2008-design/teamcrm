@@ -40,7 +40,14 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
       } else setErr(e instanceof ApiError ? e.message : 'Не получилось');
     } finally { setBusy(false); }
   };
-  const toSprint = (ids: string[]) => run(() => sprintsApi.addTasks(d.sprint.id, ids));
+  const toSprint = (ids: string[]) => {
+    // баг 13: задача без оценки в Scrum — говорим сразу, без запроса на сервер
+    if (scrum && byPoints) {
+      const noEst = ids.map((id) => d.backlog.find((t) => t.id === id)).filter((t): t is SprintTask => !!t && t.points == null);
+      if (noEst.length) { setErr(`Сначала оцените ${noEst.map((t) => `«${t.title}»`).join(', ')}: без оценки задача в спринт Scrum не добавляется.`); return Promise.resolve(); }
+    }
+    return run(() => sprintsApi.addTasks(d.sprint.id, ids));
+  };
   const toBacklog = (ids: string[]) => run(() => sprintsApi.toBacklog(d.space.id, ids));
   const drop = (zone: 'sprint' | 'backlog', beforeId?: string) => {
     setOver(null);
@@ -80,9 +87,9 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
           : inSprint ? <span className="spr-num">{d.sprint.number}</span> : null}
         {team && inSprint && <span className="spr-proj">{t.projectName}</span>}
         <button type="button" className="spr-row-t" onClick={() => onOpenTask(t.projectId, t.id)} title="Открыть задачу">{t.title}</button>
-        {scrum && !inSprint && t.readiness
-          ? <span className={`spr-ready ${READY[t.readiness][1]}`}>{READY[t.readiness][0]}</span>
-          : <span className="spr-row-m">{meta(t, inSprint)}</span>}
+        {/* п. 12.2: в бэклоге продукта видны и готовность, и исполнитель */}
+        {scrum && !inSprint && t.readiness && <span className={`spr-ready ${READY[t.readiness][1]}`}>{READY[t.readiness][0]}</span>}
+        <span className="spr-row-m">{meta(t, inSprint)}</span>
         {scrum && !inSprint && <input type="checkbox" checked={isSel} onChange={() => toggle(t.id)} aria-label={`Выбрать «${t.title}»`} />}
         {inSprint && <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" title="Вернуть в бэклог" aria-label={`Вернуть «${t.title}» в бэклог`} onClick={() => void toBacklog([t.id])}>×</button>}
       </div>
@@ -140,11 +147,18 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
         <div className="spr-load">
           {d.load.map((l) => (
             <div key={l.userId} className="spr-load-i">
-              <div>{l.name} · <b>{l.planned} из {l.capacity}</b> {byPoints ? plural(l.capacity, 'очка', 'очков', 'очков') : plural(l.capacity, 'задачи', 'задач', 'задач')}</div>
-              <div className={`spr-bar spr-tone-${l.tone}`}><span style={{ width: `${Math.min(100, Math.round((l.planned / Math.max(1, l.capacity)) * 100))}%` }} /></div>
-              <div className={l.tone === 'over' ? 'spr-over' : 'dim'} style={{ fontSize: 13 }}>
-                {l.tone === 'over' ? `перегруз на ${l.over} ${byPoints ? plural(l.over, 'очко', 'очка', 'очков') : plural(l.over, 'задачу', 'задачи', 'задач')}` : l.tone === 'full' ? 'загружен полностью' : byPoints ? `velocity ${l.capacity}` : `темп ${l.capacity} в неделю`}
-              </div>
+              {/* баг 3: velocity ещё нет (не было завершённых спринтов с очками) — без «16 из 0» */}
+              {l.capacity == null ? (<>
+                <div>{l.name} · <b>{l.planned}</b> {plural(l.planned, 'очко', 'очка', 'очков')}</div>
+                <div className="spr-bar spr-tone-ok"><span style={{ width: '0%' }} /></div>
+                <div className="dim" style={{ fontSize: 13 }}>velocity появится после первого завершённого спринта</div>
+              </>) : (<>
+                <div>{l.name} · <b>{l.planned} из {l.capacity}</b> {byPoints ? plural(l.capacity, 'очка', 'очков', 'очков') : plural(l.capacity, 'задачи', 'задач', 'задач')}</div>
+                <div className={`spr-bar spr-tone-${l.tone}`}><span style={{ width: `${Math.min(100, Math.round((l.planned / Math.max(1, l.capacity)) * 100))}%` }} /></div>
+                <div className={l.tone === 'over' ? 'spr-over' : 'dim'} style={{ fontSize: 13 }}>
+                  {l.tone === 'over' ? `перегруз на ${l.over} ${byPoints ? plural(l.over, 'очко', 'очка', 'очков') : plural(l.over, 'задачу', 'задачи', 'задач')}` : l.tone === 'full' ? 'загружен полностью' : byPoints ? `velocity ${l.capacity}` : `темп ${l.capacity} в неделю`}
+                </div>
+              </>)}
             </div>
           ))}
         </div>
@@ -156,22 +170,24 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
       )}
       {err && <div className="error-text">{err}</div>}
       <div className="spr-grid2">
-        {bot ? null : backlogCard}
+        {bot && bot !== 'loading' ? null : backlogCard}
         <section className={`spr-card${over === 'sprint' ? ' is-over' : ''}`} style={{ borderColor: 'var(--accent)' }}
           onDragOver={(e) => { if (drag?.from === 'backlog') { e.preventDefault(); setOver('sprint'); } }} onDragLeave={() => setOver(null)} onDrop={() => drop('sprint')}>
           <div className="spr-card-h">
             <span>{d.sprint.name}{bot ? '' : ` · ${d.sprint.startsOn.slice(8)}-${d.sprint.endsOn.slice(8)}`}</span>
-            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')}${d.velocity ? ` · velocity команды ${d.velocity}` : ''}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
+            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity ? `velocity команды ${d.velocity}` : 'velocity команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
           </div>
           <div className="spr-list">
             {tasks.map((t, i) => row(t, true, i))}
             <div className={`spr-drop${over === 'sprint' ? ' is-over' : ''}`}>
               {scrum && byPoints ? 'Задачи без оценки в спринт не добавляются' : d.tasks.length ? 'Перетащите задачи из бэклога сюда' : 'Перетащите задачи из бэклога или попросите QEVO Bot'}
             </div>
-            {!bot && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void propose()}>✨ Предложить состав</button>}
+            {/* баг 5: кнопка — только у пустого спринта; пока бот думает, бэклог остаётся на месте */}
+            {!bot && !d.tasks.length && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void propose()}>✨ Предложить состав</button>}
+            {bot === 'loading' && <div className="dim">QEVO Bot подбирает задачи по цели, приоритетам и темпу команды…</div>}
           </div>
         </section>
-        {bot ? botCard : null}
+        {bot && bot !== 'loading' ? botCard : null}
       </div>
       {scrum && byPoints && <div className="spr-note">Оценка ставится в карточке задачи, в поле «Оценка» рядом с полем «Спринт», или голосом: «оценка 5».</div>}
     </div>

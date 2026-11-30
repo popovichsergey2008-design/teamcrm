@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { navigate } from '../../lib/router';
-import { Chart, dowOf, dowShort, plural, SprintDetail, SprintTask, Standup, sprintsApi } from './sprints-api';
+import { Chart, dowOf, dowShort, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
 
 const STAGES: { key: string; name: string; match: (t: SprintTask) => boolean }[] = [
   { key: 'new', name: 'Новые', match: (t) => !t.done && (t.stage === 'backlog' || t.stage === 'todo' || t.stage === 'new' || !t.stage) },
@@ -44,13 +44,48 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
   };
   const toggleKr = async (krId: string, done: boolean) => { await sprintsApi.kr(d.sprint.id, krId, done).catch(() => undefined); onChanged(); };
   const range = `${dowOf(d.sprint.startsOn)} ${Number(d.sprint.startsOn.slice(8))} - ${dowOf(d.sprint.endsOn)} ${Number(d.sprint.endsOn.slice(8))}`;
+  /*
+    30.11 (баг 9): у первого спринта цель задать было негде — на экране включения поля нет,
+    а на доске «Цель не задана» без правки. Теперь цель и ключевые результаты правятся здесь.
+  */
+  const [goalEdit, setGoalEdit] = useState<null | { goal: string; krs: { id?: string; title: string; done?: boolean; ownerId?: string | null }[] }>(null);
+  const saveGoal = async () => {
+    if (!goalEdit) return;
+    try {
+      await sprintsApi.update(d.sprint.id, { goal: goalEdit.goal, keyResults: goalEdit.krs.filter((k) => k.title.trim()) });
+      setGoalEdit(null); onChanged();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); }
+  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <section className="spr-card spr-goal">
         <div>
           <div className="dim">Цель {d.sprint.name.replace(/^Спринт/, 'спринта')}</div>
-          <div className="spr-goal-t">{d.sprint.goal || 'Цель не задана'}</div>
-          {d.keyResults.length > 0 && (
+          {goalEdit ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <input className="input" value={goalEdit.goal} placeholder="Цель спринта" aria-label="Цель спринта" onChange={(e) => setGoalEdit({ ...goalEdit, goal: e.target.value })} />
+              {goalEdit.krs.map((k, i) => (
+                <input key={k.id ?? `n${i}`} className="input" value={k.title} placeholder={`Ключевой результат ${i + 1}`} aria-label={`Ключевой результат ${i + 1}`}
+                  onChange={(e) => setGoalEdit({ ...goalEdit, krs: goalEdit.krs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+              ))}
+              <div className="spr-inline">
+                <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setGoalEdit({ ...goalEdit, krs: [...goalEdit.krs, { title: '' }] })}>+ Ключевой результат</button>
+                <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => void saveGoal()}>Сохранить</button>
+                <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setGoalEdit(null)}>Отмена</button>
+              </div>
+            </div>
+          ) : (
+            <div className="spr-goal-t">
+              {d.sprint.goal || 'Цель не задана'}
+              {d.sprint.status !== 'closed' && d.canManage && (
+                <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 6 }} aria-label="Изменить цель и ключевые результаты"
+                  onClick={() => setGoalEdit({ goal: d.sprint.goal ?? '', krs: d.keyResults.length ? d.keyResults.map((k) => ({ id: k.id, title: k.title, done: k.done, ownerId: k.ownerId })) : [{ title: '' }] })}>
+                  {d.sprint.goal ? 'Изменить' : 'Задать цель'}
+                </button>
+              )}
+            </div>
+          )}
+          {!goalEdit && d.keyResults.length > 0 && (
             <div className="spr-kr">
               {d.keyResults.map((k) => (
                 <label key={k.id}><input type="checkbox" checked={k.done} onChange={(e) => void toggleKr(k.id, e.target.checked)} />{k.title}{k.ownerName ? ` · ${k.ownerName}` : ''}</label>
@@ -61,7 +96,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
         <div>
           <div className="dim">Сделано {d.progress.done} из {d.progress.total}{byPoints ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')}` : ''}</div>
           <div className="spr-bar spr-tone-ok"><span style={{ width: `${pct}%` }} /></div>
-          <div className="dim" style={{ fontSize: 13 }}>{range} · {d.sprint.status === 'closed' ? 'завершён' : `осталось ${d.sprint.daysLeft} ${plural(d.sprint.daysLeft, 'день', 'дня', 'дней')}`}</div>
+          <div className="dim" style={{ fontSize: 13 }}>{range} · {sprintWhen(d)}</div>
         </div>
         <div className="spr-inline">
           {d.space.scrum && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={standupOpen} onClick={() => onStandup(!standupOpen)}>Стендап</button>}
@@ -125,6 +160,8 @@ export function ChartView({ d }: { d: SprintDetail }) {
         <text x={L - 10} y={H - B + 4} textAnchor="end" fill="var(--text-mut)" fontSize="13">0</text>
         <polyline points={ideal} fill="none" stroke="var(--text-mut)" strokeWidth="2.5" strokeDasharray="8 7" />
         {fact && <polyline points={fact} fill="none" stroke="var(--accent)" strokeWidth="3.5" strokeLinejoin="round" />}
+        {/* баг 13: в первый день факт — одна точка, линии нет; ставим маркер на последнюю */}
+        {(() => { const i = c.series.map((p) => p.fact).lastIndexOf(c.series.filter((p) => p.fact != null).slice(-1)[0]?.fact ?? NaN); const p = c.series[i]; return p && p.fact != null ? <circle cx={x(i)} cy={y(p.fact)} r="5" fill="var(--accent)" /> : null; })()}
         {c.series.map((p, i) => <text key={p.day} x={x(i)} y={H - 8} textAnchor="middle" fill="var(--text-mut)" fontSize="13">{dowOf(p.day)}</text>)}
       </svg>
     );

@@ -76,7 +76,9 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (p: Partial<Space>) => setS((x) => ({ ...x, ...p }));
-  const userOpts = [{ value: '', label: 'не выбран' }, ...users.map((u) => ({ value: u.id, label: u.name }))];
+  // баг 12: человека с ролью нет в списке сотрудников — имя из настроек, а не номер
+  const extra = Object.entries(space.names ?? {}).filter(([id]) => !users.some((u) => u.id === id)).map(([id, name]) => ({ value: id, label: name }));
+  const userOpts = [{ value: '', label: 'не выбран' }, ...users.map((u) => ({ value: u.id, label: u.name || 'Без имени' })), ...extra];
   const save = async () => {
     setBusy(true); setErr('');
     try { onSaved(await sprintsApi.updateSpace(space.id, s)); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); } finally { setBusy(false); }
@@ -141,8 +143,13 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
           <div className="spr-inline"><input type="checkbox" checked={s.reviewEnabled} onChange={(e) => set({ reviewEnabled: e.target.checked })} aria-label="Обзор" /> в последний день, <input className="input" type="time" value={s.reviewTime} onChange={(e) => set({ reviewTime: e.target.value })} style={{ width: 110 }} /></div>
           <label>Ретро</label>
           <div className="spr-inline"><input type="checkbox" checked={s.retroEnabled} onChange={(e) => set({ retroEnabled: e.target.checked })} aria-label="Ретро" /> после обзора, <input className="input" type="time" value={s.retroTime} onChange={(e) => set({ retroTime: e.target.value })} style={{ width: 110 }} /></div>
-          <span /><span className="dim">Встречи создаются в Календаре сразу для всей команды проекта — кнопкой «Встречи спринта».</span>
         </>)}
+        {/* п. 10: встречи можно создать и позже, не только в окне после включения */}
+        <label>Встречи спринта</label>
+        <div className="spr-inline">
+          <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void sprintsApi.meetings(space.id).then((r) => setErr(r.created.length ? `Созданы в Календаре: ${r.created.join(', ')}` : 'Встречи уже есть в Календаре')).catch((e) => setErr(e instanceof ApiError ? e.message : 'Встречи не создались'))}>Создать в Календаре</button>
+          <span className="dim">«Планирование спринта» в день старта и «Обзор и ретро» в последний день — для всей команды</span>
+        </div>
       </div>
       {err && <div className="error-text" style={{ marginTop: 10 }}>{err}</div>}
     </Dialog>
