@@ -71,3 +71,7 @@
 @media (hover: hover) {
   .nav-group:hover > .nav-item { padding-right: 38px; transition: padding .15s ease .9s; }
 }
+/* пункт меню — всегда одной строкой: при шестерёнке и счётчике название сокращается, а не переносится */
+.nav-item { flex-wrap: nowrap; }
+.nav-item > .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item > .nav-fold, .nav-item > .nav-count, .nav-item > .nav-home, .nav-item > .icon { flex-shrink: 0; }
