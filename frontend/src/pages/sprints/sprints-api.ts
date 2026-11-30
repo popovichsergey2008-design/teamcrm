@@ -1,0 +1,107 @@
+import { api, request } from '../../lib/api';
+
+/** Спринты (#5079) и режим Scrum (#5078): клиент к /api/sprints. */
+export interface Space {
+  id: string; kind: 'project' | 'team'; projectId: string | null; title: string; projectIds: string[];
+  durationWeeks: 1 | 2; startDow: number; startTime: string; nameTemplate: string; autoCreate: boolean;
+  carryOver: 'next' | 'backlog' | 'ask'; plannerUserId: string | null; scrum: boolean; estimateMode: 'points' | 'hours' | 'none';
+  scale: number[]; productOwnerId: string | null; scrumMasterId: string | null; standupEnabled: boolean; standupTime: string;
+  standupDays: number[]; standupChannel: 'chat' | 'telegram'; reviewEnabled: boolean; reviewTime: string; retroEnabled: boolean; retroTime: string;
+}
+export interface SprintTask {
+  id: string; title: string; projectId: string; projectName: string; assigneeId: string | null; assigneeName: string | null;
+  deadlineAt: string | null; priority: string | null; done: boolean; columnId: string | null; columnName: string | null; stage: string | null;
+  points: number | null; rank: number | null; sprintId: string | null; readiness: 'ready' | 'need_estimate' | 'need_description' | null;
+  waitingSince: string | null;
+}
+export interface SprintDetail {
+  space: Space;
+  sprint: { id: string; name: string; number: number; startsOn: string; endsOn: string; goal: string | null; status: 'planned' | 'active' | 'closed';
+    reviewNotes: string | null; retro: Retro | null; summary: Record<string, number> | null; daysLeft: number; started: boolean };
+  keyResults: { id: string; title: string; ownerId: string | null; ownerName: string | null; done: boolean }[];
+  tasks: SprintTask[]; backlog: SprintTask[];
+  load: { userId: string; name: string; planned: number; capacity: number; tone: 'ok' | 'full' | 'over'; over: number }[];
+  progress: { done: number; total: number; unit: 'tasks' | 'points' };
+  plan: number; teamTempo: number; velocity: number | null;
+  columns: { id: string; name: string; stage: string | null }[];
+  canManage: boolean; isProductOwner: boolean;
+}
+export interface Retro { helped?: string; hindered?: string; change?: string }
+export interface SprintShort { id: string; name: string; number: number; startsOn: string; endsOn: string; status: string; goal: string | null }
+export interface Chart { planned: number; done: number; added: number; waitingOverDay: number; series: { day: string; ideal: number; fact: number | null }[]; hint: string; unit: string }
+export interface Results {
+  unit: 'tasks' | 'points';
+  last: { name: string; number: number; done: number; total: number; retro: Retro | null; reviewNotes: string | null; impediments: number; impedimentsResolved: number } | null;
+  avg: number | null; onTime: { ok: number; all: number } | null; avgWaitDays: number | null; goals: { reached: number; total: number };
+  bars: { id: string; number: number; name: string; done: number; planned: number; goalReached: boolean }[]; advice: string | null;
+  byProject?: { name: string; done: number; total: number }[];
+}
+export interface Proposal { goal: string; items: { id: string; title: string; assigneeId: string | null; assigneeName: string | null; due: string | null; why?: string }[]; text: string; plan: number; used: number }
+export interface Standup {
+  sprint: { id: string; name: string } | null; day?: string; scrumMaster?: string | null;
+  rows: { userId: string; name: string; sent: boolean; today: string | null; blockers: string | null; remindAt: string | null }[];
+  impediments: { id: string; text: string; status: string; name: string | null; taskId: string | null; userId: string | null }[];
+}
+export interface ForTask {
+  enabled: boolean; spaceId?: string; sprintId?: string | null; options?: { id: string; name: string; startsOn: string; endsOn: string; current: boolean }[];
+  scrum?: boolean; estimateMode?: string; scale?: number[]; points?: number | null;
+}
+
+export const sprintsApi = {
+  nav: () => request<{ visible: boolean; scrum: boolean }>('GET', '/sprints/nav'),
+  spaces: (mode: 'simple' | 'full') => request<{ spaces: Space[]; enableable: { id: string; name: string }[]; projects: { id: string; name: string }[]; canManage: boolean }>('GET', `/sprints/spaces?mode=${mode}`),
+  enable: (b: Record<string, unknown>) => request<{ space: Space; sprintId: string }>('POST', '/sprints/spaces', b),
+  updateSpace: (id: string, b: Partial<Space>) => request<Space>('PATCH', `/sprints/spaces/${id}`, b),
+  list: (spaceId: string) => request<{ space: Space; currentId: string | null; nextId: string | null; sprints: SprintShort[] }>('GET', `/sprints/spaces/${spaceId}/sprints`),
+  create: (spaceId: string, b: { name?: string; startsOn?: string; endsOn?: string; goal?: string; keyResults?: { title: string; ownerId?: string | null }[] }) =>
+    request<{ id: string }>('POST', `/sprints/spaces/${spaceId}/sprints`, b),
+  detail: (id: string) => request<SprintDetail>('GET', `/sprints/${id}`),
+  update: (id: string, b: Record<string, unknown>) => request<SprintDetail>('PATCH', `/sprints/${id}`, b),
+  kr: (id: string, krId: string, done: boolean) => request('POST', `/sprints/${id}/key-results/${krId}`, { done }),
+  addTasks: (id: string, taskIds: string[], force = false) => request<{ moved: number }>('POST', `/sprints/${id}/tasks`, { taskIds, force }),
+  toBacklog: (spaceId: string, taskIds: string[]) => request<{ moved: number }>('POST', `/sprints/spaces/${spaceId}/backlog`, { taskIds }),
+  bulk: (id: string, b: { taskIds: string[]; assigneeId?: string | null; deadline?: string }) => request<{ updated: number }>('POST', `/sprints/${id}/bulk`, b),
+  reorder: (spaceId: string, taskIds: string[]) => request('POST', `/sprints/spaces/${spaceId}/backlog-order`, { taskIds }),
+  chart: (id: string, unit: 'tasks' | 'points') => request<Chart>('GET', `/sprints/${id}/chart?unit=${unit}`),
+  closePreview: (id: string) => request<{ sprint: SprintDetail['sprint']; done: number; total: number; notDone: number; keyResults: { done: number; total: number }; unfinished: SprintTask[]; nextName: string; carryOver: string; autoCreate: boolean; retro: Retro | null }>('GET', `/sprints/${id}/close`),
+  close: (id: string, b: { moves: { taskId: string; to: 'next' | 'backlog' }[]; retro: Retro; startNext: boolean }) => request<{ nextId: string | null }>('POST', `/sprints/${id}/close`, b),
+  retroDraft: (id: string) => request<Retro & { ai: boolean }>('POST', `/sprints/${id}/retro-draft`, {}),
+  propose: (id: string, goal?: string) => request<Proposal>('POST', `/sprints/${id}/propose`, { goal }),
+  results: (spaceId: string, unit: 'tasks' | 'points') => request<Results>('GET', `/sprints/spaces/${spaceId}/results?unit=${unit}`),
+  pdf: (id: string) => api.authedBlob(`/api/sprints/${id}/pdf`),
+  sendChat: (id: string) => request<{ chatId: string }>('POST', `/sprints/${id}/send-chat`, {}),
+  meetings: (spaceId: string) => request<{ created: string[] }>('POST', `/sprints/spaces/${spaceId}/meetings`, {}),
+  forProject: (projectId: string) => request<{ enabled: boolean; sprints: { id: string; name: string; startsOn: string; endsOn: string; status: string; current: boolean }[] }>('GET', `/sprints/project/${projectId}`),
+  forTask: (taskId: string) => request<ForTask>('GET', `/sprints/for-task/${taskId}`),
+  setTaskSprint: (taskId: string, sprintId: string | null) => request<ForTask>('PUT', `/sprints/tasks/${taskId}`, { sprintId }),
+  setPoints: (taskId: string, points: number | null) => request<{ points: number | null }>('PUT', `/sprints/tasks/${taskId}/points`, { points }),
+  standup: (spaceId: string) => request<Standup>('GET', `/sprints/spaces/${spaceId}/standup`),
+  myStandup: (id: string) => request<{ id: string; yesterday: string | null; today: string | null; blockers: string | null; status: string }>('GET', `/sprints/${id}/standup/me`),
+  sendStandup: (id: string, b: { yesterday?: string; today?: string; blockers?: string }) => request('POST', `/sprints/${id}/standup/me`, b),
+  impTask: (id: string, impId: string) => request<{ taskId: string; projectId?: string }>('POST', `/sprints/${id}/impediments/${impId}/task`, {}),
+  impResolve: (id: string, impId: string) => request('POST', `/sprints/${id}/impediments/${impId}/resolve`, {}),
+};
+
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'нояб', 'дек'];
+const d = (s: string) => new Date(`${s}T12:00:00Z`);
+/** «Спринт 48 · 23-27 нояб» / «23 нояб - 4 дек». */
+export function sprintLabel(s: { name: string; startsOn: string; endsOn: string }): string {
+  const a = d(s.startsOn); const b = d(s.endsOn);
+  const range = a.getUTCMonth() === b.getUTCMonth()
+    ? `${a.getUTCDate()}-${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`
+    : `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} - ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`;
+  return `${s.name} · ${range}`;
+}
+/** «пн, 23 ноября · пт, 27 ноября» */
+export function longRange(startsOn: string, endsOn: string): string {
+  const f = (s: string) => d(s).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `${f(startsOn)} · ${f(endsOn)}`;
+}
+const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+export const dowShort = (iso: string | null) => (iso ? DOW[new Date(iso).getDay()] : '');
+export const dowOf = (day: string) => DOW[d(day).getUTCDay()];
+export function plural(n: number, one: string, few: string, many: string): string {
+  const a = Math.abs(n) % 100; const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
+}

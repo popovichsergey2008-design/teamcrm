@@ -153,6 +153,8 @@ export function parsePath(pathname: string): Route {
       return seg[1] ? { section, view: seg[1] } : { section };
     case 'projects': {
       if (!seg[1]) return { section };
+      // #5079/#5078: «Проекты и Задачи → Спринты» и «Scrum» (полный режим)
+      if (seg[1] === 'sprints' || seg[1] === 'scrum') return { section, view: seg[1] };
       // `/check` — отчёт «было/стало» задачи (#4657): ссылка из уведомления и «Поделиться»
       return seg[2] === 'task' && seg[3]
         ? { section, projectId: seg[1], taskId: seg[3], ...(seg[4] === 'check' ? { view: 'check' } : {}) }
@@ -199,7 +201,7 @@ export function buildPath(r: Route): string {
       if (r.view === 'created' && r.taskIds) return `/tasks/created/${r.taskIds}`;
       return r.view ? `/tasks/${enc(r.view)}` : '/tasks';
     case 'projects':
-      if (!r.projectId) return '/projects';
+      if (!r.projectId) return r.view === 'sprints' || r.view === 'scrum' ? `/projects/${r.view}` : '/projects';
       return r.taskId
         ? `/projects/${enc(r.projectId)}/task/${enc(r.taskId)}${r.view === 'check' ? '/check' : ''}`
         : `/projects/${enc(r.projectId)}`;

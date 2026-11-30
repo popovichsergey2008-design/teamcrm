@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import { DatePicker } from './DatePicker';
-import { api, ApiError, ReportKpi, ReportSummary } from '../lib/api';
+import { api, ApiError, ReportKpi, ReportSummary, request } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import { platform } from '../platform';
@@ -72,6 +72,13 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [projectId, setProjectId] = useState('');
+  const [sprintChips, setSprintChips] = useState<{ id: string; name: string; startsOn: string; endsOn: string }[]>([]);
+  useEffect(() => {
+    setSprintChips([]);
+    if (!projectId) return;
+    void request<{ enabled: boolean; sprints: { id: string; name: string; startsOn: string; endsOn: string; status: string }[] }>('GET', `/sprints/project/${projectId}`)
+      .then((r) => setSprintChips(r.enabled ? r.sprints.filter((s) => s.status !== 'planned').slice(0, 4) : [])).catch(() => undefined);
+  }, [projectId]);
   const [userId, setUserId] = useState('');
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
@@ -152,6 +159,12 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
             >
               {p.label}
             </button>
+          ))}
+          {/* #5079, п. 7: период «Спринт 48» — у проекта со спринтами */}
+          {sprintChips.map((s) => (
+            <button key={s.id} className={`chip-btn${preset === 'custom' && from === s.startsOn && to === s.endsOn ? ' active' : ''}`} role="radio"
+              aria-checked={preset === 'custom' && from === s.startsOn && to === s.endsOn}
+              onClick={() => { setPreset('custom'); setFrom(s.startsOn); setTo(s.endsOn); }}>{s.name}</button>
           ))}
         </div>
         <div className="reports-dates">

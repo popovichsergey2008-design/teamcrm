@@ -268,6 +268,11 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   /** «Отменить изменение» (#4787, п. 19): плашка на 10 секунд после правки. */
   const [undo, setUndo] = useState<{ text: string; run: () => Promise<unknown> } | null>(null);
   useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 10_000); return () => window.clearTimeout(t); }, [undo]);
+  /** #5079: проекты со спринтами — для кнопки «Встречи спринта». */
+  const [sprintSpaces, setSprintSpaces] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => {
+    void request<{ spaces: { id: string; title: string }[] }>('GET', '/sprints/spaces?mode=full').then((r) => setSprintSpaces(r.spaces)).catch(() => undefined);
+  }, []);
   /** «Поделиться временем» — запись по ссылке (#4787, п. 6–8). */
   const [shareOpen, setShareOpen] = useState(false);
   /** «Помоги спланировать день» (#4787, п. 14). */
@@ -571,6 +576,18 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
           <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setShareOpen(true)} title="Ссылка, по которой клиент или коллега сам выберет время">
             <Icon name="link" size={15} /><span className="cal-hide-phone"> Поделиться временем</span>
           </button>
+          {/* #5079, п. 10: повторяющиеся «Планирование спринта» и «Обзор и ретро» */}
+          {sprintSpaces.length > 0 && (
+            <DropdownMenu align="end" trigger={<button className="ui-btn ui-btn-outline ui-btn-sm" title="Повторяющиеся встречи спринта для всей команды проекта"><Icon name="target" size={15} /><span className="cal-hide-phone"> Встречи спринта</span></button>}>
+              <MenuGroup label="Создать встречи спринта">
+                {sprintSpaces.map((s) => (
+                  <MenuItem key={s.id} onSelect={() => void request<{ created: string[] }>('POST', `/sprints/spaces/${s.id}/meetings`, {})
+                    .then((r) => { toastSaved('Встречи спринта созданы', r.created.join(', ')); void reload(); })
+                    .catch((e) => toastSaved('Встречи не создались', e instanceof ApiError ? e.message : ''))}>{s.title}</MenuItem>
+                ))}
+              </MenuGroup>
+            </DropdownMenu>
+          )}
           <DropdownMenu
             align="end"
             trigger={<button className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Настройки календаря" title="Настройки календаря"><Icon name="settings" size={15} /><span className="cal-hide-phone"> Настройки</span></button>}

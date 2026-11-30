@@ -1,3 +1,4 @@
+import { emitTaskCreated } from './task-hooks';
 import { stripPasteJunk } from '../../common/text/paste-junk';
 import { withShotsItem } from './checklist-shots';
 import { WorkloadGuardService } from '../workload/workload.service';
@@ -335,6 +336,13 @@ export class TasksService {
       void this.notify.participantAdded(tenantId, task.id, actorId, id, 'watcher');
     }
 
+    // #5079: спринты дополняют новую задачу (из чата и голосом — в текущий спринт проекта)
+    await emitTaskCreated({
+      tenantId, taskId: String(task.id), projectId: String(task.project_id), actorId,
+      origin: origin.sourceChatMessageId ? 'chat' : origin.createdByAi || origin.aiConfirm ? 'voice' : origin.exactChecklist ? 'other' : 'form',
+      text: `${dto.title ?? ''}
+${dto.description ?? ''}`,
+    });
     this.realtime.emit(tenantId, task.project_id, 'task.created', task as any);
     /*
       Персональный сигнал «это для тебя».

@@ -31,6 +31,8 @@ export interface Candidate {
   priority: string | null;
   /** задача отмечена заблокированной — сделать её сейчас нельзя */
   isBlocked: boolean;
+  /** #5079, п. 10: задача текущего (идущего) спринта — в плане дня идёт первой */
+  inSprint?: boolean;
   /**
    * Сколько людей ждёт этого действия. Связей «блокирует» в системе нет (решение
    * заказчика — их не заводим), поэтому «разблокирует» — это то, что видно и так:
@@ -133,7 +135,9 @@ export function scoreCandidate(c: Candidate, now: Date, tz: string): Scored {
   const b = baseScore(c.priority);
   // Заблокированное сделать нельзя — пусть срок его и не тянет в главные (п. 19).
   const penalty = c.isBlocked ? 50 : 0;
-  const raw = 0.35 * d.score + 0.30 * u + 0.25 * m + 0.10 * b - penalty;
+  // #5079: задачи текущего спринта — первыми в плане дня (заметная, но не абсолютная прибавка)
+  const sprint = c.inSprint && c.kind === 'task' ? 25 : 0;
+  const raw = 0.35 * d.score + 0.30 * u + 0.25 * m + 0.10 * b + sprint - penalty;
   const score = Math.round(Math.max(0, Math.min(100, raw)) * 10) / 10;
 
   const reasons: string[] = [];
@@ -144,13 +148,14 @@ export function scoreCandidate(c: Candidate, now: Date, tz: string): Scored {
   else if (c.waiting > 0) reasons.push(`ждут ${c.waiting} ${plural(c.waiting, 'человек', 'человека', 'человек')}`);
   if (m >= 85) reasons.push(c.meetingTitle ? `поручили на созвоне «${c.meetingTitle}»` : 'поручили на созвоне');
   else if (m > 0) reasons.push(c.meetingTitle ? `обсуждали на созвоне «${c.meetingTitle}»` : 'обсуждали на созвоне');
+  if (sprint) reasons.push('в текущем спринте');
   if (c.priority === 'urgent') reasons.push('приоритет — срочно');
   else if (c.priority === 'high') reasons.push('приоритет — высокий');
   if (c.isBlocked) reasons.push('отмечена заблокированной — поэтому ниже');
 
   // Достойное место в тройке — то, что само говорит «сегодня» (п. 14: не добиваем
   // экран до трёх искусственно): срок до трёх дней, срочность, ждут люди, созвон, закрепление.
-  const worthy = !c.isBlocked && (c.pinned || d.score >= 55 || c.priority === 'urgent' || c.priority === 'high' || u > 0 || m > 0);
+  const worthy = !c.isBlocked && (c.pinned || d.score >= 55 || c.priority === 'urgent' || c.priority === 'high' || u > 0 || m > 0 || sprint > 0);
   return { ...c, score, deadlineScore: d.score, unlockScore: u, meetingScore: m, baseScore: b, penalty, reasons, worthy };
 }
 

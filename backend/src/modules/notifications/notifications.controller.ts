@@ -22,6 +22,8 @@ const EVENT_KEYS = Object.keys(EVENT_TITLE) as EventKey[];
 const ALL_KEYS: string[] = [
   ...EVENT_KEYS, FEED_ANNOUNCEMENT_KEY, FEED_MENTION_KEY, OWN_EVENT_KEY, MIRROR_EVENT_KEY,
   CHAT_DIRECT_KEY, TG_FOCUS_KEY,
+  // #5079, п. 8: «Спринт начался», «остался день», «итоги», стендап — выключаются здесь
+  'sprint',
 ];
 const TITLE: Record<string, string> = {
   ...EVENT_TITLE,
@@ -31,6 +33,7 @@ const TITLE: Record<string, string> = {
   [MIRROR_EVENT_KEY]: MIRROR_EVENT_TITLE,
   [CHAT_DIRECT_KEY]: CHAT_DIRECT_TITLE,
   [TG_FOCUS_KEY]: TG_FOCUS_TITLE,
+  sprint: 'Спринты: старт, конец, итоги и стендап',
 };
 
 class PrefDto {

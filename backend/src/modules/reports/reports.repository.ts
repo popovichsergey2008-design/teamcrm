@@ -103,4 +103,17 @@ export class ReportsRepository {
     );
     return !!row?.ok;
   }
+
+  /** #5079: спринты проектов, идущие в периоде, — «Спринт 48: сделано 8 из 14». */
+  sprintLines(tenantId: string, projectId: string | null, from: string, to: string) {
+    return this.db.many<{ project: string; name: string; done: number; total: number }>(
+      `SELECT COALESCE(p.name, ss.title, 'Команда') AS project, s.name,
+              count(t.id) FILTER (WHERE t.closed_at IS NOT NULL)::int AS done, count(t.id)::int AS total
+         FROM sprints s JOIN sprint_spaces ss ON ss.id = s.space_id LEFT JOIN projects p ON p.id = ss.project_id
+         LEFT JOIN tasks t ON t.sprint_id = s.id AND t.deleted_at IS NULL
+        WHERE s.tenant_id = $1 AND ss.is_active AND s.starts_on <= $4::date AND s.ends_on >= $3::date
+          AND ($2::bigint IS NULL OR ss.project_id = $2::bigint OR $2::bigint = ANY(ss.project_ids))
+        GROUP BY p.name, ss.title, s.name, s.starts_on ORDER BY s.starts_on LIMIT 6`,
+      [tenantId, projectId, from, to]);
+  }
 }

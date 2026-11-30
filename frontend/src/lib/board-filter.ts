@@ -25,6 +25,8 @@ export const REVIEW_STAGES = ['testing', 'review', 'approval'];
 export const PAUSED_STAGES = ['testing', 'review', 'approval', 'waiting_external'];
 
 interface TaskLike {
+  /** #5079: спринт задачи */
+  sprint_id?: string | null;
   id?: string;
   assignee_id?: string | null;
   /** Постановщик задачи. В базе это `created_by` — тот, кто задачу завёл. */
@@ -82,6 +84,8 @@ export interface FilterOpts {
   columnId?: string | null;
   priority?: string | null;
   labelId?: string | null;
+  /** #5079: спринт — 'none' без спринта, иначе номер спринта. */
+  sprint?: string | null;
   /** Поиск по ЭТОЙ доске: номер, название, описание. */
   search?: string;
   now?: Date;
@@ -201,6 +205,7 @@ export function matches<T extends TaskLike>(task: T, o: FilterOpts, stage?: stri
   if (o.assigneeId && !isAssignedTo(task, o.assigneeId)) return false;
   if (o.priority && String(task.priority ?? 'normal') !== o.priority) return false;
   if (o.labelId && !(task.labels ?? []).some((l) => eq(l.id, o.labelId))) return false;
+  if (o.sprint && (o.sprint === 'none' ? !!task.sprint_id : !eq(task.sprint_id, o.sprint))) return false;
   if (o.search && !searchMatch(task, o.search)) return false;
   for (const k of o.quick ?? []) if (!quickMatch(task, k, o, stage)) return false;
   // Роли — ИЛИ: «Делаю» + «Помогаю» оставляет карточку, если подходит хоть одна.
@@ -218,7 +223,7 @@ export function matches<T extends TaskLike>(task: T, o: FilterOpts, stage?: stri
 /** Фильтр вообще что-то отсекает? От этого зависит и пересчёт позиций при переносе. */
 export const filterActive = (o: FilterOpts): boolean =>
   o.mode !== 'off' || !!o.creatorId || !!o.inWorkOnly || !!o.quick?.length || !!o.assigneeId
-  || !!o.columnId || !!o.priority || !!o.labelId || !!o.search?.trim();
+  || !!o.columnId || !!o.priority || !!o.labelId || !!o.sprint || !!o.search?.trim();
 
 /**
  * Оставить подходящие задачи.

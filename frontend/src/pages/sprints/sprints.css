@@ -1,0 +1,89 @@
+/* #5079 / #5078 — страница «Спринты» и «Scrum». Грузится только с этой страницей. */
+.spr { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 28px; min-height: 100%; }
+.spr-crumbs { font-size: var(--fs-sm); color: var(--text-mut); }
+.spr-crumbs button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.spr-crumbs button:hover { color: var(--accent); text-decoration: underline; }
+.spr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.spr-head h1 { margin: 0 6px 0 0; font-size: 24px; font-weight: 750; }
+.spr-head-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--accent-line, var(--accent)); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
+.spr-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; align-self: flex-start; }
+.spr-tabs button { padding: 8px 18px; background: none; border: 0; color: var(--text-dim); font: inherit; cursor: pointer; }
+.spr-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.spr-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 14px 16px; }
+.spr-card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-weight: 700; }
+.spr-card-h .dim { font-weight: 600; }
+.spr-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.spr-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1000px) { .spr-grid2 { grid-template-columns: 1fr; } .spr-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* полосы загрузки */
+.spr-load { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.spr-load-i { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 12px 14px; }
+.spr-bar { height: 8px; border-radius: 99px; background: var(--bg-elev-2); overflow: hidden; margin: 8px 0 6px; }
+.spr-bar > span { display: block; height: 100%; border-radius: 99px; }
+.spr-tone-ok > span { background: var(--ok); } .spr-tone-full > span { background: var(--warn); } .spr-tone-over > span { background: var(--danger); }
+.spr-over { color: var(--danger); }
+
+/* строки задач */
+.spr-list { display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+.spr-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); cursor: grab; }
+.spr-row.is-sel { border-color: var(--accent); background: var(--accent-soft); }
+.spr-row.is-warn { border-color: var(--warn-line, var(--warn)); }
+.spr-row-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.spr-row-t:hover { color: var(--accent); }
+.spr-row-m { color: var(--text-mut); font-size: var(--fs-sm); white-space: nowrap; }
+.spr-num { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+.spr-num.q { background: var(--warn-soft, var(--fill-warn)); color: var(--warn); }
+.spr-drop { padding: 12px; border: 1px dashed var(--border-2); border-radius: var(--radius); text-align: center; color: var(--text-mut); }
+.spr-drop.is-over { border-color: var(--accent); background: var(--accent-soft); }
+.spr-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: var(--radius); background: var(--accent-soft); }
+.spr-ready { font-size: 12px; white-space: nowrap; } .spr-ready.ok { color: var(--ok); } .spr-ready.warn { color: var(--warn); }
+.spr-handle { color: var(--text-mut); font-size: 12px; cursor: grab; }
+
+/* доска спринта */
+.spr-goal { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+@media (max-width: 900px) { .spr-goal { grid-template-columns: 1fr; } }
+.spr-goal-t { font-weight: 750; font-size: 16px; }
+.spr-kr { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: var(--fs-sm); color: var(--text-mut); }
+.spr-kr label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.spr-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.spr-col { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 10px; min-height: 240px; display: flex; flex-direction: column; gap: 8px; }
+.spr-col.is-over { border-color: var(--accent); }
+.spr-col-h { display: flex; justify-content: space-between; font-weight: 700; padding: 2px 4px; }
+.spr-tcard { border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; background: var(--bg-elev-2); cursor: grab; }
+.spr-tcard-t { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+.spr-tcard-t button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.spr-tcard-t button:hover { color: var(--accent); }
+.spr-tcard-m { font-size: 12.5px; color: var(--text-mut); margin-top: 3px; }
+.spr-proj { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--bg-elev); border: 1px solid var(--border); color: var(--text-dim); }
+
+/* цифры и график */
+.spr-kpi { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 14px 16px; }
+.spr-kpi b { display: block; font-size: 28px; line-height: 1.1; font-weight: 800; }
+.spr-kpi span { color: var(--text-mut); font-size: var(--fs-sm); }
+.spr-kpi.warn b { color: var(--warn); } .spr-kpi.good b { color: var(--ok); }
+.spr-chart svg { width: 100%; height: auto; display: block; }
+.spr-bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 18px; align-items: end; height: 220px; padding: 10px 6px 0; }
+.spr-bars > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.spr-bars i { display: block; width: 46%; min-height: 2px; border-radius: 8px 8px 0 0; background: var(--accent); }
+.spr-bars i.last { background: var(--ok); }
+.spr-bars small { color: var(--text-mut); }
+
+/* окна */
+.spr-form { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+@media (max-width: 640px) { .spr-form { grid-template-columns: 1fr; } }
+.spr-form > label { color: var(--text-mut); font-size: var(--fs-sm); }
+.spr-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; flex-wrap: wrap; }
+.spr-seg button { padding: 7px 14px; background: none; border: 0; font: inherit; color: var(--text-dim); cursor: pointer; }
+.spr-seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.spr-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.spr-note { padding: 10px 14px; border-radius: var(--radius); background: var(--ok-soft); color: var(--ok); }
+.spr-retro textarea { width: 100%; min-height: 54px; resize: vertical; }
+.spr-bot { display: flex; flex-direction: column; gap: 10px; }
+.spr-bot-q { align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); }
+.spr-bot-a { padding: 12px 14px; border-radius: 12px; background: var(--bg-elev-2); white-space: pre-line; }
+.spr-bot-a b { color: var(--accent); }
+.spr-standup-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); align-items: center; }
+.spr-imp { border: 1px solid var(--danger-line, var(--danger)); border-radius: var(--radius-lg, 12px); padding: 14px; }
+.spr-empty { padding: 24px; text-align: center; color: var(--text-mut); }

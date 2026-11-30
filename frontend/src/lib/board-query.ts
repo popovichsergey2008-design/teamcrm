@@ -20,6 +20,8 @@ export interface BoardQuery {
   columnId: string;
   priority: string;
   labelId: string;
+  /** #5079: спринт — '' любой, 'none' без спринта (бэклог), иначе номер спринта. */
+  sprint?: string;
   search: string;
 }
 
@@ -103,7 +105,7 @@ export function toFilter(q: BoardQuery, userId: string): FilterOpts {
   return {
     userId, mode, roles: q.scope === 'mine' ? q.roles : undefined, creatorId: q.creatorId || null,
     inWorkOnly: q.hideDone, quick: q.quick, assigneeId: q.assigneeId || null, columnId: q.columnId || null,
-    priority: q.priority || null, labelId: q.labelId || null, search: q.search,
+    priority: q.priority || null, labelId: q.labelId || null, sprint: q.sprint || null, search: q.search,
   };
 }
 
@@ -112,7 +114,7 @@ export function toFilter(q: BoardQuery, userId: string): FilterOpts {
  * роли и «Скрыть завершённые» — остаются (#4799 §3.3).
  */
 export function resetConditions(q: BoardQuery): BoardQuery {
-  return { ...q, quick: [], creatorId: '', assigneeId: '', columnId: '', priority: '', labelId: '', search: '' };
+  return { ...q, quick: [], creatorId: '', assigneeId: '', columnId: '', priority: '', labelId: '', sprint: '', search: '' };
 }
 
 /**

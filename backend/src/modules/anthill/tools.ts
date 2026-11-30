@@ -1,3 +1,5 @@
+import type { SprintsService } from '../sprints/sprints.service';
+import type { SprintsAiService } from '../sprints/sprints-ai.service';
 import { askCalendarAgent } from '../../common/calendar-agent-hook';
 import { sharedSecret } from '../shared-secrets/secrets-registry';
 import { randomUUID } from 'node:crypto';
@@ -126,6 +128,9 @@ export interface ToolDeps {
   plan: AiPlanService;
   /** #4997: стикеры-напоминалки — «напомни…», «мысль…», «идея…» приклеиваются стикером. */
   stickers: StickersService;
+  /** #5079, п. 2.2: «Спланируй спринт 48 под цель…» — состав спринта; добавление — с подтверждением. */
+  sprints?: SprintsService;
+  sprintsAi?: SprintsAiService;
 }
 
 /** Сколько знаков прочитанной страницы отдаём модели: суть статьи, а не весь сайт. */
@@ -136,7 +141,19 @@ const dateRu = (d: Date | string | null | undefined) => (d ? new Date(d).toLocal
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function buildTools(deps: ToolDeps): ToolDef[] {
-  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers } = deps;
+  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers, sprints, sprintsAi } = deps;
+  /** Спринт по названию проекта (или первый доступный) — для «спланируй спринт». */
+  const sprintOf = async (ctx: ToolContext, projectHint: string) => {
+    if (!sprints) throw new Error('Спринты недоступны');
+    const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
+    const list = (await sprints.spaces(v, 'full')).spaces;
+    if (!list.length) throw new Error('Спринты ещё нигде не включены: «Проекты и Задачи» → «Спринты» → «Включить спринты для проекта»');
+    const h = projectHint.toLowerCase();
+    const sp = (h && list.find((s) => s.title.toLowerCase().includes(h))) || list[0];
+    const cur = await sprints.currentSprint(await sprints.space(v, sp.id));
+    if (!cur) throw new Error(`В «${sp.title}» нет текущего спринта — нажмите «Новый спринт»`);
+    return { v, space: sp, sprint: cur };
+  };
 
   /** Клиент по названию или номеру — тем же поиском, что в разделе, и с теми же правами. */
   const findClient = async (ctx: ToolContext, key: string) => {
@@ -1260,6 +1277,42 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           text: text ? `Не ответили (${list.length}):\n${text}` : `Вопросов без ответа дольше ${days} дн. нет.`,
           sources: list.slice(0, 6).map((u) => ({ kind: 'chat' as const, id: u.chatId, title: u.chatKind === 'dm' ? `Личка: ${u.to}` : (u.chatTitle ?? 'Чат'), url: `${ctx.base}/chat/${u.chatId}` })),
         };
+      },
+    },
+    // ── #5079 Спринты: состав от QEVO Bot (п. 2.2) — ничего не добавляется без подтверждения ──
+    {
+      name: 'plan_sprint', kind: 'read',
+      description: 'Предложить состав спринта: «спланируй спринт 48 под цель «Чёрная пятница»», «что взять в спринт». Берёт задачи из бэклога по приоритету, цели и решениям из чатов и созвонов, не превышая темп каждого. Только предлагает — добавить можно через add_to_sprint с подтверждением.',
+      params: { goal: 'цель спринта (необязательно)', project: 'проект или команда (необязательно)' },
+      async run(ctx, p) {
+        if (!sprintsAi) throw new Error('Спринты недоступны');
+        const { v, space, sprint } = await sprintOf(ctx, str(p.project, 120));
+        const r = await sprintsAi.propose(v, sprint.id, str(p.goal, 300) || undefined);
+        const NL = String.fromCharCode(10);
+        const list = r.items.map((x, i) => `${i + 1}. ${x.title}${x.assigneeName ? ` · ${x.assigneeName}` : ''}${x.due ? ` · ${x.due}` : ''} (#${x.id})`).join(NL);
+        const lines = r.text.split(NL);
+        return {
+          text: [`${space.title} · ${sprint.name}`, lines[0], '', list || 'Подходящих задач в бэклоге нет.', '', ...lines.slice(1), 'Чтобы добавить — скажите «добавь все» (покажу на подтверждение) или откройте «Планирование».'].join(NL),
+          sources: [{ kind: 'project' as const, id: `sprint-${sprint.id}`, title: `${sprint.name} — планирование`, url: `${ctx.base}/projects/${space.scrum || space.kind === 'team' ? 'scrum' : 'sprints'}?sprint=${sprint.id}&tab=planning` }],
+        };
+      },
+    },
+    {
+      name: 'add_to_sprint', kind: 'write',
+      description: 'Добавить задачи в текущий спринт: «добавь все 14», «добавь #128 и #130 в спринт». Нужны номера задач (из plan_sprint). Показывает карточку на подтверждение.',
+      params: { taskIds: 'номера задач через запятую', project: 'проект или команда (необязательно)' },
+      async preview(ctx, p) {
+        const ids = String(p.taskIds ?? '').match(/\d+/g)?.slice(0, 60) ?? [];
+        if (!ids.length) throw new Error('Не понял, какие задачи добавить — назовите номера');
+        const { space, sprint } = await sprintOf(ctx, str(p.project, 120));
+        const word = ids.length === 1 ? 'задачу' : ids.length < 5 ? 'задачи' : 'задач';
+        return { text: `Добавить ${ids.length} ${word} в ${sprint.name} (${space.title})? ` + ids.map((x) => `#${x}`).join(', '), params: { taskIds: ids.join(','), sprintId: sprint.id, project: str(p.project, 120) } };
+      },
+      async execute(ctx, p) {
+        if (!sprints) throw new Error('Спринты недоступны');
+        const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
+        const r = await sprints.moveTasks(v, String(p.sprintId), String(p.taskIds).split(','));
+        return { text: `Добавлено в спринт: ${r.moved}.`, output: { sprintId: String(p.sprintId), taskIds: String(p.taskIds) }, sources: [] };
       },
     },
     // ── «Пульс команды» (ТЗ-19) ──

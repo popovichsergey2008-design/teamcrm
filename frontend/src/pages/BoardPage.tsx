@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, request } from '../lib/api';
 import { forgetProject, lastProject, rememberProject } from '../lib/last-project';
 import { getSocket } from '../lib/socket';
 import { useAuth } from '../state/auth';
@@ -246,6 +246,14 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     поиск по доске — одним объектом, на человека, компанию и проект (lib/board-query).
   */
   const [query, setQueryState] = useState<BoardQuery>(() => loadQuery(user?.tenantId, user?.id, selected));
+  /** #5079: спринты проекта — фильтр «Спринт» в «Фильтрах» и колонка в «Списке». Шапка доски не меняется. */
+  const [projectSprints, setProjectSprints] = useState<{ id: string; name: string; current: boolean }[]>([]);
+  useEffect(() => {
+    setProjectSprints([]);
+    if (!selected) return;
+    void request<{ enabled: boolean; sprints: { id: string; name: string; current: boolean }[] }>('GET', `/sprints/project/${selected}`)
+      .then((r) => setProjectSprints(r.enabled ? r.sprints : [])).catch(() => undefined);
+  }, [selected]);
   /** Открытый сохранённый вид — его имя на кнопке «Виды», пока условия не меняли. */
   const [activeView, setActiveView] = useState<string | null>(null);
   /** #5071: режим на этой доске выбран руками — авто-переход на «Все» больше не делаем. */
@@ -943,6 +951,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
             </div>
             {!isClient ? (
               <BoardBar
+                sprints={projectSprints}
                 query={query}
                 onChange={setQuery}
                 counts={counts}
@@ -1066,6 +1075,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
               )
             ) : view === 'list' ? (
               <TaskListView
+                sprints={projectSprints}
                 board={shownBoard!}
                 users={users}
                 activeTimerTask={activeTimerTask}

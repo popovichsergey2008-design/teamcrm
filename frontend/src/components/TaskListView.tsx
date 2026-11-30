@@ -10,13 +10,15 @@ interface Props {
   users: User[];
   activeTimerTask: string | null;
   onOpenTask: (task: Task) => void;
+  /** #5079: спринты проекта — колонка «Спринт» в списке (нет спринтов — нет колонки). */
+  sprints?: { id: string; name: string }[];
 }
 
 /** Этапы, на которых работа сдана: срок прошёл — но это не просрочка исполнителя (ТЗ-30). */
 const PAUSED_STAGES = ['testing', 'review', 'approval', 'waiting_external'];
 
 /** Списочный вид доски: задачи сгруппированы по колонкам, компактные строки. */
-export function TaskListView({ board, users, activeTimerTask, onOpenTask }: Props) {
+export function TaskListView({ board, users, activeTimerTask, onOpenTask, sprints }: Props) {
   // #4799 BOARD01: в списке тот же «чей ход», что на доске
   const me = String(useAuth().user?.id ?? '');
   const nameOf = (t: Task) => t.assignee_name ?? users.find((u) => u.id === t.assignee_id)?.fullName ?? null;
@@ -62,6 +64,9 @@ export function TaskListView({ board, users, activeTimerTask, onOpenTask }: Prop
                   )}
                   {t.is_blocked && <span className="ui-badge ui-badge-neutral badge-blocked" title={t.blocker?.need ?? undefined}>Остановлено</span>}
                   {(() => { const st = nextStep(t, col.stage_type, me); return st && !t.is_blocked ? <span className="ui-badge ui-badge-neutral" title={st.title}>{st.text}</span> : null; })()}
+                  {sprints && sprints.length > 0 && (
+                    <span className="ui-badge ui-badge-neutral" title="Спринт">{t.sprint_id ? sprints.find((s) => s.id === String(t.sprint_id))?.name ?? 'спринт' : 'бэклог'}</span>
+                  )}
                   {prio && <span className={prio.cls} title="Приоритет">{prio.text}</span>}
                   {due && <span className={due.cls} title={due.title}>{due.text}</span>}
                   {!!t.commentsCount && <span className="ui-badge ui-badge-neutral" title="комментарии"><Icon name="chat" size={12} /> {t.commentsCount}</span>}

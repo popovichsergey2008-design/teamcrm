@@ -1,10 +1,12 @@
+import { SprintsService } from '../sprints/sprints.service';
+import { SprintsAiService } from '../sprints/sprints-ai.service';
 import { sharedSecret } from '../shared-secrets/secrets-registry';
 import { AiPlanService } from '../ai-plan/ai-plan.service';
 import { webUnavailableNote } from '../ai-plan/ai-plan.rules';
 import { ProactiveService } from '../proactive/proactive.service';
 import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ClientsService } from '../clients/clients.service';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
@@ -101,8 +103,10 @@ export class AnthillService {
     files: FilesService, taskcard: TaskCardService, forecast: ForecastService, calendar: CalendarService,
     knowledge: KnowledgeService, clients: ClientsService, briefs: BriefService, mail: MailboxService, pulse: PulseService, feed: FeedService, workload: WorkloadGuardService, proactive: ProactiveService,
     stickers: StickersService,
+    @Optional() sprints?: SprintsService,
+    @Optional() sprintsAi?: SprintsAiService,
   ) {
-    this.tools = buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers });
+    this.tools = buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi });
   }
 
   private base() { return (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, ''); }

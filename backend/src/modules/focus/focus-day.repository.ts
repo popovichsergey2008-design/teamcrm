@@ -137,7 +137,8 @@ export class FocusDayRepository {
         // ТЗ-30: срок — личный (после возврата — срок доработки), кандидаты — только то, что на мне
         `SELECT t.id, t.title, t.project_id, p.name AS project_name, ${personalDeadlineSql('t')} AS deadline_at, t.priority, t.is_blocked,
                 t.estimate_hours, t.focus_date::text AS focus_date, t.created_at,
-                mt.meeting_id, mt.meeting_title
+                mt.meeting_id, mt.meeting_title,
+                EXISTS (SELECT 1 FROM sprints sp WHERE sp.id = t.sprint_id AND sp.status = 'active') AS in_sprint
            FROM tasks t
            JOIN projects p ON p.id = t.project_id
            JOIN board_columns bc ON bc.id = t.column_id
@@ -182,7 +183,7 @@ export class FocusDayRepository {
       out.push({
         kind: 'task', key: `task:${t.id}`, taskId: String(t.id), approvalId: null,
         title: t.title, projectId: String(t.project_id), projectName: t.project_name, deadlineAt: t.deadline_at, priority: t.priority,
-        isBlocked: !!t.is_blocked, waiting: 0, waitingName: null,
+        isBlocked: !!t.is_blocked, waiting: 0, waitingName: null, inSprint: !!t.in_sprint,
         // Задачу завели из итогов созвона за последние сутки — поручение прозвучало вслух.
         meeting: t.meeting_title ? 100 : 0, meetingTitle: t.meeting_title ?? null,
         meetingId: t.meeting_id ? String(t.meeting_id) : null,

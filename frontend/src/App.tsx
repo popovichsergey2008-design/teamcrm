@@ -74,6 +74,7 @@ const OperatorCallPage = lazy(() => import('./pages/OperatorCallPage'));
 // открывают по Ctrl+K и по кнопке — первому экрану они не нужны (бюджет, 02.11)
 // вход нужен только тем, кто не вошёл, — первому экрану вошедшего он ни к чему (бюджет 300 КБ)
 const LoginPage = lazyComponent(() => import('./pages/LoginPage').then((m) => m.LoginPage));
+const SprintsPage = lazyComponent(() => import('./pages/sprints/SprintsPage').then((m) => m.SprintsPage));
 const CommandPalette = lazyComponent(() => import('./components/CommandPalette').then((m) => m.CommandPalette));
 const SecretaryPanel = lazyComponent(() => import('./components/SecretaryPanel').then((m) => m.SecretaryPanel));
 const GetAppPage = lazy(() => import('./pages/GetAppPage').then((m) => ({ default: m.GetAppPage })));
@@ -864,7 +865,14 @@ export function App() {
               остаётся жить под ним со всеми загруженными задачами: возврат к доске
               должен быть мгновенным, как и раньше.
             */}
-            {!route.projectId && (
+            {/* #5079/#5078: «Спринты» и «Scrum» — подпункты «Проекты и Задачи», доска под ними не меняется */}
+            {!route.projectId && (route.view === 'sprints' || route.view === 'scrum') ? (
+              <div className="pane-fill" style={{ overflow: 'auto' }}>
+                <Suspense fallback={null}>
+                  <SprintsPage key={route.view} full={route.view === 'scrum'} onOpenTask={(projectId, taskId) => navigate({ section: 'projects', projectId, taskId })} />
+                </Suspense>
+              </div>
+            ) : !route.projectId && (
               <ProjectsPage onOpen={(projectId) => navigate({ section: 'projects', projectId })} />
             )}
             <div className="pane-fill" style={{ display: route.projectId ? 'flex' : 'none' }}>

@@ -45,6 +45,8 @@ interface Props {
   draft?: TaskDraft | null;
   /** #4846: создаём подзадачу — после создания задача встаёт под эту. */
   parent?: { id: string; title: string } | null;
+  /** #5079: «+ Задача» на странице «Спринты» — задача сразу в этом спринте. */
+  sprintId?: string | null;
 }
 
 /** «Через N дней» в значение поля срока: к 18:00, как и при ручной постановке. */
@@ -70,7 +72,7 @@ const PRIORITY_OPTIONS = [
  * иначе задачу приходится заводить в два захода (создал, открыл, дозаполнил).
  * Всё уходит одним запросом: задача с половиной полей хуже, чем ошибка целиком.
  */
-export function TaskCreateModal({ projectId, columnId, columnName, projectName, users, defaultManagerId, onClose, onCreated, draft, parent }: Props) {
+export function TaskCreateModal({ projectId, columnId, columnName, projectName, users, defaultManagerId, onClose, onCreated, draft, parent, sprintId }: Props) {
   const { user } = useAuth();
   // разбор голоса сорвался в прошлый раз — сказанное возвращается в название (#4668)
   const [title, setTitle] = useState(draft?.title || draft?.speech || '');
@@ -395,6 +397,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
       });
       setCreatedId(String(created.id));
       feedback('task.created');
+      if (sprintId) await request('PUT', `/sprints/tasks/${created.id}`, { sprintId }).catch(() => undefined);
       // подзадача: задача уже есть, сбой привязки не должен её терять — скажем ниже
       let parentLost = false;
       if (parent) {

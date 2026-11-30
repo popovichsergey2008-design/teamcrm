@@ -24,7 +24,7 @@ const SidebarLists = lazyComponent(() => import('./SidebarLists').then((m) => m.
 /** #4764: «Продолжить работу» — тем же отдельным куском, что и избранное. */
 const ContinueWork = lazyComponent(() => import('./ContinueWork').then((m) => m.default));
 import { getSocket } from '../lib/socket';
-import { api } from '../lib/api';
+import { api, request } from '../lib/api';
 import type { Focus } from '../types';
 import { AppUpdateRow } from './AppUpdateRow';
 import './sidebar-v3.css';
@@ -65,7 +65,7 @@ type Item = {
   platformOnly?: boolean;
   /** Раздел пока живёт только в сборке для dev (config.ts → DEV_FEATURES). */
   devOnly?: 'clients';
-  subs?: { label: string; icon: IconName; route: Route; roles?: Role[] }[];
+  subs?: { label: string; icon: IconName; route: Route; roles?: Role[]; need?: 'sprints' | 'scrum' }[];
 };
 
 /*
@@ -122,6 +122,12 @@ const MENU: Item[] = [
     label: 'Проекты и Задачи',
     icon: 'board',
     hint: 'Пространства задач компании: списки и канбан',
+    // #5079/#5078: «Все проекты» — то, что открывалось раньше; «Спринты» и «Scrum» — новые страницы
+    subs: [
+      { label: 'Все проекты', icon: 'board', route: { section: 'projects' } },
+      { label: 'Спринты', icon: 'target', route: { section: 'projects', view: 'sprints' }, need: 'sprints' },
+      { label: 'Scrum', icon: 'zap', route: { section: 'projects', view: 'scrum' }, need: 'scrum' },
+    ],
     // «Клиенты и сделки» переехали в личный кабинет и видны только тому, кто завёл
     // компанию: приглашённым сотрудникам этот раздел не нужен, а место в меню занимал
   },
@@ -247,6 +253,22 @@ export function Sidebar({
   }, [activeCalls.length]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [folded, setFolded] = useState<Set<string>>(readFolded);
+  /*
+    #5079, п. 1: «Спринты» видят руководители всегда, остальные — только если состоят хотя бы
+    в одном проекте со спринтами; «Scrum» (#5078) — так же, по проектам со Scrum и командам.
+  */
+  const [sprintNav, setSprintNav] = useState<{ sprints: boolean; scrum: boolean }>(() => {
+    const boss = user.role === 'owner' || user.role === 'manager';
+    return { sprints: boss, scrum: boss };
+  });
+  const navKey = `${user.tenantId}:${user.id}`;
+  useEffect(() => {
+    const load = () => void request<{ visible: boolean; scrum: boolean }>('GET', '/sprints/nav')
+      .then((r) => setSprintNav({ sprints: r.visible, scrum: r.scrum })).catch(() => undefined);
+    load();
+    window.addEventListener('teamcrm:sprints-changed', load);
+    return () => window.removeEventListener('teamcrm:sprints-changed', load);
+  }, [navKey]);
 
   const toggleFold = (section: string) => setFolded((prev) => {
     const next = new Set(prev);
@@ -786,7 +808,7 @@ export function Sidebar({
               : item.section === 'chat' ? ' nav-count-info' : ' nav-count-mute';
             // Разворачивать нечего, если у раздела нет ни проектов, ни подпунктов —
             // шеврон в таком месте обещает содержимое, которого не существует.
-            const subs = item.subs?.filter((sub) => visible(sub.roles, user.role)) ?? [];
+            const subs = item.subs?.filter((sub) => visible(sub.roles, user.role) && (!sub.need || sprintNav[sub.need])) ?? [];
             /*
               Список досок из панели убран (просьба заказчика): на трёх проектах он
               удобен, на тридцати — стена ссылок, в которой ничего не найти. Проекты

@@ -1,3 +1,4 @@
+import { SprintFact } from './SprintFact';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../Avatar';
 import { DatePicker } from '../DatePicker';
@@ -306,6 +307,8 @@ export function TaskFacts(p: {
             </div>
           )}
         </div>
+        {/* #5079: «Спринт» (и «Оценка» в Scrum) — только у задач проекта со спринтами */}
+        <SprintFact taskId={String(p.task.id)} closed={!!p.task.closed_at} />
       </div>
 
       <div className="ts-facts-sec">

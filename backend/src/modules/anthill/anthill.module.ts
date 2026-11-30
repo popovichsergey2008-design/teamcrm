@@ -1,3 +1,4 @@
+import { SprintsModule } from '../sprints/sprints.module';
 import { FeedModule } from '../feed/feed.module';
 import { DecisionQueueModule } from '../decision-queue/decision-queue.module';
 import { Module } from '@nestjs/common';
@@ -39,6 +40,8 @@ import { StickersModule } from '../stickers/stickers.module';
     FilesModule, TaskCardModule, ForecastModule, CalendarModule,
     // #4997: стикеры — «напомни…», «идея…» бот приклеивает стикером
     StickersModule,
+    // #5079: «спланируй спринт» и «добавь в спринт»
+    SprintsModule,
     // #4890: «ждут вашего решения» — одна очередь на все экраны
     DecisionQueueModule,
     // База знаний: из неё агент отвечает на вопросы о том, как работает сама система.

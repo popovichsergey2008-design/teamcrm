@@ -1,0 +1,54 @@
+import { burndown, daysLeft, dow, forecastLeft, isoWeek, loadTone, overlaps, readiness, sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed } from './sprint-rules';
+
+describe('#5079 спринты: правила', () => {
+  it('номер недели и имя по шаблону', () => {
+    expect(isoWeek('2026-11-23')).toBe(48);
+    expect(isoWeek('2026-01-01')).toBe(1);
+    expect(sprintName('Спринт {номер недели}', '2026-11-23')).toBe('Спринт 48');
+    expect(sprintName('Неделя {номер}', '2026-11-30')).toBe('Неделя 49');
+  });
+
+  it('даты: старт в пн — до пт; две недели — до пт следующей; другой день — до дня перед стартом', () => {
+    expect(dow('2026-11-23')).toBe(1);
+    expect(sprintRange({ from: '2026-11-23', startDow: 1, weeks: 1 })).toEqual({ starts: '2026-11-23', ends: '2026-11-27' });
+    expect(sprintRange({ from: '2026-11-24', startDow: 1, weeks: 2 })).toEqual({ starts: '2026-11-30', ends: '2026-12-11' });
+    expect(sprintRange({ from: '2026-11-23', startDow: 3, weeks: 1 })).toEqual({ starts: '2026-11-25', ends: '2026-12-01' });
+    expect(overlaps({ starts: '2026-11-23', ends: '2026-11-27' }, { starts: '2026-11-27', ends: '2026-12-01' })).toBe(true);
+    expect(overlaps({ starts: '2026-11-23', ends: '2026-11-27' }, { starts: '2026-11-30', ends: '2026-12-04' })).toBe(false);
+    expect(daysLeft('2026-11-27', '2026-11-26')).toBe(2);
+  });
+
+  it('загрузка: запас / полностью / перегруз', () => {
+    expect(loadTone(5, 6)).toEqual({ tone: 'ok', over: 0 });
+    expect(loadTone(6, 6)).toEqual({ tone: 'full', over: 0 });
+    expect(loadTone(7, 5)).toEqual({ tone: 'over', over: 2 });
+    expect(tempoFromClosed(0)).toBe(1);
+    expect(tempoFromClosed(24)).toBe(6);
+  });
+
+  it('график: идеал к нулю, факт по дням с добавленными, будущее пусто', () => {
+    const days = sprintDays('2026-11-23', '2026-11-27');
+    expect(days).toHaveLength(5);
+    const pts = burndown({
+      days, today: '2026-11-25', planned: 4,
+      tasks: [
+        { addedOn: null, removedOn: null, doneOn: '2026-11-23' },
+        { addedOn: null, removedOn: null, doneOn: '2026-11-25' },
+        { addedOn: null, removedOn: null, doneOn: null },
+        { addedOn: null, removedOn: '2026-11-24', doneOn: null },
+        { addedOn: '2026-11-24', removedOn: null, doneOn: null },
+      ],
+    });
+    expect(pts.map((p) => p.ideal)).toEqual([4, 3, 2, 1, 0]);
+    expect(pts.map((p) => p.fact)).toEqual([3, 3, 2, null, null]);
+    expect(forecastLeft(pts)).toBe(1);
+  });
+
+  it('совет по объёму и готовность задачи', () => {
+    expect(sizeAdvice([10, 12, 11, 13, 12])).toMatch(/10-13 задач.*12-13 задач/);
+    expect(sizeAdvice([12])).toBeNull();
+    expect(readiness({ description: 'Описание задачи достаточно длинное', points: 5 }, 'points')).toBe('ready');
+    expect(readiness({ description: 'x', points: null }, 'points')).toBe('need_estimate');
+    expect(readiness({ description: '', points: 3 }, 'points')).toBe('need_description');
+  });
+});

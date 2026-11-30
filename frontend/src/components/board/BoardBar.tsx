@@ -44,8 +44,10 @@ export interface BoardCounts {
  */
 export function BoardBar({
   query, onChange, counts, view, onView, onCreate, createHint, onVoice, onOpenSettings, onOpenReview,
-  users, columns, labels, creators, viewsSlot, extraActions, stages, onJump, onAllStages, hubSlot,
+  users, columns, labels, creators, viewsSlot, extraActions, stages, onJump, onAllStages, hubSlot, sprints,
 }: {
+  /** #5079: спринты проекта — для фильтра «Спринт» (нет спринтов — фильтра нет). */
+  sprints?: { id: string; name: string; current: boolean }[];
   query: BoardQuery;
   onChange: (q: BoardQuery) => void;
   counts: BoardCounts;
@@ -98,7 +100,7 @@ export function BoardBar({
     const x = list.find((u) => String(u.id) === String(id));
     return x?.name ?? x?.fullName ?? '';
   };
-  const filtersCount = [query.assigneeId, query.creatorId, query.columnId, query.priority, query.labelId].filter(Boolean).length
+  const filtersCount = [query.assigneeId, query.creatorId, query.columnId, query.priority, query.labelId, query.sprint].filter(Boolean).length
     + query.quick.filter((k) => !QUICK_ON_BAR.includes(k)).length;
 
   // Чипы активных условий — каждое снимается отдельно (#4799 §3.4).
@@ -111,6 +113,7 @@ export function BoardBar({
   if (query.columnId) chips.push({ key: 'col', label: `Колонка: ${nameOf(columns, query.columnId)}`, clear: () => set({ columnId: '' }) });
   if (query.priority) chips.push({ key: 'p', label: `Приоритет: ${PRIORITY.find((p) => p.value === query.priority)?.label ?? ''}`, clear: () => set({ priority: '' }) });
   if (query.labelId) chips.push({ key: 'l', label: `Тег: ${nameOf(labels, query.labelId)}`, clear: () => set({ labelId: '' }) });
+  if (query.sprint) chips.push({ key: 's', label: `Спринт: ${query.sprint === 'none' ? 'без спринта' : (sprints ?? []).find((x) => x.id === query.sprint)?.name ?? '—'}`, clear: () => set({ sprint: '' }) });
   if (query.search.trim()) chips.push({ key: 's', label: `Поиск «${query.search.trim()}» — только эта доска`, clear: () => set({ search: '' }) });
 
   return (
@@ -167,6 +170,11 @@ export function BoardBar({
                 {labels.length > 0 && (
                   <Select ariaLabel="Тег" size="sm" value={query.labelId} onValueChange={(v) => set({ labelId: v })}
                     options={[{ value: '', label: 'Любой тег' }, ...labels.map((l) => ({ value: String(l.id), label: l.name }))]} />
+                )}
+                {/* #5079, п. 3: фильтр «Спринт» — внутри «Фильтров», без новой кнопки в шапке */}
+                {sprints && sprints.length > 0 && (
+                  <Select ariaLabel="Спринт" size="sm" value={query.sprint ?? ''} onValueChange={(v) => set({ sprint: v })}
+                    options={[{ value: '', label: 'Любой спринт' }, ...sprints.map((x) => ({ value: x.id, label: `${x.name}${x.current ? ' (текущий)' : ''}` })), { value: 'none', label: 'Без спринта (бэклог)' }]} />
                 )}
               </div>
               <p className="bb-note">Исполнитель и «Кто поставил» — разные поля. Счётчики считают только задачи, которые вам видны.</p>

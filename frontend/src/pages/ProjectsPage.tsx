@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { DATA_CHANGED } from '../hooks/useLiveSignals';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, request } from '../lib/api';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { Icon } from '../components/Icon';
 import { navigate } from '../lib/router';
 import { EmptyState } from '../components/EmptyState';
@@ -10,6 +11,7 @@ import { NEW_PROJECT_FOCUS, PROJECTS_CHANGED } from '../components/ProjectsNav';
 
 // окно нового проекта — редкое, грузится по нажатию (бюджет первого экрана)
 const NewProjectDialog = lazy(() => import('../components/NewProjectDialog'));
+const SprintsMobile = lazy(() => import('./sprints/SprintsMobile').then((m) => ({ default: m.SprintsMobile })));
 // «⋯» в строке: архив и удаление — тоже отдельным куском, таблица видна без него
 const ProjectRowActions = lazy(() => import('../components/ProjectRowActions'));
 
@@ -112,8 +114,38 @@ export function ProjectsPage({ onOpen }: { onOpen: (projectId: string) => void }
     ? new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
     : '—');
 
+  const phone = useIsPhone();
+  const [sprintsOn, setSprintsOn] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'projects' | 'sprints'>('projects');
+  useEffect(() => {
+    if (!phone) return;
+    void request<{ visible: boolean }>('GET', '/sprints/nav').then((r) => setSprintsOn(r.visible)).catch(() => undefined);
+  }, [phone]);
+  const mobileSwitch = (
+    <div className="spr-seg" role="tablist" aria-label="Проекты или спринты" style={{ margin: '0 12px 8px', display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+      {(['projects', 'sprints'] as const).map((k) => (
+        <button key={k} type="button" role="tab" aria-selected={mobileTab === k} onClick={() => setMobileTab(k)}
+          style={{ padding: '7px 16px', border: 0, font: 'inherit', cursor: 'pointer', background: mobileTab === k ? 'var(--accent-soft)' : 'none', color: mobileTab === k ? 'var(--text)' : 'var(--text-dim)', fontWeight: mobileTab === k ? 600 : 400 }}>
+          {k === 'projects' ? 'Проекты' : 'Спринты'}
+        </button>
+      ))}
+    </div>
+  );
+
+  // #5079, п. 9: на телефоне вверху «Проекты / Спринты» — если спринты где-то включены
+  if (phone && sprintsOn && mobileTab === 'sprints') {
+    return (
+      <div className="page projects-page">
+        <div className="page-head"><h2 className="page-title"><Icon name="board" size={18} /> Проекты</h2></div>
+        {mobileSwitch}
+        <Suspense fallback={null}><SprintsMobile /></Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className="page projects-page">
+      {phone && sprintsOn && mobileSwitch}
       <div className="page-head">
         <h2 className="page-title"><Icon name="board" size={18} /> Проекты</h2>
         <div className="projects-tools">

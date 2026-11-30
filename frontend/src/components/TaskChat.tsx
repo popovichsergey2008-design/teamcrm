@@ -132,6 +132,9 @@ const ACTIVITY_LABEL: Record<string, string> = {
   followup_on_track: 'ответил на вопрос о сроке: успеваю',
   followup_blocked: 'ответил на вопрос о сроке: есть препятствие',
   followup_need_shift: 'ответил на вопрос о сроке: нужен перенос',
+  // #5079: перенос между спринтами и оценка (Scrum)
+  sprint_changed: 'перенёс в спринт',
+  estimate_changed: 'изменил оценку',
 };
 
 const VERDICT_WORD: Record<string, string> = { done: 'выполнено', partial: 'частично', not_done: 'не выполнено' };
@@ -150,6 +153,8 @@ export function activityText(a: { kind: string; detail?: Record<string, any> }):
     return `${label} «${a.detail?.meetingTitle ?? ''}»${Number.isFinite(sec) && a.detail?.sec != null ? ` · ${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}` : ''}${a.detail?.audio ? ' · с аудио' : ''}`;
   }
   if (a.kind === 'approval_returned' && a.detail?.reason) return `${label}: ${a.detail.reason}`;
+  if (a.kind === 'sprint_changed') return a.detail?.to ? `перенёс${a.detail.from ? ` из «${a.detail.from}»` : ''} в «${a.detail.to}»` : `убрал из «${a.detail?.from ?? 'спринта'}» в бэклог`;
+  if (a.kind === 'estimate_changed') return a.detail?.points != null ? `${label}: ${a.detail.points}` : 'снял оценку';
   if (a.kind === 'project_moved' && a.detail?.to) return `${label}${a.detail.from ? ` «${a.detail.from}» →` : ''} «${a.detail.to}»`;
   if (a.kind === 'ai_review' && a.detail?.verdict) return `${label} — ${VERDICT_WORD[String(a.detail.verdict)] ?? 'проверить не удалось'}`;
   if (a.kind === 'recurrence_set' && a.detail?.rule) return `${label}: ${a.detail.rule}`;

@@ -348,6 +348,9 @@ export interface OnboardingView {
 
 export interface Task {
   id: string;
+  /** #5079: спринт задачи (проект со спринтами) и оценка в режиме Scrum. */
+  sprint_id?: string | null;
+  story_points?: number | null;
   /** Задачу завёл разбор переписки сам, без нажатия человека (ТЗ-12, этап 4). */
   created_by_ai?: boolean;
   created_at?: string;

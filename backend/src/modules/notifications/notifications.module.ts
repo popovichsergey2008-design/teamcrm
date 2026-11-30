@@ -21,6 +21,6 @@ import { InboxBoxController } from './inbox.controller';
   controllers: [NotificationsController, NotificationCenterController, InboxBoxController],
   providers: [NotificationsRepository, NotificationsService, MailWorker, TelegramMirror, InboxRepository, FcmSender, PushService,
     CenterRepository, NotificationCenter],
-  exports: [NotificationsService, TelegramMirror, InboxRepository, PushService, NotificationCenter],
+  exports: [NotificationsService, NotificationsRepository, TelegramMirror, InboxRepository, PushService, NotificationCenter],
 })
 export class NotificationsModule {}

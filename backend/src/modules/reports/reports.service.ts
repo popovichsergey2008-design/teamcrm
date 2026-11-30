@@ -75,13 +75,17 @@ export class ReportsService {
       this.logo(user.tenantId, company.logo_file_id),
     ]);
 
-    return buildTaskReport({
+    const report = buildTaskReport({
       companyName: company.name, logoDataUri: logo, timezone: tz,
       from: q.from, to: q.to, start, end, prevStart, prevEnd: start, now: new Date(),
       generatedBy: me?.full_name ?? '',
       scope: { projectName: projectRow?.name ?? null, personName: personRow?.full_name ?? null },
       tasks, hours, tracksTime,
     });
+    // #5079, п. 7/10: для проектов со спринтами — строка «Спринт: сделано N из M» (спринты, идущие в периоде)
+    const sprintLines = await Promise.resolve().then(() => this.repo.sprintLines(user.tenantId, scope.projectId ?? null, q.from, q.to)).catch(() => []);
+    if (sprintLines.length) report.insights = [...sprintLines.map((s) => `${scope.projectId ? '' : `${s.project} · `}${s.name}: сделано ${s.done} из ${s.total}`), ...report.insights];
+    return report;
   }
 
   /** Короткая сводка для экрана — те же цифры, что в PDF, чтобы до скачивания было видно, что внутри. */
