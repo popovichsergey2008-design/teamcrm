@@ -390,9 +390,11 @@ export function App() {
   */
   useEffect(() => {
     if (route.section !== 'projects' || route.projectId) return;
+    // #5079: «Спринты» и «Scrum» — свои страницы раздела, к последней доске не уводим
+    if (route.view === 'sprints' || route.view === 'scrum') return;
     const back = lastProject(user?.tenantId);
     if (back) navigate({ section: 'projects', projectId: back }, { replace: true });
-  }, [route.section, route.projectId, user?.tenantId]);
+  }, [route.section, route.projectId, route.view, user?.tenantId]);
   /*
     Консоль техподдержки — не для клиентов.
 
