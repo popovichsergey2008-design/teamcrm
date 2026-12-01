@@ -63,6 +63,8 @@
 .fd-free { align-items: flex-start; border-style: dashed; border-left-width: 1px; background: transparent; }
 /* #5038: выбор задачи прямо в свободном слоте */
 .fd-free-open { align-items: stretch; }
+/* #5115: у свободного слота две кнопки — вручную и через ИИ */
+.fd-free-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .fd-slot-pick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .fd-slot-pick-head { display: flex; gap: 6px; align-items: center; }
 .fd-slot-pick-head .ui-input { flex: 1; min-width: 0; }

@@ -3058,6 +3058,8 @@ export const api = {
   /** #5049: «Поменять через ИИ» — на это место лучшая из ещё не предложенных сегодня */
   focusSwap: (itemId: string, reason?: FocusChangeReason) =>
     request<FocusToday>('POST', `/focus/today/items/${itemId}/swap`, reason ? { reason } : {}),
+  /** #5115: «Добавить через ИИ» у свободного слота — лучшая из ещё не предложенных сегодня */
+  focusFill: (rank: number) => request<FocusToday>('POST', `/focus/today/slots/${rank}/fill`, {}),
   focusPin: (itemId: string, pinned: boolean) => request<FocusToday>('PATCH', `/focus/today/items/${itemId}/pin`, { pinned }),
   focusReorder: (ids: string[]) => request<FocusToday>('POST', '/focus/today/items/reorder', { ids }),
   focusDismiss: (key: string) => request<FocusToday>('POST', '/focus/today/dismiss', { key }),

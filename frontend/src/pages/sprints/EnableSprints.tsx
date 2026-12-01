@@ -22,8 +22,10 @@ function nextWeekNumber(startDow: number): number {
  * Экран «Включить спринты для проекта» (п. 0). В полном режиме (#5078) — ещё «Команда»:
  * один спринт из задач нескольких проектов (п. 11).
  */
-export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
+export function EnableSprints({ projects, users, me, full, onEnabled, onCancel }: {
   projects: { id: string; name: string }[]; users: { id: string; name: string }[]; full: boolean;
+  /** кто включает — он и отвечает за планирование по умолчанию (01.12, п. 1) */
+  me?: string;
   onEnabled: (spaceId: string, sprintId: string) => void; onCancel?: () => void;
 }) {
   const [kind, setKind] = useState<'project' | 'team'>('project');
@@ -38,7 +40,8 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
   const [template, setTemplate] = useState('Спринт {номер недели}');
   const [auto, setAuto] = useState(true);
   const [carry, setCarry] = useState<'next' | 'backlog' | 'ask'>('next');
-  const [planner, setPlanner] = useState(users[0]?.id ?? '');
+  // 01.12 (п. 1): по умолчанию — текущий пользователь, иначе напоминания о чужом проекте уходили первому в списке
+  const [planner, setPlanner] = useState(me && users.some((u) => u.id === me) ? me : (me ?? users[0]?.id ?? ''));
   // #5078: в полном режиме Scrum настраивается сразу — оценки, роли, стендап
   const [scrumOn, setScrumOn] = useState(false);
   const [estimate, setEstimate] = useState<'points' | 'hours' | 'none'>('points');
@@ -119,7 +122,7 @@ export function EnableSprints({ projects, users, full, onEnabled, onCancel }: {
         </div>
         {full && (<>
           <label>Режим Scrum</label>
-          <label className="spr-inline"><input type="checkbox" checked={scrumOn} onChange={(e) => { setScrumOn(e.target.checked); if (e.target.checked) setWeeks(2); }} /> <b>{scrumOn ? 'включён' : 'выключен'}</b> <span className="dim">оценка, роли, стендап и обзор</span></label>
+          <label className="spr-inline"><input type="checkbox" checked={scrumOn} onChange={(e) => setScrumOn(e.target.checked)} /> <b>{scrumOn ? 'включён' : 'выключен'}</b> <span className="dim">в задаче появится поле «Оценка»; роли, стендап и обзор</span></label>
           {scrumOn && (<>
             <label>Оценка задач</label>
             <div className="spr-seg" role="group" aria-label="Оценка задач">

@@ -124,6 +124,9 @@ function quickMatch(task: TaskLike, k: QuickKey, o: FilterOpts, stage?: string):
   }
 }
 
+/** «5114» или «#5114» — ищут задачу по номеру, а не по тексту. */
+export const isNumberQuery = (q: string): boolean => /^#?\d+$/.test(q.trim());
+
 function searchMatch(task: TaskLike, q: string): boolean {
   return !q.trim() || searchHit(task, q) !== null;
 }
@@ -196,6 +199,13 @@ export const isWatching = (task: TaskLike, userId: string) =>
  * коллегу, человек видит всё, что тот раздал, — кому бы ни назначил.
  */
 export function matches<T extends TaskLike>(task: T, o: FilterOpts, stage?: string): boolean {
+  /*
+    #5114: номер задачи находит её всегда. Доска по умолчанию в режиме «Мои задачи»
+    (#5071), и чужая задача по «5114» не находилась — искали в своих. Набрали номер —
+    показываем задачу поверх «Мои», ролей, «только в работе» и прочих условий: человек
+    ищет конкретную карточку, а не срез доски.
+  */
+  if (o.search && isNumberQuery(o.search) && searchHit(task, o.search)?.where === 'id') return true;
   // «Только в работе» отсекает завершённое ДО всех прочих условий: это ответ на
   // вопрос «что сейчас делается», и он не зависит от того, чья это задача. Признак —
   // факт закрытия, а не колонка: в «Готово» лежит и то, что ещё ждёт согласования.

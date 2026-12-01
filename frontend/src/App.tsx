@@ -169,18 +169,46 @@ function useAppHeight(): void {
     // и закрывают инструменты под полем ввода (микрофон, отправку)
     let full = 0;
     let width = window.innerWidth;
+    let lastH = -1;
     const apply = () => {
-      const h = Math.round(vv?.height ?? window.innerHeight);
+      const h = Math.round((vv?.height ?? window.innerHeight) - hiddenBottom());
       if (window.innerWidth !== width) { width = window.innerWidth; full = 0; } // повернули экран
       full = Math.max(full, h);
-      document.documentElement.style.setProperty('--app-h', `${h}px`);
+      if (h !== lastH) { lastH = h; document.documentElement.style.setProperty('--app-h', `${h}px`); }
       document.documentElement.classList.toggle('kb-open', full - h > 150);
     };
     apply();
     vv?.addEventListener('resize', apply);
     window.addEventListener('resize', apply);
-    return () => { vv?.removeEventListener('resize', apply); window.removeEventListener('resize', apply); };
+    // #5119: окно двигают мышью без смены размера — событий нет, проверяем изредка и при возврате
+    window.addEventListener('focus', apply);
+    const tick = window.setInterval(apply, 3000);
+    return () => {
+      vv?.removeEventListener('resize', apply); window.removeEventListener('resize', apply);
+      window.removeEventListener('focus', apply); window.clearInterval(tick);
+    };
   }, []);
+}
+
+/*
+  #5119: нижняя часть приложения «не видна» в части Chrome на Windows.
+
+  Не развёрнутое окно Chrome может уходить нижним краем под панель задач: 100vh тогда
+  включает полосу, которую закрывает панель, и профиль с нижними кнопками оказываются под
+  ней. Сравниваем низ окна с рабочей областью экрана и отдаём приложению только видимую
+  высоту. Полноэкранный режим (F11) не трогаем — там панель задач прячется сама; телефоны
+  и планшеты тоже: у них свои отступы (visualViewport и safe-area).
+*/
+function hiddenBottom(): number {
+  if (window.innerWidth < 700 || !window.matchMedia('(pointer: fine)').matches) return 0;
+  const s = window.screen as Screen & { availTop?: number };
+  const outer = window.outerHeight;
+  if (!outer || !s.availHeight || !Number.isFinite(window.screenY)) return 0;
+  if (outer >= s.height - 1 && window.innerHeight >= s.height - 1) return 0;
+  const over = window.screenY + outer - ((s.availTop ?? 0) + s.availHeight);
+  // до 24 px — невидимая рамка развёрнутого окна Windows, а не «под панелью задач»
+  if (over <= 24) return 0;
+  return Math.min(over, Math.round(window.innerHeight / 3));
 }
 
 /*

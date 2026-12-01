@@ -497,6 +497,34 @@ export class FocusDayService {
     return this.today(v, now);
   }
 
+  /**
+   * #5115: «Добавить через ИИ» у свободного слота — рядом с «Добавить вручную». На этот
+   * номер встаёт лучшая из задач, которых сегодня в фокусе ещё не было (как «Поменять
+   * через ИИ», только без замены). Место занято активной задачей — говорим об этом;
+   * сделанное на этом месте уходит из тройки, в истории дня остаётся.
+   */
+  async fillSlot(v: Viewer, rank: number, now = new Date()) {
+    if (![1, 2, 3].includes(rank)) throw AppException.validation('Место в тройке — 1, 2 или 3');
+    const plan = await this.requirePlan(v, now);
+    const { tz, today } = await this.context(v, now);
+    const items = await this.repo.items(plan.id);
+    if (items.some((i) => i.rank === rank && i.status === 'active')) throw AppException.conflict('Это место уже занято — нажмите «Поменять через ИИ»');
+    const seen = new Set((await this.repo.allItems(plan.id)).map(keyOfItem));
+    const scored = (await this.scored(v, now, tz, today)).filter((c) => !seen.has(c.key));
+    const next = pickTop3(scored)[0] ?? [...scored].sort((a, b) => b.score - a.score)[0];
+    if (!next) throw AppException.conflict('Добавить нечего: других задач на сегодня нет');
+    const doneOnRank = items.find((i) => i.rank === rank && i.status === 'done');
+    if (doneOnRank) await this.repo.setItemStatus(plan.id, String(doneOnRank.id), 'cleared', 'done');
+    await this.repo.insertItem(v.tenantId, plan.id, {
+      type: next.kind, taskId: next.taskId, approvalId: next.approvalId, rank, title: next.title,
+      score: next.score, deadline: next.deadlineScore, unlock: next.unlockScore, meeting: next.meetingScore,
+      base: next.baseScore, penalty: next.penalty, reasons: next.reasons, source: 'ai', pinned: false,
+    });
+    await this.touched(plan);
+    this.changed(v);
+    return this.today(v, now);
+  }
+
   async remove(v: Viewer, itemId: string, reason: string | undefined, now = new Date()) {
     const plan = await this.requirePlan(v, now);
     const r = (CHANGE_REASONS as readonly string[]).includes(reason ?? '') ? reason! : null;

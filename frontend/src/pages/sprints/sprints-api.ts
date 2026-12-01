@@ -23,11 +23,16 @@ export interface SprintDetail {
   load: { userId: string; name: string; planned: number; capacity: number | null; tone: 'ok' | 'full' | 'over'; over: number }[];
   progress: { done: number; total: number; unit: 'tasks' | 'points' };
   plan: number | null; teamTempo: number; velocity: number | null;
+  /** 01.12 (п. 4): сколько спринтов уже завершено — от этого зависят подписи про velocity */
+  closedSprints?: number;
   columns: { id: string; name: string; stage: string | null }[];
   canManage: boolean; isProductOwner: boolean;
 }
 export interface Retro { helped?: string; hindered?: string; change?: string }
-export interface SprintShort { id: string; name: string; number: number; startsOn: string; endsOn: string; status: string; goal: string | null }
+/** 01.12 (п. 10): подпись спринта везде одна — current «текущий», next «следующий», иначе только даты */
+export type SprintTag = 'current' | 'next' | null;
+export const sprintTag = (label: SprintTag | undefined, sep = ' · '): string => (label === 'current' ? `${sep}текущий` : label === 'next' ? `${sep}следующий` : '');
+export interface SprintShort { id: string; name: string; number: number; startsOn: string; endsOn: string; status: string; goal: string | null; label?: SprintTag }
 export interface Chart { planned: number; done: number; added: number; waitingOverDay: number; series: { day: string; ideal: number; fact: number | null }[]; hint: string; unit: string }
 export interface Results {
   unit: 'tasks' | 'points';
@@ -35,15 +40,19 @@ export interface Results {
   avg: number | null; onTime: { ok: number; all: number } | null; avgWaitDays: number | null; goals: { reached: number; total: number };
   bars: { id: string; number: number; name: string; done: number; planned: number; goalReached: boolean }[]; advice: string | null;
   byProject?: { name: string; done: number; total: number }[];
+  /** по скольким завершённым спринтам среднее */
+  sprints?: number;
 }
 export interface Proposal { goal: string; items: { id: string; title: string; assigneeId: string | null; assigneeName: string | null; due: string | null; why?: string }[]; text: string; plan: number; used: number }
 export interface Standup {
   sprint: { id: string; name: string } | null; day?: string; scrumMaster?: string | null;
+  /** стендап включён в ⚙ (иначе напоминаний не будет) */
+  enabled?: boolean;
   rows: { userId: string; name: string; sent: boolean; today: string | null; blockers: string | null; remindAt: string | null }[];
   impediments: { id: string; text: string; status: string; name: string | null; taskId: string | null; userId: string | null }[];
 }
 export interface ForTask {
-  enabled: boolean; spaceId?: string; sprintId?: string | null; options?: { id: string; name: string; startsOn: string; endsOn: string; current: boolean; started?: boolean }[];
+  enabled: boolean; spaceId?: string; sprintId?: string | null; options?: { id: string; name: string; startsOn: string; endsOn: string; current: boolean; started?: boolean; label?: SprintTag }[];
   scrum?: boolean; estimateMode?: string; scale?: number[]; points?: number | null;
 }
 
@@ -81,7 +90,7 @@ export const sprintsApi = {
   pdf: (id: string) => api.authedBlob(`/api/sprints/${id}/pdf`),
   sendChat: (id: string) => request<{ chatId: string }>('POST', `/sprints/${id}/send-chat`, {}),
   meetings: (spaceId: string) => request<{ created: string[] }>('POST', `/sprints/spaces/${spaceId}/meetings`, {}),
-  forProject: (projectId: string) => request<{ enabled: boolean; sprints: { id: string; name: string; startsOn: string; endsOn: string; status: string; current: boolean }[] }>('GET', `/sprints/project/${projectId}`),
+  forProject: (projectId: string) => request<{ enabled: boolean; sprints: { id: string; name: string; startsOn: string; endsOn: string; status: string; current: boolean; label?: SprintTag }[] }>('GET', `/sprints/project/${projectId}`),
   forTask: (taskId: string) => request<ForTask>('GET', `/sprints/for-task/${taskId}`),
   setTaskSprint: (taskId: string, sprintId: string | null) => request<ForTask>('PUT', `/sprints/tasks/${taskId}`, { sprintId }),
   setPoints: (taskId: string, points: number | null) => request<{ points: number | null }>('PUT', `/sprints/tasks/${taskId}/points`, { points }),

@@ -129,6 +129,12 @@ export class FocusDayController {
     return this.day.swap(this.v(u), itemId, dto?.reason);
   }
 
+  /** #5115: «Добавить через ИИ» у свободного слота — лучшая из ещё не предложенных сегодня. */
+  @Post('slots/:rank/fill')
+  fill(@CurrentUser() u: AuthUser, @Param('rank') rank: string) {
+    return this.day.fillSlot(this.v(u), Number(rank));
+  }
+
   @Patch('items/:itemId/pin')
   pin(@CurrentUser() u: AuthUser, @Param('itemId') itemId: string, @Body() dto: PinDto) {
     return this.day.pin(this.v(u), itemId, dto.pinned);

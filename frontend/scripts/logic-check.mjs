@@ -2079,6 +2079,27 @@ test('#4909: поиск на доске — число целиком, без с
   assert.deepEqual(findIn('Написать 50 текстов', '50'), { at: 9, len: 2 }, 'позиция для подсветки');
   assert.equal(findIn('Правка СТАТЕЙ', 'статей')?.at, 7, 'без учёта регистра');
   assert.equal(matches(t('1201', 'правки статей', 'https://docs.google.com/d/Y50x'), { ...base, search: '50' }), false, 'фильтр доски не берёт «правки статей»');
+  // #5114: по номеру задача находится поверх «Мои задачи», ролей и «только в работе»
+  const mine = { mode: 'both', userId: '1', roles: ['doing', 'helping', 'delegated', 'watching'], inWorkOnly: true, quick: ['overdue'] };
+  const foreign = { ...t('5114', 'Чужая задача'), assignee_id: '9', created_by: '9', closed_at: '2026-11-01' };
+  assert.equal(matches(foreign, { ...mine, search: '5114' }), true, 'номер находит чужую и закрытую');
+  assert.equal(matches(foreign, { ...mine, search: '#5114' }), true, 'и с решёткой');
+  assert.equal(matches(foreign, { ...mine, search: '511' }), false, 'часть номера — не номер');
+  assert.equal(matches(foreign, { ...mine, search: 'Чужая' }), false, 'текст срез не расширяет');
+});
+
+test('#5117 п. 1: поиск услуг бота по основе слова', async () => {
+  const { matchesWords, stemRu } = await load('components/anthill/bot-services.ts');
+  assert.equal(stemRu('встречей'), stemRu('встреча'), 'одна основа у падежей');
+  for (const title of ['Справка перед встречей', 'Итоги встречи', 'Протокол встречи', 'Перенести встречи', 'Встреча с клиентом']) {
+    assert.ok(matchesWords('встреча', title), `«встреча» находит «${title}»`);
+  }
+  assert.ok(matchesWords('письмо', 'Важные письма за день'), '«письмо» находит «письма»');
+  assert.ok(matchesWords('отчёт', 'Сводка отчетов сотрудников'), 'ё и е не различаются, «отчёт» → «отчетов»');
+  assert.ok(matchesWords('задачи', 'Поставить задачу'), '«задачи» → «задачу»');
+  assert.ok(matchesWords('встр', 'Итоги встречи'), 'начало слова тоже находит');
+  assert.equal(matchesWords('письмо', 'Итоги встречи'), false, 'чужое слово не находит');
+  assert.equal(matchesWords('а', 'Итоги встречи'), false, 'одна буква — не запрос');
 });
 
 let failed = 0;

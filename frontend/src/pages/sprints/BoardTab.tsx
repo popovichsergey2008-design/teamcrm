@@ -247,7 +247,7 @@ function StandupPanel({ d, onOpenTask }: { d: SprintDetail; onOpenTask: (project
           {(team?.rows ?? []).map((r) => (
             <div key={r.userId} className="spr-standup-row">
               <b>{r.name}</b>
-              <span className={r.sent ? '' : 'dim'}>{r.sent ? `Сегодня: ${r.today ?? '—'}` : `ещё не ответил · напомним в ${r.remindAt}`}</span>
+              <span className={r.sent ? '' : 'dim'}>{r.sent ? `Сегодня: ${r.today ?? '—'}` : team?.enabled === false ? 'ещё не ответил · стендап выключен в ⚙' : r.remindAt ? `ещё не ответил · напомним в ${r.remindAt}` : 'ещё не ответил'}</span>
               {r.sent && <span className={r.blockers ? 'spr-over' : ''} style={!r.blockers ? { color: 'var(--ok)' } : undefined}>{r.blockers ? '1 препятствие' : 'без препятствий'}</span>}
             </div>
           ))}

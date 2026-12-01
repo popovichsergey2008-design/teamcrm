@@ -26,6 +26,22 @@ const TOOL_LABEL: Record<string, string> = {
   create_reminder: 'Напоминание', create_scheduled_task: 'Регулярная задача', create_skill: 'Навык', remember: 'Запомнить',
   create_document: 'Документ', create_event: 'Встреча', move_event: 'Перенос встречи', cancel_event: 'Отмена встречи',
   mail_draft: 'Черновик письма', mail_send: 'Отправка письма',
+  // #5117 п. 5: техническое имя «create_sticker» видел заказчик
+  create_sticker: 'Создать стикер', move_task: 'Перенести задачу', assign_task: 'Сменить исполнителя', set_deadline: 'Поставить срок',
+  close_task: 'Закрыть задачу', create_meeting: 'Созвон', search: 'Поиск', open_page: 'Открыть раздел',
+};
+/** Инструмент без подписи — хотя бы без подчёркиваний. */
+const toolLabel = (tool: string) => TOOL_LABEL[tool] ?? tool.replace(/_/g, ' ');
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+/** «2026-12-01» → «1 декабря» (#5117 п. 5). */
+const dayLabel = (day: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : day;
+};
+const plural = (n: number, one: string, few: string, many: string) => {
+  const a = Math.abs(n) % 100; const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
 };
 const COMPLAINT: Record<string, string> = {
   inaccurate: 'неточно', not_found: 'не нашёл', invented: 'придумал', wrong_context: 'не тот контекст', wording: 'формулировка',
@@ -118,7 +134,8 @@ export function AnthillAdmin() {
         <div className="anthill-card">
           {toggle('QEVO-бот включён', 'выключенный отвечает понятной фразой, а не молчанием', s.enabled, (v) => void save({ enabled: v }))}
           {toggle('Может менять задачи и данные', 'создавать задачи, переносить сроки, писать сообщения — всегда с подтверждением человека', s.actionsAllowed, (v) => void save({ actionsAllowed: v }))}
-          {toggle('Может читать файлы и собирать документы', 'вложения задач и чатов: PDF, docx, xlsx, txt, csv', s.filesAllowed, (v) => void save({ filesAllowed: v }))}
+          {/* #5117 п. 6: чтение вложений ещё не сделано — обещания «читает PDF, docx…» в подписи нет */}
+          {toggle('Может собирать документы', 'готовит файлы по вашей просьбе: отчёт, письмо, ТЗ. Чтение вложений задач и чатов — в работе', s.filesAllowed, (v) => void save({ filesAllowed: v }))}
           {toggle('Может ходить в интернет', 'поиск и чтение сайтов — только в тарифе «Расширенный» (Настройки → Тариф и ИИ); выключите, чтобы бот отвечал только по данным QEVO', s.webSearch, (v) => void save({ webSearch: v }))}
         </div>
       </div>
@@ -235,7 +252,7 @@ export function AnthillAdmin() {
               const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '—');
               return (
                 <div key={q.tool} className="anthill-adm-day">
-                  <span>{TOOL_LABEL[q.tool] ?? q.tool}</span>
+                  <span>{toolLabel(q.tool)}</span>
                   <span className="dim">
                     {q.total} · подтверждено {pct(q.done, decided)} · правили {pct(q.edited, q.total)}
                     {q.auto ? ` · сам ${q.auto}` : ''}{q.failed ? ` · сбоев ${q.failed}` : ''}{q.undone ? ` · отменено ${q.undone}` : ''}
@@ -259,8 +276,8 @@ export function AnthillAdmin() {
           {usage && usage.days.length === 0 && <div className="dim">Агентом пока не пользовались.</div>}
           {usage?.days.map((d) => (
             <div key={d.day} className="anthill-adm-day">
-              <span>{d.day}</span>
-              <span className="dim">{d.requests} обращений</span>
+              <span>{dayLabel(d.day)}</span>
+              <span className="dim">{d.requests} {plural(d.requests, 'обращение', 'обращения', 'обращений')}</span>
             </div>
           ))}
         </div>

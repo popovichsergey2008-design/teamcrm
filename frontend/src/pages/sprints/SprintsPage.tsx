@@ -6,7 +6,7 @@ import { Select } from '../../components/ui/select';
 import { confirmAction } from '../../components/ui/dialog';
 import { toastSaved } from '../../lib/notifications';
 import { TaskCreateModal } from '../../components/TaskCreateModal';
-import { Space, SprintDetail, SprintShort, sprintLabel, sprintsApi, plural, sprintWhen } from './sprints-api';
+import { Space, SprintDetail, SprintShort, sprintLabel, sprintsApi, plural, sprintTag, sprintWhen } from './sprints-api';
 import { EnableSprints } from './EnableSprints';
 import { CloseDialog, NewSprintDialog, SettingsDialog } from './SprintDialogs';
 import { PlanningTab } from './PlanningTab';
@@ -118,7 +118,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
     строка «что входит», даже пока спринты нигде не включены.
   */
   const modeLine = full
-    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> Оценка задач · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity</div>
+    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> В задаче — поля «Спринт» и «Оценка» · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity</div>
     : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги. Scrum (оценки, роли, стендап) включается в ⚙</div>;
   const crumbs = (
     <div className="spr-crumbs">
@@ -138,7 +138,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         {modeLine}
         {err && <div className="error-text">{err}</div>}
         {enableable.length ? (
-          <EnableSprints projects={enableable} users={users} full onEnabled={(s, sp) => void afterEnable(s, sp)}
+          <EnableSprints projects={enableable} users={users} me={user?.id ? String(user.id) : undefined} full onEnabled={(s, sp) => void afterEnable(s, sp)}
             onCancel={spaces.length ? () => setDialog(null) : undefined} />
         ) : <div className="spr-card dim">Все проекты уже работают спринтами.</div>}
         {!canManageAll && <p className="dim">Спринты для проекта включает руководитель или ответственный за проект.</p>}
@@ -158,7 +158,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         <Select ariaLabel="Проект" value={spaceId} onValueChange={(v) => { if (v === '__add') { setDialog('enable'); return; } setSpaceId(v); writeMem(full, { space: v }); setSprintId(''); }}
           options={[...spaces.map((s) => ({ value: s.id, label: s.kind === 'team' ? s.title : s.title })), { value: '__add', label: '+ Проект или команда' }]} />
         <Select ariaLabel="Спринт" value={sprintId} onValueChange={setSprintId}
-          options={sprints.map((s) => ({ value: s.id, label: `${sprintLabel(s)}${s.status === 'closed' ? ' · завершён' : s.status === 'planned' ? ' · следующий' : ''}` }))} placeholder="Спринт" />
+          options={sprints.map((s) => ({ value: s.id, label: `${sprintLabel(s)}${s.status === 'closed' ? ' · завершён' : sprintTag(s.label)}` }))} placeholder="Спринт" />
         {progressPill && <span className="spr-pill">{progressPill}</span>}
         <div className="spr-head-right">
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => setDialog('new')}>Новый спринт</button>

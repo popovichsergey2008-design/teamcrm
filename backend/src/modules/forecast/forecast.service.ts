@@ -113,6 +113,15 @@ export class ForecastService {
     await this.repo.assign(tenantId, taskId, assigneeId);
     // новый исполнитель узнаёт из центра, прежний — что задачу передали (#4655)
     if (String(task.assignee_id ?? '') !== String(assigneeId)) {
+      // 01.12 (#5120 п. 3): смена исполнителя раньше не попадала в «Историю» задачи
+      const [was, now] = await Promise.all([
+        task.assignee_id ? this.repo.userActive(tenantId, String(task.assignee_id)) : null,
+        this.repo.userActive(tenantId, assigneeId),
+      ]);
+      await this.repo.logActivity(tenantId, taskId, actorId, 'assignee_changed', {
+        from: task.assignee_id ? String(task.assignee_id) : null, fromName: was?.full_name ?? null,
+        to: String(assigneeId), toName: now?.full_name ?? null, overloadConfirmed: overload.warn && confirmOverload,
+      }).catch(() => undefined);
       void this.center.task({
         tenantId, taskId: String(taskId), kind: 'assignee', actorId, targets: [String(assigneeId)],
         previous: task.assignee_id ? String(task.assignee_id) : null, suffix: `a${assigneeId}:${Date.now()}`,

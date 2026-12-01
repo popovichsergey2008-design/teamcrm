@@ -71,7 +71,7 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
       }
       const retro = await this.ai.retroDraft(v, sp.id).catch(() => null);
       await this.sprints.close(v, sp.id, { defaultTo: s.carry_over === 'backlog' ? 'backlog' : 'next', retro: retro ?? undefined, startNext: s.auto_create }, async (projectId, title, sprintId) => {
-        const t = await this.tasks.create(v.tenantId, { projectId, title, confirmedWithoutTags: true } as never, v.userId);
+        const t = await this.tasks.create(v.tenantId, { projectId, title, assigneeId: v.userId, confirmedWithoutTags: true } as never, v.userId);
         await this.sprints.setTaskSprint(v.tenantId, String(t.id), sprintId, v.userId);
         return String(t.id);
       });
@@ -86,8 +86,10 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
       await this.sprints.start(cur.id);
       cur = (await this.sprints.currentSprint(s)) ?? cur;
     }
-    // напоминание ответственному за 30 минут до старта (п. 0)
-    if (cur.status === 'planned' && cur.starts_on === now.day && now.hm >= minus(s.start_time || '10:00', 30) && now.hm < (s.start_time || '10:00') && s.planner_user_id) {
+    // напоминание ответственному за 30 минут до старта (п. 0). 01.12: не в момент включения спринтов —
+    // спринт, созданный меньше получаса назад, человек и так видит перед собой
+    const justCreated = !!cur.created_at && Date.now() - new Date(cur.created_at).getTime() < 30 * 60_000;
+    if (cur.status === 'planned' && cur.starts_on === now.day && now.hm >= minus(s.start_time || '10:00', 30) && now.hm < (s.start_time || '10:00') && s.planner_user_id && !justCreated) {
       const p = await this.db.one<{ id: string; email: string }>(`SELECT id::text, email FROM users WHERE id = $1`, [s.planner_user_id]);
       if (p) await this.report.notify(v.tenantId, cur.id, p, 'plan_soon', {
         title: `Через 30 минут — ${cur.name}`, body: 'Пора спланировать спринт: цель, задачи из бэклога и загрузка людей.',

@@ -290,6 +290,18 @@ export class AnthillRepository {
     ).catch(() => undefined);
   }
 
+  /**
+   * #5117 п. 4: карточка подтверждения, на которую не ответили за 3 дня, уходит в историю
+   * со статусом «не подтверждено» — а не висит в «Автопилотах» с прошедшим сроком.
+   */
+  async expireStale(tenantId: string, userId: string): Promise<void> {
+    await this.db.query(
+      `UPDATE ai_tool_actions SET status = 'expired', error = 'не подтверждено за 3 дня'
+        WHERE tenant_id = $1 AND user_id = $2 AND status = 'pending' AND created_at < now() - interval '3 days'`,
+      [tenantId, userId],
+    );
+  }
+
   action(tenantId: string, userId: string, id: string): Promise<ActionRow | null> {
     return this.db.one<ActionRow>(`SELECT * FROM ai_tool_actions WHERE tenant_id=$1 AND user_id=$2 AND id=$3`, [tenantId, userId, id]);
   }

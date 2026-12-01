@@ -123,6 +123,31 @@ export const SERVICES: ServiceGroup[] = [
 
 export const SERVICE_COUNT = SERVICES.reduce((n, g) => n + g.items.length, 0);
 
+/*
+  #5117, п. 1: поиск по основе слова. «встреча» должна находить «Справку перед встречей»,
+  «Итоги встречи», «Перенести встречи»; «письмо» — «Важные письма за день». Полноценной
+  морфологии нет — срезаем типовые окончания и сравниваем основы (не короче трёх букв).
+*/
+const ENDINGS = /(иями|ями|ами|ием|ого|его|ому|ему|ыми|ими|ах|ях|ам|ям|ой|ей|ою|ею|ия|ие|ья|ье|ую|юю|ая|яя|ое|ее|ые|ий|ый|ов|ев|ом|ем|ы|и|а|я|о|е|у|ю|ь|й)$/i;
+export function stemRu(word: string): string {
+  const w = word.toLowerCase().replace(/ё/g, 'е');
+  if (w.length <= 3) return w;
+  const s = w.replace(ENDINGS, '');
+  return s.length >= 3 ? s : w.slice(0, 3);
+}
+const words = (s: string) => s.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i).filter(Boolean);
+/** Все слова запроса (от двух букв) нашлись в тексте — по основе или как начало слова. */
+export function matchesWords(query: string, text: string): boolean {
+  const q = words(query).filter((x) => x.length >= 2);
+  if (!q.length) return false;
+  const hay = words(text);
+  const stems = hay.map(stemRu);
+  return q.every((w) => {
+    const ws = stemRu(w);
+    return hay.some((h) => h.startsWith(w)) || stems.some((h) => h.startsWith(ws) || (h.length >= 4 && ws.startsWith(h)));
+  });
+}
+
 export function servicePrompt(s: Service, values: Record<string, string>): string {
   return s.prompt
     .replace(/\{(\w+)\?([^}]*)\}/g, (_, k: string, t: string) => (values[k]?.trim() ? t : ''))

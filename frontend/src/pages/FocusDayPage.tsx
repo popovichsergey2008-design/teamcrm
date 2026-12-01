@@ -612,9 +612,16 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
         <span className="fd-rank">#{rank}</span>
         <span className="dim">{rank === 1 ? 'Главная миссия свободна.' : 'Слот свободен.'}</span>
         {!open ? (
-          <Button variant="outline" size="sm" aria-expanded={false} onClick={() => { setSlotQ(''); setSlotPick(rank); }}>
-            <Icon name="plus" size={14} /> Добавить вручную
-          </Button>
+          /* #5115: рядом с ручным выбором — «через ИИ»: на это место встаёт лучшая из ещё не предложенных сегодня */
+          <span className="fd-free-acts">
+            <Button variant="outline" size="sm" aria-expanded={false} onClick={() => { setSlotQ(''); setSlotPick(rank); }}>
+              <Icon name="plus" size={14} /> Добавить вручную
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy} title="На это место встанет лучшая из задач, которых сегодня ещё не было в фокусе"
+              onClick={() => { setSlotPick(null); void run(() => api.focusFill(rank)); }}>
+              <Icon name="sparkles" size={14} /> Добавить через ИИ
+            </Button>
+          </span>
         ) : slotPicker(rank)}
       </div>
     );

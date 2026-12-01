@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
-import { Dialog } from '../../components/ui/dialog';
+import { confirmAction, Dialog } from '../../components/ui/dialog';
 import { Select } from '../../components/ui/select';
 import { longRange, Retro, Space, SprintDetail, sprintsApi } from './sprints-api';
 
@@ -33,10 +33,19 @@ export function NewSprintDialog({ space, lastEnd, users, onClose, onCreated }: {
       onCreated(r.id);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось создать'); } finally { setBusy(false); }
   };
+  /*
+    01.12 (п. 7): клик мимо окна или Esc закрывали его и теряли цель и ключевые результаты.
+    Есть введённое — спрашиваем «Закрыть без сохранения?»; пустое окно закрывается сразу.
+  */
+  const dirty = !!goal.trim() || krs.some((k) => k.title.trim());
+  const tryClose = async () => {
+    if (dirty && !(await confirmAction({ title: 'Закрыть без сохранения?', description: 'Цель и ключевые результаты пропадут.', confirmLabel: 'Закрыть', cancelLabel: 'Остаться', danger: true }))) return;
+    onClose();
+  };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Новый спринт" size="lg"
+    <Dialog open onOpenChange={(o) => { if (!o) void tryClose(); }} title="Новый спринт" size="lg"
       footer={<><button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy || !name.trim()} onClick={() => void go()}>Создать и спланировать</button>
-        <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Отмена</button></>}>
+        <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => void tryClose()}>Отмена</button></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <label className="dim">Название<input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} style={{ width: '100%', marginTop: 4 }} /></label>
         <div>
@@ -83,7 +92,8 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
     setBusy(true); setErr('');
     try { onSaved(await sprintsApi.updateSpace(space.id, s)); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); } finally { setBusy(false); }
   };
-  const toggleScrum = (on: boolean) => set(on && !s.scrum ? { scrum: true, durationWeeks: 2, scrumMasterId: s.scrumMasterId ?? s.plannerUserId } : { scrum: on });
+  // 01.12 (п. 6): включение Scrum длительность не трогает — раньше молча переключало на «2 недели»
+  const toggleScrum = (on: boolean) => set(on && !s.scrum ? { scrum: true, scrumMasterId: s.scrumMasterId ?? s.plannerUserId } : { scrum: on });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Настройки спринтов · ${space.title}`} size="lg"
       footer={<><button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy} onClick={() => void save()}>Сохранить</button>
@@ -91,7 +101,7 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
         {onDisable && <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" style={{ marginLeft: 'auto' }} onClick={onDisable}>Выключить спринты</button>}</>}>
       <div className="spr-form">
         <label>Режим Scrum</label>
-        <label className="spr-inline"><input type="checkbox" checked={s.scrum} onChange={(e) => toggleScrum(e.target.checked)} /> <b>{s.scrum ? 'включён' : 'выключен'}</b> <span className="dim">добавляет оценку, роли, стендап и обзор</span></label>
+        <label className="spr-inline"><input type="checkbox" checked={s.scrum} onChange={(e) => toggleScrum(e.target.checked)} /> <b>{s.scrum ? 'включён' : 'выключен'}</b> <span className="dim">в задаче появятся поля «Спринт» и «Оценка»; роли, стендап и обзор</span></label>
         {space.kind === 'team' && (<>
           <label>Название команды</label>
           <input className="input" value={s.title} onChange={(e) => set({ title: e.target.value })} />
@@ -209,7 +219,12 @@ export function CloseDialog({ detail, onClose, onClosed }: { detail: SprintDetai
               <div className="spr-seg" role="group"><button type="button" aria-pressed={to === 'next'} onClick={() => setTo('next')}>В {nextNum}</button><button type="button" aria-pressed={to === 'backlog'} onClick={() => setTo('backlog')}>В бэклог</button></div>
             </div>
           </>)}
-          <div className="dim">Ретро {retroAi === 'loading' ? '(QEVO Bot готовит черновик по чатам и созвонам недели…)' : '(черновик QEVO Bot по чатам и созвонам недели, можно править)'}</div>
+          {/* 01.12 (п. 14): черновик идёт до минуты — индикатор виден, писать своё можно сразу */}
+          <div className="dim spr-inline">
+            {retroAi === 'loading' ? <><span className="spinner spr-spin" aria-hidden="true" /><span role="status">QEVO Bot готовит черновик ретро по задачам, чатам и созвонам недели — обычно до минуты. Можно писать своё, не дожидаясь.</span></>
+              : retroAi === 'fail' ? 'Черновик ретро не получился — напишите своими словами.'
+                : 'Ретро — черновик QEVO Bot по чатам и созвонам недели, можно править.'}
+          </div>
           <div className="spr-retro" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label><b>Что помогло:</b><textarea className="input" value={retro.helped ?? ''} onChange={(e) => setRetro((r) => ({ ...r, helped: e.target.value }))} /></label>
             <label><b>Что мешало:</b><textarea className="input" value={retro.hindered ?? ''} onChange={(e) => setRetro((r) => ({ ...r, hindered: e.target.value }))} /></label>

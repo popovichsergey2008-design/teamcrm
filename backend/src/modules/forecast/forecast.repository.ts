@@ -93,6 +93,14 @@ export class ForecastRepository {
     return Number(r?.risk_alert_threshold ?? 75);
   }
 
+  /** 01.12 (#5120 п. 3): смена исполнителя через прогноз — в «Историю» задачи, как и прочие правки. */
+  logActivity(tenantId: string, taskId: string, actorId: string, kind: string, detail: Record<string, unknown>) {
+    return this.db.query(
+      `INSERT INTO task_activity (tenant_id, task_id, actor_id, kind, detail) VALUES ($1,$2,$3,$4,$5::jsonb)`,
+      [tenantId, taskId, actorId, kind, JSON.stringify(detail)],
+    );
+  }
+
   auditAssignment(input: {
     tenantId: string;
     taskId: string;

@@ -1,4 +1,7 @@
 /* #5079 / #5078 — страница «Спринты» и «Scrum». Грузится только с этой страницей. */
+/* 01.12 (п. 14): маленький индикатор «бот готовит черновик ретро» */
+.spr-spin { width: 14px; height: 14px; border-width: 2px; flex: none; }
+
 .spr { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 28px; min-height: 100%; }
 .spr-crumbs { font-size: var(--fs-sm); color: var(--text-mut); }
 .spr-crumbs button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }

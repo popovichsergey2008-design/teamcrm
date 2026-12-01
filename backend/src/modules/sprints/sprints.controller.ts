@@ -149,7 +149,8 @@ export class SprintsController {
   close(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: Record<string, unknown>) {
     const v = this.v(u);
     return this.sprints.close(v, id, dto as never, async (projectId, title, sprintId) => {
-      const t = await this.tasks.create(u.tenantId, { projectId, title, confirmedWithoutTags: true } as never, u.userId);
+      // 01.12 (п. 12): задача «Что меняем» — на того, кто завершает спринт, а не без исполнителя
+      const t = await this.tasks.create(u.tenantId, { projectId, title, assigneeId: u.userId, confirmedWithoutTags: true } as never, u.userId);
       await this.sprints.setTaskSprint(u.tenantId, String(t.id), sprintId, u.userId);
       return String(t.id);
     }).then(async (r) => { void this.report.afterClose(v, id).catch(() => undefined); return r; });

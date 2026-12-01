@@ -241,11 +241,17 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     let alive = true;
     api.anthillSessions().then((list) => {
       if (!alive) return;
-      const withMessages = list.filter((x) => x.messages > 0);
+      const withMessages = list.filter((x) => Number(x.messages) > 0);
+      const isFresh = (x: AnthillSession) => Date.now() - new Date(x.updatedAt).getTime() < RESUME_MS;
       const last = lastSession();
-      const pick = withMessages.find((x) => String(x.id) === last) ?? withMessages[0];
-      // свежий (меньше 2 часов) — открываем; иначе — стартовый экран
-      if (pick && Date.now() - new Date(pick.updatedAt).getTime() < RESUME_MS) void openSession(String(pick.id));
+      const remembered = withMessages.find((x) => String(x.id) === last);
+      /*
+        #5117 п. 3: свежий (меньше 2 часов) разговор открываем, иначе — стартовый экран.
+        Раньше брали «последний открытый на этом устройстве», даже устаревший, — и он
+        перекрывал свежий разговор, начатый с телефона или в другой вкладке.
+      */
+      const pick = remembered && isFresh(remembered) ? remembered : withMessages.find(isFresh);
+      if (pick) void openSession(String(pick.id));
     }).catch(() => undefined).finally(() => { if (alive) setBooting(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -773,6 +779,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
                   />
                 )}
                 {m.action.status === 'rejected' && <span className="ui-badge ui-badge-neutral">отклонено</span>}
+                {m.action.status === 'expired' && <span className="ui-badge ui-badge-neutral" title="Карточка ждала ответа дольше 3 дней">не подтверждено</span>}
                 {m.action.status === 'undone' && <span className="ui-badge ui-badge-neutral">отменено</span>}
                 {m.action.status === 'failed' && <span className="ui-badge ui-badge-warn">не получилось</span>}
               </div>

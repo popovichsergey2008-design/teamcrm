@@ -47,7 +47,7 @@ export function BoardBar({
   users, columns, labels, creators, viewsSlot, extraActions, stages, onJump, onAllStages, hubSlot, sprints,
 }: {
   /** #5079: спринты проекта — для фильтра «Спринт» (нет спринтов — фильтра нет). */
-  sprints?: { id: string; name: string; current: boolean }[];
+  sprints?: { id: string; name: string; current: boolean; label?: 'current' | 'next' | null }[];
   query: BoardQuery;
   onChange: (q: BoardQuery) => void;
   counts: BoardCounts;
@@ -174,7 +174,7 @@ export function BoardBar({
                 {/* #5079, п. 3: фильтр «Спринт» — внутри «Фильтров», без новой кнопки в шапке */}
                 {sprints && sprints.length > 0 && (
                   <Select ariaLabel="Спринт" size="sm" value={query.sprint ?? ''} onValueChange={(v) => set({ sprint: v })}
-                    options={[{ value: '', label: 'Любой спринт' }, ...sprints.map((x) => ({ value: x.id, label: `${x.name}${x.current ? ' (текущий)' : ''}` })), { value: 'none', label: 'Без спринта (бэклог)' }]} />
+                    options={[{ value: '', label: 'Любой спринт' }, ...sprints.map((x) => ({ value: x.id, label: `${x.name}${x.label === 'current' ? ' · текущий' : x.label === 'next' ? ' · следующий' : ''}` })), { value: 'none', label: 'Без спринта (бэклог)' }]} />
                 )}
               </div>
               <p className="bb-note">Исполнитель и «Кто поставил» — разные поля. Счётчики считают только задачи, которые вам видны.</p>

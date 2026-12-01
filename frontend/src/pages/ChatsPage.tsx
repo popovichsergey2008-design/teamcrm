@@ -2157,7 +2157,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const others = useMemo(() => {
     if (unreadOnly) return [];
     const known = new Set(chats.filter((c) => c.kind === 'dm').map((c) => String(c.peerId)));
-    return users.filter((u) => String(u.id) !== String(user?.id) && !known.has(String(u.id)));
+    return users.filter((u) => String(u.id) !== String(user?.id) && !known.has(String(u.id)) && (u as { isActive?: boolean }).isActive !== false);
   }, [users, chats, user, unreadOnly]);
 
   const match = (s: string | null) => !query || (s ?? '').toLowerCase().includes(query.toLowerCase());
@@ -2172,9 +2172,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     Отдельная кнопка «спросить ИИ» делала бы из него инструмент в стороне от разговора,
     хотя он участник этого разговора. Так же сделано в чате задачи.
   */
+  // #5116: отключённого сотрудника в подсказке «@» не предлагаем — его уже нет в команде и в чатах
   const mentionUsers = [
     { id: 'ai', fullName: 'QEVO Bot', hint: 'знает эту переписку' },
-    ...users.map((u) => ({ id: String(u.id), fullName: u.fullName })),
+    ...users.filter((u) => (u as { isActive?: boolean }).isActive !== false).map((u) => ({ id: String(u.id), fullName: u.fullName })),
   ];
   /*
     «Входящие» светятся только личным.

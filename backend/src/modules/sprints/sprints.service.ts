@@ -24,6 +24,7 @@ export interface SprintRow {
   id: string; tenant_id: string; space_id: string; number: number; name: string; starts_on: string; ends_on: string; goal: string | null;
   status: 'planned' | 'active' | 'closed'; planned_count: number | null; planned_points: number | null; started_at: Date | null; closed_at: Date | null;
   retro: { helped?: string; hindered?: string; change?: string } | null; review_notes: string | null; summary: Record<string, unknown> | null;
+  created_at?: Date | string | null;
 }
 
 const CAMEL: Record<string, string> = {
@@ -200,6 +201,8 @@ export class SprintsService implements OnModuleInit {
        VALUES ($1, $2, $3, $4, $5::bigint[], $6, $6) RETURNING id::text`,
       [v.tenantId, dto.team ? 'team' : 'project', projectId, dto.team ? String(dto.team.title ?? 'Команда').slice(0, 160) : null, projectIds, v.userId]);
     await this.applySettings(row!.id, dto);
+    // 01.12 (п. 1): ответственный за планирование по умолчанию — тот, кто включает спринты, а не первый в списке
+    await this.db.query(`UPDATE sprint_spaces SET planner_user_id = COALESCE(planner_user_id, created_by) WHERE id = $1`, [row!.id]);
     return this.afterEnable(v, row!.id, dto.firstGoal);
   }
 
@@ -213,9 +216,9 @@ export class SprintsService implements OnModuleInit {
   async updateSpace(v: Viewer, id: string, dto: Record<string, unknown>) {
     const space = await this.space(v, id);
     if (!this.canManage(v, space)) throw AppException.forbidden('Настройки спринтов меняет руководитель или ответственный за планирование');
-    // п. 12.1: при включении Scrum длительность по умолчанию — 2 недели; ответственный за планирование — скрам-мастер
+    // п. 12.1: при включении Scrum ответственный за планирование становится скрам-мастером.
+    // 01.12 (п. 6): длительность при этом НЕ меняется — раньше молча становилась «2 недели».
     if (dto.scrum === true && !space.scrum) {
-      if (dto.durationWeeks === undefined) dto.durationWeeks = 2;
       if (dto.scrumMasterId === undefined && space.planner_user_id) dto.scrumMasterId = String(space.planner_user_id);
     }
     await this.applySettings(id, dto);
@@ -265,8 +268,22 @@ export class SprintsService implements OnModuleInit {
     const next = await this.nextSprint(space, false);
     return {
       space: this.spaceOut(space), currentId: cur?.id ?? null, nextId: next?.id ?? null,
-      sprints: rows.map((r) => ({ id: r.id, name: r.name, number: r.number, startsOn: r.starts_on, endsOn: r.ends_on, status: r.status, goal: r.goal })),
+      sprints: rows.map((r) => ({ id: r.id, name: r.name, number: r.number, startsOn: r.starts_on, endsOn: r.ends_on, status: r.status, goal: r.goal, label: this.labelOf(r, cur, next) })),
     };
+  }
+
+  /**
+   * 01.12 (п. 10): подпись спринта везде одна — «текущий» (идёт), «следующий» (первый
+   * запланированный после идущего; если идущего нет — ближайший запланированный),
+   * у остальных — только даты. Раньше фильтр доски писал «(текущий)», страница спринтов —
+   * «следующий», а два запланированных подряд оба звались «следующий».
+   */
+  labelOf(s: { id: string; status: string }, cur: SprintRow | null, next: SprintRow | null): 'current' | 'next' | null {
+    if (s.status === 'closed') return null;
+    if (s.status === 'active') return 'current';
+    if (cur && cur.status !== 'active' && String(s.id) === String(cur.id)) return 'next';
+    if (cur && cur.status === 'active' && next && String(s.id) === String(next.id)) return 'next';
+    return null;
   }
 
   /** Текущий: идущий; нет — ближайший запланированный. */
@@ -422,11 +439,21 @@ export class SprintsService implements OnModuleInit {
     return tempoFromClosed(r?.n ?? 0);
   }
 
+  /**
+   * Velocity команды — среднее очков за последние 5 завершённых спринтов. 01.12 (п. 4):
+   * считается после ПЕРВОГО завершённого спринта, даже если очков закрыто 0 (раньше ноль
+   * превращался в «velocity появится после первого завершённого спринта» при уже закрытом).
+   */
   private async teamVelocity(space: SpaceRow): Promise<number | null> {
     const rows = await this.db.many<{ pts: number }>(
       `SELECT COALESCE((summary->>'donePoints')::int, 0) AS pts FROM sprints WHERE space_id = $1 AND status = 'closed' ORDER BY ends_on DESC LIMIT 5`, [space.id]);
-    const v = average(rows.map((r) => r.pts).reverse());
-    return v && v > 0 ? v : null;
+    if (!rows.length) return null;
+    return average(rows.map((r) => Number(r.pts)).reverse()) ?? null;
+  }
+
+  private async closedCount(space: SpaceRow): Promise<number> {
+    const r = await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM sprints WHERE space_id = $1 AND status = 'closed'`, [space.id]);
+    return r?.n ?? 0;
   }
 
   /** Всё для вкладок «Планирование» и «Доска спринта» одним запросом. */
@@ -459,6 +486,7 @@ export class SprintsService implements OnModuleInit {
     }).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const teamTempo = await this.teamTempo(space, [...new Set([...tasks, ...backlog].map((x) => x.assigneeId).filter((x): x is string => !!x))]);
     const velocity = byPoints ? await this.teamVelocity(space) : null;
+    const closedSprints = await this.closedCount(space);
     const t = today();
     return {
       space: this.spaceOut(space),
@@ -470,8 +498,9 @@ export class SprintsService implements OnModuleInit {
       keyResults: krs.map((k) => ({ id: k.id, title: k.title, ownerId: k.owner_id, ownerName: k.owner_name, done: k.done })),
       tasks, backlog, load,
       progress: { done: doneN, total, unit: byPoints ? 'points' : 'tasks' },
-      plan: byPoints ? (velocity ?? null) : (sprint.planned_count ?? teamTempo),
-      teamTempo, velocity,
+      // velocity 0 (очков ещё не закрывали) планом быть не может — ориентир по темпу в задачах
+      plan: byPoints ? (velocity || null) : (sprint.planned_count ?? teamTempo),
+      teamTempo, velocity, closedSprints,
       columns: await this.columns(space),
       canManage: this.canManage(v, space),
       isProductOwner: !space.product_owner_id || String(space.product_owner_id) === String(v.userId) || isBoss(v),
@@ -569,11 +598,12 @@ export class SprintsService implements OnModuleInit {
     const next = cur ? await this.nextSprint(space, false) : null;
     const options = [cur, next].filter((x): x is SprintRow => !!x).map((s) => ({
       id: s.id, name: s.name, startsOn: s.starts_on, endsOn: s.ends_on, current: s.id === cur?.id, started: s.status !== 'planned',
+      label: this.labelOf(s, cur, next),
     }));
     let selected = null;
     if (t.sprint_id && !options.some((o) => o.id === t.sprint_id)) {
       const s = await this.db.one<{ id: string; name: string; starts_on: string; ends_on: string }>(`SELECT id::text, name, starts_on::text, ends_on::text FROM sprints WHERE id = $1`, [t.sprint_id]);
-      if (s) selected = { id: s.id, name: s.name, startsOn: day(s.starts_on), endsOn: day(s.ends_on), current: false };
+      if (s) selected = { id: s.id, name: s.name, startsOn: day(s.starts_on), endsOn: day(s.ends_on), current: false, label: null };
     }
     return {
       enabled: true, spaceId: String(space.id), sprintId: t.sprint_id, options: selected ? [...options, selected] : options,
@@ -587,9 +617,10 @@ export class SprintsService implements OnModuleInit {
     const space = await this.spaceForProject(v.tenantId, projectId);
     if (!space) return { enabled: false, sprints: [] };
     const cur = await this.currentSprint(space);
+    const next = cur ? await this.nextSprint(space, false) : null;
     const rows = await this.db.many<{ id: string; name: string; starts_on: string; ends_on: string; status: string }>(
       `SELECT id::text, name, starts_on::text, ends_on::text, status FROM sprints WHERE space_id = $1 ORDER BY starts_on DESC LIMIT 12`, [space.id]);
-    return { enabled: true, sprints: rows.map((r) => ({ id: r.id, name: r.name, startsOn: day(r.starts_on), endsOn: day(r.ends_on), status: r.status, current: r.id === cur?.id })) };
+    return { enabled: true, sprints: rows.map((r) => ({ id: r.id, name: r.name, startsOn: day(r.starts_on), endsOn: day(r.ends_on), status: r.status, current: r.id === cur?.id, label: this.labelOf(r, cur, next) })) };
   }
 
   async setPoints(v: Viewer, taskId: string, points: number | null) {
@@ -641,8 +672,13 @@ export class SprintsService implements OnModuleInit {
     }));
     const inSprint = rows.filter((r) => r.still);
     const w = (r: { points: number | null }) => (byPoints ? Number(r.points ?? 0) : 1);
-    const planned = sprint.planned_count != null && !byPoints ? sprint.planned_count
-      : (byPoints && sprint.planned_points != null ? sprint.planned_points : rows.filter((r) => !r.after_start).reduce((n, r) => n + w(r), 0));
+    /*
+      01.12 (п. 5): «запланировано» — задачи, которые сейчас в спринте и были в нём к старту.
+      Раньше брали число, зафиксированное в момент старта: убрали задачу из спринта — на
+      графике и в окне завершения оставалось «7 запланировано», а в спринте 6.
+      Добавленные после старта считаются отдельно («добавлено в ходе спринта»).
+    */
+    const planned = inSprint.filter((r) => !r.after_start).reduce((n, r) => n + w(r), 0);
     const series = burndown({ days, today: t, tasks, planned, byPoints });
     const waiting = await this.db.one<{ n: number }>(
       `SELECT count(*)::int AS n FROM tasks t WHERE t.sprint_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL
@@ -656,10 +692,25 @@ export class SprintsService implements OnModuleInit {
     const left = forecastLeft(series);
     const dowName = ['', 'понедельнику', 'вторнику', 'среде', 'четвергу', 'пятнице', 'субботе', 'воскресенью'];
     const endDow = ((new Date(`${sprint.ends_on}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+    /*
+      01.12 (п. 8): подсказка по рискам — с первого дня, а не заглушка «прогноз появится со
+      второго дня». Прогноз по темпу действительно нужен второй день, но перегруз людей,
+      задачи без исполнителя и объём выше темпа видны сразу.
+    */
+    const d = sprint.status === 'closed' ? null : await this.detail(v, id);
+    const over = (d?.load ?? []).filter((l) => l.tone === 'over');
+    const noOne = (d?.tasks ?? []).filter((x) => !x.done && !x.assigneeId).length;
+    const tooMuch = d && !byPoints && d.tasks.length > Math.ceil(d.teamTempo * 1.2) ? d.tasks.length : 0;
+    const risks = [
+      over.length ? `Перегруз: ${over.map((l) => `${l.name} (+${l.over})`).join(', ')} — часть задач лучше передать или перенести.` : null,
+      noOne ? `Без исполнителя: ${noOne} ${plural(noOne, 'задача', 'задачи', 'задач')} — такие обычно остаются в спринте.` : null,
+      tooMuch ? `В спринте ${tooMuch} ${plural(tooMuch, 'задача', 'задачи', 'задач')} при темпе команды ${d!.teamTempo} в неделю — риск не успеть.` : null,
+      stuck && stuck.days >= 2 ? `«${stuck.title}»${stuck.name ? ` у ${stuck.name}` : ''} не двигалась ${stuck.days} ${plural(stuck.days, 'день', 'дня', 'дней')}.` : null,
+    ].filter(Boolean) as string[];
     const hint = [
-      left === null && sprint.status !== 'closed' ? 'Прогноз появится со второго дня спринта: по одному дню темп не посчитать.' : null,
       left !== null ? (left > 0 ? `По текущему темпу к ${dowName[endDow]} останется ${left} ${plural(left, 'задача', 'задачи', 'задач')}.` : 'По текущему темпу спринт закроется вовремя.') : null,
-      stuck && stuck.days >= 2 ? `Подсказка QEVO: «${stuck.title}»${stuck.name ? ` у ${stuck.name}` : ''} не двигалась ${stuck.days} ${plural(stuck.days, 'день', 'дня', 'дней')}.` : null,
+      risks.length ? `Риски: ${risks.join(' ')}` : (d ? 'Рисков пока не видно: нагрузка в норме, у всех задач есть исполнитель.' : null),
+      left === null && sprint.status !== 'closed' ? 'Прогноз по темпу — со второго дня спринта.' : null,
     ].filter(Boolean).join(' ');
     return {
       planned, done: inSprint.filter((r) => r.closed_at).reduce((n, r) => n + w(r), 0),
@@ -778,6 +829,8 @@ export class SprintsService implements OnModuleInit {
       avgWaitDays: waitRow?.avg != null ? Math.round(Number(waitRow.avg) * 10) / 10 : null,
       goals: { reached: goals, total: withGoal.length },
       bars, advice: sizeAdvice(doneSeq, byPoints ? 'очков' : 'задач') ?? (rows.length ? 'Совет по объёму следующего спринта появится после двух завершённых спринтов.' : null), byProject,
+      // 01.12 (п. 4): подпись «среднее за N спринтов» — по реальному числу, а не «за 5»
+      sprints: rows.length,
     };
   }
 }

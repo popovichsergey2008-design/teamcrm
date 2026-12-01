@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { navigate } from '../../lib/router';
-import { SERVICE_COUNT, SERVICES, serviceDefaults, servicePrompt, type Service, type ServiceGroup } from './bot-services';
+import { SERVICE_COUNT, SERVICES, matchesWords, serviceDefaults, servicePrompt, type Service, type ServiceGroup } from './bot-services';
 import './bot-v3.css';
 
 type Conn = { mail: boolean; calendar: boolean; web: boolean };
@@ -17,8 +17,9 @@ export default function BotServices({ conn, onPick, onConnectMail }: {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const needle = q.trim().toLowerCase();
+  // #5117 п. 1: по основе слова — «встреча» находит «встречей», «письмо» — «письма»
   const found = useMemo(() => (needle.length >= 2
-    ? SERVICES.flatMap((g) => g.items.filter((s) => `${s.title} ${s.hint} ${g.title}`.toLowerCase().includes(needle)).map((s) => ({ g, s })))
+    ? SERVICES.flatMap((g) => g.items.filter((s) => matchesWords(needle, `${s.title} ${s.hint} ${g.title}`)).map((s) => ({ g, s })))
     : null), [needle]);
 
   const row = (_g: ServiceGroup, s: Service) => {

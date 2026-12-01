@@ -112,10 +112,20 @@ describe('buildRegistry: поиск', () => {
     expect(q.params[3]).toBe("%макет'; DROP%");
   });
 
-  it('целое число ищется ещё и как номер задачи', () => {
+  it('целое число ищется ещё и как номер задачи — поверх среза «мои» и фильтра «в работе» (#5114)', () => {
     const q = buildRegistry('1', '7', { ...base, q: '1232' });
-    expect(q.where).toContain('t.id = $5::bigint');
-    expect(q.params).toEqual(['1', '7', DAY_END, '%1232%', '1232']);
+    expect(q.where).toContain('t.id = $4::bigint');
+    expect(q.params).toEqual(['1', '7', DAY_END, '1232', '%1232%']);
+    // срез по роли и «только незакрытые» не прячут задачу, найденную по номеру
+    expect(q.where).toContain("(p.status <> 'archived' OR t.id = $4::bigint)");
+    expect(q.where).toContain('(t.closed_at IS NULL OR t.id = $4::bigint)');
+    expect(q.where).toMatch(/\) OR t\.id = \$4::bigint\)\n/);
+  });
+
+  it('текст без номера срез не расширяет', () => {
+    const q = buildRegistry('1', '7', { ...base, q: 'макет' });
+    expect(q.where).toContain("p.status <> 'archived'");
+    expect(q.where).not.toContain('OR t.id');
   });
 
   it('число длиннее bigint по номеру не ищется — иначе переполнение роняет запрос', () => {

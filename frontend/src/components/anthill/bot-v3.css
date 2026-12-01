@@ -148,7 +148,8 @@ button.bv-pilot-text:hover b { color: var(--accent); }
 
 /* п. 9: телефон — 375 px без прокрутки вбок */
 @media (max-width: 640px) {
-  .anthill-v3 .bv-head-eng { display: none; }
+  /* #5117 п. 7: «инженер ответит за 30 сек» видна всегда — на 375 px переносится на вторую строку */
+  .anthill-v3 .bv-head .anthill-title-text .dim { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
   .anthill-v3 .bv-head .anthill-title svg, .anthill-v3 .bv-head .anthill-title img { display: none; }
   .bv-tabs { padding: 0 6px; }
   .bv-tabs > button { padding: 10px 10px; font-size: 14px; }

@@ -134,6 +134,7 @@ export class AnthillService {
 
   async messages(tenantId: string, userId: string, sessionId: string) {
     if (!(await this.repo.session(tenantId, userId, sessionId))) throw AppException.notFound('Разговор не найден');
+    await this.repo.expireStale(tenantId, userId).catch(() => undefined);
     const rows = await this.repo.messages(sessionId);
     const actions = new Map<string, ActionView>();
     for (const m of rows) if (m.action_id) {
@@ -1011,6 +1012,7 @@ export class AnthillService {
   }
 
   async actions(tenantId: string, userId: string) {
+    await this.repo.expireStale(tenantId, userId).catch(() => undefined);
     const rows = await this.repo.actions(tenantId, userId);
     /*
       #5061: «Ждут вашего решения: Создать задачу · Да · Отмена» — без названия, исполнителя и

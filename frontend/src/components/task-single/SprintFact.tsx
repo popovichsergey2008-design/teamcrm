@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
-import { ForTask, sprintLabel, sprintsApi } from '../../pages/sprints/sprints-api';
+import { ForTask, sprintLabel, sprintsApi, sprintTag } from '../../pages/sprints/sprints-api';
 
 /**
  * #5079, п. 3: поле «Спринт» в карточке — в свободной ячейке справа от «Наблюдатели». Есть
@@ -33,7 +33,7 @@ export function SprintFact({ taskId, closed }: { taskId: string; closed: boolean
         <div className="ts-lbl">Спринт</div>
         <div className="ts-val">
           <select className="input" style={{ maxWidth: '100%', fontWeight: 600 }} value={f.sprintId ?? ''} disabled={busy || closed} aria-label="Спринт" onChange={(e) => void pick(e.target.value)}>
-            {opts.map((o) => <option key={o.id} value={o.id}>{sprintLabel(o)}{o.current ? (o.started === false ? ' (следующий)' : ' (текущий)') : ''}</option>)}
+            {opts.map((o) => <option key={o.id} value={o.id}>{sprintLabel(o)}{sprintTag(o.label, ' · ')}</option>)}
             <option value="">Без спринта (бэклог)</option>
           </select>
         </div>

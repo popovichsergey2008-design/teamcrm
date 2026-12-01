@@ -131,11 +131,13 @@ export class SprintsScrumService {
     const remindAt = `${String(hh + Math.floor((mm + 30) / 60)).padStart(2, '0')}:${String((mm + 30) % 60).padStart(2, '0')}`;
     return {
       sprint: { id: cur.id, name: cur.name }, day: d, scrumMaster: sm?.name ?? null,
+      // 01.12 (п. 11): стендап выключен — напоминаний не будет, и обещать их нельзя
+      enabled: space.standup_enabled,
       rows: people.map((p) => {
         const r = by.get(p.id);
         return {
           userId: p.id, name: p.name, sent: r?.status === 'sent', today: r?.status === 'sent' ? r.today : null,
-          blockers: r?.status === 'sent' ? r.blockers : null, remindAt: r?.status === 'sent' ? null : remindAt,
+          blockers: r?.status === 'sent' ? r.blockers : null, remindAt: r?.status === 'sent' || !space.standup_enabled ? null : remindAt,
         };
       }),
       impediments: imps.map((i) => ({ id: i.id, text: i.text, status: i.status, name: i.name, taskId: i.task_id, userId: i.user_id })),

@@ -41,8 +41,25 @@ export class SprintsAiService {
       `SELECT t.assignee_id::text AS uid, u.full_name AS name, count(*)::int AS n FROM tasks t JOIN users u ON u.id = t.assignee_id
         WHERE t.tenant_id = $1 AND t.closed_at > now() - interval '28 days' AND t.assignee_id IS NOT NULL GROUP BY 1, 2`, [v.tenantId]);
     for (const r of tempoRows) if (!load.has(r.uid)) load.set(r.uid, { left: Math.max(1, Math.round(r.n / 4)), name: r.name });
-    const candidates = d.backlog.filter((t) => !byPoints || (t.points ?? 0) > 0).slice(0, 80);
     const pids = await this.sprints.projectIdsOf(space);
+    /*
+      01.12 (п. 2): задачи на людях не из проекта бот не предлагает. Участники спринта —
+      те, у кого уже есть задачи в нём; спринт пуст — участники проектов пространства
+      (состав и ответственный). Если состав нигде не задан, ограничения нет, но в ответе
+      всегда написано, чья задача.
+    */
+    const members = new Set<string>(d.tasks.map((t) => t.assigneeId).filter((x): x is string => !!x));
+    if (!members.size) {
+      const rows = await this.db.many<{ uid: string }>(
+        `SELECT DISTINCT uid::text AS uid FROM (
+           SELECT pm.user_id AS uid FROM project_members pm WHERE pm.project_id = ANY($1::bigint[])
+           UNION SELECT p.owner_user_id FROM projects p WHERE p.id = ANY($1::bigint[]) AND p.owner_user_id IS NOT NULL
+         ) x`, [pids]).catch(() => []);
+      for (const r of rows) members.add(r.uid);
+    }
+    const outsider = (t: { assigneeId: string | null }) => !!members.size && !!t.assigneeId && !members.has(t.assigneeId);
+    const candidates = d.backlog.filter((t) => !byPoints || (t.points ?? 0) > 0).filter((t) => !outsider(t)).slice(0, 80);
+    const outsiders = d.backlog.filter(outsider);
     const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
     const sources = await this.decisions(v.tenantId, pids, since);
 
@@ -70,12 +87,13 @@ export class SprintsAiService {
     // правило: темп каждого и общий план
     const out: { id: string; title: string; assigneeId: string | null; assigneeName: string | null; due: string | null; why?: string }[] = [];
     let used = 0;
+    let planFull = false;
     const left = new Map([...load.entries()].map(([k, x]) => [k, x.left]));
     for (const p of picked) {
       const t = candidates.find((c) => c.id === p.id);
       if (!t) continue;
       const w = byPoints ? (t.points ?? 0) : 1;
-      if (used + w > plan) break;
+      if (used + w > plan) { planFull = true; break; }
       if (t.assigneeId) {
         const l = left.get(t.assigneeId) ?? 1;
         if (l < w) {
@@ -93,12 +111,29 @@ export class SprintsAiService {
       const t = candidates.find((c) => c.id === s.id);
       return t ? `Не беру «${t.title}»: ${s.why}.` : null;
     }).filter(Boolean);
+    if (outsiders.length) {
+      const names = [...new Set(outsiders.map((t) => t.assigneeName ?? 'без имени'))].slice(0, 3).join(', ');
+      skipLines.push(`Не беру ${outsiders.length} ${plural(outsiders.length, 'задачу', 'задачи', 'задач')} на людях не из проекта (${names}).`);
+    }
     const src = [goal ? 'цель спринта' : null, 'приоритеты и сроки в бэклоге', ...[...new Set(sources.map((s) => `${s.src === 'созвон' ? 'созвон' : 'чат'} ${s.at}`))].slice(0, 3)].filter(Boolean);
+    /*
+      01.12 (п. 2): цифры в одном ответе не должны спорить друг с другом. Раньше: «Предлагаю
+      2 задачи. Это темп команды (7-9 в неделю)». Теперь ответ объясняет, почему именно
+      столько: план спринта, запас каждого исполнителя и чья какая задача.
+    */
+    const byPerson = [...new Map(out.map((x) => [x.assigneeId ?? '—', x.assigneeName ?? 'без исполнителя'])).entries()]
+      .map(([id, name]) => `${name} — ${out.filter((x) => (x.assigneeId ?? '—') === id).length}`);
+    const why = out.length < plan && !planFull
+      ? (skipped.length ? 'больше не беру: у исполнителей запас на неделю исчерпан' : 'в бэклоге подходящих задач больше нет')
+      : null;
+    const count = byPoints ? `${out.length} ${plural(out.length, 'задачу', 'задачи', 'задач')} (${used} ${plural(used, 'очко', 'очка', 'очков')})` : `${out.length} ${plural(out.length, 'задачу', 'задачи', 'задач')}`;
     const text = [
-      `Предлагаю ${out.length} ${byPoints ? `${plural(out.length, 'задачу', 'задачи', 'задач')} (${used} ${plural(used, 'очко', 'очка', 'очков')})` : plural(out.length, 'задачу', 'задачи', 'задач')}. ${byPoints && d.velocity ? `Это velocity команды за 5 спринтов (${d.velocity}).` : `Это темп команды за последние 4 недели (${tempoLo === tempoHi ? tempoLo : `${tempoLo}-${tempoHi}`} в неделю).`}`,
+      `Предлагаю ${count} из плана ${plan}${why ? ` — ${why}` : ''}.`,
+      byPerson.length ? `Кому: ${byPerson.join(', ')}.` : null,
+      byPoints && d.velocity ? `Velocity команды за прошлые спринты: ${d.velocity}.` : `Темп команды за последние 4 недели: ${tempoLo === tempoHi ? tempoLo : `${tempoLo}-${tempoHi}`} в неделю; запас каждого — по его закрытым задачам.`,
       ...skipLines,
       `Источники: ${src.join(', ')}.`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     return { goal, items: out, text, plan, used };
   }
 
@@ -117,8 +152,10 @@ export class SprintsAiService {
       `SELECT u.full_name AS name, s.blockers FROM sprint_standups s JOIN users u ON u.id = s.user_id
         WHERE s.sprint_id = $1 AND s.status = 'sent' AND COALESCE(s.blockers, '') <> '' LIMIT 30`, [sprintId]).catch(() => []);
     const sources = await this.decisions(v.tenantId, pids, d.sprint.startsOn);
+    // 01.12 (п. 12): системные задачи спринта («Ретро …», «Снять препятствие: …») без исполнителя — не проблема команды
+    const system = (t: { title: string }) => /^(Ретро |Снять препятствие: )/.test(t.title);
     const facts = {
-      sprint: d.sprint.name, goal: d.sprint.goal, total: d.tasks.length, withoutAssignee: d.tasks.filter((t) => !t.assigneeId).length, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
+      sprint: d.sprint.name, goal: d.sprint.goal, total: d.tasks.length, withoutAssignee: d.tasks.filter((t) => !t.assigneeId && !system(t)).length, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
       notDone: d.tasks.filter((t) => !t.done).map((t) => `${t.title} (${t.assigneeName ?? 'без исполнителя'}, ${t.columnName ?? ''})`).slice(0, 20),
       keyResults: d.keyResults.map((k) => `${k.done ? '✓' : '✗'} ${k.title}`),
       chat: msgs.map((m) => `${m.at} ${m.name ?? ''}: ${m.body}`), decisions: sources.map((s) => `${s.at} ${s.src}: ${s.text}`),
@@ -126,7 +163,7 @@ export class SprintsAiService {
     };
     try {
       const raw = await this.ai.generate(v.tenantId,
-        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов.
+        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов. Про исполнителей советуй только если withoutAssignee > 0 (служебные задачи ретро без исполнителя — норма).
 Ответь JSON: {"helped":"что помогло — 1-2 факта","hindered":"что мешало — 1-2 факта","change":"что меняем — одно конкретное действие на следующий спринт"}`,
         JSON.stringify(facts).slice(0, 14000), 'sprint_retro');
       const r = json(raw) as { helped?: string; hindered?: string; change?: string } | null;

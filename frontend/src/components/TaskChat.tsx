@@ -118,6 +118,8 @@ const ACTIVITY_LABEL: Record<string, string> = {
   ai_review: 'попросил ИИ проверить работу',
   project_moved: 'перенёс в другой проект',
   recurrence_set: 'настроил повтор',
+  // 01.12 (#5120 п. 3): смена исполнителя в карточке шла через прогноз и в историю не попадала
+  assignee_changed: 'сменил исполнителя',
   recurrence_cleared: 'выключил повтор',
   directions: 'изменил направления',
   handoff_submitted: 'сдал работу',
@@ -155,6 +157,7 @@ export function activityText(a: { kind: string; detail?: Record<string, any> }):
   if (a.kind === 'approval_returned' && a.detail?.reason) return `${label}: ${a.detail.reason}`;
   if (a.kind === 'sprint_changed') return a.detail?.to ? `перенёс${a.detail.from ? ` из «${a.detail.from}»` : ''} в «${a.detail.to}»` : `убрал из «${a.detail?.from ?? 'спринта'}» в бэклог`;
   if (a.kind === 'estimate_changed') return a.detail?.points != null ? `${label}: ${a.detail.points}` : 'снял оценку';
+  if (a.kind === 'assignee_changed' && a.detail?.toName) return `${label}: ${a.detail.fromName ? `${a.detail.fromName} → ` : ''}${a.detail.toName}${a.detail.overloadConfirmed ? ' (несмотря на перегруз)' : ''}`;
   if (a.kind === 'project_moved' && a.detail?.to) return `${label}${a.detail.from ? ` «${a.detail.from}» →` : ''} «${a.detail.to}»`;
   if (a.kind === 'ai_review' && a.detail?.verdict) return `${label} — ${VERDICT_WORD[String(a.detail.verdict)] ?? 'проверить не удалось'}`;
   if (a.kind === 'recurrence_set' && a.detail?.rule) return `${label}: ${a.detail.rule}`;

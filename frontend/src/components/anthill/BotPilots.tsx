@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
-import { ClampText } from '../ClampText';
 import { RichText } from '../RichText';
 import { Dialog, confirmAction } from '../ui/dialog';
 import { api, ApiError, request } from '../../lib/api';
-import type { AnthillActionRow, AnthillReminder, AnthillSchedule, SecretaryPrefs } from '../../lib/api';
+import type { AnthillReminder, AnthillSchedule, SecretaryPrefs } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
 import { botApi } from './bot-api';
@@ -19,14 +18,6 @@ import './bot-v3.css';
  * перед встречей — одно время везде, по умолчанию за 15 минут. «Следующий запуск» —
  * подписью сервера в поясе расписания (18:00 не превращается в 22:00).
  */
-/** «2026-11-27» или ISO → «27 ноября», со временем — если оно задано. */
-function fmtDeadline(v: string): string {
-  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v);
-  if (Number.isNaN(d.getTime())) return v;
-  const withTime = !/^\d{4}-\d{2}-\d{2}$/.test(v) && (d.getHours() || d.getMinutes());
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) });
-}
-
 type Kind = 'morning' | 'meeting' | 'evening' | 'staff' | 'silent' | 'week';
 interface Ready {
   id: Kind; title: string; hint: string;
@@ -41,7 +32,7 @@ interface Ready {
 const times = (list: string[], suffix: string) => list.map((t) => ({ v: t, label: `${t} · ${suffix}` }));
 const READY: Ready[] = [
   { id: 'morning', title: 'Утром — ваш день', hint: 'встречи, сроки, просрочки, что ждёт решения', secretary: 'morning', options: times(['8:00', '8:30', '9:00', '9:30', '10:00'], 'будни'), example: 'Сводка моего дня: встречи, сроки, просрочки и что ждёт моего решения.' },
-  { id: 'meeting', title: 'Перед встречей — справка', hint: 'кто будет, прошлые решения, открытые задачи', secretary: 'meeting', options: [{ v: '15', label: 'за 15 мин' }, { v: '30', label: 'за 30 мин' }, { v: '60', label: 'за час' }], example: 'Подготовь брифинг к моей ближайшей встрече: кто будет, что обсуждали раньше, открытые задачи и вопросы.' },
+  { id: 'meeting', title: 'Перед встречей — справка', hint: 'кто будет, прошлые решения, открытые задачи', secretary: 'meeting', options: [{ v: '10', label: 'за 10 мин' }, { v: '15', label: 'за 15 мин' }, { v: '30', label: 'за 30 мин' }, { v: '60', label: 'за час' }], example: 'Подготовь брифинг к моей ближайшей встрече: кто будет, что обсуждали раньше, открытые задачи и вопросы.' },
   { id: 'evening', title: 'Вечером — итоги', hint: 'что сделано, перенесено, что завтра', secretary: 'evening', options: times(['17:00', '17:30', '18:00', '18:30', '19:00', '20:00'], 'будни'), example: 'Итоги моего дня: что сделано, что перенесено, что на завтра.' },
   { id: 'staff', title: 'Сводка отчётов сотрудников', hint: 'по человеку: сделано, риски, кто не прислал', options: times(['9:00', '9:30', '10:00', '11:00'], 'будни'), instruction: 'Сведи вчерашние отчёты сотрудников в одну сводку: по человеку — что сделано, статус «по плану» или «риски», кто не прислал.', example: 'Сведи вчерашние отчёты сотрудников в одну сводку: по человеку — что сделано, статус «по плану» или «риски», кто не прислал.' },
   { id: 'silent', title: 'Кто не ответил', hint: 'сообщения и поручения без ответа больше 1 дня', options: times(['9:00', '10:00', '11:00', '15:00'], 'будни'), instruction: 'Какие мои сообщения и поручения остались без ответа больше 1 дня? Список и вежливые напоминания черновиками.', example: 'Какие мои сообщения и поручения остались без ответа больше 1 дня? Список и вежливые напоминания черновиками — ничего не отправляй.' },
@@ -59,7 +50,6 @@ const short = (v: string | null | undefined) => (v ? v.replace(/^0(\d):/, '$1:')
 export default function BotPilots({ onExample, onOpenSession }: { onExample: (prompt: string) => void; onOpenSession: (id: string) => void }) {
   const [prefs, setPrefs] = useState<SecretaryPrefs | null>(null);
   const [rows, setRows] = useState<AnthillSchedule[]>([]);
-  const [pending, setPending] = useState<AnthillActionRow[]>([]);
   const [reminders, setReminders] = useState<AnthillReminder[]>([]);
   const [week, setWeek] = useState<{ text: string; minutes: number; method: { key: string; minutes: number; what: string }[] } | null>(null);
   const [method, setMethod] = useState(false);
@@ -73,7 +63,6 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
     void api.secretaryPrefs().then(setPrefs).catch(() => undefined);
     void api.anthillSchedules().then(setRows).catch(() => undefined);
     void api.anthillReminders().then(setReminders).catch(() => undefined);
-    void api.anthillActions().then((l) => setPending(l.filter((a) => a.status === 'pending'))).catch(() => undefined);
     void request<NonNullable<typeof week>>('GET', '/anthill/week').then(setWeek).catch(() => undefined);
   }, []);
   useEffect(() => {
@@ -218,36 +207,6 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
           </div>
         ))}
       </section>
-
-      {pending.length > 0 && (
-        <section className="bv-card">
-          <div className="bv-card-h"><b>Ждут вашего решения</b></div>
-          {pending.map((a) => (
-            <div key={a.id} className="bv-pilot">
-              <div className="bv-pilot-text bv-pilot-static">
-                <b>{a.tool === 'create_scheduled_task' ? 'Делать регулярно' : a.tool === 'create_task' ? 'Создать задачу' : a.tool === 'create_reminder' ? 'Напоминание' : 'Действие бота'}</b>
-                {a.preview ? (
-                  /* #5061: какую задачу, кому и к какому сроку — иначе «Да» вслепую */
-                  <>
-                    <ClampText lines={2}>{a.preview.title ?? 'Без названия'}</ClampText>
-                    <span className="dim">
-                      {[
-                        `Исполнитель: ${a.preview.assigneeName ?? 'не назначен'}`,
-                        `срок: ${a.preview.deadline ? fmtDeadline(a.preview.deadline) : 'не указан'}`,
-                        a.preview.projectName ? `проект: ${a.preview.projectName}` : null,
-                      ].filter(Boolean).join(' · ')}
-                    </span>
-                  </>
-                ) : (
-                  <ClampText className="dim" lines={2}>{String((a.input as Record<string, unknown> | null)?.title ?? (a.input as Record<string, unknown> | null)?.text ?? (a.input as Record<string, unknown> | null)?.instruction ?? '')}</ClampText>
-                )}
-              </div>
-              <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => void api.anthillConfirm(a.id).then(load).catch(fail)}><Icon name="check" size={13} /> Да</button>
-              <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void api.anthillReject(a.id).then(load).catch(fail)}>Отмена</button>
-            </div>
-          ))}
-        </section>
-      )}
 
       {reminders.length > 0 && (
         <section className="bv-card">

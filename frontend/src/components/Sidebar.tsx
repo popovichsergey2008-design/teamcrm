@@ -1000,8 +1000,8 @@ export function Sidebar({
           >
             {/* #4877: знак QEVO Bot (как в шапке бота) с сердечком заботы — помощь и бот в одном */}
             <span className="nav-help-ico" aria-hidden="true"><QevoBotMark size={26} /></span>
-            <span className="nav-label">Поддержка</span>
-            <span className="nav-label nav-help-time">30 сек</span>
+            {/* #5117 п. 7: одной строкой «Поддержка · 30 сек» */}
+            <span className="nav-label">Поддержка<span className="nav-help-time"> · 30 сек</span></span>
           </button>
           <div className="nav-profile" ref={menuRef} style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: 6 }}>
             {/*

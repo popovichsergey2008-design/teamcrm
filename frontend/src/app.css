@@ -77,9 +77,10 @@
 
 /* shell: слева навигация, справа раздел. Портал клиента живёт на старом .app-shell
    с верхней панелью — у него другая задача и свои разделы. */
-.shell { display: flex; height: 100vh; overflow: hidden; }
+/* высота — видимая часть окна (--app-h, см. useAppHeight и #5119), иначе всё окно */
+.shell { display: flex; height: var(--app-h, 100vh); overflow: hidden; }
 .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-.app-shell { display: flex; flex-direction: column; height: 100vh; }
+.app-shell { display: flex; flex-direction: column; height: var(--app-h, 100vh); }
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--bg-elev);

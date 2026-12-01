@@ -151,7 +151,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
               {l.capacity == null ? (<>
                 <div>{l.name} · <b>{l.planned}</b> {plural(l.planned, 'очко', 'очка', 'очков')}</div>
                 <div className="spr-bar spr-tone-ok"><span style={{ width: '0%' }} /></div>
-                <div className="dim" style={{ fontSize: 13 }}>velocity появится после первого завершённого спринта</div>
+                <div className="dim" style={{ fontSize: 13 }}>{d.closedSprints ? 'в завершённых спринтах очков не закрыто — velocity пока 0' : 'velocity появится после первого завершённого спринта'}</div>
               </>) : (<>
                 <div>{l.name} · <b>{l.planned} из {l.capacity}</b> {byPoints ? plural(l.capacity, 'очка', 'очков', 'очков') : plural(l.capacity, 'задачи', 'задач', 'задач')}</div>
                 <div className={`spr-bar spr-tone-${l.tone}`}><span style={{ width: `${Math.min(100, Math.round((l.planned / Math.max(1, l.capacity)) * 100))}%` }} /></div>
@@ -169,13 +169,15 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
         </div>
       )}
       {err && <div className="error-text">{err}</div>}
+      {/* 01.12 (п. 2): ответ бота — над бэклогом и спринтом, а не вместо бэклога */}
+      {bot ? botCard : null}
       <div className="spr-grid2">
-        {bot && bot !== 'loading' ? null : backlogCard}
+        {backlogCard}
         <section className={`spr-card${over === 'sprint' ? ' is-over' : ''}`} style={{ borderColor: 'var(--accent)' }}
           onDragOver={(e) => { if (drag?.from === 'backlog') { e.preventDefault(); setOver('sprint'); } }} onDragLeave={() => setOver(null)} onDrop={() => drop('sprint')}>
           <div className="spr-card-h">
-            <span>{d.sprint.name}{bot ? '' : ` · ${d.sprint.startsOn.slice(8)}-${d.sprint.endsOn.slice(8)}`}</span>
-            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity ? `velocity команды ${d.velocity}` : 'velocity команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
+            <span>{d.sprint.name} · {d.sprint.startsOn.slice(8)}-{d.sprint.endsOn.slice(8)}</span>
+            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity != null ? `velocity команды ${d.velocity}` : 'velocity команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
           </div>
           <div className="spr-list">
             {tasks.map((t, i) => row(t, true, i))}
@@ -184,10 +186,8 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
             </div>
             {/* баг 5: кнопка — только у пустого спринта; пока бот думает, бэклог остаётся на месте */}
             {!bot && !d.tasks.length && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void propose()}>✨ Предложить состав</button>}
-            {bot === 'loading' && <div className="dim">QEVO Bot подбирает задачи по цели, приоритетам и темпу команды…</div>}
           </div>
         </section>
-        {bot && bot !== 'loading' ? botCard : null}
       </div>
       {scrum && byPoints && <div className="spr-note">Оценка ставится в карточке задачи, в поле «Оценка» рядом с полем «Спринт», или голосом: «оценка 5».</div>}
     </div>

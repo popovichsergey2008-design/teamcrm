@@ -63,6 +63,16 @@ describe('computeForecast — светофор', () => {
 });
 
 describe('computeOverload — guard назначения', () => {
+  it('нулевая загрузка — не перегруз, даже если срок уже прошёл (#5120 п. 3)', () => {
+    const r = computeOverload({ currentQueueHours: 0, newEstimateHours: 0, weeklyCapacityHours: 40, riskPct: 100, threshold: 75 });
+    expect(r.warn).toBe(false);
+    expect(r.reasons).toEqual([]);
+  });
+  it('риск при реальной загрузке по-прежнему предупреждает', () => {
+    const r = computeOverload({ currentQueueHours: 2, newEstimateHours: 1, weeklyCapacityHours: 40, riskPct: 100, threshold: 75 });
+    expect(r.warn).toBe(true);
+  });
+
   it('перегруз по ёмкости → warn', () => {
     const r = computeOverload({ currentQueueHours: 60, newEstimateHours: 20, weeklyCapacityHours: 40, riskPct: 10, threshold: 75 });
     expect(r.warn).toBe(true);

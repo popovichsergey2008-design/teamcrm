@@ -221,14 +221,22 @@ export function buildRegistry(tenantId: string, userId: string, f: RegistryFilte
   // Роли объединяются через ИЛИ: задача попадает в список, если человек в ней
   // хоть кто-то из отмеченного.
   // Удалённое в корзину в реестре не показываем (слой безопасности, миграция 0129).
-  const where: string[] = ['t.tenant_id = $1', 't.deleted_at IS NULL', `(${scopes.map(scopeCondition).join(' OR ')})`];
+  /*
+    #5114: целое число в поиске — номер задачи, и по номеру задача находится поверх среза
+    («Мои задачи» по умолчанию) и фильтра «в работе»: человек ищет конкретную задачу,
+    а не свой список. Длина ограничена bigint'ом — иначе переполнение роняет запрос.
+  */
+  const rawQ = (f.q ?? '').trim();
+  const byNumber = /^\d{1,18}$/.test(rawQ) ? `t.id = $${params.push(rawQ)}::bigint` : null;
+  const orNumber = (cond: string) => (byNumber ? `(${cond} OR ${byNumber})` : cond);
+  const where: string[] = ['t.tenant_id = $1', 't.deleted_at IS NULL', orNumber(`(${scopes.map(scopeCondition).join(' OR ')})`)];
 
   // Рабочий список — только живое: незакрытые задачи в неархивных проектах. Архивные
   // проекты иначе всплывали бы в каждом фильтре. Сняли «В работе» — показываем всё,
   // что было: и завершённое, и то, что уехало в архив вместе с проектом.
   if (!f.closed) {
-    where.push(`p.status <> 'archived'`);
-    where.push('t.closed_at IS NULL');
+    where.push(orNumber(`p.status <> 'archived'`));
+    where.push(orNumber('t.closed_at IS NULL'));
   }
 
   const add = (value: unknown): string => {
@@ -275,9 +283,7 @@ export function buildRegistry(tenantId: string, userId: string, f: RegistryFilte
     // текста в шаблон открыла бы инъекцию.
     const like = add(`%${q}%`);
     const parts = [`t.title ILIKE ${like}`];
-    // Ограничение на длину — не придирчивость: число длиннее bigint'а роняет ВЕСЬ
-    // запрос ошибкой переполнения, а не просто ничего не находит.
-    if (/^\d{1,18}$/.test(q)) parts.push(`t.id = ${add(q)}::bigint`);
+    if (byNumber) parts.push(byNumber);
     where.push(`(${parts.join(' OR ')})`);
   }
 

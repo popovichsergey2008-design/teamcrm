@@ -60,7 +60,9 @@ export function computeOverload(i: OverloadInput): OverloadResult {
   const projectedHours = Math.round((Math.max(0, i.currentQueueHours) + Math.max(0, i.newEstimateHours)) * 100) / 100;
   const reasons: string[] = [];
   const overCapacity = projectedHours > i.weeklyCapacityHours;
-  const overRisk = i.riskPct !== null && i.riskPct >= i.threshold;
+  // 01.12 (#5120 п. 3): при нулевой загрузке перегруза нет. Риск срока (например, срок уже
+  // прошёл) сам по себе не повод писать «Перегруз: 0 ч > 40 ч/нед» и не давать назначить.
+  const overRisk = i.riskPct !== null && i.riskPct >= i.threshold && projectedHours > 0;
   if (overCapacity) reasons.push(`projected ${projectedHours}h > capacity ${i.weeklyCapacityHours}h/week`);
   if (overRisk) reasons.push(`risk ${i.riskPct}% >= threshold ${i.threshold}%`);
   return { warn: overCapacity || overRisk, projectedHours, capacityHours: i.weeklyCapacityHours, riskPct: i.riskPct, reasons };

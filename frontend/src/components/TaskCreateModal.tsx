@@ -110,7 +110,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
     приходит текущий спринт.
   */
   const [sprintSel, setSprintSel] = useState(sprintId ?? '');
-  const [sprintOpts, setSprintOpts] = useState<{ id: string; name: string; status: string; current: boolean }[] | null>(null);
+  const [sprintOpts, setSprintOpts] = useState<{ id: string; name: string; status: string; current: boolean; label?: 'current' | 'next' | null }[] | null>(null);
   useEffect(() => {
     setSprintOpts(null);
     if (!projectId) return;
@@ -708,7 +708,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             {sprintOpts && sprintOpts.length > 0 && (
               <Field label="Спринт">
                 <Select ariaLabel="Спринт" className="tv2-wide" value={sprintSel} onValueChange={setSprintSel}
-                  options={[{ value: '', label: 'Без спринта (бэклог)' }, ...sprintOpts.map((x) => ({ value: x.id, label: `${x.name}${x.status === 'active' ? ' (текущий)' : ' (следующий)'}` }))]} />
+                  options={[{ value: '', label: 'Без спринта (бэклог)' }, ...sprintOpts.map((x) => ({ value: x.id, label: `${x.name}${x.label === 'current' ? ' · текущий' : x.label === 'next' ? ' · следующий' : ''}` }))]} />
               </Field>
             )}
           </div>

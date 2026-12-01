@@ -13,7 +13,8 @@ import { cn } from './cn';
  */
 export function Dialog({ open, onOpenChange, title, description, children, footer, size = 'md' }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** `reason` — почему закрывают: 'outside-press', 'escape-key', 'close-press' (Base UI); окно с введённым может переспросить */
+  onOpenChange: (open: boolean, reason?: string) => void;
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
@@ -21,7 +22,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   size?: 'sm' | 'md' | 'lg';
 }) {
   return (
-    <Base.Root open={open} onOpenChange={onOpenChange}>
+    <Base.Root open={open} onOpenChange={(o, details) => onOpenChange(o, (details as unknown as { reason?: string } | undefined)?.reason)}>
       <Base.Portal>
         <Base.Backdrop className="ui-backdrop" />
         <Base.Popup className={cn('ui-dialog', `ui-dialog-${size}`)}>

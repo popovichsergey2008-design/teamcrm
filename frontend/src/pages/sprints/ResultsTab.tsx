@@ -31,6 +31,11 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
   const saveNotes = async () => { await sprintsApi.update(d.sprint.id, { reviewNotes: notes }).catch(() => undefined); toastSaved('Заметки обзора сохранены'); onChanged(); };
   const pts = unit === 'points';
   const max = Math.max(1, ...(r?.bars ?? []).map((b) => Math.max(b.done, b.planned)));
+  // 01.12 (п. 4): «среднее за 5 спринтов» при одном завершённом — врали; теперь по реальному числу
+  const n = r?.sprints ?? r?.bars.length ?? 0;
+  const over = n ? `за ${n} ${plural(n, 'спринт', 'спринта', 'спринтов')}` : 'по завершённым спринтам';
+  const imp = r?.last?.impediments ?? 0;
+  const impDone = r?.last?.impedimentsResolved ?? 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="spr-head">
@@ -51,12 +56,12 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
         <div className="spr-grid4">
           <div className="spr-kpi"><b>{r.last ? (pts ? `${r.last.done} ${plural(r.last.done, 'очко', 'очка', 'очков')}` : `${r.last.done} из ${r.last.total}`) : '—'}</b>
             <span>{r.last ? (pts ? `сделано в ${r.last.name} из ${r.last.total}` : `${r.last.name} · ${r.last.total ? Math.round((r.last.done / r.last.total) * 100) : 0}%`) : 'завершённых спринтов пока нет'}</span></div>
-          <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? 'velocity, среднее за 5 спринтов' : 'средний темп за 5 спринтов'}</span></div>
+          <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? `velocity, среднее ${over}` : `средний темп ${over}`}</span></div>
           {pts
             ? <div className="spr-kpi"><b>{r.goals.total ? `${r.goals.reached} из ${r.goals.total}` : '—'}</b><span>{r.goals.total ? 'целей спринта достигнуто' : 'цели у спринтов не ставились'}</span></div>
             : <div className="spr-kpi"><b>{r.onTime ? `${r.onTime.ok} из ${r.onTime.all}` : '—'}</b><span>в срок</span></div>}
           {pts
-            ? <div className="spr-kpi"><b>{r.last?.impediments ?? 0}</b><span>препятствия со стендапов{r.last?.impediments ? (r.last.impediments === r.last.impedimentsResolved ? ', все сняты' : `, снято ${r.last.impedimentsResolved ?? 0}`) : ''}</span></div>
+            ? <div className="spr-kpi"><b>{impDone} из {imp}</b><span>{imp ? `${plural(imp, 'препятствие', 'препятствия', 'препятствий')} со стендапов снято` : 'препятствий со стендапов не было'}</span></div>
             : <div className="spr-kpi"><b>{r.avgWaitDays != null ? `${String(r.avgWaitDays).replace('.', ',')} дня` : '—'}</b><span>среднее ожидание проверки</span></div>}
         </div>
         <section className="spr-card">
@@ -85,6 +90,8 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
             <div><b>Что помогло:</b> {r.last.retro.helped || '—'}</div>
             <div><b>Что мешало:</b> {r.last.retro.hindered || '—'}</div>
             <div><b>Что меняем:</b> {r.last.retro.change || '—'}</div>
+            {/* 01.12 (п. 9, ТЗ 12.4): сколько препятствий снято — строкой в итогах Scrum */}
+            {d.space.scrum && <div><b>Препятствий снято:</b> {impDone} из {imp}</div>}
           </section>
         )}
         {d.space.scrum && (
