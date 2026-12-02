@@ -20,7 +20,7 @@ export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 /** Обрезаем текст: смысл документа задаётся началом, а эмбеддинги стоят денег. */
 export const MAX_TEXT_CHARS = 200_000;
 
-type Kind = 'plain' | 'docx' | 'xlsx' | 'pdf' | null;
+type Kind = 'plain' | 'docx' | 'xlsx' | 'pptx' | 'pdf' | null;
 
 const ext = (name: string) => (name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
 
@@ -31,6 +31,8 @@ export function detectKind(fileName: string, contentType = ''): Kind {
   if (e === 'pdf' || ct === 'application/pdf') return 'pdf';
   if (e === 'docx' || ct.includes('wordprocessingml')) return 'docx';
   if (e === 'xlsx' || ct.includes('spreadsheetml')) return 'xlsx';
+  // #5110 (BOT_KNOWLEDGE п. 1): презентации — текст слайдов
+  if (e === 'pptx' || ct.includes('presentationml')) return 'pptx';
   if (['txt', 'md', 'csv', 'log', 'json', 'yml', 'yaml'].includes(e)) return 'plain';
   if (ct.startsWith('text/') || ct === 'application/json') return 'plain';
   return null;
@@ -48,10 +50,16 @@ export function xmlToText(xml: string): string {
     .trim();
 }
 
-async function fromZipXml(buf: Buffer, entries: string[]): Promise<string> {
+async function fromZipXml(buf: Buffer, entries: (string | RegExp)[]): Promise<string> {
   const zip = await JSZip.loadAsync(buf);
   const parts: string[] = [];
   for (const name of entries) {
+    if (name instanceof RegExp) {
+      // слайды pptx: ppt/slides/slide1.xml, slide2.xml… — в порядке номеров
+      const files = zip.file(name).sort((a, b) => Number(/(\d+)\.xml$/.exec(a.name)?.[1] ?? 0) - Number(/(\d+)\.xml$/.exec(b.name)?.[1] ?? 0));
+      for (const f of files) parts.push(xmlToText(await f.async('string')));
+      continue;
+    }
     const file = zip.file(name);
     if (file) parts.push(xmlToText(await file.async('string')));
   }
@@ -81,6 +89,8 @@ export async function extractText(
     } else if (kind === 'xlsx') {
       // В xlsx текст ячеек лежит в общей таблице строк — для поиска этого достаточно.
       text = await fromZipXml(buf, ['xl/sharedStrings.xml']);
+    } else if (kind === 'pptx') {
+      text = await fromZipXml(buf, [/^ppt\/slides\/slide\d+\.xml$/]);
     } else {
       text = (await pdfParse(buf)).text ?? '';
     }

@@ -94,6 +94,9 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   // #5118 волна 1: команды разделов
   waiting_for_me: READ,
   my_day_card: READ,
+  // #5110: память по Инфоцентру и файлам — как чтение, права на проект проверяет поиск
+  search_knowledge: READ,
+  hub_files: READ,
   my_plan: READ,
   referral: READ,
   booking_link: READ,

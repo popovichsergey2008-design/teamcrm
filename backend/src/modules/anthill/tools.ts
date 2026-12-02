@@ -286,6 +286,11 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           `Исполнитель: ${t.assignee ?? 'не назначен'}; постановщик: ${t.manager ?? '—'}; срок: ${dateRu(t.deadline_at) ?? 'не задан'}; приоритет: ${t.priority ?? 'обычный'}`,
           t.description ? `Описание: ${clip(t.description, 2500)}` : 'Описания нет.',
           t.checklist.length ? `Чек-лист: ${t.checklist.map((c) => `[${c.done ? 'x' : ' '}] ${c.text}`).join('; ')}` : 'Чек-листа нет.',
+          // #5110: вложения с номерами — иначе модель звала read_file с выдуманным номером и получала «файла нет»
+          ...(await (async () => {
+            const files = await repo.taskFiles(ctx.tenantId, String(t.id)).catch(() => []);
+            return files.length ? [`Вложения (читать через read_file по номеру): ${files.map((f) => `#${f.id} ${f.file_name}`).join('; ')}`] : [];
+          })()),
           t.comments.length ? `Последние реплики:\n${[...t.comments].reverse().map((c) => `— ${c.author ?? 'система'} (${dateRu(c.at)}): ${clip(c.body, 300)}`).join('\n')}` : 'Обсуждения пока нет.',
         ];
         return { text: parts.join('\n'), sources: [taskSource(ctx, t)] };

@@ -42,6 +42,12 @@ export class ProjectHubController {
     return this.hub.removeItem(u, id, itemId);
   }
 
+  /** #5110: «Изучить сейчас» — файл в память бота, не дожидаясь очереди. */
+  @Post('items/:itemId/learn')
+  learnItem(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.hub.learn(u, id, itemId);
+  }
+
   @Patch('members/:userId')
   member(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('userId') userId: string, @Body() dto: MemberDto) {
     return this.hub.setMember(u, id, userId, dto);

@@ -81,10 +81,11 @@ export class KnowledgeController {
     return r;
   }
 
+  /** `?scope=hub` — только Инфоцентры (#5110): быстрее и дешевле полной переиндексации. */
   @Post('knowledge/reindex')
   @Roles('owner', 'manager')
-  reindex(@CurrentUser() u: AuthUser) {
-    return this.knowledge.backfill(u.tenantId);
+  reindex(@CurrentUser() u: AuthUser, @Query('scope') scope?: string) {
+    return this.knowledge.backfill(u.tenantId, scope === 'hub' ? 'hub' : 'all');
   }
 
   // ── регламенты ──

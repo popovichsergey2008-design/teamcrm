@@ -14,7 +14,7 @@ export interface HubProjectRow {
 
 export interface HubItemRow {
   id: string; project_id: string; section: string; kind: string; category: string | null; title: string;
-  url: string | null; file_id: string | null; file_name: string | null; body: string | null; contact: any;
+  url: string | null; file_id: string | null; file_name: string | null; file_size?: string | null; file_type?: string | null; body: string | null; contact: any;
   pinned: boolean; sort_order: number; source: string; origin: any; run_id: string | null;
   created_at: Date; created_by: string | null; created_by_name: string | null; removed_at: Date | null;
 }
@@ -39,7 +39,7 @@ const PROJECT_CHAT = (c: string, p: string) => `(${c}.project_id = ${p}
   OR (${c}.linked_project_id = ${p} AND ${c}.is_private = FALSE AND ${c}.kind IN ('group', 'channel')))`;
 
 const ITEM_COLS = `i.id::text, i.project_id::text, i.section, i.kind, i.category, i.title, i.url, i.file_id::text,
-  f.file_name, i.body, i.contact, i.pinned, i.sort_order, i.source, i.origin, i.run_id::text, i.created_at,
+  f.file_name, f.size_bytes::text AS file_size, f.content_type AS file_type, i.body, i.contact, i.pinned, i.sort_order, i.source, i.origin, i.run_id::text, i.created_at,
   i.created_by::text, cu.full_name AS created_by_name, i.removed_at`;
 const ITEM_FROM = `project_hub_items i
   LEFT JOIN files f ON f.id = i.file_id

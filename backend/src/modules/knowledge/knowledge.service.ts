@@ -279,7 +279,7 @@ ${extracted.text}`,
   private async loadHubItem(tenantId: string, id: string): Promise<Loaded | null> {
     const r = await this.db.one<any>(
       `SELECT i.section, i.kind, i.category, i.title, i.url, i.body, i.contact, i.project_id::text,
-              i.created_at, i.created_by::text, p.name AS project, f.file_name
+              i.created_at, i.created_by::text, p.name AS project, f.file_name, i.file_id::text, f.content_type, f.size_bytes
          FROM project_hub_items i
          JOIN projects p ON p.id = i.project_id
          LEFT JOIN files f ON f.id = i.file_id
@@ -299,6 +299,19 @@ ${extracted.text}`,
       const got = await fetchDocLinkText(String(r.url));
       if (got.ok) docText = `Текст документа:\n${got.text}`;
       else this.log.warn(`инфоцентр ${id}: документ по ссылке не прочитан — ${got.reason}`);
+    } else if (r.file_id) {
+      /*
+        #5110 (BOT_KNOWLEDGE п. 1–2): загруженный в Инфоцентр файл — его ТЕКСТ, а не только имя.
+        До этого в память попадала одна строка «Файл: SEOM2027_kratko.docx», и на любой вопрос
+        по книге бот честно отвечал «не нашёл». Размер и формат — те же границы, что у вложений.
+      */
+      if (Number(r.size_bytes ?? 0) > MAX_FILE_BYTES) this.log.warn(`инфоцентр ${id}: файл ${r.file_name} больше лимита — только название`);
+      else {
+        const buf = await this.download(tenantId, String(r.file_id));
+        const got = buf ? await extractText(buf, String(r.file_name ?? ''), String(r.content_type ?? '')) : null;
+        if (got?.text) docText = `Текст файла:\n${got.text}`;
+        else this.log.log(`инфоцентр ${id}: из файла ${r.file_name} текст не извлечён (формат не поддержан или скан)`);
+      }
     }
     const text = [
       `Инфоцентр проекта «${r.project}», ${hubSectionLabel(r.section, r.category)}: ${r.title}`,
@@ -487,9 +500,18 @@ ${extracted.text}`,
     });
   }
 
-  /** Постановка всех знаний арендатора в очередь индексации (в т.ч. импортированных из Битрикса). */
-  async backfill(tenantId: string): Promise<{ queued: number }> {
+  /** #5110: выучено ли — по кускам памяти источника: сколько, когда, сколько текста. */
+  sourceStates(tenantId: string, type: SourceType, ids: string[]) {
+    return this.repo.sourceStates(tenantId, type, ids);
+  }
+
+  /** Постановка всех знаний арендатора в очередь индексации (в т.ч. импортированных из Битрикса). scope=hub — только Инфоцентры. */
+  async backfill(tenantId: string, scope: 'all' | 'hub' = 'all'): Promise<{ queued: number }> {
     let queued = 0;
+    // #5110: Инфоцентры — записи с файлами и ссылками; раньше в полную переиндексацию не входили
+    const hub = await this.db.many<{ id: string }>(`SELECT id FROM project_hub_items WHERE tenant_id=$1 AND removed_at IS NULL`, [tenantId]);
+    for (const h of hub) { this.enqueue(tenantId, 'hub', h.id); queued++; }
+    if (scope === 'hub') return { queued };
     const tasks = await this.db.many<{ id: string }>(`SELECT id FROM tasks WHERE tenant_id=$1`, [tenantId]);
     for (const t of tasks) { this.enqueue(tenantId, 'task', t.id); queued++; }
     const files = await this.db.many<{ id: string }>(

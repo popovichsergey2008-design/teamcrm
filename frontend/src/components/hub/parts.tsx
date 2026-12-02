@@ -80,6 +80,18 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
   }));
   const meta = [categoryLabel(item.section, item.category), item.kind === 'file' ? (item.fileName ?? 'файл') : hostOf(item.url)]
     .filter(Boolean).join(' · ');
+  // #5110 (BOT_KNOWLEDGE п. 2): видно, выучил ли бот файл — и почему нет
+  const learned = item.learned ?? null;
+  const learnedText = !learned ? null
+    : learned.status === 'learned' ? `изучен ботом${learned.at ? ` · ${new Date(learned.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}` : ''}`
+      : learned.status === 'pending' ? 'бот изучит в ближайшие минуты'
+        : `не прочитан: ${learned.reason ?? 'причина неизвестна'}`;
+  const [learnBusy, setLearnBusy] = useState(false);
+  const learnNow = async () => {
+    if (!projectId) return;
+    setLearnBusy(true);
+    try { await hubApi.learnItem(projectId, item.id); } catch (e) { onError?.(errText(e, 'Не получилось поставить в очередь')); } finally { setLearnBusy(false); }
+  };
   const open = async () => {
     setBusy(true);
     try { await openHubItem(item); } catch (e) { onError?.(errText(e, 'Не удалось открыть файл')); } finally { setBusy(false); }
@@ -97,6 +109,14 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
         )}
         {!compact && item.body && item.kind === 'note' && <span className="hub-row-body"><Linkify text={item.body} /></span>}
         {!compact && meta && <span className="hub-row-meta">{meta}</span>}
+        {!compact && learnedText && (
+          <span className={`hub-row-meta hub-learned hub-learned-${learned?.status}`} title={learned?.status === 'learned' ? 'Бот отвечает по содержимому этого файла' : learned?.status === 'pending' ? 'Файл в очереди на изучение' : 'Содержимое файла бот не видит'}>
+            {learnedText}
+            {learned?.status === 'pending' && projectId && (
+              <> · <button type="button" className="link-btn" disabled={learnBusy} onClick={() => void learnNow()}>изучить сейчас</button></>
+            )}
+          </span>
+        )}
         {!compact && <AiMark item={item} inline />}
       </span>
       {openable && (

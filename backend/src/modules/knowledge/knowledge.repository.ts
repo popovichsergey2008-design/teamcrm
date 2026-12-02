@@ -58,6 +58,17 @@ export class KnowledgeRepository {
     return r?.content_hash ?? null;
   }
 
+  /** #5110: состояние изучения источников — число кусков, когда проиндексировано, объём текста. */
+  sourceStates(tenantId: string, sourceType: string, ids: string[]): Promise<{ source_id: string; chunks: number; at: Date; chars: number }[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return this.db.many(
+      `SELECT source_id::text, count(*)::int AS chunks, max(created_at) AS at, sum(length(content))::int AS chars
+         FROM knowledge_chunks WHERE tenant_id = $1 AND source_type = $2 AND source_id = ANY($3::bigint[])
+        GROUP BY source_id`,
+      [tenantId, sourceType, ids],
+    );
+  }
+
   async deleteBySource(tenantId: string, sourceType: string, sourceId: string): Promise<void> {
     await this.db.query(
       `DELETE FROM knowledge_chunks WHERE tenant_id=$1 AND source_type=$2 AND source_id=$3`,

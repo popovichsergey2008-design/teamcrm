@@ -218,7 +218,8 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   const shownCards = [...(missedOpen ? missed : []), ...items].filter((t) => t.kind !== 'saved');
   return (
     <div
-      className={`toasts${typing && !missedOpen ? ' toasts-typing' : ''}`}
+      // #5025 (30.11): один свёрнутый «язычок» — не в правом нижнем углу (там кнопка «Отправить» в чатах), а у правой кромки выше
+      className={`toasts${typing && !missedOpen ? ' toasts-typing' : ''}${!items.length && !missedOpen && missed.length ? ' toasts-tab' : ''}`}
       aria-hidden={typing && !missedOpen ? true : undefined}
       style={{
         ...(missedOpen ? { maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' } : {}),

@@ -3,6 +3,7 @@ import { AppException } from '../../common/http/app-exception';
 import { BrainService } from '../brain/brain.service';
 import { ClientsService } from '../clients/clients.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
+import { detectKind, MAX_FILE_BYTES } from '../knowledge/file-text';
 import { memoryLink } from '../knowledge/memory-rules';
 import { ProjectsService } from '../projects/projects.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -12,14 +13,31 @@ import { HubDecisionRow, HubItemRow, HubMemberRow, HubProjectRow, HubRunRow, Pro
 
 export interface HubUser { tenantId: string; userId: string; role: string }
 
+/** #5110: выучен ли файл ботом — для статуса в Инфоцентре (БOT_KNOWLEDGE п. 2). */
+export type Learned = { status: 'learned' | 'pending' | 'unreadable'; at: Date | null; reason: string | null };
+
 /** Запись Инфоцентра наружу — форма из контракта для интерфейса (разбор ТЗ-39, «API»). */
-export function itemOut(r: HubItemRow) {
+export function itemOut(r: HubItemRow, learned: Learned | null = null) {
   return {
     id: String(r.id), section: r.section, kind: r.kind, category: r.category, title: r.title, url: r.url,
     fileId: r.file_id, fileName: r.file_name, body: r.body, contact: r.contact ?? null, pinned: !!r.pinned,
     source: r.source as 'manual' | 'ai', origin: r.origin ?? null, createdAt: r.created_at,
     createdBy: r.created_by ? { id: String(r.created_by), name: r.created_by_name ?? '' } : null,
+    ...(learned ? { learned } : {}),
   };
+}
+
+/**
+ * Статус изучения файла: формат и размер — сразу; «изучен» — когда в памяти есть не только
+ * название (у строки «Файл: имя» один короткий кусок, у прочитанного файла — текст).
+ */
+export function learnedOf(r: HubItemRow, st: { chunks: number; at: Date; chars: number } | undefined): Learned | null {
+  if (r.kind !== 'file' || !r.file_id) return null;
+  if (!detectKind(r.file_name ?? '', r.file_type ?? '')) return { status: 'unreadable', at: null, reason: 'формат не поддержан — нужен docx, pdf с текстом, xlsx, pptx или txt' };
+  if (Number(r.file_size ?? 0) > MAX_FILE_BYTES) return { status: 'unreadable', at: null, reason: 'файл больше 15 МБ' };
+  const headLen = (r.title?.length ?? 0) + (r.file_name?.length ?? 0) + 80;
+  if (st && (st.chunks > 1 || st.chars > headLen)) return { status: 'learned', at: st.at, reason: null };
+  return { status: 'pending', at: null, reason: null };
 }
 
 export function decisionOut(d: HubDecisionRow) {
@@ -124,7 +142,10 @@ export class ProjectHubService {
       this.repo.unseenRun(u.tenantId, projectId, u.userId),
       this.clientContacts(u, p.client_id),
     ]);
-    const by = (s: HubSection) => items.filter((i) => i.section === s).map(itemOut);
+    // #5110: у файлов — статус изучения ботом (выучен / ждёт / не прочитан и почему)
+    const fileIds = items.filter((i) => i.kind === 'file' && i.file_id).map((i) => String(i.id));
+    const states = new Map((await this.knowledge.sourceStates(u.tenantId, 'hub', fileIds).catch(() => [])).map((s) => [String(s.source_id), s]));
+    const by = (s: HubSection) => items.filter((i) => i.section === s).map((i) => itemOut(i, learnedOf(i, states.get(String(i.id)))));
     const owner = members.find((m) => m.is_owner);
     return {
       project: {
@@ -306,6 +327,15 @@ export class ProjectHubService {
   }
 
   /** Поиск по проекту — тот же мозг, что «Спросить ИИ», в рамках проекта и с правами зрителя. */
+  /** #5110 «Изучить сейчас»: файл или ссылку Инфоцентра — в очередь памяти, не дожидаясь прохода. */
+  async learn(u: HubUser, projectId: string, itemId: string) {
+    await this.access(u, projectId);
+    const it = await this.repo.item(u.tenantId, projectId, itemId);
+    if (!it || it.removed_at) throw AppException.notFound('Запись не найдена');
+    this.knowledge.enqueue(u.tenantId, 'hub', String(it.id));
+    return { queued: true };
+  }
+
   async ask(u: HubUser, projectId: string, q: string) {
     await this.access(u, projectId);
     const r = await this.brain.answer(u.tenantId, u.userId, q, projectId, u.role);

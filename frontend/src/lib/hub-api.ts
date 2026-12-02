@@ -16,6 +16,8 @@ export interface HubItem {
   url: string | null; fileId: string | null; fileName: string | null; body: string | null; contact: HubContact | null;
   pinned: boolean; source: 'manual' | 'ai'; origin: HubOrigin | null; createdAt: string;
   createdBy: { id: string; name: string } | null;
+  /** #5110: выучил ли бот этот файл — статус в списке Инфоцентра */
+  learned?: { status: 'learned' | 'pending' | 'unreadable'; at: string | null; reason: string | null } | null;
 }
 export interface HubItemInput {
   section: HubSection; kind: HubKind; category?: string | null; title: string;
@@ -50,6 +52,8 @@ export const hubApi = {
   updateItem: (id: string, itemId: string, b: Partial<HubItemInput> & { pinned?: boolean }) =>
     request<HubItem>('PATCH', `/projects/${id}/hub/items/${itemId}`, b),
   removeItem: (id: string, itemId: string) => request<unknown>('DELETE', `/projects/${id}/hub/items/${itemId}`),
+  /** #5110 «Изучить сейчас»: файл — в память бота без ожидания */
+  learnItem: (id: string, itemId: string) => request<{ queued: boolean }>('POST', `/projects/${id}/hub/items/${itemId}/learn`, {}),
   member: (id: string, userId: string, b: { roleTitle?: string; responsibility?: string }) =>
     request<unknown>('PATCH', `/projects/${id}/hub/members/${userId}`, b),
   decisions: (id: string, before?: string, limit = 20) =>

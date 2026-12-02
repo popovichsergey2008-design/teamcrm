@@ -134,7 +134,7 @@ export class AnthillService {
       ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi }),
       // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
       // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
-      ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence }),
+      ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search }),
     ];
   }
 

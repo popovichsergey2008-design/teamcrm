@@ -10,6 +10,8 @@ import { GuestLinksService } from '../../media/guest-links.service';
 import { PresenceService } from '../../presence/presence.service';
 import { ProactiveService } from '../../proactive/proactive.service';
 import { InvitesService } from '../../team/invites.service';
+import { KnowledgeService } from '../../knowledge/knowledge.service';
+import { SearchService } from '../../search/search.service';
 import { Source } from '../anthill.repository';
 import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
@@ -26,6 +28,8 @@ export interface ExtraDeps {
   guests?: GuestLinksService;
   focus?: FocusDayService;
   presence?: PresenceService;
+  knowledge?: KnowledgeService;
+  search?: SearchService;
 }
 
 const plural = (n: number, one: string, few: string, many: string) => {
@@ -56,7 +60,48 @@ function dayBounds(now: Date, tz: string): { from: Date; to: Date } {
  * AI-агента в том же ответе, п. 6 — «Мой день» одной карточкой.
  */
 export function buildExtraTools(d: ExtraDeps): ToolDef[] {
+  /** Проект по названию — теми же правами, что поиск приложения. */
+  const projectByName = async (ctx: { tenantId: string; user: { userId: string; role: string } }, name: string): Promise<{ id: string; name: string } | null> => {
+    if (!d.search || !name.trim()) return null;
+    const r = await d.search.all(ctx.tenantId, ctx.user.userId, ctx.user.role, name.trim(), { type: 'projects' }).catch(() => null);
+    const p = (r?.projects as { id: string; name: string }[] | undefined)?.[0];
+    return p ? { id: String(p.id), name: p.name } : null;
+  };
+
   const tools: ToolDef[] = [
+    {
+      name: 'search_knowledge', kind: 'read',
+      description: 'Поиск по знаниям компании: файлы и ссылки Инфоцентров проектов (книги, регламенты, ТЗ, прайсы, выгрузки), вложения задач, регламенты. Для вопросов «что в книге/документе сказано про…», «по методике из Инфоцентра», «что в ТЗ». q — вопрос словами; project — название проекта (необязательно).',
+      params: { q: 'что ищем, словами', project: 'название проекта (необязательно)' },
+      async run(ctx, p) {
+        if (!d.knowledge) return { text: 'База знаний недоступна.', sources: [] };
+        const q = String(p.q ?? '').trim().slice(0, 300);
+        if (!q) return { text: 'Пустой запрос.', sources: [] };
+        const proj = p.project ? await projectByName(ctx, String(p.project)) : null;
+        const hits = await d.knowledge.memory(ctx.tenantId, q, { userId: ctx.user.userId, role: ctx.user.role }, { types: ['hub', 'file', 'regulation', 'gdoc'], projectId: proj?.id ?? null }, 8);
+        if (!hits.length) return { text: `В Инфоцентрах, файлах и регламентах про «${q}» ничего нет${proj ? ` (проект «${proj.name}»)` : ''}. Если материал есть — добавьте его в Инфоцентр проекта: бот прочитает файл и будет отвечать по нему.`, sources: [] };
+        const lines = hits.map((h, i) => `[${i + 1}] ${h.typeLabel}${h.projectName ? ` · «${h.projectName}»` : ''}: ${h.title ?? ''}\n${h.content.slice(0, 1200)}`);
+        const sources: Source[] = hits.map((h) => ({ kind: 'project' as const, id: `${h.sourceType}:${h.sourceId}`, title: `${h.typeLabel}: ${h.title ?? ''}`.slice(0, 160), url: h.link ? `${ctx.base}${h.link}` : `${ctx.base}/settings/knowledge` }));
+        return { text: `Найдено в знаниях компании (${hits.length}):\n${lines.join('\n\n')}`, sources };
+      },
+    },
+    {
+      name: 'hub_files', kind: 'read',
+      description: 'Файлы и документы Инфоцентра проекта с номерами — чтобы прочитать нужный через read_file. project — название проекта.',
+      params: { project: 'название проекта' },
+      async run(ctx, p) {
+        const proj = await projectByName(ctx, String(p.project ?? ''));
+        if (!proj) return { text: 'Проект не найден — назовите его точнее.', sources: [] };
+        const rows = await d.db.many<{ id: string; title: string; file_id: string | null; file_name: string | null; url: string | null; size_bytes: string | null }>(
+          `SELECT i.id::text, i.title, i.file_id::text, f.file_name, i.url, f.size_bytes::text
+             FROM project_hub_items i LEFT JOIN files f ON f.id = i.file_id
+            WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.removed_at IS NULL AND (i.kind = 'file' OR i.category = 'doc' OR i.url IS NOT NULL)
+            ORDER BY i.section, i.sort_order, i.id DESC LIMIT 60`, [ctx.tenantId, proj.id]);
+        if (!rows.length) return { text: `В Инфоцентре проекта «${proj.name}» файлов и документов нет.`, sources: [] };
+        const lines = rows.map((r) => (r.file_id ? `файл #${r.file_id} ${r.file_name ?? r.title}${r.size_bytes ? ` (${Math.max(1, Math.round(Number(r.size_bytes) / 1024))} КБ)` : ''}` : `ссылка: ${r.title} — ${r.url}`));
+        return { text: `Инфоцентр «${proj.name}»:\n${lines.join('\n')}\nФайл читается через read_file по номеру; содержимое файлов также ищется через search_knowledge.`, sources: [{ kind: 'project', id: proj.id, title: `Инфоцентр «${proj.name}»`, url: `${ctx.base}/projects/${proj.id}` }] };
+      },
+    },
     {
       name: 'waiting_for_me', kind: 'read', direct: true,
       description: 'Что ждёт моего решения: сданные на проверку задачи и согласования (тот же список, что во «Входящих» и «Фокусе дня») и подсказки AI-агента. Для «что ждёт меня», «что на проверке».',

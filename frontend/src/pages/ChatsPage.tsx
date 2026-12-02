@@ -1104,16 +1104,37 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
         return next;
       });
     };
+    /*
+      #5063 (30.11): в группе после первого же «прочитал» галочки показывали «5/5», хотя список
+      «Прочитали» честно говорил «2». Правило ниже писалось для лички (один собеседник) и ставило
+      счётчик равным числу всех участников. В группе перечитываем счётчики с сервера — тем же
+      запросом, что и при открытии чата; в личке мгновенно, как раньше.
+    */
+    let readTimer: number | null = null;
     const onRead = (p: { chatId: string; at: string }) => {
       if (String(p.chatId) !== String(activeId)) return;
       const at = new Date(p.at).getTime();
       setMessages((prev) => prev.map((m) => (
-        String(m.author_id) === String(user?.id) && new Date(m.created_at).getTime() <= at
+        String(m.author_id) === String(user?.id) && new Date(m.created_at).getTime() <= at && (m.others ?? 1) <= 1
           ? { ...m, read_by: Math.max(m.read_by ?? 0, m.others ?? 1) }
           : m
       )));
+      if (readTimer) window.clearTimeout(readTimer);
+      const chatId = String(activeId);
+      readTimer = window.setTimeout(() => {
+        readTimer = null;
+        api.chatMessages(chatId).then((list) => {
+          const fresh = new Map(list.map((x) => [String(x.id), x]));
+          setMessages((prev) => prev.map((m) => {
+            const f = fresh.get(String(m.id));
+            return f && (f.read_by !== m.read_by || f.others !== m.others) ? { ...m, read_by: f.read_by, others: f.others } : m;
+          }));
+        }).catch(() => undefined);
+      }, 400);
     };
     socket.on('chat.read', onRead);
+    const stopReadTimer = () => { if (readTimer) { window.clearTimeout(readTimer); readTimer = null; } };
+    window.addEventListener('beforeunload', stopReadTimer);
     // сообщение поправили в другой вкладке или у собеседника
     const onEdited = (p: { chatId: string; messageId: string; body: string }) => {
       if (String(p.chatId) !== String(activeId)) return;
