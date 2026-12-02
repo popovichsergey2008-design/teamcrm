@@ -20,7 +20,7 @@ export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 /** Обрезаем текст: смысл документа задаётся началом, а эмбеддинги стоят денег. */
 export const MAX_TEXT_CHARS = 200_000;
 
-type Kind = 'plain' | 'docx' | 'xlsx' | 'pptx' | 'pdf' | null;
+type Kind = 'plain' | 'html' | 'docx' | 'xlsx' | 'pptx' | 'pdf' | null;
 
 const ext = (name: string) => (name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
 
@@ -33,6 +33,8 @@ export function detectKind(fileName: string, contentType = ''): Kind {
   if (e === 'xlsx' || ct.includes('spreadsheetml')) return 'xlsx';
   // #5110 (BOT_KNOWLEDGE п. 1): презентации — текст слайдов
   if (e === 'pptx' || ct.includes('presentationml')) return 'pptx';
+  // #5110: html-макеты в Инфоцентре — текстом без разметки (см. extractText)
+  if (e === 'html' || e === 'htm' || ct.includes('text/html')) return 'html';
   if (['txt', 'md', 'csv', 'log', 'json', 'yml', 'yaml'].includes(e)) return 'plain';
   if (ct.startsWith('text/') || ct === 'application/json') return 'plain';
   return null;
@@ -86,9 +88,12 @@ export async function extractText(
       text = buf.toString('utf8');
     } else if (kind === 'docx') {
       text = await fromZipXml(buf, ['word/document.xml']);
+    } else if (kind === 'html') {
+      text = xmlToText(buf.toString('utf8').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' '));
     } else if (kind === 'xlsx') {
-      // В xlsx текст ячеек лежит в общей таблице строк — для поиска этого достаточно.
-      text = await fromZipXml(buf, ['xl/sharedStrings.xml']);
+      // В xlsx текст ячеек лежит в общей таблице строк; #5110: у файлов, собранных программой,
+      // строки бывают «inline» прямо в листах — читаем и листы, иначе таблица «пустая».
+      text = await fromZipXml(buf, ['xl/sharedStrings.xml', /^xl\/worksheets\/sheet\d+\.xml$/]);
     } else if (kind === 'pptx') {
       text = await fromZipXml(buf, [/^ppt\/slides\/slide\d+\.xml$/]);
     } else {

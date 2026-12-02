@@ -48,6 +48,29 @@ describe('текст из вложений', () => {
     expect(res?.text).toContain('Оплачено');
   });
 
+  it('#5110: xlsx без общей таблицы строк — текст из листов (inline-строки)', async () => {
+    const zip = new JSZip();
+    zip.file('xl/worksheets/sheet1.xml', '<?xml version="1.0"?><worksheet><sheetData><row><c t="inlineStr"><is><t>Ключевые запросы</t></is></c><c><v>1240</v></c></row></sheetData></worksheet>');
+    const buf = await zip.generateAsync({ type: 'nodebuffer' });
+    const res = await extractText(buf, 'semantics.xlsx', '');
+    expect(res?.text).toContain('Ключевые запросы');
+    expect(res?.text).toContain('1240');
+  });
+
+  it('#5110: pptx — текст слайдов по порядку, html — без разметки и скриптов', async () => {
+    const zip = new JSZip();
+    zip.file('ppt/slides/slide2.xml', '<p:sld><a:p><a:t>Второй слайд</a:t></a:p></p:sld>');
+    zip.file('ppt/slides/slide1.xml', '<p:sld><a:p><a:t>Первый слайд</a:t></a:p></p:sld>');
+    const buf = await zip.generateAsync({ type: 'nodebuffer' });
+    const res = await extractText(buf, 'deck.pptx', '');
+    expect(res?.kind).toBe('pptx');
+    expect(res?.text.indexOf('Первый')).toBeLessThan(res?.text.indexOf('Второй') ?? -1);
+    const html = await extractText(Buffer.from('<html><head><style>.a{}</style><script>var x=1</script></head><body><h1>Карточка задачи</h1><p>Мобильная версия</p></body></html>', 'utf8'), 'mock.html', 'text/html');
+    expect(html?.kind).toBe('html');
+    expect(html?.text).toContain('Карточка задачи');
+    expect(html?.text).not.toContain('var x');
+  });
+
   it('простой текст читается как есть', async () => {
     const res = await extractText(Buffer.from('Договор №415 от 12.03', 'utf8'), 'note.txt', 'text/plain');
     expect(res?.kind).toBe('plain');
