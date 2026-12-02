@@ -11,7 +11,6 @@ import { Lightbox } from '../LightboxLazy';
 import { navigate } from '../../lib/router';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { useHoldToTalk } from '../../hooks/useHoldToTalk';
-import { openTarget, resolveOpen } from './open-command';
 import { askFor, INTENT_LABEL, type IntentKind } from '../../lib/voice-intent';
 import { stickersApi, stickersChanged } from '../../lib/stickers-api';
 import { stampLabel } from '../../lib/chat-text';
@@ -42,14 +41,15 @@ const BotSchedule = lazy(() => import('./BotStart').then((m) => ({ default: m.Sc
 const MailConnectCard = lazy(() => import('../mail/MailConnectCard').then((m) => ({ default: m.MailConnectCard })));
 import { useAuth } from '../../state/auth';
 import { getSocket } from '../../lib/socket';
-import { showNotification, showToast } from '../../lib/notifications';
+import { showNotification, showToast, START_CALL_EVENT, type StartCallRequest } from '../../lib/notifications';
 import { useStickyCheck } from '../../lib/sticky-checks';
 import { confirmAction } from '../ui/dialog';
 import { DropdownMenu, MenuItem, MenuSeparator } from '../ui/dropdown-menu';
 import { botApi } from './bot-api';
 import { useEnterSend } from '../../hooks/useEnterSend';
 import { feedback } from '../../lib/feedback';
-import { readDraft, writeDraft } from '../../lib/chat-drafts';
+import { listChatDrafts, readDraft, writeDraft } from '../../lib/chat-drafts';
+import { draftLabel, listDrafts, openDraft } from '../../lib/task-draft';
 import { openSupport } from '../support/SupportDock';
 
 const CONTEXT_LABEL: Record<AnthillContext['type'], string> = {
@@ -161,7 +161,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
    */
   const [deep, setDeep] = useStickyCheck('anthill.deep', false);
   /** Быстрые ответы звучат от имени компании — их заводит руководство (разд. 38). */
-  const { user } = useAuth();
+  const { user, switchOrg } = useAuth();
   const canManage = user?.role === 'owner' || user?.role === 'manager';
   /**
    * Навык, выбранный руками.
@@ -300,20 +300,27 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     const question = text.trim() || (ready.length ? 'Посмотри вложение: что на нём и что с этим делать?' : '');
     if (!question || busy || reading) return;
     setErr('');
-    // #5005: «открой календарь / задачу 5005 / проект QEVO» — переходим сразу, без модели
-    const target = ready.length ? null : openTarget(question);
-    if (target) {
-      const r = await resolveOpen(target, user?.role ?? 'member').catch(() => null);
-      if (r) {
-        const now = new Date().toISOString();
-        setDraft('');
-        setMessages((prev) => [...prev,
-          { id: `me-${Date.now()}`, role: 'user', content: question, citations: [], createdAt: now, action: null },
-          { id: `nav-${Date.now()}`, role: 'assistant', content: 'error' in r ? r.error : `Открываю ${r.title}.`, citations: [], createdAt: now, action: null },
-        ]);
-        if (!('error' in r)) { navigate(r.route); onClose?.(); }
-        return;
-      }
+    /*
+      #5118 п. 1: «открой…» больше не уводит со страницы бота — переходы разбирает сервер и
+      отвечает кнопкой «Открыть …» (без модели и лимита). Здесь остаётся только то, чего
+      сервер не знает: черновики живут в этом браузере (п. 2, раздел «Черновики»).
+    */
+    if (!ready.length && /^(?:(?:qevo\s*bot|кево\s*бот|бот)[\s,.!]*)?(что я не дописал|что не дописал|мои черновики|черновики|недописанное|что я не дописала)[\s?!.]*$/i.test(question)) {
+      const now = new Date().toISOString();
+      const tasks = listDrafts(user?.id ? String(user.id) : undefined);
+      const chats = listChatDrafts().filter((d) => d.key.startsWith('chat:') && d.key !== BOT_DRAFT_KEY && d.text.trim());
+      const lines = [...tasks.map((d) => `— задача: ${draftLabel(d)}`), ...chats.map((d) => `— сообщение: ${d.text.trim().slice(0, 80)}${d.text.trim().length > 80 ? '…' : ''}`)];
+      const content = lines.length ? `Недописанное на этом устройстве (${lines.length}):\n${lines.join('\n')}` : 'Недописанных задач и сообщений на этом устройстве нет.';
+      const buttons: AnthillButton[] = [
+        ...tasks.slice(0, 3).map((d): AnthillButton => ({ kind: 'ui', action: 'task_draft', arg: String(d.id), label: `Продолжить: ${draftLabel(d).slice(0, 28)}` })),
+        ...chats.slice(0, 3).map((d): AnthillButton => ({ kind: 'nav', href: `/chat/${d.key.slice(5)}`, label: `Дописать: ${d.text.trim().slice(0, 24)}…` })),
+      ];
+      setDraft('');
+      setMessages((prev) => [...prev,
+        { id: `me-${Date.now()}`, role: 'user', content: question, citations: [], createdAt: now, action: null },
+        { id: `drafts-${Date.now()}`, role: 'assistant', content, citations: [], createdAt: now, action: null, buttons },
+      ]);
+      return;
     }
     let id: string;
     try { id = sessionId ?? await fresh(); }
@@ -352,6 +359,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       onSources: (s) => { acc.sources = s; show(); },
       onAction: (a) => { pending = a; },
       onButtons: (b) => { buttons = b; },
+      // #5118 п. 1: составная фраза — кнопки перехода уже легли в ленту, дальше второй ответ
+      onNext: () => { landed = false; acc.text = ''; acc.sources = []; acc.status = 'Думаю…'; buttons = []; pending = null; show(); },
       // шаги прогона встают после вступления — копим, пока вступление не легло в ленту
       onStep: (s) => {
         steps.push({
@@ -383,6 +392,34 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     if (b.kind === 'schedule') { setScheduleAsk(b); return; }
     if (b.kind === 'link') { navigate(b.href); return; }
     if (b.kind === 'connect_mail') { setMailCard({ resume: b.resume }); return; }
+    // #5118 п. 1: переход — только по кнопке; «рядом с ботом» — страница открывается, бот остаётся окном поверх
+    if (b.kind === 'nav') {
+      navigate(b.href);
+      if (b.side) window.setTimeout(() => window.dispatchEvent(new Event('teamcrm:open-bot')), 0);
+      else if (!fullscreen) onClose?.();
+      return;
+    }
+    // #5118 п. 2: действия в самом приложении
+    if (b.kind === 'ui') {
+      if (b.action === 'support') { openSupport(); return; }
+      if (b.action === 'call') {
+        const memberIds = String(b.arg ?? '').split(',').filter(Boolean);
+        window.dispatchEvent(new CustomEvent<StartCallRequest>(START_CALL_EVENT, { detail: { memberIds } }));
+        return;
+      }
+      if (b.action === 'switch_org' && b.arg) { try { await switchOrg(b.arg); } catch (e) { showToast({ kind: 'info', title: 'Не переключилось', body: e instanceof ApiError ? e.message : '' }); } return; }
+      if (b.action === 'dm' && b.arg) {
+        try { const c = await api.openDm(b.arg); navigate({ section: 'chat', chatId: String(c.id) }); if (!fullscreen) onClose?.(); }
+        catch (e) { showToast({ kind: 'info', title: 'Чат не открылся', body: e instanceof ApiError ? e.message : '' }); }
+        return;
+      }
+      if (b.action === 'task_draft') {
+        const d = listDrafts(user?.id ? String(user.id) : undefined).find((x) => String(x.id) === String(b.arg));
+        if (d) openDraft(d, (pid) => navigate({ section: 'projects', projectId: pid }));
+        return;
+      }
+      return;
+    }
     try {
       const blob = await api.authedBlob(`/api/anthill/messages/${messageId}/export.xlsx`);
       const url = URL.createObjectURL(blob);

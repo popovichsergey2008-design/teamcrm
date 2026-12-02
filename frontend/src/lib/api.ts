@@ -1595,6 +1595,8 @@ export const api = {
       onDone?: (d: { messageId: string }) => void; onError?: (m: string) => void;
       /** #4893, п. 4: кнопки следующего шага под ответом. */
       onButtons?: (b: AnthillButton[]) => void;
+      /** #5118 п. 1: после кнопок перехода начинается второй ответ (составная фраза) */
+      onNext?: () => void;
     },
     /** #4726: вложения, уже прочитанные ботом (anthillAttach) */
     attachments?: AnthillAttachment[],
@@ -1635,6 +1637,7 @@ export const api = {
             else if (ev === 'action') on.onAction?.(data.action);
             else if (ev === 'step') on.onStep?.(data);
             else if (ev === 'buttons') on.onButtons?.(data.buttons ?? []);
+            else if (ev === 'next') on.onNext?.();
             else if (ev === 'done') on.onDone?.(data);
             else if (ev === 'error') on.onError?.(data.text ?? data.message);
           }
@@ -3510,7 +3513,11 @@ export type AnthillButton =
   | { kind: 'schedule'; label: string; title: string; instruction: string; phrase: string }
   | { kind: 'download'; label: string; format: 'xlsx' }
   | { kind: 'link'; label: string; href: string }
-  | { kind: 'connect_mail'; label: string; resume: string };
+  | { kind: 'connect_mail'; label: string; resume: string }
+  /** #5118 п. 1: переход только по нажатию; side — открыть страницу, оставив бота окном рядом */
+  | { kind: 'nav'; label: string; href: string; side?: boolean }
+  /** #5118 п. 2: действие в приложении; task_draft — только с этого устройства (черновики живут в браузере) */
+  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm' | 'task_draft'; arg?: string };
 
 export interface ReportQuery { from: string; to: string; projectId?: string; userId?: string }
 export interface ReportKpi {

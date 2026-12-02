@@ -37,6 +37,16 @@ import { xlsxFrom } from './xlsx';
 import { detectKind, extractText } from '../knowledge/file-text';
 import { decodeUploadName } from '../files/files.validation';
 import { StickersService } from '../stickers/stickers.service';
+import { DecisionQueueService } from '../decision-queue/decision-queue.service';
+import { PresenceService } from '../presence/presence.service';
+import { BillingService } from '../billing/billing.service';
+import { AccountService } from '../account/account.service';
+import { InvitesService } from '../team/invites.service';
+import { BookingService } from '../booking/booking.service';
+import { GuestLinksService } from '../media/guest-links.service';
+import { NavService } from './commands/nav.service';
+import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
+import { buildExtraTools } from './commands/extra-tools';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
 export interface PageContext { type: 'task' | 'project' | 'chat' | 'meeting'; id: string }
@@ -56,6 +66,8 @@ export type StreamEvent =
   | { type: 'done'; messageId: string }
   /** #4893, п. 4: кнопки следующего шага — после ответа, до «done». */
   | { type: 'buttons'; messageId: string; buttons: NextButton[] }
+  /** #5118 п. 1: «доска Сайта и поставь задачу…» — после кнопок перехода начинается второй ответ */
+  | { type: 'next' }
   | { type: 'error'; text: string };
 
 const MAX_CALLS = 4;
@@ -103,10 +115,22 @@ export class AnthillService {
     files: FilesService, taskcard: TaskCardService, forecast: ForecastService, calendar: CalendarService,
     knowledge: KnowledgeService, clients: ClientsService, briefs: BriefService, mail: MailboxService, pulse: PulseService, feed: FeedService, workload: WorkloadGuardService, proactive: ProactiveService,
     stickers: StickersService,
+    private readonly nav: NavService,
+    decisions: DecisionQueueService,
     @Optional() sprints?: SprintsService,
     @Optional() sprintsAi?: SprintsAiService,
+    @Optional() private readonly presence?: PresenceService,
+    @Optional() billing?: BillingService,
+    @Optional() account?: AccountService,
+    @Optional() invites?: InvitesService,
+    @Optional() booking?: BookingService,
+    @Optional() guests?: GuestLinksService,
   ) {
-    this.tools = buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi });
+    this.tools = [
+      ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi }),
+      // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение
+      ...buildExtraTools({ decisions, billing, account, invites, booking, guests }),
+    ];
   }
 
   private base() { return (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, ''); }
@@ -226,7 +250,7 @@ export class AnthillService {
     /** #4726: прочитанные вложения (скриншот, фото, документ) — текстом, см. readAttachment */
     attachments: { name: string; text: string }[] = [],
   ): Promise<void> {
-    const text = String(question ?? '').trim();
+    let text = String(question ?? '').trim();
     if (text.length < 2) throw AppException.validation('Слишком короткий вопрос');
     const session = await this.repo.session(tenantId, user.userId, sessionId);
     if (!session) throw AppException.notFound('Разговор не найден');
@@ -242,6 +266,33 @@ export class AnthillService {
     this.assertAgent(settings, user.role);
     // право «ai.use» из слоя безопасности: владелец может закрыть бота отдельному человеку
     const perms = await this.security.require(tenantId, user.userId, 'ai.use', 'Вам закрыт доступ к QEVO Bot — его открывает владелец организации.');
+
+    /*
+      #5118, волна 1. Сначала — без модели и без лимита:
+      п. 1 — переход по приложению («календарь на неделю», «доска Сайта», «чат с Олей»):
+      ответ кнопкой «Открыть …» сразу, со страницы бота не уводим. Две просьбы в одной
+      фразе — кнопки перехода, затем вторая часть идёт боту обычным путём.
+      п. 2 — действия в приложении («позови инженера», «переключи на пространство X»,
+      «поставь статус Фокус») — кнопка или сразу сделано, тоже без модели.
+    */
+    const tz0 = await this.repo.userTz(tenantId, user.userId);
+    let userStored = false;
+    const nav = attachments.length || forcedSkillId ? null
+      : await this.nav.resolve({ tenantId, userId: user.userId, role: user.role }, text).catch(() => null);
+    if (nav) {
+      await this.quick(tenantId, sessionId, session.title, text, nav.text, nav.buttons, emit);
+      if (!nav.rest) return;
+      emit({ type: 'next' });
+      userStored = true;
+      text = nav.rest;
+    }
+    const fast: FastCommand | null = attachments.length || forcedSkillId || deep ? null
+      : fastCommand(text, user.role, { now: new Date(), tz: tz0 || 'Europe/Moscow' });
+    if (fast && fast.kind !== 'tool') {
+      const a = await this.fastUi(tenantId, user, fast);
+      await this.quick(tenantId, sessionId, session.title, userStored ? null : text, a.text, a.buttons, emit);
+      return;
+    }
     const spent = await this.repo.askedToday(tenantId, user.userId);
     if (spent >= settings.limits.requestsPerDay) {
       throw AppException.conflict(`На сегодня исчерпан лимит вопросов к агенту (${settings.limits.requestsPerDay}). Лимит меняется в настройках агента.`);
@@ -257,7 +308,7 @@ export class AnthillService {
 
     // в ленте — вопрос и имена файлов; содержимое вложений идёт модели контекстом ниже
     const named = attachments.map((a) => `📎 ${a.name}`).join('\n');
-    await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: named ? `${text}\n${named}` : text });
+    if (!userStored) await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: named ? `${text}\n${named}` : text });
     if (!session.title) await this.repo.setTitle(String(session.id), text);
 
     const history = (await this.repo.messages(sessionId, settings.limits.contextMessages)).slice(0, -1)
@@ -294,8 +345,20 @@ export class AnthillService {
     // так она не предложит человеку действие, которое всё равно будет отклонено.
     const web = await this.webState(tenantId, settings, perms);
     const allowed = this.tools.filter((t) => this.toolAllowed(t, settings, perms, web));
-    emit({ type: 'status', text: 'Думаю, где искать…' });
-    const plan = await this.plan(tenantId, text, history, pageText, skill ? [] : available, allowed, tctx.timezone ?? null);
+    /*
+      #5118 п. 2: команда раздела узнана правилами — планировщик-модель не нужен: тот же
+      инструмент, что у страницы раздела, с теми же параметрами. Цифры совпадают со
+      страницей, ответ быстрее на один вызов модели. Инструмент запрещён настройками —
+      обычный путь, он объяснит почему.
+    */
+    const fastDef = fast?.kind === 'tool' ? allowed.find((t) => t.name === fast.tool) : null;
+    if (!fastDef) emit({ type: 'status', text: 'Думаю, где искать…' });
+    else emit({ type: 'status', text: FAST_STATUS[fastDef.name] ?? STATUS_OF[fastDef.name] ?? 'Собираю данные…' });
+    const plan = fastDef && fast?.kind === 'tool'
+      ? (fastDef.kind === 'write'
+        ? { calls: [] as { tool: string; params: Record<string, unknown> }[], actions: [{ tool: fast.tool, params: fast.params }], skill: null as string | null }
+        : { calls: [{ tool: fast.tool, params: fast.params }], actions: [] as { tool: string; params: Record<string, unknown> }[], skill: null as string | null })
+      : await this.plan(tenantId, text, history, pageText, skill ? [] : available, allowed, tctx.timezone ?? null);
     if (aborted()) return;
     if (!skill && plan.skill) skill = available.find((x) => String(x.id) === String(plan.skill)) ?? null;
     if (skill) {
@@ -397,6 +460,45 @@ export class AnthillService {
     // Память — после ответа и в стороне: человек не должен ждать, пока агент
     // осмыслит разговор, а сбой осмысления не должен портить уже полученный ответ.
     void this.learn(tenantId, user.userId, sessionId, text).catch(() => undefined);
+  }
+
+  /**
+   * #5118: ответ без модели — переход или действие в приложении. В ленте остаётся как
+   * обычный разговор, но помечен `model='rules'`: лимит вопросов такие реплики не тратят.
+   * `question` null — вопрос уже записан (вторая часть составной фразы).
+   */
+  private async quick(
+    tenantId: string, sessionId: string, title: string | null, question: string | null, answer: string, buttons: NextButton[], emit: (e: StreamEvent) => void,
+  ): Promise<void> {
+    if (question) {
+      await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: question, model: 'rules' });
+      if (!title) await this.repo.setTitle(sessionId, question);
+    }
+    const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, model: 'rules' });
+    if (buttons.length) await this.repo.setMessageButtons(String(msg.id), buttons).catch(() => undefined);
+    emit({ type: 'delta', text: answer });
+    if (buttons.length) emit({ type: 'buttons', messageId: String(msg.id), buttons });
+    emit({ type: 'done', messageId: String(msg.id) });
+    await this.repo.touch(sessionId);
+  }
+
+  /** #5118 п. 2: действия в самом приложении — кнопкой или сразу. */
+  private async fastUi(tenantId: string, user: { userId: string; role: string }, fast: Exclude<FastCommand, { kind: 'tool' }>): Promise<{ text: string; buttons: NextButton[] }> {
+    const v = { tenantId, userId: user.userId, role: user.role };
+    if (fast.kind === 'space') return this.nav.spaceButtons(v, fast.name);
+    if (fast.kind === 'status') {
+      if (!this.presence) return { text: 'Статус присутствия сейчас недоступен.', buttons: [] };
+      await this.presence.setStatus(tenantId, user.userId, fast.status);
+      const word = fast.status === 'busy' ? 'занят — коллеги увидят, что вы в фокусе' : fast.status === 'away' ? 'отошёл' : 'свободен';
+      return { text: `Готово: статус «${word}».`, buttons: [{ kind: 'nav', label: 'Профиль', href: '/profile' }] };
+    }
+    if (fast.action === 'call') {
+      const ids = await this.nav.teamIds(v);
+      if (!ids.length) return { text: 'Звать некого: в пространстве пока нет других сотрудников.', buttons: [] };
+      return { text: fast.text, buttons: [{ kind: 'ui', label: fast.label, action: 'call', arg: ids.join(',') }] };
+    }
+    if (fast.action === 'connect_mail') return { text: fast.text, buttons: [{ kind: 'connect_mail', label: fast.label, resume: '' }] };
+    return { text: fast.text, buttons: [{ kind: 'ui', label: fast.label, action: 'support' }] };
   }
 
   // ── память (ТЗ-6, разд. 20–21) ──

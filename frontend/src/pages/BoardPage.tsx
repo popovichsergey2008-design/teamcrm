@@ -225,9 +225,12 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   */
   const columnsRef = useRef<HTMLDivElement>(null);
 
-  const [view, setView] = useState<'board' | 'list'>(() =>
-    localStorage.getItem('teamcrm.boardView') === 'list' ? 'list' : 'board',
-  );
+  const [view, setView] = useState<'board' | 'list'>(() => {
+    // #5118 п. 1: «доска списком» из бота — ?mode=list; иначе как запомнили
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'list' || mode === 'board') return mode;
+    return localStorage.getItem('teamcrm.boardView') === 'list' ? 'list' : 'board';
+  });
   const switchView = (v: 'board' | 'list') => { setView(v); localStorage.setItem('teamcrm.boardView', v); };
   useDragEdgeScroll(columnsRef, view === 'board');
   const { organizations } = useAuth();

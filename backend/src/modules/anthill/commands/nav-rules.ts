@@ -1,0 +1,199 @@
+/**
+ * #5118, волна 1, п. 1: переходы по приложению без нейросети.
+ *
+ * «Календарь на неделю», «доска Сайта», «чат с Олей» — это не вопрос, а просьба открыть
+ * экран. Такие фразы разбираются правилами здесь: модель не вызывается, лимит вопросов
+ * не тратится, ответ появляется сразу — кнопкой «Открыть …» (переход только по нажатию:
+ * раньше «открой…» уводило со страницы бота, и вопрос «открой файл и перескажи» до бота
+ * не доходил).
+ *
+ * Чистые функции без базы: словарь разделов и видов, снятие глагола, разбор «что именно
+ * открыть». Проекты, чаты и люди по названию ищутся в NavService — тут только разбор фразы.
+ */
+
+export type PageHit = { path: string; title: string };
+
+type Page = {
+  /** варианты наборов основ слов: любой из них должен покрыть ВСЕ слова фразы */
+  words: string[][];
+  path: string;
+  title: string;
+  roles?: string[];
+};
+
+/** Нормализация: регистр, ё, знаки, лишние пробелы. */
+export const norm = (s: string): string => s.toLowerCase().replace(/ё/g, 'е').replace(/[«»"'`.,!?…;:()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Основа слова: «задачу», «задачи», «задач» → «задач». Короткие слова не трогаем. */
+export const stem = (w: string): string => {
+  if (w.length <= 4) return w;
+  const s = w.replace(/(иями|ями|ами|ого|его|ому|ему|ыми|ими|ой|ей|ою|ею|ую|юю|ая|яя|ое|ее|ые|ие|ий|ый|ах|ях|ам|ям|ом|ем|ов|ев|у|ю|а|я|е|и|ы|ь|й)$/, '');
+  return s.length >= 3 ? s : w;
+};
+
+/** Слово фразы подходит к основе словаря: «календаре» → «календар», «чаты» начинается с «чат». */
+const fits = (word: string, base: string): boolean => word.startsWith(base) || stem(word).startsWith(base) || base.startsWith(stem(word)) && stem(word).length >= 4;
+
+/** Обращение к боту и глаголы перехода — убираем; остаётся «что открыть». */
+const LEAD = /^(?:(?:qevo\s*bot|кево\s*бот|кевабот|бот)[\s,.!]*)?(?:пожалуйста\s+)?(?:(?:открой(?:те)?|открыть|покажи(?:те)?|показать|перейди(?:те)?|перейти|зайди|зайти|отправь\s+меня|переключи(?:сь)?|включи|хочу|мне\s+нужн[аоы]?)(?:\s+(?:мне|пожалуйста|быстро|сейчас))*\s+)?(?:(?:в|на|во|к|ко)\s+)?/i;
+const TAIL = /(?:\s+(?:пожалуйста|плиз|быстро|сейчас))+$/i;
+/** Слова, которые ничего не уточняют: «мой календарь», «раздел задачи», «страницу входящих». */
+const FILLER = new Set(['мой', 'моя', 'мои', 'мое', 'моем', 'моей', 'моих', 'раздел', 'разделе', 'страниц', 'страницу', 'страница', 'вкладк', 'вкладку', 'вкладка', 'экран', 'окно', 'меню', 'пункт', 'в', 'на', 'во', 'к', 'ко', 'по', 'за', 'с', 'со', 'у', 'и', 'весь', 'все', 'всю', 'общий', 'общая', 'общие']);
+
+/** «Открой календарь на неделю» → «календарь на неделю»; `verb` — был ли глагол перехода. */
+export function navTarget(text: string): { target: string; verb: boolean } {
+  const t = norm(text).replace(TAIL, '');
+  const m = LEAD.exec(t);
+  const lead = m ? m[0] : '';
+  const verb = /открой|открыть|покажи|показать|перейди|перейти|зайди|зайти|отправь|переключи|включи|хочу|нужн/.test(lead);
+  return { target: t.slice(lead.length).trim(), verb };
+}
+
+/**
+ * Две просьбы в одной фразе: «доска сайта и поставь Глебу задачу…» — переход плюс дело.
+ * Делим по « и » перед глаголом действия; первая часть — переход, вторая уходит боту.
+ */
+export function splitCombined(text: string): { nav: string; rest: string } | null {
+  // без \b: в JS он не знает кириллицу
+  const m = /^(.+?)\s+(?:и|а потом|и потом|затем)\s+((?:поставь|создай|сделай|напиши|напомни|добавь|отправь|запланируй|назначь|перенеси|спроси|найди|перескажи|расскажи|покажи|объясни)(?:\s.*)?)$/i.exec(text.trim());
+  if (!m) return null;
+  const nav = m[1].trim();
+  if (nav.length < 3 || nav.split(/\s+/).length > 6) return null;
+  return { nav, rest: m[2].trim() };
+}
+
+/*
+  Словарь разделов и видов. Порядок важен: частное раньше общего («календарь на неделю»
+  раньше «календарь»). Пути — те, что понимает роутер приложения.
+*/
+const PAGES: Page[] = [
+  // Фокус дня
+  { words: [['фокус', 'дн'], ['фокус'], ['главн'], ['домой'], ['план', 'дн'], ['мой', 'ден']], path: '/focus', title: 'Фокус дня' },
+  // Входящие и вкладки
+  { words: [['входящ', 'проверк'], ['проверк'], ['входящ', 'ждут']], path: '/inbox', title: 'Входящие · на проверке' },
+  { words: [['входящ', 'ии'], ['входящ', 'агент'], ['журнал', 'агент'], ['ии', 'предлага'], ['ai', 'агент'], ['агент']], path: '/inbox/ai', title: 'Входящие · ИИ предлагает' },
+  { words: [['входящ', 'все']], path: '/inbox/all', title: 'Входящие · все' },
+  { words: [['входящ', 'отложен'], ['отложен']], path: '/inbox/snoozed', title: 'Входящие · отложенные' },
+  { words: [['входящ', 'готов']], path: '/inbox/done', title: 'Входящие · готово' },
+  { words: [['входящ', 'важн'], ['входящ'], ['уведомлен'], ['колокольч']], path: '/inbox', title: 'Входящие' },
+  // Задачи
+  { words: [['мои', 'задач'], ['задач', 'на', 'мне']], path: '/tasks', title: 'Мои задачи' },
+  { words: [['поручил'], ['поручен'], ['делегир'], ['что', 'я', 'поручил']], path: '/tasks/delegated', title: 'Что я поручил' },
+  { words: [['все', 'задач'], ['общие', 'задач'], ['задач', 'компани'], ['реестр', 'задач'], ['реестр']], path: '/tasks/all', title: 'Все задачи компании' },
+  { words: [['задач']], path: '/tasks', title: 'Задачи' },
+  // Проекты, спринты
+  { words: [['спринт']], path: '/projects/sprints', title: 'Спринты' },
+  { words: [['скрам'], ['scrum']], path: '/projects/scrum', title: 'Scrum' },
+  { words: [['все', 'проект'], ['проект'], ['доск'], ['канбан']], path: '/projects', title: 'Проекты и задачи' },
+  // Чаты и встречи
+  { words: [['встреч'], ['созвон'], ['протокол'], ['миты'], ['мит']], path: '/meetings', title: 'Встречи' },
+  { words: [['заметк'], ['мои', 'заметк']], path: '/chat/notes', title: 'Заметки' },
+  { words: [['чат'], ['чаты'], ['сообщен'], ['переписк'], ['мессендж'], ['диалог']], path: '/chat', title: 'Чаты' },
+  // Календарь и виды
+  { words: [['календар', 'ден'], ['календар', 'сегодня'], ['расписан', 'ден'], ['расписан', 'сегодня']], path: '/calendar?view=day', title: 'Календарь · день' },
+  { words: [['календар', 'недел'], ['расписан', 'недел'], ['недел']], path: '/calendar?view=week', title: 'Календарь · неделя' },
+  { words: [['календар', 'месяц'], ['расписан', 'месяц'], ['месяц']], path: '/calendar?view=month', title: 'Календарь · месяц' },
+  { words: [['календар', 'список'], ['календар', 'списком']], path: '/calendar?view=list', title: 'Календарь · список' },
+  { words: [['календар'], ['расписан']], path: '/calendar', title: 'Календарь' },
+  // Остальные разделы
+  { words: [['стикер'], ['напоминалк'], ['стикеры']], path: '/stickers', title: 'Стикеры' },
+  { words: [['новост'], ['лент'], ['лента']], path: '/news', title: 'Новости' },
+  { words: [['пульс'], ['радар'], ['пульс', 'команд']], path: '/radar', title: 'Пульс команды', roles: ['owner', 'manager'] },
+  { words: [['клиент'], ['сделк']], path: '/clients', title: 'Клиенты' },
+  { words: [['поиск']], path: '/search', title: 'Поиск' },
+  // Личный кабинет и вкладки
+  { words: [['отчет'], ['отчеты']], path: '/settings/reports', title: 'Отчёты' },
+  { words: [['тариф'], ['оплат'], ['подписк'], ['счет'], ['биллинг']], path: '/settings/billing', title: 'Тариф и оплата' },
+  { words: [['интеграц']], path: '/settings/integrations', title: 'Интеграции' },
+  { words: [['команд'], ['сотрудник'], ['пространств'], ['команд', 'пространств']], path: '/settings/team', title: 'Команда и пространство' },
+  { words: [['безопасн'], ['парол'], ['двухфактор']], path: '/settings/security', title: 'Безопасность' },
+  { words: [['баз', 'знан'], ['регламент'], ['инфоцентр']], path: '/settings/knowledge', title: 'База знаний' },
+  { words: [['почт'], ['почта']], path: '/settings/mail', title: 'Почта' },
+  { words: [['навигац'], ['настройк', 'меню']], path: '/settings/navigation', title: 'Меню' },
+  { words: [['уведомлен', 'настройк'], ['настройк', 'уведомлен']], path: '/profile/notify', title: 'Профиль · уведомления' },
+  { words: [['профил'], ['аккаунт']], path: '/profile', title: 'Профиль' },
+  { words: [['реферал'], ['рефералк'], ['пригласи', 'команд'], ['бонус']], path: '/settings/billing', title: 'Тариф и оплата · «Пригласить команду»' },
+  { words: [['личн', 'кабинет'], ['кабинет'], ['настройк']], path: '/settings', title: 'Личный кабинет' },
+  { words: [['поддержк'], ['инженер'], ['забот'], ['служб', 'забот']], path: '/support', title: 'Служба заботы' },
+];
+
+/** Слова фразы без «пустых»; для совпадения со словарём каждое должно подойти. */
+export function words(target: string): string[] {
+  return norm(target).split(' ').filter((w) => w && !FILLER.has(w) && !FILLER.has(stem(w)));
+}
+
+/**
+ * Разделы и виды по словарю. Совпадение строгое: все слова фразы покрыты вариантом
+ * словаря, и все слова варианта есть во фразе. «Задачи Глеба» так не совпадёт — и
+ * правильно: это вопрос боту, а не переход. Несколько совпадений — до трёх кнопок.
+ */
+export function matchPages(target: string, role: string): PageHit[] {
+  const ws = words(target);
+  if (!ws.length || ws.length > 5) return [];
+  const out: PageHit[] = [];
+  for (const p of PAGES) {
+    if (p.roles && !p.roles.includes(role)) continue;
+    const ok = p.words.some((alt) => alt.every((base) => ws.some((w) => fits(w, base))) && ws.every((w) => alt.some((base) => fits(w, base))));
+    if (ok && !out.some((x) => x.path === p.path)) out.push({ path: p.path, title: p.title });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+export type EntityQuery =
+  | { kind: 'task'; id: string }
+  | { kind: 'project'; q: string }
+  | { kind: 'person'; q: string }
+  | { kind: 'chat'; q: string }
+  /** без указания вида: «Сайт», «Маркетинг» — ищем среди проектов и чатов по названию */
+  | { kind: 'any'; q: string };
+
+/** Что именно открыть: задача по номеру, проект/доска, чат, человек — или просто название. */
+export function entityQuery(target: string): EntityQuery | null {
+  const t = norm(target);
+  if (!t) return null;
+  const num = /^(?:(?:задач\S*|карточк\S*|таск\S*)\s+)?(?:номер\s+|№\s*|#\s*)?(\d{1,7})$/.exec(t.replace(/#/g, ' # ').replace(/\s+/g, ' ').trim());
+  if (num) return { kind: 'task', id: num[1] };
+  let m = /^(?:проект|доск)\S*\s+(?:проекта\s+)?(.+)$/.exec(t);
+  if (m) return { kind: 'project', q: m[1].trim() };
+  m = /^(?:чат|переписк|диалог|личк|лс)\S*\s+(?:с|со)\s+(.+)$/.exec(t);
+  if (m) return { kind: 'person', q: m[1].trim() };
+  m = /^(?:написать|напиши)\s+(.+)$/.exec(t);
+  if (m && m[1].split(' ').length <= 2) return { kind: 'person', q: m[1].trim() };
+  m = /^(?:чат|переписк|диалог|канал|групп)\S*\s+(.+)$/.exec(t);
+  if (m) return { kind: 'chat', q: m[1].trim() };
+  const ws = words(t);
+  if (ws.length >= 1 && ws.length <= 4) return { kind: 'any', q: ws.join(' ') };
+  return null;
+}
+
+/** Название проекта или чата подходит к запросу: все слова запроса — основы слов названия. */
+export function nameMatches(query: string, name: string): boolean {
+  const q = words(query);
+  const n = norm(name).split(' ').filter(Boolean);
+  if (!q.length || !n.length) return false;
+  return q.every((w) => n.some((x) => fits(x, stem(w)) || fits(w, stem(x))));
+}
+
+/** Ключ имени для сравнения в падежах и уменьшительных: «Олей», «Оля», «Ольга» → «ол», «ол», «ольг». */
+export const nameKey = (w: string): string => norm(w).split(' ')[0].replace(/(ей|ею|ой|ою|ью|ии|ия|ию|ие|е|и|у|ю|я|а|ь|й)$/, '');
+
+/**
+ * Человек подходит к имени из фразы: по ключам имени — одно начало другого, от двух букв.
+ * Первое слово полного имени — имя: по нему и сравниваем; фамилия подходит только целиком
+ * («Глебу» — Глеб, но не Глебова).
+ */
+export function personMatches(query: string, fullName: string): boolean {
+  const q = nameKey(query);
+  const parts = norm(fullName).split(' ').filter(Boolean).map(nameKey);
+  if (q.length < 2 || !parts.length) return false;
+  const [first, ...rest] = parts;
+  if (first.length >= 2 && (first.startsWith(q) || q.startsWith(first))) return true;
+  return rest.some((p) => p.length >= 2 && p === q);
+}
+
+/** Подпись ответа: один вариант — «Открыть «Календарь · неделя»?», несколько — список. */
+export function navText(hits: { title: string }[]): string {
+  if (hits.length === 1) return `${hits[0].title} — открыть?`;
+  return `Нашёл несколько — что открыть: ${hits.map((h) => `«${h.title}»`).join(', ')}?`;
+}

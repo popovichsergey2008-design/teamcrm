@@ -16,5 +16,7 @@ import { TimePollService } from './time-poll.service';
   imports: [AuthModule, CalendarModule, MediaModule, FilesModule],
   controllers: [BookingController, BookingPublicController],
   providers: [BookingService, BookingRepository, TimePollService],
+  // #5118: «дай ссылку для записи» в QEVO-боте
+  exports: [BookingService],
 })
 export class BookingModule {}

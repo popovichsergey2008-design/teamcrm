@@ -253,7 +253,12 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   /** Панель синхронизации: ссылка на наш календарь и адреса чужих. */
   const [syncOpen, setSyncOpen] = useState(false);
   // на телефоне основной вид — день (#4787, п. 18); выбранный вид запоминается (п. 19)
-  const [view, setView] = useState<View>(() => (localStorage.getItem('teamcrm.calendarView') as View) || (isPhone() ? 'day' : 'week'));
+  const [view, setView] = useState<View>(() => {
+    // #5118 п. 1: «календарь на неделю» из бота — /calendar?view=week; адресный вид главнее запомненного
+    const fromUrl = new URLSearchParams(window.location.search).get('view');
+    if (fromUrl && ['day', 'week', 'month', 'list'].includes(fromUrl)) return fromUrl as View;
+    return (localStorage.getItem('teamcrm.calendarView') as View) || (isPhone() ? 'day' : 'week');
+  });
   const [anchor, setAnchor] = useState<Date>(() => new Date());
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [tasks, setTasks] = useState<CalTask[]>([]);

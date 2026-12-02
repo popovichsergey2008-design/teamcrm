@@ -1,0 +1,66 @@
+import { fastCommand, localDay, statusOf } from './fast-rules';
+
+const when = { now: new Date('2026-12-02T09:00:00Z'), tz: 'Europe/Moscow' };
+const tool = (text: string, role = 'owner'): { tool: string; params: Record<string, unknown> } | null => {
+  const f = fastCommand(text, role, when);
+  return f?.kind === 'tool' ? { tool: f.tool, params: f.params } : null;
+};
+
+describe('команды разделов без планировщика (#5118 п. 2)', () => {
+  it('таблица ТЗ: каждая фраза — свой инструмент', () => {
+    expect(tool('Мой день')).toEqual({ tool: 'my_day', params: { kind: 'morning' } });
+    expect(tool('Что сделать первым')?.tool).toBe('my_day');
+    expect(tool('Кто сейчас свободен')?.tool).toBe('team_status');
+    expect(tool('Что ждёт меня')?.tool).toBe('waiting_for_me');
+    expect(tool('Что на проверке')?.tool).toBe('waiting_for_me');
+    expect(tool('Мои задачи на сегодня')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'today' } });
+    expect(tool('Что горит в проекте Сайт')).toEqual({ tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: 'сайт' } });
+    expect(tool('что горит', 'member')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } });
+    expect(tool('Что я пропустил')?.tool).toBe('whats_missed');
+    expect(tool('Итоги созвона')?.tool).toBe('search_meetings');
+    expect(tool('Гостевая ссылка')?.tool).toBe('guest_link');
+    expect(tool('Найди окно на час')).toEqual({ tool: 'find_slots', params: { duration: 60 } });
+    expect(tool('найди окно на полчаса завтра')).toEqual({ tool: 'find_slots', params: { duration: 30, from: '2026-12-03' } });
+    expect(tool('Дай ссылку для записи')?.tool).toBe('booking_link');
+    expect(tool('мои встречи сегодня')).toEqual({ tool: 'my_events', params: { from: '2026-12-02', to: '2026-12-02' } });
+    expect(tool('Что зависло')?.tool).toBe('secretary_inbox');
+    expect(tool('Кто что обещал')?.tool).toBe('secretary_inbox');
+    expect(tool('Как дела у команды')?.tool).toBe('team_pulse');
+    expect(tool('Кто перегружен')?.tool).toBe('team_pulse');
+    expect(tool('Когда закончим проект Сайт')).toEqual({ tool: 'get_project', params: { project: 'сайт' } });
+    expect(tool('Что нового')?.tool).toBe('news_today');
+    expect(tool('Пригласи сотрудника')).toEqual({ tool: 'invite_link', params: { role: 'member' } });
+    expect(tool('Выключи уведомления ночью')).toEqual({ tool: 'quiet_hours', params: { on: true } });
+    expect(tool('Мой тариф')?.tool).toBe('my_plan');
+    expect(tool('Моя реферальная ссылка')?.tool).toBe('referral');
+    expect(tool('Сколько я заработал')?.tool).toBe('referral');
+  });
+
+  it('действия в приложении: инженер, звонок, почта, пространство, статус', () => {
+    expect(fastCommand('Позови инженера', 'member', when)).toMatchObject({ kind: 'ui', action: 'support' });
+    expect(fastCommand('Позвони команде', 'member', when)).toMatchObject({ kind: 'ui', action: 'call' });
+    expect(fastCommand('Подключи почту', 'member', when)).toMatchObject({ kind: 'ui', action: 'connect_mail' });
+    expect(fastCommand('Переключи на пространство Токеналфавит', 'member', when)).toEqual({ kind: 'space', name: 'токеналфавит' });
+    expect(fastCommand('Поставь статус Фокус', 'member', when)).toMatchObject({ kind: 'status', status: 'busy' });
+    expect(fastCommand('поставь статус отошёл', 'member', when)).toMatchObject({ kind: 'status', status: 'away' });
+    expect(fastCommand('сними статус', 'member', when)).toMatchObject({ kind: 'status', status: null });
+    expect(statusOf('не беспокоить')).toBe('busy');
+    expect(statusOf('что-то странное')).toBeUndefined();
+  });
+
+  it('обращение к боту и «пожалуйста» не мешают', () => {
+    expect(tool('Бот, мой день, пожалуйста')?.tool).toBe('my_day');
+  });
+
+  it('обычные вопросы — не команды, их планирует модель', () => {
+    expect(fastCommand('Какие задачи у Алины просрочены?', 'owner', when)).toBeNull();
+    expect(fastCommand('Поставь Глебу задачу проверить формы до пятницы', 'owner', when)).toBeNull();
+    expect(fastCommand('Созвон завтра в 15 с Глебом', 'owner', when)).toBeNull();
+    expect(fastCommand('что думаешь о сроках по проекту сайт', 'owner', when)).toBeNull();
+  });
+
+  it('день в поясе человека', () => {
+    expect(localDay(new Date('2026-12-02T22:30:00Z'), 'Europe/Moscow')).toBe('2026-12-03');
+    expect(localDay(new Date('2026-12-02T22:30:00Z'), 'Europe/Moscow', 1)).toBe('2026-12-04');
+  });
+});

@@ -403,6 +403,12 @@ export function App() {
     if (route.section === 'chat') { navigate({ section: 'chat', chatId }); return; }
     setOverlayChat(chatId);
   };
+  // #5118 п. 1: «Открыть рядом с ботом» — страница открыта, бот остаётся окном поверх неё
+  useEffect(() => {
+    const on = () => { if (window.location.pathname.split('/')[1] !== 'chat') setOverlayChat('anthill'); };
+    window.addEventListener('teamcrm:open-bot', on);
+    return () => window.removeEventListener('teamcrm:open-bot', on);
+  }, []);
   // ушли в мессенджер — окно поверх больше не нужно, чат и так перед глазами
   useEffect(() => { if (route.section === 'chat') setOverlayChat(null); }, [route.section]);
   /*

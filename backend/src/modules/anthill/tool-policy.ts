@@ -91,6 +91,16 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   my_events: READ,
   list_stickers: READ,
 
+  // #5118 волна 1: команды разделов
+  waiting_for_me: READ,
+  my_plan: READ,
+  referral: READ,
+  booking_link: READ,
+  // приглашение увидит другой человек — всегда с подтверждением («да, для приглашения»)
+  invite_link: { risk: 'high_write', group: 'self', alwaysConfirm: true, affectsOthers: false },
+  quiet_hours: { risk: 'low_write', group: 'self', affectsOthers: false },
+  guest_link: { risk: 'low_write', group: 'self', affectsOthers: false },
+
   create_reminder: { risk: 'low_write', group: 'self', affectsOthers: false },
   create_scheduled_task: { risk: 'low_write', group: 'self', affectsOthers: false, alwaysConfirm: true },
   create_skill: { risk: 'low_write', group: 'self', affectsOthers: false },

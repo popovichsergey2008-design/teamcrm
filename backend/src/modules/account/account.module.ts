@@ -10,5 +10,7 @@ import { AccountService } from './account.service';
   imports: [UsersModule, TeamModule, AuthModule, VelocityModule],
   controllers: [AccountController],
   providers: [AccountService],
+  // #5118: QEVO-бот отвечает «мой тариф», «реферальная ссылка», «тихие часы» теми же методами, что и кабинет
+  exports: [AccountService],
 })
 export class AccountModule {}

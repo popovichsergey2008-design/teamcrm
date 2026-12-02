@@ -29,6 +29,13 @@ import { BotDelivery } from './bot-delivery.service';
 import { BriefRepository } from './brief.repository';
 import { BriefService } from './brief.service';
 import { StickersModule } from '../stickers/stickers.module';
+import { BillingModule } from '../billing/billing.module';
+import { AccountModule } from '../account/account.module';
+import { InvitesModule } from '../team/invites.module';
+import { BookingModule } from '../booking/booking.module';
+import { MediaModule } from '../media/media.module';
+import { AuthModule } from '../auth/auth.module';
+import { NavService } from './commands/nav.service';
 
 /**
  * QEVO Bot — оркестратор над существующими модулями: задачи, чаты, поиск,
@@ -56,9 +63,11 @@ import { StickersModule } from '../stickers/stickers.module';
     RadarModule,
     // «Новости» (ТЗ-20): «что важного сегодня», «поблагодари Глеба», «создай опрос»
     FeedModule,
+    // #5118 волна 1: тариф, рефералка, приглашение, запись по ссылке, гостевая ссылка, пространства
+    BillingModule, AccountModule, InvitesModule, BookingModule, MediaModule, AuthModule,
   ],
   controllers: [AnthillController],
-  providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService],
+  providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService],
   // AnthillRepository наружу: служба заботы заводит агенту сессию под каждый разговор,
   // чтобы первая линия помнила нить, а не отвечала с чистого листа каждый раз.
   exports: [AnthillService, AnthillRepository, BotDelivery],

@@ -358,7 +358,9 @@ export class AnthillRepository {
     const row = await this.db.one<{ n: string }>(
       `SELECT COUNT(*)::text AS n
          FROM ai_messages m JOIN ai_sessions s ON s.id = m.session_id
-        WHERE m.tenant_id=$1 AND s.user_id=$2 AND m.role='user' AND m.created_at > now() - interval '1 day'`,
+        WHERE m.tenant_id=$1 AND s.user_id=$2 AND m.role='user' AND m.created_at > now() - interval '1 day'
+          -- #5118 п. 1: переходы и команды без модели лимит не тратят
+          AND COALESCE(m.model, '') <> 'rules'`,
       [tenantId, userId],
     );
     return Number(row?.n ?? 0);

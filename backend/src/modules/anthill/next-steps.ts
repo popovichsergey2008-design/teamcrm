@@ -16,7 +16,11 @@ export type NextButton =
   | { kind: 'download'; label: string; format: 'xlsx' }
   | { kind: 'link'; label: string; href: string }
   /** Почты нет — карточка входа; после подключения бот выполнит resume сам (п. 2). */
-  | { kind: 'connect_mail'; label: string; resume: string };
+  | { kind: 'connect_mail'; label: string; resume: string }
+  /** #5118 п. 1: переход по приложению — только по нажатию; side — открыть страницу, оставив бота рядом */
+  | { kind: 'nav'; label: string; href: string; side?: boolean }
+  /** #5118 п. 2: действие в самом приложении — позвать инженера, созвон с командой, переключить пространство, открыть личку */
+  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm'; arg?: string };
 
 const SUMMARY = new Set(['team_pulse', 'chat_digest', 'time_audit', 'news_today', 'team_status', 'get_project', 'search_meetings', 'get_meeting']);
 const TASKS = new Set(['search_tasks', 'my_day', 'get_task']);
