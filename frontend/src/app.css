@@ -2353,6 +2353,7 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 /* #5025: только свёрнутый язычок — прижат к правой кромке выше поля ввода, кнопку «Отправить» не закрывает */
 .toasts.toasts-tab { right: 0; bottom: auto; top: 62%; }
 .toasts.toasts-tab .toast.toast-missed { border-radius: 999px 0 0 999px; padding: 6px 10px 6px 12px; box-shadow: var(--shadow-2, 0 2px 10px rgba(0, 0, 0, .18)); }
+.toast.toast-missed:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .toast-missed-n { font-size: var(--fs-sm); font-weight: 600; }
 .toast-missed .toast-close { display: none; }
 /* ноутбуки: карточки уже и ниже, чтобы закрывать меньше рабочей области */
