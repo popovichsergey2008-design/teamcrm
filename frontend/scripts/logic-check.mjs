@@ -1860,6 +1860,13 @@ test('черновики задач: несколько, свои, старый 
   // старше 30 дней не показываем
   d.saveDraft({ ...base, id: 'old', userId: '9', title: 'давно', savedAt: new Date(now - 31 * 86400e3).toISOString() });
   assert.equal(d.listDrafts('9').length, 0);
+  // #5121: запись без текста — черновик только первый час, и подпись говорит, что это запись
+  d.saveDraft({ ...base, id: 'v1', userId: '10', title: '', kind: 'quick', voiceJobId: 'job1', savedAt: new Date(now - 5 * 60e3).toISOString() });
+  d.saveDraft({ ...base, id: 'v2', userId: '10', title: '', kind: 'quick', voiceJobId: 'job2', savedAt: new Date(now - 3 * 3600e3).toISOString() });
+  d.saveDraft({ ...base, id: 'f1', userId: '10', title: '', kind: 'quick', fileNames: ['макет.png'], savedAt: new Date(now - 3 * 3600e3).toISOString() });
+  assert.deepEqual(d.listDrafts('10').map((x) => x.id).sort(), ['f1', 'v1'], 'старая запись без текста — не черновик, файлы — черновик');
+  assert.equal(d.draftLabel(d.listDrafts('10').find((x) => x.id === 'v1')), 'голосовая запись — расшифровывается');
+  assert.equal(d.draftLabel(d.listDrafts('10').find((x) => x.id === 'f1')), 'файлы: макет.png');
   delete globalThis.window;
   delete globalThis.localStorage;
 });

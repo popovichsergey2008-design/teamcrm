@@ -82,13 +82,28 @@ export function newDraftId(): string {
 const strip = (s: string | undefined) => String(s ?? '').replace(/<[^>]*>/g, '').trim();
 
 /** Есть что сохранять: пустое окно черновиком не считается. */
-export function draftHasContent(d: Pick<TaskDraft, 'title' | 'description'> & Partial<TaskDraft>): boolean {
-  return !!(strip(d.title) || strip(d.description) || strip(d.text) || strip(d.speech) || d.voiceJobId || d.fileNames?.length);
+/** Голосовой черновик без текста ждём не дольше часа: расшифровка идёт минуты, дальше это пустышка (#5121). */
+const VOICE_WAIT = 60 * 60 * 1000;
+
+/**
+ * Есть ли в черновике что сохранять. #5121: в «Черновиках» висела «задача без названия» —
+ * запись ушла на расшифровку, окно закрыли, расшифровка не вернулась (сбой или пустая), а
+ * один `voiceJobId` держал черновик вечно. Теперь запись без текста считается содержимым
+ * только первый час; файлы — содержимое всегда, но с подписью, что это файлы.
+ */
+export function draftHasContent(d: Pick<TaskDraft, 'title' | 'description'> & Partial<TaskDraft>, now = Date.now()): boolean {
+  if (strip(d.title) || strip(d.description) || strip(d.text) || strip(d.speech) || d.fileNames?.length) return true;
+  if (!d.voiceJobId) return false;
+  const saved = d.savedAt ? Date.parse(d.savedAt) : NaN;
+  return Number.isNaN(saved) ? true : now - saved < VOICE_WAIT;
 }
 
-/** Чем назвать черновик в списке: название, фраза или «без названия». */
+/** Чем назвать черновик в списке: название, фраза, файлы или запись — а не «без названия». */
 export function draftLabel(d: TaskDraft): string {
-  return strip(d.title) || strip(d.text) || strip(d.speech) || strip(d.description).slice(0, 80) || 'задача без названия';
+  return strip(d.title) || strip(d.text) || strip(d.speech) || strip(d.description).slice(0, 80)
+    || (d.fileNames?.length ? `файлы: ${d.fileNames.slice(0, 2).join(', ')}${d.fileNames.length > 2 ? '…' : ''}` : '')
+    || (d.voiceJobId ? 'голосовая запись — расшифровывается' : '')
+    || 'задача без названия';
 }
 
 function readAll(): TaskDraft[] {
@@ -119,7 +134,7 @@ export function listDrafts(userId: string | undefined): TaskDraft[] {
   if (!userId) return [];
   const now = Date.now();
   return readAll()
-    .filter((d) => String(d.userId) === String(userId) && draftHasContent(d) && now - Date.parse(d.savedAt) < TTL)
+    .filter((d) => String(d.userId) === String(userId) && draftHasContent(d, now) && now - Date.parse(d.savedAt) < TTL)
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
 

@@ -662,14 +662,15 @@ export function NlCommandModal({ onClose, initialText, autoRecord, currentProjec
     if (fromDraft.voiceJobId && !fromDraft.text) {
       api.voiceStatus(fromDraft.voiceJobId).then((j) => {
         if (j.status === 'ready' && j.transcript) setText(j.transcript);
-        else setJob(j);
+        // #5121: запись не расшифровалась — держать за неё черновик нечем; ошибка сбросит voiceJobId в автосохранении
+        else if (j.status !== 'error') setJob(j);
       }).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // все файлы окна: общие и разложенные по черновикам «Править поля»
   const allFiles = drafts.reduce<File[]>((acc, d) => mergeFiles(acc, d.files), files);
-  const voiceJobId = job && job.status !== 'ready' ? job.id : undefined;
+  const voiceJobId = job && job.status !== 'ready' && job.status !== 'error' ? job.id : undefined;
   useEffect(() => {
     if (stage === 'done') { finishDraft(); return; }
     if (finished.current || !user?.id) return;
