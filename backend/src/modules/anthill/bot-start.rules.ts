@@ -10,6 +10,8 @@ export interface StartFacts {
   meetings: number; noAgenda: number; firstNoAgenda: string | null;
   decisions: number; needReply: number; reports: number; reportChats: string[];
   project: string | null; members: number;
+  /** #5118 п. 4: открытые подсказки AI-агента и первая из них */
+  agent?: number; agentFirst?: string | null;
 }
 export interface Connections { mail: boolean; calendar: boolean; telegram: boolean }
 
@@ -49,6 +51,14 @@ export function buildCards(f: StartFacts, c: Connections): StartCard[] {
   }
   if (f.decisions > 0) {
     cards.push({ id: 'decisions', text: `${f.decisions} ${plural(f.decisions, 'решение ждёт', 'решения ждут', 'решений ждут')} вас`, button: 'Разобрать за 15 мин', action: { kind: 'review' } });
+  }
+  // #5118 п. 4: подсказки агента приходят в бота — карточкой с пометкой «агент»
+  if ((f.agent ?? 0) > 0) {
+    const n = f.agent ?? 0;
+    cards.push({
+      id: 'agent', text: `Агент: ${n} ${plural(n, 'подсказка', 'подсказки', 'подсказок')}${f.agentFirst ? ` — «${f.agentFirst.length > 60 ? `${f.agentFirst.slice(0, 59)}…` : f.agentFirst}»` : ''}`,
+      button: 'Посмотреть', action: { kind: 'prompt', prompt: 'Что ждёт меня?' },
+    });
   }
   if (f.needReply > 0) {
     cards.push({

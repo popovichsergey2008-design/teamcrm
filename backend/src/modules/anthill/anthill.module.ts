@@ -35,6 +35,7 @@ import { InvitesModule } from '../team/invites.module';
 import { BookingModule } from '../booking/booking.module';
 import { MediaModule } from '../media/media.module';
 import { AuthModule } from '../auth/auth.module';
+import { FocusModule } from '../focus/focus.module';
 import { NavService } from './commands/nav.service';
 
 /**
@@ -65,6 +66,8 @@ import { NavService } from './commands/nav.service';
     FeedModule,
     // #5118 волна 1: тариф, рефералка, приглашение, запись по ссылке, гостевая ссылка, пространства
     BillingModule, AccountModule, InvitesModule, BookingModule, MediaModule, AuthModule,
+    // #5118 волна 2, п. 6: «Мой день» одной карточкой — тройка дня тем же расчётом, что в «Фокусе»
+    FocusModule,
   ],
   controllers: [AnthillController],
   providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService],

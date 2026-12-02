@@ -446,6 +446,12 @@ export class AnthillController {
   }
 
   /** #4893, п. 11: что бот сделал за неделю и сколько времени это сэкономило. */
+  /** #5118 п. 4: «Что агент сделал за неделю» — блок в «Автопилотах». */
+  @Get('agent-week')
+  agentWeek(@CurrentUser() u: AuthUser) {
+    return this.anthill.agentWeek(u.tenantId, u.userId);
+  }
+
   @Get('week')
   week(@CurrentUser() u: AuthUser) {
     return this.botStart.week(u.tenantId, u.userId);

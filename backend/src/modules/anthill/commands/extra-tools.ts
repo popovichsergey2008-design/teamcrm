@@ -1,20 +1,31 @@
 import { AppException } from '../../../common/http/app-exception';
+import { DbService } from '../../../database/db.service';
 import { AccountService } from '../../account/account.service';
 import { BillingService } from '../../billing/billing.service';
 import { BookingService } from '../../booking/booking.service';
+import { CalendarService } from '../../calendar/calendar.service';
 import { DecisionQueueService } from '../../decision-queue/decision-queue.service';
+import { FocusDayService } from '../../focus/focus-day.service';
 import { GuestLinksService } from '../../media/guest-links.service';
+import { PresenceService } from '../../presence/presence.service';
+import { ProactiveService } from '../../proactive/proactive.service';
 import { InvitesService } from '../../team/invites.service';
 import { Source } from '../anthill.repository';
+import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 
 export interface ExtraDeps {
+  db: DbService;
   decisions: DecisionQueueService;
+  proactive: ProactiveService;
+  calendar: CalendarService;
   billing?: BillingService;
   account?: AccountService;
   invites?: InvitesService;
   booking?: BookingService;
   guests?: GuestLinksService;
+  focus?: FocusDayService;
+  presence?: PresenceService;
 }
 
 const plural = (n: number, one: string, few: string, many: string) => {
@@ -23,34 +34,137 @@ const plural = (n: number, one: string, few: string, many: string) => {
   return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
 };
 const dateRu = (d: Date | string | null | undefined, tz: string) => (d ? new Intl.DateTimeFormat('ru-RU', { timeZone: tz, day: 'numeric', month: 'long' }).format(new Date(d)) : '');
+const timeRu = (d: Date | string, tz: string) => new Intl.DateTimeFormat('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(d));
 const days = (since: Date, now: Date) => Math.max(0, Math.floor((now.getTime() - since.getTime()) / 86_400_000));
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Полночь и конец дня в поясе человека — моментами UTC. */
+function dayBounds(now: Date, tz: string): { from: Date; to: Date } {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = (k: string) => Number(parts.find((x) => x.type === k)?.value);
+  const guess = Date.UTC(get('year'), get('month') - 1, get('day'));
+  const shown = new Date(new Date(guess).toLocaleString('en-US', { timeZone: tz }));
+  const utc = new Date(new Date(guess).toLocaleString('en-US', { timeZone: 'UTC' }));
+  const from = guess - (shown.getTime() - utc.getTime());
+  return { from: new Date(from), to: new Date(from + 86_400_000 - 1) };
+}
 
 /**
  * #5118, волна 1, п. 2: инструменты для разделов, у которых их не было, — «Входящие»
  * (ждут решения), «Тариф», «Рефералка», запись по ссылке, приглашение, тихие часы,
  * гостевая ссылка. Считают теми же сервисами, что и страницы: цифры совпадают.
+ * Волна 2: п. 3 — кнопки действий прямо в ответе (`direct`, без модели), п. 4 — подсказки
+ * AI-агента в том же ответе, п. 6 — «Мой день» одной карточкой.
  */
 export function buildExtraTools(d: ExtraDeps): ToolDef[] {
   const tools: ToolDef[] = [
     {
-      name: 'waiting_for_me', kind: 'read',
-      description: 'Что ждёт моего решения: сданные на проверку задачи и согласования — тот же список, что во «Входящих» и «Фокусе дня». Для «что ждёт меня», «что на проверке».',
+      name: 'waiting_for_me', kind: 'read', direct: true,
+      description: 'Что ждёт моего решения: сданные на проверку задачи и согласования (тот же список, что во «Входящих» и «Фокусе дня») и подсказки AI-агента. Для «что ждёт меня», «что на проверке».',
       params: {},
       async run(ctx) {
-        const w = await d.decisions.waiting({ tenantId: ctx.tenantId, userId: ctx.user.userId }, ctx.now);
-        if (!w.count) return { text: 'Вашего решения сейчас ничего не ждёт: проверок и согласований нет.', sources: [] };
+        const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
         const tz = ctx.timezone || 'Europe/Moscow';
-        const lines = w.items.slice(0, 12).map((i) => {
-          const wait = days(i.since, ctx.now);
-          return `${i.taskId ? `#${i.taskId} ` : ''}«${i.title}» — ${i.kind === 'approval' ? 'согласование' : 'на проверке'}${i.assigneeName ? `, ${i.assigneeName}` : ''}${i.projectName ? `, проект «${i.projectName}»` : ''}, ждёт ${wait} ${plural(wait, 'день', 'дня', 'дней')}${i.deadlineAt ? `, срок ${dateRu(i.deadlineAt, tz)}` : ''}`;
-        });
-        const head = `Ждут вашего решения: ${w.count} (${w.reviews} на проверке, ${w.approvals} ${plural(w.approvals, 'согласование', 'согласования', 'согласований')}${w.overdue ? `, ${w.overdue} с прошедшим сроком` : ''}). Самое старое ждёт ${w.oldestDays} ${plural(w.oldestDays, 'день', 'дня', 'дней')}.`;
-        const sources: Source[] = w.items.slice(0, 12).filter((i) => i.taskId).map((i) => ({ kind: 'task' as const, id: String(i.taskId), title: i.title, url: `${ctx.base}/projects/${i.projectId ?? ''}/task/${i.taskId}` }));
-        return { text: [head, ...lines, w.count > 12 ? `…и ещё ${w.count - 12}. Разбор по одной карточке — в «Фокусе дня».` : 'Разбор по одной карточке — в «Фокусе дня».'].join('\n'), sources };
+        const w = await d.decisions.waiting({ tenantId: ctx.tenantId, userId: ctx.user.userId }, ctx.now);
+        const lines: string[] = [];
+        const buttons: NextButton[] = [];
+        const sources: Source[] = [];
+        if (!w.count) lines.push('Проверок и согласований, ждущих вашего решения, нет.');
+        else {
+          lines.push(`Ждут вашего решения: ${w.count} (${w.reviews} на проверке, ${w.approvals} ${plural(w.approvals, 'согласование', 'согласования', 'согласований')}${w.overdue ? `, ${w.overdue} с прошедшим сроком` : ''}). Самое старое ждёт ${w.oldestDays} ${plural(w.oldestDays, 'день', 'дня', 'дней')}.`);
+          for (const i of w.items.slice(0, 10)) {
+            const wait = days(i.since, ctx.now);
+            const group = `${i.taskId ? `#${i.taskId} ` : ''}${clip(i.title, 70)}`;
+            lines.push(`— ${group} — ${i.kind === 'approval' ? 'согласование' : 'на проверке'}${i.assigneeName ? `, ${i.assigneeName}` : ''}${i.projectName ? `, «${i.projectName}»` : ''}, ждёт ${wait} ${plural(wait, 'день', 'дня', 'дней')}${i.deadlineAt ? `, срок ${dateRu(i.deadlineAt, tz)}` : ''}`);
+            // п. 3: действия прямо в ответе — тем же разбором, что в «Фокусе дня», с «Отменить»
+            buttons.push({ kind: 'act', label: i.kind === 'approval' ? 'Согласовать' : 'Принять', group, do: { type: 'decide', key: i.key, action: 'accept' } });
+            buttons.push({ kind: 'act', label: i.kind === 'approval' ? 'Отказать с комментарием' : 'Вернуть с комментарием', group, do: { type: 'decide', key: i.key, action: 'return' } });
+            if (i.taskId) buttons.push({ kind: 'act', label: 'Открыть', group, do: { type: 'open', href: `/projects/${i.projectId ?? ''}/task/${i.taskId}` } });
+            if (i.taskId) sources.push({ kind: 'task', id: String(i.taskId), title: i.title, url: `${ctx.base}/projects/${i.projectId ?? ''}/task/${i.taskId}` });
+          }
+          if (w.count > 10) lines.push(`…и ещё ${w.count - 10}. Разбор по одной карточке — в «Фокусе дня».`);
+        }
+        // п. 4: подсказки AI-агента — в том же ответе, с пометкой «агент»
+        const agent = await d.proactive.list(v).catch(() => ({ items: [] as { id: string; title: string; recommend: string | null; actions: { key: string; label: string; primary?: boolean; link?: string }[] }[] }));
+        if (agent.items.length) {
+          lines.push('', `Агент предлагает (${agent.items.length}):`);
+          for (const p of agent.items.slice(0, 5)) {
+            const group = `агент · ${clip(p.title, 70)}`;
+            lines.push(`— [агент] ${p.title}${p.recommend ? ` — предлагаю ${p.recommend}` : ''}`);
+            for (const a of p.actions.filter((x) => !x.link).slice(0, 2)) buttons.push({ kind: 'act', label: a.label, group, do: { type: 'proposal', id: p.id, action: a.key } });
+          }
+          if (agent.items.length > 5) lines.push(`…и ещё ${agent.items.length - 5} — в разделе «AI-агент».`);
+        }
+        return { text: lines.join('\n'), sources, buttons };
       },
     },
     {
-      name: 'my_plan', kind: 'read',
+      name: 'my_day_card', kind: 'read', direct: true,
+      description: 'Мой день одной карточкой: встречи по часам, 3 главных дела из «Фокуса дня», кто сейчас на месте. Для «мой день», «что сделать первым», «план на сегодня».',
+      params: {},
+      async run(ctx) {
+        const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const { from, to } = dayBounds(ctx.now, tz);
+        const lines: string[] = [];
+        const buttons: NextButton[] = [];
+        const sources: Source[] = [];
+        // встречи по часам
+        let events: { id: string; title: string; startsAt: string; endsAt: string; allDay: boolean }[] = [];
+        try { events = ((await d.calendar.range(ctx.tenantId, ctx.user, from.toISOString(), to.toISOString(), false)) as any).events ?? []; } catch { events = []; }
+        events = events.filter((e) => new Date(e.endsAt).getTime() > ctx.now.getTime() - 15 * 60_000).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+        lines.push(`План на ${dateRu(ctx.now, tz)}`);
+        if (events.length) {
+          lines.push('По часам:');
+          for (const e of events.slice(0, 8)) {
+            lines.push(`— ${e.allDay ? 'весь день' : `${timeRu(e.startsAt, tz)}–${timeRu(e.endsAt, tz)}`} ${e.title}`);
+            buttons.push({ kind: 'act', label: 'Открыть', group: `${e.allDay ? 'весь день' : timeRu(e.startsAt, tz)} ${clip(e.title, 50)}`, do: { type: 'open', href: `/calendar?view=day&event=${e.id}` } });
+          }
+        } else lines.push('Встреч сегодня больше нет.');
+        // три главных дела — из «Фокуса дня», тем же расчётом
+        let top: { id: string; rank: number; title: string | null; taskId: string | null; projectId: string | null; kind: string; status: string; deadlineAt: string | null }[] = [];
+        let focusOn = false;
+        if (d.focus) {
+          try {
+            const f = (await d.focus.today(v, ctx.now)) as any;
+            if (f?.enabled) { focusOn = true; top = (f.top ?? []).filter((x: any) => x.status === 'active'); }
+          } catch { top = []; }
+        }
+        if (top.length) {
+          lines.push('', '3 главных дела:');
+          for (const t of top.sort((a, b) => a.rank - b.rank)) {
+            const title = t.title ?? 'задача';
+            lines.push(`${t.rank}. ${title}${t.deadlineAt ? ` — срок ${dateRu(t.deadlineAt, tz)}` : ''}`);
+            if (t.taskId) {
+              buttons.push({ kind: 'act', label: 'Открыть', group: `#${t.rank} ${clip(title, 50)}`, do: { type: 'open', href: `/projects/${t.projectId ?? ''}/task/${t.taskId}` } });
+              sources.push({ kind: 'task', id: String(t.taskId), title, url: `${ctx.base}/projects/${t.projectId ?? ''}/task/${t.taskId}` });
+            }
+          }
+        } else if (focusOn) lines.push('', 'Тройка дня ещё не собрана — откройте «Фокус дня».');
+        // кто на месте
+        if (d.presence) {
+          try {
+            const snap = await d.presence.snapshot(ctx.tenantId);
+            const online = snap.filter((p) => p.online && String(p.userId) !== String(ctx.user.userId));
+            if (online.length) {
+              const names = await d.db.many<{ id: string; full_name: string }>(`SELECT id::text, full_name FROM users WHERE tenant_id = $1 AND id = ANY($2::bigint[])`, [ctx.tenantId, online.map((p) => p.userId)]);
+              const label = (p: { userId: string; status: string | null }) => `${names.find((n) => n.id === String(p.userId))?.full_name ?? '?'}${p.status === 'busy' ? ' (занят)' : p.status === 'away' ? ' (отошёл)' : ''}`;
+              lines.push('', `На месте сейчас: ${online.slice(0, 8).map(label).join(', ')}${online.length > 8 ? ` и ещё ${online.length - 8}` : ''}.`);
+            } else lines.push('', 'Сейчас в приложении никого из коллег нет.');
+          } catch { /* присутствие — не главное в карточке */ }
+        }
+        // пусто — что подключить
+        if (!events.length && !top.length) {
+          lines.push('', 'Данных на сегодня мало.');
+          buttons.push({ kind: 'fill', label: 'Расскажите голосом о задаче', text: 'Поставь задачу: ' });
+          buttons.push({ kind: 'nav', label: 'Подключите календарь', href: '/calendar' });
+        }
+        buttons.push({ kind: 'nav', label: 'Открыть «Фокус дня»', href: '/focus' });
+        buttons.push({ kind: 'schedule', label: 'Присылать каждое утро в 9:00', title: 'Мой день', instruction: 'Мой день: встречи по часам, 3 главных дела, кто на месте.', phrase: 'по будням в 9:00' });
+        return { text: lines.join('\n'), sources, buttons };
+      },
+    },
+    {
+      name: 'my_plan', kind: 'read', direct: true,
       description: 'Тариф и оплата пространства: какой тариф, до какого числа оплачено, сколько людей, пробный период. Для «мой тариф», «когда оплата».',
       params: {},
       async run(ctx) {
@@ -70,11 +184,11 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         if (v.autopay) lines.push('Автопродление включено.');
         if (v.partnerDiscount) lines.push(`Скидка партнёра ${v.partnerDiscount.pct}% до ${dateRu(v.partnerDiscount.until, tz)}.`);
         if (v.teamBonus) lines.push(`«Пригласить команду»: приглашено ${v.teamBonus.invited} из ${v.teamBonus.need} — за полный состав +${v.teamBonus.months} мес. бесплатно${v.teamBonus.grantedAt ? ' (уже начислено)' : ''}.`);
-        return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'billing', title: 'Тариф и оплата', url: `${ctx.base}/settings/billing` }] };
+        return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'billing', title: 'Тариф и оплата', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Тариф и оплата»', href: '/settings/billing' }] };
       },
     },
     {
-      name: 'referral', kind: 'read',
+      name: 'referral', kind: 'read', direct: true,
       description: 'Реферальная ссылка пространства и что по ней начислено: сколько команд пришло, бонус «Пригласить команду». Для «моя реферальная ссылка», «сколько я заработал».',
       params: {},
       async run(ctx) {
@@ -88,17 +202,17 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         ];
         if (v?.teamBonus) lines.push(`Бонус «Пригласить команду»: приглашено ${v.teamBonus.invited} из ${v.teamBonus.need}; за полный состав — +${v.teamBonus.months} мес. бесплатно${v.teamBonus.grantedAt ? ' (начислено)' : ''}.`);
         lines.push('Денежных начислений за приглашения нет — вознаграждение идёт месяцами подписки.');
-        return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'referral', title: 'Пригласить команду', url: `${ctx.base}/settings/billing` }] };
+        return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'referral', title: 'Пригласить команду', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Пригласить команду»', href: '/settings/billing' }] };
       },
     },
     {
-      name: 'booking_link', kind: 'read',
+      name: 'booking_link', kind: 'read', direct: true,
       description: 'Моя ссылка для записи ко мне на встречу (страница /book). Для «дай ссылку для записи».',
       params: {},
       async run(ctx) {
         if (!d.booking) return { text: 'Запись по ссылке недоступна.', sources: [] };
         const types = await d.booking.types(ctx.tenantId, ctx.user.userId) as { url: string; title: string; durationMin: number }[];
-        if (!types.length) return { text: 'Ссылок для записи пока нет — настроить можно в «Календаре».', sources: [] };
+        if (!types.length) return { text: 'Ссылок для записи пока нет — настроить можно в «Календаре».', sources: [], buttons: [{ kind: 'nav', label: 'Открыть календарь', href: '/calendar' }] };
         return {
           text: ['Ссылки для записи ко мне:', ...types.slice(0, 5).map((t) => `— ${t.title} (${t.durationMin} мин): ${t.url}`)].join('\n'),
           sources: [{ kind: 'project' as const, id: 'booking', title: 'Запись по ссылке', url: `${ctx.base}/calendar` }],

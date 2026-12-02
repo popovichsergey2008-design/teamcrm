@@ -3517,7 +3517,15 @@ export type AnthillButton =
   /** #5118 п. 1: переход только по нажатию; side — открыть страницу, оставив бота окном рядом */
   | { kind: 'nav'; label: string; href: string; side?: boolean }
   /** #5118 п. 2: действие в приложении; task_draft — только с этого устройства (черновики живут в браузере) */
-  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm' | 'task_draft'; arg?: string };
+  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm' | 'task_draft'; arg?: string }
+  /** #5118 п. 3: действие прямо в ответе — к строке `group`; после выполнения «Принято · отменить» 10 секунд */
+  | { kind: 'act'; label: string; group: string; do: AnthillActDo };
+
+export type AnthillActDo =
+  | { type: 'decide'; key: string; action: 'accept' | 'return' | 'ask' }
+  | { type: 'proposal'; id: string; action: string }
+  | { type: 'open'; href: string }
+  | { type: 'fill'; text: string };
 
 export interface ReportQuery { from: string; to: string; projectId?: string; userId?: string }
 export interface ReportKpi {

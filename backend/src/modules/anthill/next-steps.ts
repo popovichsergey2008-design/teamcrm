@@ -20,7 +20,23 @@ export type NextButton =
   /** #5118 п. 1: переход по приложению — только по нажатию; side — открыть страницу, оставив бота рядом */
   | { kind: 'nav'; label: string; href: string; side?: boolean }
   /** #5118 п. 2: действие в самом приложении — позвать инженера, созвон с командой, переключить пространство, открыть личку */
-  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm'; arg?: string };
+  | { kind: 'ui'; label: string; action: 'support' | 'call' | 'switch_org' | 'dm'; arg?: string }
+  /**
+   * #5118 п. 3: действие прямо в ответе, без перехода на страницу. `group` — строка ответа
+   * (задача, сообщение, подсказка агента), к которой кнопка относится: панель рисует их
+   * рядами. После выполнения строка меняется на «Принято · отменить» на 10 секунд.
+   */
+  | { kind: 'act'; label: string; group: string; do: ActDo };
+
+export type ActDo =
+  /** решение по очереди «ждут вашего решения» — тем же путём, что разбор в «Фокусе дня» (с «Отменить») */
+  | { type: 'decide'; key: string; action: 'accept' | 'return' | 'ask' }
+  /** кнопка карточки AI-агента (секретаря) */
+  | { type: 'proposal'; id: string; action: string }
+  /** открыть — задачу, чат, встречу */
+  | { type: 'open'; href: string }
+  /** заготовка ответа в строку ввода: «Ответь Глебу: …» */
+  | { type: 'fill'; text: string };
 
 const SUMMARY = new Set(['team_pulse', 'chat_digest', 'time_audit', 'news_today', 'team_status', 'get_project', 'search_meetings', 'get_meeting']);
 const TASKS = new Set(['search_tasks', 'my_day', 'get_task']);

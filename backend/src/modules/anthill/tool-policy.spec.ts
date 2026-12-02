@@ -26,6 +26,16 @@ describe('tool-policy', () => {
     expect(decide('create_document', { target: 'chat' }, all)).toBe('confirm');
   });
 
+  it('#5118 п. 5: всё, что увидит другой человек, — только после «Да», режима «без вопросов» нет', () => {
+    const all = autonomyOf({ self: 'auto', tasks: 'auto', messages: 'auto', calendar: 'auto', documents: 'auto', mail: 'auto' });
+    for (const tool of ['create_task', 'update_task', 'add_comment', 'send_message', 'news_kudos', 'news_poll', 'mail_send', 'invite_link', 'cancel_event']) {
+      expect({ tool, mode: decide(tool, { assigneeId: '7', participantIds: ['2'] }, all) }).toEqual({ tool, mode: 'confirm' });
+    }
+    // личное — сразу, с «Отменить»
+    expect(decide('create_sticker', {}, all)).toBe('auto');
+    expect(decide('quiet_hours', {}, all)).toBe('auto');
+  });
+
   it('по умолчанию сам выполняется только «для себя»', () => {
     expect(decide('create_reminder', {}, DEFAULT_AUTONOMY)).toBe('auto');
     // #4893: регулярная задача — всегда «Включить / Отмена», даже при «auto»

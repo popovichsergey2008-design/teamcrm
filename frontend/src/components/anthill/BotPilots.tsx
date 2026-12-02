@@ -52,6 +52,8 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
   const [rows, setRows] = useState<AnthillSchedule[]>([]);
   const [reminders, setReminders] = useState<AnthillReminder[]>([]);
   const [week, setWeek] = useState<{ text: string; minutes: number; method: { key: string; minutes: number; what: string }[] } | null>(null);
+  /** #5118 п. 4: журнал агента переехал сюда — что он сделал за 7 дней */
+  const [agentWeek, setAgentWeek] = useState<{ tasks: number; meetingTasks: number; protocols: number; offered: number; done: number; dismissed: number; last: { title: string; action: string | null; at: string }[] } | null>(null);
   const [method, setMethod] = useState(false);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [ask, setAsk] = useState<{ r: Ready; when: string } | null>(null);
@@ -64,6 +66,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
     void api.anthillSchedules().then(setRows).catch(() => undefined);
     void api.anthillReminders().then(setReminders).catch(() => undefined);
     void request<NonNullable<typeof week>>('GET', '/anthill/week').then(setWeek).catch(() => undefined);
+    void request<NonNullable<typeof agentWeek>>('GET', '/anthill/agent-week').then(setAgentWeek).catch(() => undefined);
   }, []);
   useEffect(() => {
     load();
@@ -243,6 +246,23 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
             </ul>
           )}
         </div>
+      )}
+
+      {agentWeek && (agentWeek.tasks + agentWeek.meetingTasks + agentWeek.protocols + agentWeek.offered) > 0 && (
+        <section className="bv-card bv-agent-week">
+          <div className="bv-card-h"><b>Что агент сделал за неделю</b><span className="dim">подсказки агента приходят в чат бота</span></div>
+          <div>
+            {[
+              agentWeek.tasks ? `поставил из фраз и голоса: ${agentWeek.tasks} задач` : null,
+              agentWeek.meetingTasks ? `поручений из созвонов: ${agentWeek.meetingTasks}` : null,
+              agentWeek.protocols ? `протоколов встреч: ${agentWeek.protocols}` : null,
+              agentWeek.offered ? `подсказок: ${agentWeek.offered} (принято ${agentWeek.done}, отклонено ${agentWeek.dismissed})` : null,
+            ].filter(Boolean).join(' · ')}
+          </div>
+          {agentWeek.last.length > 0 && (
+            <ul className="dim">{agentWeek.last.map((x, i) => <li key={i}>{x.title}{x.action ? ` — ${x.action}` : ''}</li>)}</ul>
+          )}
+        </section>
       )}
 
       {ask && (

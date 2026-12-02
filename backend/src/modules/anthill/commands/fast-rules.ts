@@ -62,9 +62,11 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   let m: RegExpExecArray | null;
 
   // ── Фокус дня ──
-  if (/^(мой день|что у меня сегодня|что сегодня|что на сегодня|план (на )?(день|сегодня)|что сделать первым|с чего (мне )?начать|что первым|утренний брифинг|брифинг)$/.test(t)) {
-    return { kind: 'tool', tool: 'my_day', params: { kind: 'morning' } };
+  // п. 6: «Мой день» — одной карточкой: часы, 3 главных дела, кто на месте (без модели)
+  if (/^(мой день|что у меня сегодня|что сегодня|что на сегодня|план (на )?(день|сегодня)|что сделать первым|с чего (мне )?начать|что первым)$/.test(t)) {
+    return { kind: 'tool', tool: 'my_day_card', params: {} };
   }
+  if (/^(утренний брифинг|брифинг|сводка дня)$/.test(t)) return { kind: 'tool', tool: 'my_day', params: { kind: 'morning' } };
   if (/^(итоги дня|что я сделал сегодня|вечерний (брифинг|итог))$/.test(t)) return { kind: 'tool', tool: 'my_day', params: { kind: 'evening' } };
   if (/^(кто (сейчас )?(свободен|свободна|на месте|онлайн|в сети|доступен)|кто (сейчас )?занят|кто работает)$/.test(t)) {
     return { kind: 'tool', tool: 'team_status', params: { question: t } };
@@ -150,7 +152,7 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 
 /** Подпись этапа для новых инструментов (как STATUS_OF у остальных). */
 export const FAST_STATUS: Record<string, string> = {
-  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…',
+  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', my_day_card: 'Собираю ваш день…',
   booking_link: 'Беру ссылку для записи…', my_events: 'Смотрю календарь…', secretary_inbox: 'Собираю обещания…', news_today: 'Собираю новости…',
   search_tasks: 'Ищу задачи…', get_project: 'Смотрю проект…',
 };

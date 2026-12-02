@@ -10,6 +10,7 @@ import { htmlToText, safeFetch } from '../../common/net/safe-fetch';
 import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
 import { AnthillRepository, Source } from './anthill.repository';
+import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
 import { csvNote, isReport, reportsText, sheetCsvUrl, summarize } from './staff-reports';
@@ -71,11 +72,20 @@ export interface ToolContext {
 /** Пояс человека для разбора и показа времени; не задан — Москва, как везде в продукте. */
 const tzOf = (ctx?: ToolContext): string => ctx?.timezone || 'Europe/Moscow';
 
-export interface ToolResult { text: string; sources: Source[] }
+export interface ToolResult {
+  text: string; sources: Source[];
+  /** #5118 п. 3: кнопки действий к строкам ответа — инструмент знает номера, модель нет */
+  buttons?: NextButton[];
+}
 
 export interface ToolDef {
   name: string;
   kind: 'read' | 'write';
+  /**
+   * #5118 п. 2–3: ответ отдаётся человеку как есть, без модели — быстро, с точными цифрами
+   * и кнопками к строкам. Для списков, которые инструмент и так форматирует сам.
+   */
+  direct?: boolean;
   /** Описание для модели: когда звать и с какими параметрами. По-русски — модель отвечает по-русски. */
   description: string;
   params: Record<string, string>;
@@ -1266,16 +1276,25 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       },
     },
     {
-      name: 'unanswered', kind: 'read',
+      name: 'unanswered', kind: 'read', direct: true,
       description: 'Мои вопросы, на которые не ответили: личка или упоминание, без ответа N дней (по умолчанию 3). Для «кто мне не ответил», «напомни тем, кто молчит». Чтобы напомнить человеку — предложи send_message с вежливым текстом, сам не отправляй.',
       params: { days: 'сколько дней без ответа (по умолчанию 3)' },
       async run(ctx, p) {
         const days = Math.min(14, Math.max(1, Number(p.days) || 3));
         const list = await briefs.unanswered(ctx.tenantId, ctx.user.userId, days);
         const text = unansweredText(list);
+        // #5118 п. 3: у каждой строки — «Напомнить» (черновик в строку ввода) и «Открыть чат»
+        const buttons: NextButton[] = list.slice(0, 6).flatMap((u) => {
+          const group = `${u.to} · ${u.days} дн.`;
+          return [
+            { kind: 'act' as const, label: 'Напомнить', group, do: { type: 'fill' as const, text: `Напомни ${u.to} в чате ${u.chatId}: ` } },
+            { kind: 'act' as const, label: 'Открыть чат', group, do: { type: 'open' as const, href: `/chat/${u.chatId}` } },
+          ];
+        });
         return {
           text: text ? `Не ответили (${list.length}):\n${text}` : `Вопросов без ответа дольше ${days} дн. нет.`,
           sources: list.slice(0, 6).map((u) => ({ kind: 'chat' as const, id: u.chatId, title: u.chatKind === 'dm' ? `Личка: ${u.to}` : (u.chatTitle ?? 'Чат'), url: `${ctx.base}/chat/${u.chatId}` })),
+          buttons,
         };
       },
     },

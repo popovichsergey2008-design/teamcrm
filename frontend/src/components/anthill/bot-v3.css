@@ -143,6 +143,18 @@ button.bv-pilot-text:hover b { color: var(--accent); }
   .anthill-v3 .anthill-msg .anthill-feedback:has(.active, [aria-expanded="true"]) { opacity: 1; }
 }
 
+/* #5118 п. 3: действия прямо в ответе — ряд на строку: название, кнопки или «Принято · отменить» */
+.bv-acts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.bv-act-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.bv-act-title { flex: 1 1 220px; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv-act-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.bv-act-done { color: var(--ok); font-size: var(--fs-sm); font-weight: 600; }
+.bv-act-done .link-btn { font-weight: 400; }
+.bv-act-note { flex-basis: 100%; display: flex; gap: 6px; align-items: center; }
+.bv-act-note .input { flex: 1; min-width: 0; }
+/* #5118 п. 4: «Что агент сделал за неделю» */
+.bv-agent-week ul { margin: 6px 0 0; padding-left: 18px; }
+
 /* п. 8: строка ввода — «+», поле, микрофон, «Отправить» */
 .anthill-v3 .anthill-input .bv-plus { width: 34px; height: 34px; border-radius: 9px; }
 

@@ -291,6 +291,34 @@ export class AnthillRepository {
   }
 
   /**
+   * #5118 п. 4: что AI-агент сделал за 7 дней — из тех же журналов, что строка пользы под
+   * «AI-агентом» (ai_actions) и история подсказок секретаря (assistant_proposals).
+   */
+  async agentWeek(tenantId: string, userId: string) {
+    const r = await this.db.one<{ tasks: number; meeting_tasks: number; protocols: number; offered: number; done: number; dismissed: number }>(
+      `SELECT
+         (SELECT count(DISTINCT a.subject_id)::int FROM ai_actions a
+           WHERE a.tenant_id = $1 AND a.user_id = $2 AND a.kind = 'nl_task' AND a.subject_type = 'task' AND a.created_at > now() - interval '7 days') AS tasks,
+         (SELECT count(DISTINCT a.subject_id)::int FROM ai_actions a
+           WHERE a.tenant_id = $1 AND a.user_id = $2 AND a.kind = 'meeting_task' AND a.created_at > now() - interval '7 days') AS meeting_tasks,
+         (SELECT count(DISTINCT a.subject_id)::int FROM ai_actions a
+           WHERE a.tenant_id = $1 AND a.user_id = $2 AND a.kind = 'meeting_summary' AND a.created_at > now() - interval '7 days') AS protocols,
+         (SELECT count(*)::int FROM assistant_proposals p WHERE p.tenant_id = $1 AND p.user_id = $2 AND p.created_at > now() - interval '7 days') AS offered,
+         (SELECT count(*)::int FROM assistant_proposals p WHERE p.tenant_id = $1 AND p.user_id = $2 AND p.status = 'executed' AND p.resolved_at > now() - interval '7 days') AS done,
+         (SELECT count(*)::int FROM assistant_proposals p WHERE p.tenant_id = $1 AND p.user_id = $2 AND p.status = 'dismissed' AND p.resolved_at > now() - interval '7 days') AS dismissed`,
+      [tenantId, userId]);
+    const last = await this.db.many<{ title: string; resolved_action: string | null; resolved_at: Date }>(
+      `SELECT title, resolved_action, resolved_at FROM assistant_proposals
+        WHERE tenant_id = $1 AND user_id = $2 AND status = 'executed' AND resolved_at > now() - interval '7 days'
+        ORDER BY resolved_at DESC LIMIT 5`, [tenantId, userId]);
+    return {
+      tasks: r?.tasks ?? 0, meetingTasks: r?.meeting_tasks ?? 0, protocols: r?.protocols ?? 0,
+      offered: r?.offered ?? 0, done: r?.done ?? 0, dismissed: r?.dismissed ?? 0,
+      last: last.map((x) => ({ title: x.title, action: x.resolved_action, at: x.resolved_at })),
+    };
+  }
+
+  /**
    * #5117 п. 4: карточка подтверждения, на которую не ответили за 3 дня, уходит в историю
    * со статусом «не подтверждено» — а не висит в «Автопилотах» с прошедшим сроком.
    */

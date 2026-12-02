@@ -50,6 +50,7 @@ import { useEnterSend } from '../../hooks/useEnterSend';
 import { feedback } from '../../lib/feedback';
 import { listChatDrafts, readDraft, writeDraft } from '../../lib/chat-drafts';
 import { draftLabel, listDrafts, openDraft } from '../../lib/task-draft';
+import { decisionsApi } from '../../pages/focus/decisions-api';
 import { openSupport } from '../support/SupportDock';
 
 const CONTEXT_LABEL: Record<AnthillContext['type'], string> = {
@@ -385,6 +386,83 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
   };
   /** Заготовка в строку ввода: человек дописывает и отправляет сам. */
   const fillDraft = (t: string) => { setDraft(t); window.setTimeout(() => inputRef.current?.focus(), 0); };
+
+  /*
+    #5118 п. 3: действия прямо в ответе. Строка ответа (задача на проверке, сообщение,
+    подсказка агента) выполняется здесь же, без перехода на страницу; после выполнения
+    строка меняется на «Принято · отменить» на 10 секунд — тем же разбором решений, что
+    в «Фокусе дня», так что отмена возвращает задачу в прежний статус.
+  */
+  const [acted, setActed] = useState<Record<string, { text: string; undo?: () => Promise<void>; busy?: boolean }>>({});
+  const [note, setNote] = useState<{ key: string; msgId: string; b: Extract<AnthillButton, { kind: 'act' }> } | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const actKey = (msgId: string, group: string) => `${msgId}:${group}`;
+  const markActed = (key: string, text: string, undo?: () => Promise<void>) => {
+    setActed((a) => ({ ...a, [key]: { text, undo } }));
+    if (undo) window.setTimeout(() => setActed((a) => (a[key]?.undo === undo ? { ...a, [key]: { text: a[key].text } } : a)), 10_000);
+  };
+  const runAct = async (msgId: string, b: Extract<AnthillButton, { kind: 'act' }>, noteValue?: string) => {
+    const key = actKey(msgId, b.group);
+    const d = b.do;
+    if (d.type === 'open') { navigate(d.href); if (!fullscreen) onClose?.(); return; }
+    if (d.type === 'fill') { fillDraft(d.text); return; }
+    if (d.type === 'decide' && (d.action === 'return' || d.action === 'ask') && !noteValue) { setNote({ key, msgId, b }); setNoteText(''); return; }
+    setActed((a) => ({ ...a, [key]: { text: '…', busy: true } }));
+    try {
+      if (d.type === 'proposal') {
+        const r = await api.proposalAct(d.id, d.action);
+        markActed(key, r.text || 'Сделано');
+      } else if (d.type === 'decide') {
+        const r = await decisionsApi.decide({ key: d.key, action: d.action, note: noteValue ?? null });
+        const label = d.action === 'accept' ? 'Принято' : d.action === 'return' ? 'Возвращено' : 'Вопрос отправлен';
+        markActed(key, `${label}${r.notified ? ` · ${r.notified}` : ''}`, async () => {
+          await decisionsApi.undo(r.actionId);
+          setActed((a) => { const n = { ...a }; delete n[key]; return n; });
+        });
+      }
+      feedback('ai.completed');
+      setNote(null);
+    } catch (e) {
+      setActed((a) => { const n = { ...a }; delete n[key]; return n; });
+      showToast({ kind: 'info', title: 'Не получилось', body: e instanceof ApiError ? e.message : 'Попробуйте ещё раз' });
+    }
+  };
+  /** Ряды действий (#5118 п. 3): строка ответа + её кнопки; прочие кнопки — как раньше. */
+  const actRows = (m: AnthillMessage) => {
+    const acts = (m.buttons ?? []).filter((b): b is Extract<AnthillButton, { kind: 'act' }> => b.kind === 'act');
+    if (!acts.length) return null;
+    const groups = [...new Map(acts.map((b) => [b.group, acts.filter((x) => x.group === b.group)])).entries()];
+    return (
+      <div className="bv-acts">
+        {groups.map(([group, list]) => {
+          const key = actKey(m.id, group);
+          const done = acted[key];
+          return (
+            <div key={group} className="bv-act-row">
+              <span className="bv-act-title">{group}</span>
+              {done ? (
+                <span className="bv-act-done">
+                  {done.text}
+                  {done.undo && <> · <button type="button" className="link-btn" onClick={() => void done.undo?.()}>отменить</button></>}
+                </span>
+              ) : (
+                <span className="bv-act-btns">
+                  {list.map((b) => <button key={b.label} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void runAct(m.id, b)}>{b.label}</button>)}
+                </span>
+              )}
+              {note?.key === key && (
+                <form className="bv-act-note" onSubmit={(e) => { e.preventDefault(); if (noteText.trim().length >= 3) void runAct(note.msgId, note.b, noteText.trim()); }}>
+                  <input className="input" autoFocus value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder={note.b.do.type === 'decide' && note.b.do.action === 'ask' ? 'Вопрос исполнителю' : 'Что доработать'} aria-label="Комментарий" />
+                  <button type="submit" className="ui-btn ui-btn-primary ui-btn-sm" disabled={noteText.trim().length < 3}>Отправить</button>
+                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setNote(null)}>Отмена</button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
   /** Кнопка следующего шага (#4893, п. 4). Пишущее бот всё равно покажет карточкой. */
   const onNext = async (messageId: string, b: AnthillButton) => {
     if (b.kind === 'prompt') { void send(b.prompt); return; }
@@ -420,6 +498,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       }
       return;
     }
+    if (b.kind === 'act') { await runAct(messageId, b); return; }
     try {
       const blob = await api.authedBlob(`/api/anthill/messages/${messageId}/export.xlsx`);
       const url = URL.createObjectURL(blob);
@@ -745,9 +824,10 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
               </div>
             )}
 
-            {m.role === 'assistant' && !!m.buttons?.length && !m.action && (
+            {m.role === 'assistant' && !m.action && actRows(m)}
+            {m.role === 'assistant' && !!m.buttons?.some((b) => b.kind !== 'act') && !m.action && (
               <div className="anthill-next" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {m.buttons.map((b) => (
+                {m.buttons.filter((b) => b.kind !== 'act').map((b) => (
                   <button key={b.label} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void onNext(m.id, b)}>
                     {b.kind === 'download' && <Icon name="download" size={13} />}{b.label}
                   </button>

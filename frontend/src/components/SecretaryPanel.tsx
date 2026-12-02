@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Icon, IconName } from './Icon';
+import { writeDraft } from '../lib/chat-drafts';
 import { api } from '../lib/api';
 import { feedback } from '../lib/feedback';
 import { EmptyState } from './EmptyState';
@@ -81,6 +82,11 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
       <aside className="drawer pings-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
           <h3><Icon name="sparkles" size={18} /> AI-агент</h3>
+          {/* #5118 п. 4: один помощник — те же подсказки можно спросить у QEVO-бота */}
+          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" title="Открыть QEVO-бота с вопросом о подсказках агента"
+            onClick={() => { writeDraft('chat:anthill', 'Что ждёт меня?'); onClose(); window.setTimeout(() => window.dispatchEvent(new Event('teamcrm:open-bot')), 0); }}>
+            Спросить QEVO-бота об этом
+          </button>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>
         {/* #4724: чем агент отличается от QEVO Bot — первой строкой, текст заказчика дословно */}

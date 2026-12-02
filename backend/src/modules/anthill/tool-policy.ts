@@ -93,6 +93,7 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
 
   // #5118 волна 1: команды разделов
   waiting_for_me: READ,
+  my_day_card: READ,
   my_plan: READ,
   referral: READ,
   booking_link: READ,

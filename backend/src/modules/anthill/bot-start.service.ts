@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ProactiveService } from '../proactive/proactive.service';
 import { DecisionQueueService } from '../decision-queue/decision-queue.service';
 import { DbService } from '../../database/db.service';
 import { stageSql } from '../tasks/responsibility';
@@ -17,7 +18,11 @@ import { buildCards, Connections, inMonth, isStale, MatrixTask, MINUTES, quadran
 export class BotStartService {
   private readonly log = new Logger('BotStart');
 
-  constructor(private readonly db: DbService, private readonly briefs: BriefService, private readonly delivery: BotDelivery, private readonly queue: DecisionQueueService) {}
+  constructor(
+    private readonly db: DbService, private readonly briefs: BriefService, private readonly delivery: BotDelivery, private readonly queue: DecisionQueueService,
+    /** #5118 п. 4: подсказки агента — карточкой стартового экрана */
+    @Optional() private readonly proactive?: ProactiveService,
+  ) {}
 
   async connections(tenantId: string, userId: string): Promise<Connections> {
     const r = await this.db.one<{ mail: boolean; google: boolean; caldav: boolean; telegram: boolean }>(
@@ -70,7 +75,15 @@ export class BotStartService {
     let needReply = 0;
     try { needReply = classify(await this.briefs.digest(tenantId, userId)).needReply.length; }
     catch (e) { this.log.warn(`ждут ответа: ${(e as Error).message}`); }
+    let agent = 0; let agentFirst: string | null = null;
+    if (this.proactive) {
+      try {
+        const { items } = await this.proactive.list({ tenantId, userId, role: 'member' });
+        agent = items.length; agentFirst = items[0]?.title ?? null;
+      } catch (e) { this.log.warn(`подсказки агента: ${(e as Error).message}`); }
+    }
     return {
+      agent, agentFirst,
       meetings: q?.meetings ?? 0, noAgenda: q?.no_agenda ?? 0, firstNoAgenda: q?.first_no_agenda ?? null,
       // #4890, п. 13: то же число, что в Фокусе и в Пульсе
       decisions: await this.queue.count({ tenantId, userId }), needReply, reports: q?.reports ?? 0,

@@ -45,6 +45,8 @@ import { InvitesService } from '../team/invites.service';
 import { BookingService } from '../booking/booking.service';
 import { GuestLinksService } from '../media/guest-links.service';
 import { NavService } from './commands/nav.service';
+import { FocusDayService } from '../focus/focus-day.service';
+import { DbService } from '../../database/db.service';
 import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
 import { buildExtraTools } from './commands/extra-tools';
 
@@ -117,6 +119,7 @@ export class AnthillService {
     stickers: StickersService,
     private readonly nav: NavService,
     decisions: DecisionQueueService,
+    db: DbService,
     @Optional() sprints?: SprintsService,
     @Optional() sprintsAi?: SprintsAiService,
     @Optional() private readonly presence?: PresenceService,
@@ -125,11 +128,13 @@ export class AnthillService {
     @Optional() invites?: InvitesService,
     @Optional() booking?: BookingService,
     @Optional() guests?: GuestLinksService,
+    @Optional() focus?: FocusDayService,
   ) {
     this.tools = [
       ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi }),
-      // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение
-      ...buildExtraTools({ decisions, billing, account, invites, booking, guests }),
+      // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
+      // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
+      ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence }),
     ];
   }
 
@@ -293,8 +298,10 @@ export class AnthillService {
       await this.quick(tenantId, sessionId, session.title, userStored ? null : text, a.text, a.buttons, emit);
       return;
     }
+    // #5118 п. 3: ответ инструмента отдаётся как есть, без модели, — лимит вопросов не тратится
+    const direct = fast?.kind === 'tool' && !!this.tools.find((t) => t.name === fast.tool)?.direct;
     const spent = await this.repo.askedToday(tenantId, user.userId);
-    if (spent >= settings.limits.requestsPerDay) {
+    if (!direct && spent >= settings.limits.requestsPerDay) {
       throw AppException.conflict(`На сегодня исчерпан лимит вопросов к агенту (${settings.limits.requestsPerDay}). Лимит меняется в настройках агента.`);
     }
     if (deep) {
@@ -308,7 +315,7 @@ export class AnthillService {
 
     // в ленте — вопрос и имена файлов; содержимое вложений идёт модели контекстом ниже
     const named = attachments.map((a) => `📎 ${a.name}`).join('\n');
-    if (!userStored) await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: named ? `${text}\n${named}` : text });
+    if (!userStored) await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: named ? `${text}\n${named}` : text, model: direct ? 'rules' : null });
     if (!session.title) await this.repo.setTitle(String(session.id), text);
 
     const history = (await this.repo.messages(sessionId, settings.limits.contextMessages)).slice(0, -1)
@@ -377,6 +384,8 @@ export class AnthillService {
     */
     const used: { tool: string; params: Record<string, unknown> }[] = [];
     const findings: string[] = [];
+    // #5118 п. 3: кнопки к строкам ответа — от инструмента, у модели номеров нет
+    const toolButtons: NextButton[] = [];
     const waves = deep ? DEEP_WAVES : 1;
     const perWave = deep ? DEEP_CALLS : MAX_CALLS;
     let calls = plan.calls;
@@ -402,12 +411,33 @@ export class AnthillService {
         used.push({ tool: call.tool, params: call.params });
         findings.push(`[${call.tool}]\n${r.text}`);
         sources.push(...r.sources);
+        if (r.buttons?.length) toolButtons.push(...r.buttons);
         if (aborted()) return;
       }
       if (!deep || wave === waves - 1) break;
       emit({ type: 'status', text: 'Смотрю, чего не хватает…' });
       calls = await this.nextWave(tenantId, text, findings, used);
       if (aborted()) return;
+    }
+
+    /*
+      #5118 п. 2–3: команда раздела с direct-инструментом — ответ человеку как есть: быстро,
+      цифры те же, что на странице, кнопки действий у строк. Модель не вызывается.
+    */
+    if (fastDef?.direct && findings.length) {
+      const answer = findings.map((f) => f.replace(/^\[[^\]]+\]\n/, '')).join('\n\n');
+      const uniqD = dedupeSources(sources);
+      const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, citations: uniqD, tools: used, model: 'rules' });
+      emit({ type: 'delta', text: answer });
+      if (uniqD.length) emit({ type: 'sources', sources: uniqD });
+      const btns = [...toolButtons, ...nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null })].slice(0, 48);
+      if (btns.length) {
+        await this.repo.setMessageButtons(String(msg.id), btns).catch(() => undefined);
+        emit({ type: 'buttons', messageId: String(msg.id), buttons: btns });
+      }
+      emit({ type: 'done', messageId: String(msg.id) });
+      await this.repo.touch(sessionId);
+      return;
     }
 
     /*
@@ -449,8 +479,8 @@ export class AnthillService {
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, citations: cited, tools: used });
     emit({ type: 'sources', sources: cited });
-    // #4893, п. 4: ответ заканчивается кнопками действия, а не «скажите, что дальше»
-    const buttons = nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null });
+    // #4893, п. 4: ответ заканчивается кнопками действия, а не «скажите, что дальше»; #5118 п. 3 — сначала кнопки к строкам
+    const buttons = [...toolButtons, ...nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null })].slice(0, 48);
     if (buttons.length) {
       await this.repo.setMessageButtons(String(msg.id), buttons).catch(() => undefined);
       emit({ type: 'buttons', messageId: String(msg.id), buttons });
@@ -480,6 +510,11 @@ export class AnthillService {
     if (buttons.length) emit({ type: 'buttons', messageId: String(msg.id), buttons });
     emit({ type: 'done', messageId: String(msg.id) });
     await this.repo.touch(sessionId);
+  }
+
+  /** #5118 п. 4: «Что агент сделал за неделю» — блок в «Автопилотах» вместо отдельного журнала. */
+  agentWeek(tenantId: string, userId: string) {
+    return this.repo.agentWeek(tenantId, userId);
   }
 
   /** #5118 п. 2: действия в самом приложении — кнопкой или сразу. */

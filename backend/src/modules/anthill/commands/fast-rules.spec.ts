@@ -8,8 +8,9 @@ const tool = (text: string, role = 'owner'): { tool: string; params: Record<stri
 
 describe('команды разделов без планировщика (#5118 п. 2)', () => {
   it('таблица ТЗ: каждая фраза — свой инструмент', () => {
-    expect(tool('Мой день')).toEqual({ tool: 'my_day', params: { kind: 'morning' } });
-    expect(tool('Что сделать первым')?.tool).toBe('my_day');
+    expect(tool('Мой день')).toEqual({ tool: 'my_day_card', params: {} });
+    expect(tool('Что сделать первым')?.tool).toBe('my_day_card');
+    expect(tool('утренний брифинг')).toEqual({ tool: 'my_day', params: { kind: 'morning' } });
     expect(tool('Кто сейчас свободен')?.tool).toBe('team_status');
     expect(tool('Что ждёт меня')?.tool).toBe('waiting_for_me');
     expect(tool('Что на проверке')?.tool).toBe('waiting_for_me');
@@ -49,7 +50,7 @@ describe('команды разделов без планировщика (#5118
   });
 
   it('обращение к боту и «пожалуйста» не мешают', () => {
-    expect(tool('Бот, мой день, пожалуйста')?.tool).toBe('my_day');
+    expect(tool('Бот, мой день, пожалуйста')?.tool).toBe('my_day_card');
   });
 
   it('обычные вопросы — не команды, их планирует модель', () => {
