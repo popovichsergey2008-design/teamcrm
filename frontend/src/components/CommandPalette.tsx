@@ -60,7 +60,7 @@ const SECTIONS: { title: string; icon: IconName; route: Route; roles?: string[] 
   { title: 'Задачи: мои по всем проектам', icon: 'check-circle', route: { section: 'tasks' } },
   { title: 'Задачи: все задачи компании', icon: 'building', route: { section: 'tasks', view: 'all' } },
   { title: 'Задачи: что я поручил', icon: 'send', route: { section: 'tasks', view: 'delegated' } },
-  { title: 'Проекты и Задачи', icon: 'board', route: { section: 'projects' } },
+  { title: 'Проекты, спринты и задачи', icon: 'board', route: { section: 'projects' } },
   { title: 'Чаты и встречи', icon: 'chat', route: { section: 'chat' } },
   // Спросить ИИ — такой же пункт, как раздел: помощник живёт в чатах, а не в модалке.
   { title: 'Спросить ИИ — QEVO-бот', icon: 'robot', route: { section: 'chat', chatId: 'anthill' } },

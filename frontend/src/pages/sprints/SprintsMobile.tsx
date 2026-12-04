@@ -37,7 +37,7 @@ export function SprintsMobile() {
     return (
       <div className="spr-card" style={{ margin: 12 }}>
         <b>Спринты ещё не включены</b>
-        <p className="dim">Спринты включаются на компьютере: «Проекты и Задачи» → «Спринты».</p>
+        <p className="dim">Спринты включаются на компьютере: «Проекты, спринты и задачи» → «Спринты».</p>
       </div>
     );
   }

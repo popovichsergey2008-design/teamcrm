@@ -153,7 +153,7 @@ export function parsePath(pathname: string): Route {
       return seg[1] ? { section, view: seg[1] } : { section };
     case 'projects': {
       if (!seg[1]) return { section };
-      // #5079/#5078: «Проекты и Задачи → Спринты» и «Scrum» (полный режим)
+      // #5079/#5078: «Проекты, спринты и задачи → Спринты» и «Scrum» (полный режим)
       if (seg[1] === 'sprints' || seg[1] === 'scrum') return { section, view: seg[1] };
       // `/check` — отчёт «было/стало» задачи (#4657): ссылка из уведомления и «Поделиться»
       return seg[2] === 'task' && seg[3]

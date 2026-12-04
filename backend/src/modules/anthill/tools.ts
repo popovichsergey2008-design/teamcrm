@@ -157,7 +157,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     if (!sprints) throw new Error('Спринты недоступны');
     const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
     const list = (await sprints.spaces(v, 'full')).spaces;
-    if (!list.length) throw new Error('Спринты ещё нигде не включены: «Проекты и Задачи» → «Спринты» → «Включить спринты для проекта»');
+    if (!list.length) throw new Error('Спринты ещё нигде не включены: «Проекты, спринты и задачи» → «Спринты» → «Включить спринты для проекта»');
     const h = projectHint.toLowerCase();
     const sp = (h && list.find((s) => s.title.toLowerCase().includes(h))) || list[0];
     const cur = await sprints.currentSprint(await sprints.space(v, sp.id));

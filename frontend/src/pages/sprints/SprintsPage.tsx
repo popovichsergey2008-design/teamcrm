@@ -21,7 +21,7 @@ const readMem = (full: boolean): { space?: string; tab?: Tab } => { try { return
 const writeMem = (full: boolean, m: { space?: string; tab?: Tab }) => { try { localStorage.setItem(memKey(full), JSON.stringify({ ...readMem(full), ...m })); } catch { /* только до перезагрузки */ } };
 
 /**
- * Страница «Проекты и Задачи → Спринты» (#5079) и «Scrum» (#5078, полный режим: шапка
+ * Страница «Проекты, спринты и задачи → Спринты» (#5079) и «Scrum» (#5078, полный режим: шапка
  * «Scrum», команды из нескольких проектов и проекты со Scrum). Шапка: проект, спринт,
  * «сделано N из M · осталось K дней», «Новый спринт», ⚙ и «+ Задача» (сразу в спринт).
  * Под шапкой три вкладки. Последний проект и вкладка запоминаются.
@@ -122,7 +122,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
     : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги. Scrum (оценки, роли, стендап) включается в ⚙</div>;
   const crumbs = (
     <div className="spr-crumbs">
-      <button type="button" onClick={() => navigate({ section: 'projects' })}>Проекты и Задачи</button> / {title}
+      <button type="button" onClick={() => navigate({ section: 'projects' })}>Проекты, спринты и задачи</button> / {title}
     </div>
   );
 

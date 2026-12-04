@@ -16,7 +16,7 @@ const GROUPS: { title: string; items: { section: string; label: string; icon: Ic
   {
     title: 'Рабочий день', items: [
       { section: 'focus', label: 'Фокус дня', icon: 'target' },
-      { section: 'projects', label: 'Проекты и задачи', icon: 'board' },
+      { section: 'projects', label: 'Проекты, спринты и задачи', icon: 'board' },
       { section: 'chat', label: 'Чаты и созвоны', icon: 'chat' },
       { section: 'fav', label: 'Избранное', icon: 'star' },
       { section: 'calendar', label: 'Календарь', icon: 'calendar' },
@@ -148,7 +148,7 @@ export function NavSettingsPanel({ onClose }: { onClose: () => void }) {
             <p className="dim">Начальный экран для этого аккаунта.</p>
             {([
               ['focus_session', 'Продолжить активный Фокус', 'Если сессия есть — вернуться к задаче; иначе открыть выбранный экран'],
-              ['project', 'Избранный проект', projectFavs.length ? 'Проекты и задачи → доска выбранного проекта' : 'Сначала добавьте проект в избранное звёздочкой'],
+              ['project', 'Избранный проект', projectFavs.length ? 'Проекты, спринты и задачи → доска выбранного проекта' : 'Сначала добавьте проект в избранное звёздочкой'],
               ['home', `${label(home)}`, 'Главная страница из меню'],
             ] as const).map(([v, title, hint]) => (
               <label key={v} className={`ns-radio${startup === v ? ' is-on' : ''}`}>

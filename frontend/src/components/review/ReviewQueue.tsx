@@ -228,7 +228,7 @@ export function ReviewQueue({ onClose, onOpenTask, projectId, projectName, embed
       <div className="rq">
         <header className="rq-head">
           <div>
-            <div className="dim">Проекты и задачи{projectName ? ` / ${projectName}` : ''} / Решения</div>
+            <div className="dim">Проекты, спринты и задачи{projectName ? ` / ${projectName}` : ''} / Решения</div>
             <h2>Проверка результата</h2>
           </div>
           <span className="rq-head-acts">
