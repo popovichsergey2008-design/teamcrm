@@ -10,16 +10,11 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { bestTime } from './best-time';
 import { CalendarPlusRepository, ProposalRow } from './calendar-plus.repository';
 import { CalendarPlusService } from './calendar-plus.service';
-import { durationAnywhere, pickTopic } from './phrase-rules';
+import { durationAnywhere, isMeetingCommand, MEETING_INTENT, pickTopic } from './phrase-rules';
+
+export { isMeetingCommand, MEETING_INTENT };
 
 const DAY = 86_400_000;
-const LETTER = '[а-яa-z0-9]';
-/** Фразы «пора встретиться»: «давайте созвонимся», «встретимся завтра», «го в зум». */
-export const MEETING_INTENT = new RegExp(
-  `(?<!${LETTER})(?:созвонимся|созвониться|созвонимся|созвонитесь|созвон(?:ик)?\\s+(?:завтра|сегодня|в\\s|на\\s)|давайте\\s+(?:созвон|встрет|обсудим\\s+голосом|созвонимся)|давай\\s+(?:созвон|встрет)|встретимся|встретиться|назначим\\s+(?:встречу|созвон)|го\\s+(?:в\\s+)?(?:созвон|звонок|зум|zoom))(?!${LETTER})`,
-  'i',
-);
-export const isMeetingCommand = (t: string) => /^\s*\/(?:встреча|meet|meeting)(?:\s|$)/i.test(t);
 
 const AGENDA_SYSTEM = [
   'По переписке ниже сформулируй тему встречи в 2–5 словах (например «доступы к CRM»)',

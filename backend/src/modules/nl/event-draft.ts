@@ -169,7 +169,8 @@ export function pickDay(text: string, now: Date): Date | null {
  */
 export function pickTime(text: string): { hour: number; minute: number } | null {
   const t = norm(text);
-  const m = word('(?:в|к)\\s+(\\d{1,2})(?:[:.\\s](\\d{2}))?\\s*(?:час|часа|часов)?\\s*(утра|дня|вечера|ночи)?').exec(t)
+  // #5124: «в 9-30» — минуты и через дефис, так пишут с телефона
+  const m = word('(?:в|к)\\s+(\\d{1,2})(?:[:.\\-\\s](\\d{2}))?\\s*(?:час|часа|часов)?\\s*(утра|дня|вечера|ночи)?').exec(t)
     ?? word('(?<!на\\s)(\\d{1,2})(?:[:.](\\d{2}))?\\s*(?:час|часа|часов)\\s*(утра|дня|вечера|ночи)?').exec(t);
   if (!m) return null;
   let hour = Number(m[1]);

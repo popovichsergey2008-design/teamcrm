@@ -1,6 +1,7 @@
 import { bestTime, chainWith, dayBar, Person, zoneLabel } from './best-time';
 import { bufferChanges, candidates, Meeting, weekInsight } from './assistant-rules';
-import { durationAnywhere, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
+import { durationAnywhere, MEETING_INTENT, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
+import { numeralsToDigits, pickTime } from '../nl/event-draft';
 import { zonedToUtc } from '../calendar/find-time';
 
 const MSK = 'Europe/Moscow';
@@ -139,5 +140,27 @@ describe('#4892 п. 3: событие одной фразой — тестовы
     expect(pickRepeat('каждый вторник в 10')).toBe('weekly');
     expect(durationAnywhere('созвон, 30 мин')).toBe(30);
     expect(pickTopic('созвон с Глебом про CRM, 30 мин')).toBe('CRM');
+  });
+});
+
+describe('#5124: встреча из чата, когда день и время названы ДО слова «созвон»', () => {
+  const yes = [
+    'прочитай всё и завтра в 9-30 по мск созвон предварительно обсудим, чтобы без запинок',
+    'Глеб, завтра в 9.30 созвон, мит в 10 по Москве',
+    'сегодня в 15:00 зум по сайту',
+    'давайте созвонимся',
+    'созвон завтра в 11',
+  ];
+  const no = [
+    'вчера был созвон, итоги в задаче',
+    'завтра жду звонок клиента',
+    'срок 02.12, созвона не нужно',
+    'завтра выкладываем статью',
+  ];
+  it.each(yes)('ловит: %s', (t) => expect(MEETING_INTENT.test(t)).toBe(true));
+  it.each(no)('не трогает: %s', (t) => expect(MEETING_INTENT.test(t)).toBe(false));
+  it('время «9-30» через дефис читается как 9:30', () => {
+    expect(pickTime(numeralsToDigits('завтра в 9-30 по мск созвон'))).toEqual({ hour: 9, minute: 30 });
+    expect(pickTime(numeralsToDigits('завтра в 9.30 созвон'))).toEqual({ hour: 9, minute: 30 });
   });
 });
