@@ -32,6 +32,9 @@ export interface User {
     order?: string[]; hidden?: string[]; home?: string;
     chatBar?: { expanded?: boolean; width?: number };
     /** Секции списка чатов: порядок и свёрнутые (ТЗ-5, раздел 38). */
+    /** #5166: язык человека и перевод переписки коллег на него. */
+    lang?: string;
+    translateChats?: boolean;
     chatSections?: { order?: string[]; collapsed?: string[] };
     /** QEVO Bot: собирать ли память самому (ТЗ-6, разд. 21). */
     anthill?: { memoryAuto?: boolean };

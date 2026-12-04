@@ -116,6 +116,11 @@ export class ChatsService {
   }
 
   /** Доступ к чату + сам чат. Единая точка проверки для всех операций. */
+  /** #5166: та же проверка участия — для перевода сообщений (отдельный сервис). */
+  assertAccess(tenantId: string, chatId: string, user: { userId: string; role: string }): Promise<ChatRow> {
+    return this.access(tenantId, chatId, user);
+  }
+
   private async access(tenantId: string, chatId: string, user: { userId: string; role: string }): Promise<ChatRow> {
     if (user.role === 'client') throw AppException.forbidden('Чаты команды недоступны');
     const chat = await this.repo.get(tenantId, chatId);

@@ -8,6 +8,7 @@ import { AuthUser } from '../../common/auth/jwt.types';
 import { AppException } from '../../common/http/app-exception';
 import { ChatsService } from './chats.service';
 import { ChatTaskDraftService } from './chat-task-draft.service';
+import { ChatTranslateService } from './chat-translate.service';
 
 class OpenDmDto {
   @IsString() userId!: string;
@@ -43,6 +44,11 @@ class RemindDto {
 }
 class ReactionDto {
   @IsString() @MaxLength(16) emoji!: string;
+}
+/** #5166: какие сообщения перевести и на какой язык. */
+class TranslateDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(40) @IsString({ each: true }) ids!: string[];
+  @IsString() @MaxLength(8) lang!: string;
 }
 class ForwardDto {
   @IsString() @MaxLength(32) toChatId!: string;
@@ -141,6 +147,7 @@ export class ChatsController {
     private readonly chats: ChatsService,
     /** Задача из сообщения: разбор, уточнение в чате, предпросмотр и создание. */
     private readonly drafts: ChatTaskDraftService,
+    private readonly translator: ChatTranslateService,
   ) {}
 
   @Get()
@@ -378,6 +385,12 @@ export class ChatsController {
   @Post(':id/messages/:mid/reactions')
   react(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('mid') mid: string, @Body() dto: ReactionDto) {
     return this.chats.react(u.tenantId, id, u, mid, dto.emoji);
+  }
+
+  /** #5166: сообщения коллег на языке читателя — перевод нейросетью с запоминанием. */
+  @Post(':id/messages/translations')
+  translate(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: TranslateDto) {
+    return this.translator.translate(u.tenantId, id, u, dto.ids, dto.lang);
   }
 
   /**

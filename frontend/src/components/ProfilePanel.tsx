@@ -25,6 +25,7 @@ import { lazyComponent } from '../lib/lazy';
 import { InboxPrefs } from './InboxPrefs';
 import { NotifyChannels } from './NotifyChannels';
 import { DateInput } from './DateInput';
+import { LANG_OPTIONS } from '../lib/lang';
 // второй фактор открывают редко — его код (и генератор QR) грузится по первому показу
 const MfaSettings = lazyComponent(() => import('./auth/MfaSettings').then((m) => m.default));
 const ReviewForm = lazyComponent(() => import('./feedback/ReviewForm').then((m) => m.ReviewForm));
@@ -83,7 +84,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
     и оставалось навсегда. Поле показываем владельцу — им становится тот, кто создал
     пространство; остальные видят название в панели и менять его не должны.
   */
-  const { user, organizations, renameOrg, setOrgLogo } = useAuth();
+  const { user, organizations, renameOrg, setOrgLogo, reloadUser } = useAuth();
   const isOwner = user?.role === 'owner';
   const currentOrgName = organizations.find((o) => o.tenantId === user?.tenantId)?.name ?? '';
   const [orgName, setOrgName] = useState('');
@@ -138,6 +139,14 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
 
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500); };
   const loadMe = () => api.me().then((m) => { setMe(m); onAvatar(m.avatarUrl); });
+  // #5166: язык человека и перевод переписки — отдельная настройка, применяется сразу
+  const saveLang = async (patch: { lang?: string; translateChats?: boolean }) => {
+    try {
+      const r = await api.saveUiPrefs(patch as Record<string, unknown>);
+      setMe((cur: any) => ({ ...cur, uiPrefs: r.uiPrefs }));
+      await reloadUser();
+    } catch (e) { flash(e instanceof ApiError ? e.message : 'Не сохранилось'); }
+  };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadMe(); }, []);
   useEffect(() => { api.notificationPrefs().then(setMailPrefs).catch(() => undefined); }, []);
@@ -332,6 +341,22 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 onChange={(e) => setMe({ ...me, birthDate: e.target.value })}
                 title="Показывается коллегам в разделе «Новости» — днём и месяцем, без года"
               />
+            </div>
+            {/* #5166: сообщения коллег на другом языке — переводом, оригинал по нажатию */}
+            <div className="field">
+              <label>Мой язык</label>
+              <OptionSelect className="input" value={String(me.uiPrefs?.lang ?? 'ru')} onChange={(e) => void saveLang({ lang: e.target.value })}>
+                {LANG_OPTIONS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </OptionSelect>
+              <label className="notify-row" style={{ cursor: 'pointer', marginTop: 6 }}>
+                <input type="checkbox" checked={!!me.uiPrefs?.translateChats} onChange={(e) => void saveLang({ translateChats: e.target.checked })} />
+                <span>
+                  Переводить сообщения коллег на мой язык
+                  <span className="dim" style={{ display: 'block', fontSize: 12 }}>
+                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. Нужна нейросеть компании (Настройки → Интеграции → ИИ).
+                  </span>
+                </span>
+              </label>
             </div>
             <div className="field">
               <label>Часовой пояс</label>

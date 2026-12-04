@@ -12,6 +12,7 @@ import { ScheduledRepository } from './scheduled.repository';
 import { ScheduledMessagesScheduler } from './scheduled.scheduler';
 import { ChatTaskDraftService } from './chat-task-draft.service';
 import { ChatTaskDraftRepository } from './chat-task-draft.repository';
+import { ChatTranslateService } from './chat-translate.service';
 import { AiModule } from '../ai/ai.module';
 
 /**
@@ -28,6 +29,7 @@ import { AiModule } from '../ai/ai.module';
     ChatsService, ChatsRepository, RemindersScheduler, ChatsAiService, CustomResponsesService,
     ScheduledRepository, ScheduledMessagesScheduler,
     ChatTaskDraftService, ChatTaskDraftRepository,
+    ChatTranslateService,
   ],
   /*
     ChatsRepository наружу нужен разбору переписки (ТЗ-12): бот пишет вопрос в чат.

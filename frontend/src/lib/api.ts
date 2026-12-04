@@ -1241,7 +1241,7 @@ export const api = {
   /** Настройки интерфейса сливаются на сервере: присылайте только свой кусок. */
   /** #4779: задача из демо на сайте — в новый проект после регистрации. */
   starterDemoTask: (title: string) => request<{ projectId: string | null; taskId: string | null }>('POST', '/onboarding/starter/demo-task', { title }),
-  saveUiPrefs: (prefs: { setupNames?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[] }; welcome?: { done?: boolean; bot?: unknown; care?: boolean }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
+  saveUiPrefs: (prefs: { setupNames?: boolean; lang?: string; translateChats?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[] }; welcome?: { done?: boolean; bot?: unknown; care?: boolean }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
     request<{ uiPrefs: any }>('PUT', '/me/ui-prefs', { prefs }),
   /** Присутствие людей компании — для Chat Bar: в сети, когда видели, что о себе поставили. */
   presence: () => request<{ userId: string; online: boolean; lastSeenAt: string | null; status: 'busy' | 'away' | null }[]>('GET', '/presence'),
@@ -2551,6 +2551,9 @@ export const api = {
   /** Реакция на сообщение чата — переключатель: повторное нажатие снимает свою. */
   reactToChatMessage: (chatId: string, messageId: string, emoji: string) =>
     request<{ ok: true }>('POST', `/chats/${chatId}/messages/${messageId}/reactions`, { emoji }),
+  /** #5166: перевод сообщений на язык читателя (нейросеть компании, с запоминанием). */
+  translateMessages: (chatId: string, ids: string[], lang: string) =>
+    request<{ translations: Record<string, { text: string; from: string }> }>('POST', `/chats/${chatId}/messages/translations`, { ids, lang }),
   /** Закрепить сообщение в шапке чата или снять закрепление. */
   pinChatMessage: (chatId: string, messageId: string, pinned: boolean) =>
     request<{ pinned: boolean }>('POST', `/chats/${chatId}/messages/${messageId}/pin`, { pinned }),
