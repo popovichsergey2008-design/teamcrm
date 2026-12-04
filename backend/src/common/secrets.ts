@@ -238,9 +238,19 @@ export function detectSecrets(text: string | null | undefined): SecretSpan[] {
   }
 
   // 5. «Пароль: …», «пароль от dev-сайта — …», «токен = …».
+  /*
+    #5168: «…zoom.us/j/8781…?pwd=YQs1vd…» — это параметр ссылки на встречу, а не пароль:
+    код входа в созвон и так лежит в самой ссылке, прятать его — ломать ссылку. Подписи
+    (pwd=, pass=, token=) внутри адреса не считаем; переменные окружения вида PWD=… и
+    пары «логин/пароль» это правило не трогает — они не внутри http(s)-адреса.
+  */
+  const urlSpans: [number, number][] = [];
+  for (const m of s.matchAll(/https?:\/\/[^\s<>"'()]+/gi)) urlSpans.push([m.index!, m.index! + m[0].length]);
+  const insideUrl = (at: number) => urlSpans.some(([a, b]) => at > a && at < b);
   const labeled = (label: string, ok: (v: string) => boolean, kind: SecretKind) => {
     const re = new RegExp(`${NB}${label}${QUALIFIER}${SEP}${VALUE}`, 'giu');
     for (const m of s.matchAll(re)) {
+      if (insideUrl(m.index!)) continue;
       const quoted = m[1] ?? m[2] ?? m[3] ?? m[4];
       const raw = quoted ?? m[5];
       const v = quoted ?? trimTail(raw);

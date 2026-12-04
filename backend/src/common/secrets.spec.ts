@@ -183,3 +183,15 @@ describe('детектор секретов (#4902, п. 13)', () => {
     expect(maskSecrets('ок')).toBe('ок');
   });
 });
+
+describe('#5168: параметры ссылок на встречи — не пароли', () => {
+  it('код входа в zoom внутри ссылки не прячется, обе ссылки остаются целыми', () => {
+    const text = 'Созвон: https://us06web.zoom.us/j/87810381042?pwd=YQs1vd3a9QZAjFO8KJIUCRZRSwIGLz.1 и запасной https://us06web.zoom.us/j/84024493510?pwd=AbC1dEf2GhI3jKl4MnO5.1';
+    expect(detectSecrets(text)).toEqual([]);
+    expect(maskSecrets(text)).toBe(text);
+  });
+  it('а pwd= вне ссылки — по-прежнему пароль', () => {
+    expect(maskSecrets('pwd=Tr0ub4dor&3')).not.toContain('Tr0ub4dor&3');
+    expect(maskSecrets('зайди на https://dev.qevo.one/, пароль: Dev2026qevo')).not.toContain('Dev2026qevo');
+  });
+});
