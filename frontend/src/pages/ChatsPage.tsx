@@ -37,6 +37,7 @@ import { humanSize, isAnonymousClipboardName, isImageName, screenshotName } from
 import { remindLabel, remindOptions } from '../lib/remind-times';
 import { MentionField } from '../components/MentionField';
 import { MessageText } from '../components/MessageText';
+import { LANG_FROM, needsTranslation } from '../lib/lang';
 import { linkMenuItems, linkUnder, longPressProps, MenuAt, MessageMenu } from '../components/MessageMenu';
 import { useDismiss } from '../hooks/useDismiss';
 import { selectionIn } from '../lib/selection';
@@ -665,6 +666,46 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     return () => window.clearTimeout(t);
   }, [editing]);
   const [editText, setEditText] = useState('');
+  /*
+    #5166: сообщения коллег на моём языке. Язык и переключатель — в профиле (uiPrefs.lang,
+    uiPrefs.translateChats). Просим перевод только для чужого по письму языка и только раз
+    на сообщение; сервер запоминает перевод. Оригинал — по нажатию под сообщением.
+  */
+  const myLang = String(user?.uiPrefs?.lang ?? 'ru');
+  const translateOn = !!user?.uiPrefs?.translateChats;
+  const [translations, setTranslations] = useState<Record<string, { text: string; from: string }>>({});
+  const [showOriginal, setShowOriginal] = useState<Set<string>>(() => new Set());
+  const askedTranslate = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!translateOn || !activeId) return;
+    const all = [...messages, ...(thread?.messages ?? [])];
+    const ids = all
+      .filter((m) => m.body && !m.is_ai && String(m.author_id ?? '') !== String(user?.id ?? '') && !translations[String(m.id)]
+        && !askedTranslate.current.has(String(m.id)) && needsTranslation(m.body, myLang))
+      .map((m) => String(m.id)).slice(0, 40);
+    if (!ids.length) return;
+    ids.forEach((id) => askedTranslate.current.add(id));
+    const chatId = activeId;
+    api.translateMessages(chatId, ids, myLang)
+      .then((r) => { if (activeIdRef.current === chatId) setTranslations((prev) => ({ ...prev, ...r.translations })); })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, thread, translateOn, activeId, myLang]);
+  const translated = (m: Message) => (translateOn && translations[String(m.id)] && !showOriginal.has(String(m.id)) ? translations[String(m.id)] : null);
+  const translateNote = (m: Message) => {
+    const t = translations[String(m.id)];
+    if (!translateOn || !t) return null;
+    const orig = showOriginal.has(String(m.id));
+    return (
+      <button
+        type="button"
+        className="chat-translate-toggle"
+        onClick={() => setShowOriginal((cur) => { const n = new Set(cur); if (orig) n.delete(String(m.id)); else n.add(String(m.id)); return n; })}
+      >
+        {orig ? 'показать перевод' : `перевод с ${LANG_FROM[t.from] ?? t.from} · оригинал`}
+      </button>
+    );
+  };
   /**
    * Прокрутили ленту — меню осталось бы висеть над чужой репликой: закрываем.
    *
@@ -1609,7 +1650,9 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
         found.mine ? (found.count -= 1) : (found.count += 1);
         found.mine = !found.mine;
       } else next.push({ emoji, count: 1, mine: true });
-      return { ...m, reactions: next.filter((r) => r.count > 0) };
+      // #5167: не больше трёх эмодзи — новые вытесняют старые (сервер делает то же, порядок — по появлению)
+      const alive = next.filter((r) => r.count > 0);
+      return { ...m, reactions: alive.length > 3 ? alive.slice(alive.length - 3) : alive };
     });
     setMessages(patch);
     setThread((prev) => (prev ? { ...prev, messages: patch(prev.messages) } : prev));
@@ -3356,12 +3399,14 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                             разбор тот же, что в карточке задачи. */}
                         {m.body && editing !== String(m.id) && (
                           <MessageText
-                            text={m.body}
+                            text={translated(m)?.text ?? m.body}
                             className="chat-body"
                             mark={quoteMark?.id === String(m.id) ? quoteMark.text : null}
-                            secrets={m}
+                            // перевод делался по тексту с уже спрятанными секретами — отрезки оригинала к нему не подходят
+                            secrets={translated(m) ? undefined : m}
                           />
                         )}
+                        {editing !== String(m.id) && translateNote(m)}
                         {m.body && editing !== String(m.id) && (
                           <Suspense fallback={null}><LinkCards
                             text={m.body} messageId={String(m.id)} hidden={!!m.cards_hidden} mine={String(m.author_id) === String(user?.id)}
@@ -4018,7 +4063,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                   >
                     <div className="chat-author">{m.author_name}</div>
                     {/* Ссылки кликаются и здесь: ветка — такая же переписка. */}
-                    {m.body && editing !== String(m.id) && <MessageText text={m.body} className="chat-body" secrets={m} />}
+                    {m.body && editing !== String(m.id) && <MessageText text={translated(m)?.text ?? m.body} className="chat-body" secrets={translated(m) ? undefined : m} />}
+                    {editing !== String(m.id) && translateNote(m)}
                     {/* #4902 п. 7–8: и в ветке — поручения и ответ из контекста */}
                     {m.body && editing !== String(m.id) && (
                       <Suspense fallback={null}><MessageActions

@@ -256,6 +256,13 @@ export class TaskCardRepository {
        VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
       [tenantId, commentId, userId, emoji],
     );
+    // #5167: то же правило, что в чате, — не больше трёх эмодзи, новые вытесняют старые
+    await this.db.query(
+      `DELETE FROM task_comment_reactions WHERE tenant_id = $1 AND comment_id = $2 AND emoji IN (
+         SELECT emoji FROM task_comment_reactions WHERE tenant_id = $1 AND comment_id = $2
+          GROUP BY emoji ORDER BY min(created_at) DESC, emoji OFFSET 3)`,
+      [tenantId, commentId],
+    );
   }
 
   async addChecklistItem(tenantId: string, taskId: string, text: string) {

@@ -3,6 +3,9 @@ import { DbService } from '../../database/db.service';
 import { activeOverdueSql } from '../tasks/responsibility';
 import { maskSecrets, matchesOutsideSecrets, withSecretSpans } from '../../common/secrets';
 
+/** #5167: сколько разных эмодзи живёт у одного сообщения. */
+export const MAX_REACTIONS = 3;
+
 export interface ChatRow {
   id: string; tenant_id: string; kind: string; title: string | null;
   is_private?: boolean; description?: string | null;
@@ -549,6 +552,21 @@ export class ChatsRepository {
       `INSERT INTO chat_message_reactions (message_id, user_id, tenant_id, emoji) VALUES ($1,$2,$3,$4)
        ON CONFLICT DO NOTHING`,
       [messageId, userId, tenantId, emoji],
+    );
+    await this.trimReactions(messageId);
+  }
+
+  /**
+   * #5167: у сообщения не больше трёх разных эмодзи — новые вытесняют самые старые.
+   * «Старый» эмодзи — тот, чей первый голос появился раньше; снимается вместе со всеми
+   * его голосами, иначе лента зарастает рядами одинаковых реакций по одному голосу.
+   */
+  private async trimReactions(messageId: string): Promise<void> {
+    await this.db.query(
+      `DELETE FROM chat_message_reactions WHERE message_id = $1 AND emoji IN (
+         SELECT emoji FROM chat_message_reactions WHERE message_id = $1
+          GROUP BY emoji ORDER BY min(created_at) DESC, emoji OFFSET $2)`,
+      [messageId, MAX_REACTIONS],
     );
   }
 
