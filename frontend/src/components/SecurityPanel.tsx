@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { EmptyState } from './EmptyState';
-import { api, ApiError, SecurityMember, SecurityPolicy } from '../lib/api';
+import { api, ApiError, ApiTokenRow, SecurityMember, SecurityPolicy } from '../lib/api';
 import { PERMISSION_GROUPS, permissionTitle } from '../lib/permissions';
 import { useEscape } from '../hooks/useEscape';
 import { roleLabel } from '../lib/labels';
 import { OptionSelect } from './ui/option-select';
 
-type Tab = 'people' | 'policy' | 'audit' | 'reveals';
+type Tab = 'people' | 'policy' | 'audit' | 'reveals' | 'api';
 
 /**
  * Центр безопасности (ТЗ «Централизованная система безопасности»).
@@ -47,6 +47,34 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
   const [perms, setPerms] = useState<Record<string, { allowed: boolean }>>({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // #5127: ключи доступа по API — для внешних помощников (Claude руководителя обучает бота)
+  const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
+  const [tokenName, setTokenName] = useState('');
+  const [freshToken, setFreshToken] = useState<{ name: string; token: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const loadTokens = () => { api.apiTokens().then((r) => setTokens(r.items)).catch(() => undefined); };
+  useEffect(() => { if (tab === 'api') loadTokens(); }, [tab]);
+  const createToken = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await api.createApiToken(tokenName.trim());
+      setFreshToken({ name: r.name, token: r.token });
+      setTokenName('');
+      setCopied(false);
+      loadTokens();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Ключ не выдан'); }
+    finally { setBusy(false); }
+  };
+  const revokeToken = async (id: string) => {
+    if (!window.confirm('Отозвать ключ? Помощник, который им пользуется, сразу потеряет доступ.')) return;
+    try { await api.revokeApiToken(id); loadTokens(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Ключ не отозван'); }
+  };
+  const copyToken = async () => {
+    if (!freshToken) return;
+    try { await navigator.clipboard.writeText(freshToken.token); setCopied(true); } catch { setCopied(false); }
+  };
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '');
 
   const loadPeople = () => {
     api.securityRoles()
@@ -110,7 +138,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="tabs">
-          {([['people', 'Люди и права'], ['policy', 'Правила компании'], ['audit', 'Журнал'], ['reveals', 'Просмотры контактов']] as [Tab, string][])
+          {([['people', 'Люди и права'], ['policy', 'Правила компании'], ['audit', 'Журнал'], ['reveals', 'Просмотры контактов'], ['api', 'Доступ по API']] as [Tab, string][])
             .map(([key, label]) => (
               <button key={key} className={`tab${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>{label}</button>
             ))}
@@ -163,6 +191,54 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
             ))}
+          </div>
+        )}
+
+        {tab === 'api' && (
+          <div className="sec-policy">
+            <div className="drawer-section">
+              <div className="drawer-section-title">Ключи доступа по API</div>
+              <p className="dim">
+                Для внешних помощников — например, Claude у руководителя, который обучает QEVO-бота.
+                Ключ действует от вашего имени и открывает только бота (навыки, память, быстрые ответы,
+                автопилоты, вопросы), знания и Инфоцентр проектов, а также чтение задач, проектов и команды.
+                Оплата, права, безопасность и удаление данных ключу закрыты. Ключ показывается один раз.
+              </p>
+              <div className="field">
+                <label>Название ключа</label>
+                <input className="input" value={tokenName} onChange={(e) => setTokenName(e.target.value)} placeholder="Например: Claude Бориса" maxLength={120} />
+              </div>
+              <div>
+                <button className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy || tokenName.trim().length < 2} onClick={() => void createToken()}>Выдать ключ</button>
+              </div>
+              {freshToken && (
+                <div className="sec-group">
+                  <div><b>Ключ «{freshToken.name}»</b> — скопируйте сейчас, больше он не покажется:</div>
+                  <code style={{ display: 'block', wordBreak: 'break-all', padding: '6px 0' }}>{freshToken.token}</code>
+                  <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void copyToken()}>{copied ? 'Скопировано' : 'Скопировать'}</button>
+                  <p className="dim">
+                    Как пользоваться: к запросам на https://app.qevo.one/api/… добавить заголовок
+                    {' '}<code>Authorization: Bearer &lt;ключ&gt;</code>. Описание маршрутов бота — у Сергея.
+                  </p>
+                </div>
+              )}
+              <div className="sec-list">
+                {!tokens.length && <span className="dim">Ключей ещё нет.</span>}
+                {tokens.map((t) => (
+                  <div key={t.id} className="sec-audit">
+                    <span className="sec-audit-event">{t.name}</span>
+                    <span className="dim">
+                      …{t.token_hint} · от имени {t.user_name ?? 'сотрудника'} · выдан {when(t.created_at)}
+                      {t.expires_at ? ` · до ${when(t.expires_at)}` : ''}
+                      {t.revoked_at ? ' · отозван' : t.last_used_at ? ` · использован ${when(t.last_used_at)}` : ' · ещё не использовался'}
+                    </span>
+                    {!t.revoked_at && (
+                      <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void revokeToken(t.id)}>Отозвать</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 

@@ -2,6 +2,7 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -11,6 +12,8 @@ import { AppException } from '../http/app-exception';
 import { IS_PUBLIC_KEY } from './decorators';
 import { AccessTokenPayload, AuthUser, allowedDuringMfaSetup } from './jwt.types';
 import { SessionRevocationService } from './session-revocation.service';
+import { looksLikeToken } from '../../modules/api-tokens/api-token-rules';
+import { ApiTokensService } from '../../modules/api-tokens/api-tokens.service';
 
 /** Глобальный guard: проверяет access-токен и прикрепляет req.user. */
 @Injectable()
@@ -20,6 +23,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly config: ConfigService,
     private readonly reflector: Reflector,
     private readonly revoked: SessionRevocationService,
+    @Optional() private readonly apiTokens?: ApiTokensService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -32,6 +36,19 @@ export class JwtAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     const token = this.extract(req);
     if (!token) throw AppException.unauthorized('Missing bearer token');
+
+    /*
+      #5127: ключ доступа по API (qevo_pat_…) — для внешних помощников. Не JWT: ищется по
+      хэшу, действует от имени выдавшего и только в своей области (см. api-token-rules);
+      отзыв и срок проверяются на каждом запросе, второй фактор к нему не относится —
+      выдать ключ может только владелец.
+    */
+    if (looksLikeToken(token)) {
+      const user = await this.apiTokens?.resolve(token, req.method, req.originalUrl ?? req.url);
+      if (!user) throw AppException.unauthorized('Ключ доступа не найден, отозван или истёк');
+      (req as any).user = user;
+      return true;
+    }
 
     let payload: AccessTokenPayload & { kind?: string };
     try {

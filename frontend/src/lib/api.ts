@@ -170,6 +170,12 @@ export interface SecurityPolicy {
   integrations: { mode: 'all' | 'allow_list' | 'off'; allowList: string[] };
 }
 
+/** #5127: ключ доступа по API — для внешних помощников; сам ключ приходит один раз при выдаче. */
+export interface ApiTokenRow {
+  id: string; name: string; token_hint: string; scope: string; user_id: string; user_name: string | null;
+  created_at: string; expires_at: string | null; last_used_at: string | null; revoked_at: string | null;
+}
+
 export interface SecurityMember {
   id: string;
   full_name: string;
@@ -1057,6 +1063,10 @@ export const api = {
     request<{ permissions: Record<string, unknown> }>('POST', `/security/users/${userId}/permissions`, {}),
   setMemberPermissions: (userId: string, patch: Record<string, unknown>) =>
     request<{ permissions: Record<string, unknown> }>('POST', `/security/users/${userId}/permissions`, patch),
+  // #5127: ключи доступа по API (владелец)
+  apiTokens: () => request<{ items: ApiTokenRow[] }>('GET', '/auth/api-tokens'),
+  createApiToken: (name: string, days?: number) => request<{ id: string; name: string; token: string; hint: string; expiresAt: string | null }>('POST', '/auth/api-tokens', days ? { name, days } : { name }),
+  revokeApiToken: (id: string) => request<{ ok: boolean }>('DELETE', `/auth/api-tokens/${id}`),
   securityPolicy: () => request<SecurityPolicy>('GET', '/security/policy'),
   saveSecurityPolicy: (patch: Record<string, unknown>) => request<SecurityPolicy>('POST', '/security/policy', patch),
   securityAudit: (params = '') => request<{ items: any[] }>('GET', `/security/audit${params}`),
