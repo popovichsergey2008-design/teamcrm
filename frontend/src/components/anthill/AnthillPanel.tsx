@@ -32,6 +32,8 @@ const BotServices = lazy(() => import('./BotServices'));
 const ServiceAsk = lazy(() => import('./BotServices').then((m) => ({ default: m.ServiceAsk })));
 const BotPilots = lazy(() => import('./BotPilots'));
 const BotSettings = lazy(() => import('./BotSettings'));
+import { BotTraceView } from './BotTrace';
+import type { Section as SettingsSection } from './BotSettings';
 const BotMatrix = lazy(() => import('./BotMatrix').then((m) => ({ default: m.BotMatrix })));
 import type { Service } from './bot-services';
 import './bot-v3.css';
@@ -136,6 +138,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
   const [tab, setTab] = useState<'chat' | 'services' | 'pilots'>('chat');
   /** «⋯ → Настройки бота» — отдельный экран (п. 7). */
   const [screen, setScreen] = useState<'main' | 'settings'>('main');
+  const [traceOpen, setTraceOpen] = useState<Record<string, boolean>>({});
+  const [settingsStart, setSettingsStart] = useState<{ section?: SettingsSection; promptKey?: string } | null>(null);
   /** Услуга из вкладки «Что умеет бот» — карточкой в чате, без отправки (п. 5). */
   const [ask, setAsk] = useState<Service | null>(null);
   const [matrix, setMatrix] = useState(false);
@@ -679,7 +683,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     return (
       <section className={`anthill anthill-v2 anthill-v3${fullscreen ? ' anthill-full' : ''}`} aria-label="Настройки QEVO-бота">
         <Suspense fallback={<div className="anthill-pane dim">Загружаю…</div>}>
-          <BotSettings canManage={canManage} onBack={() => setScreen('main')} onRunSkill={(x) => { setSkill(x); setScreen('main'); setTab('chat'); inputRef.current?.focus(); }} />
+          <BotSettings canManage={canManage} start={settingsStart} onBack={() => { setScreen('main'); setSettingsStart(null); }} onRunSkill={(x) => { setSkill(x); setScreen('main'); setTab('chat'); inputRef.current?.focus(); }} />
         </Suspense>
       </section>
     );
@@ -904,6 +908,20 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
 
             {m.role === 'assistant' && !m.id.startsWith('act-') && !m.id.startsWith('part-') && (
               <Feedback voted={votes[m.id] ?? null} onVote={(v, reason) => vote(m.id, v, reason)} action={!!m.action} />
+            )}
+            {/* #5127: «Как бот думал» — по требованию: промпты и версии, план, инструменты, время */}
+            {m.role === 'assistant' && m.trace && (
+              <div className="bv-trace-wrap">
+                <button type="button" className="bv-trace-toggle" aria-expanded={!!traceOpen[m.id]} onClick={() => setTraceOpen((o) => ({ ...o, [m.id]: !o[m.id] }))}>
+                  {traceOpen[m.id] ? 'Скрыть, как бот думал' : 'Как бот думал'}
+                </button>
+                {traceOpen[m.id] && (
+                  <BotTraceView
+                    trace={m.trace}
+                    onOpenPrompts={canManage ? () => { setSettingsStart({ section: 'prompts', promptKey: m.trace?.prompts[0]?.key }); setScreen('settings'); } : undefined}
+                  />
+                )}
+              </div>
             )}
           </div>
         ))}

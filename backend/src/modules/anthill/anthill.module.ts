@@ -37,6 +37,7 @@ import { MediaModule } from '../media/media.module';
 import { AuthModule } from '../auth/auth.module';
 import { FocusModule } from '../focus/focus.module';
 import { NavService } from './commands/nav.service';
+import { BotPromptsService } from './bot-prompts.service';
 
 /**
  * QEVO Bot — оркестратор над существующими модулями: задачи, чаты, поиск,
@@ -70,7 +71,7 @@ import { NavService } from './commands/nav.service';
     FocusModule,
   ],
   controllers: [AnthillController],
-  providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService],
+  providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService, BotPromptsService],
   // AnthillRepository наружу: служба заботы заводит агенту сессию под каждый разговор,
   // чтобы первая линия помнила нить, а не отвечала с чистого листа каждый раз.
   exports: [AnthillService, AnthillRepository, BotDelivery],

@@ -14,6 +14,8 @@ export interface MessageRow {
   citations: unknown[] | null; tools: unknown[] | null; action_id: string | null; created_at: Date;
   /** #4893, п. 4: кнопки следующего шага под ответом. */
   buttons?: unknown[] | null;
+  /** #5127: след ответа — промпты, план, инструменты, время («Как бот думал»). */
+  trace?: unknown | null;
 }
 export interface ActionRow {
   id: string; tenant_id: string; session_id: string | null; user_id: string; tool: string;
@@ -116,7 +118,7 @@ export class AnthillRepository {
   // ── сообщения ──
   messages(sessionId: string, limit = 200): Promise<MessageRow[]> {
     return this.db.many<MessageRow>(
-      `SELECT id, session_id, role, content, citations, tools, action_id, created_at, buttons
+      `SELECT id, session_id, role, content, citations, tools, action_id, created_at, buttons, trace
          FROM ai_messages WHERE session_id=$1 ORDER BY id DESC LIMIT $2`,
       [sessionId, limit],
     ).then((rows) => rows.reverse());
@@ -125,12 +127,13 @@ export class AnthillRepository {
   addMessage(i: {
     tenantId: string; sessionId: string; role: 'user' | 'assistant'; content: string;
     citations?: Source[] | null; tools?: unknown[] | null; actionId?: string | null; model?: string | null;
+    trace?: unknown | null;
   }): Promise<MessageRow> {
     return this.db.one<MessageRow>(
-      `INSERT INTO ai_messages (tenant_id, session_id, role, content, citations, tools, action_id, model)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id, session_id, role, content, citations, tools, action_id, created_at`,
+      `INSERT INTO ai_messages (tenant_id, session_id, role, content, citations, tools, action_id, model, trace)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9::jsonb) RETURNING id, session_id, role, content, citations, tools, action_id, created_at, trace`,
       [i.tenantId, i.sessionId, i.role, i.content, i.citations ? JSON.stringify(i.citations) : null,
-        i.tools ? JSON.stringify(i.tools) : null, i.actionId ?? null, i.model ?? null],
+        i.tools ? JSON.stringify(i.tools) : null, i.actionId ?? null, i.model ?? null, i.trace ? JSON.stringify(i.trace) : null],
     ) as Promise<MessageRow>;
   }
 

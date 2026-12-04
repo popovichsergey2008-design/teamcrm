@@ -98,6 +98,18 @@ export class PromptRepository {
     );
   }
 
+  /** #5127: глобальный дефолт из кода (промпты бота заводятся при старте, а не миграцией). */
+  insertGlobalTemplate(key: string, title: string, description: string) {
+    return this.db.one<PromptTemplateRow>(
+      `INSERT INTO prompt_templates (tenant_id, key, title, description) VALUES (NULL, $1, $2, $3) RETURNING *`,
+      [key, title, description],
+    );
+  }
+
+  updateTemplateMeta(id: string, title: string, description: string) {
+    return this.db.query(`UPDATE prompt_templates SET title=$2, description=$3 WHERE id=$1`, [id, title, description]);
+  }
+
   /** Все ключи (глобальные дефолты определяют полный набор фич). */
   listGlobalKeys() {
     return this.db.many<PromptTemplateRow>(

@@ -82,6 +82,32 @@ export class PromptsService {
     }
   }
 
+  /**
+   * #5127: системный дефолт из кода. Шаблон заводится при старте; если текст в коде изменился —
+   * добавляется новая глобальная версия и становится активной. Переопределения арендаторов не
+   * трогаются: они клонированы и живут своей историей (вернуться к исходному — версия 1 клона).
+   */
+  async ensureGlobal(def: { key: string; title: string; description: string; body: string }): Promise<void> {
+    try {
+      let tpl = await this.repo.findGlobalTemplate(def.key);
+      if (!tpl) tpl = await this.repo.insertGlobalTemplate(def.key, def.title, def.description);
+      else if (tpl.title !== def.title || (tpl.description ?? '') !== def.description) {
+        await this.repo.updateTemplateMeta(tpl.id, def.title, def.description);
+      }
+      if (!tpl) return;
+      const active = await this.repo.activeVersion(tpl.id);
+      if (active && active.body === def.body) return;
+      const version = await this.repo.nextVersion(tpl.id);
+      await this.repo.insertVersion({
+        templateId: tpl.id, version, body: def.body, model: null, params: {}, variables: [], status: 'draft',
+        note: active ? 'Обновлено из кода' : 'Начальная версия (из кода)', createdBy: null,
+      });
+      await this.repo.activateVersion(tpl.id, version);
+    } catch (e) {
+      this.log.warn(`ensureGlobal(${def.key}): ${(e as Error).message}`);
+    }
+  }
+
   // ── Управление (owner/manager) ──
 
   /** Список фич-шаблонов с действующей активной версией и признаком кастомизации. */

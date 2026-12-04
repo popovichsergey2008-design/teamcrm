@@ -7,12 +7,15 @@ const AnthillSkills = lazy(() => import('./AnthillSkills').then((m) => ({ defaul
 const AnthillMemory = lazy(() => import('./AnthillMemory').then((m) => ({ default: m.AnthillMemory })));
 const AnthillResponses = lazy(() => import('./AnthillResponses').then((m) => ({ default: m.AnthillResponses })));
 const AnthillAdmin = lazy(() => import('./AnthillAdmin').then((m) => ({ default: m.AnthillAdmin })));
+const AnthillPrompts = lazy(() => import('./AnthillPrompts').then((m) => ({ default: m.AnthillPrompts })));
 
-type Section = 'skills' | 'memory' | 'responses' | 'admin';
+export type Section = 'skills' | 'memory' | 'responses' | 'prompts' | 'admin';
 const ABOUT: Record<Section, { title: string; sub: string }> = {
   skills: { title: 'Навыки', sub: 'Сценарии «как делать по-нашему». Бот берёт подходящий сам.' },
   memory: { title: 'Память', sub: 'Что бот помнит о вас и о работе — можно поправить или удалить.' },
   responses: { title: 'Быстрые ответы', sub: 'Готовые ответы от имени компании на частые вопросы.' },
+  // #5127: инструкции бота — читать и править без программиста
+  prompts: { title: 'Промпты', sub: 'Инструкции, по которым бот думает и отвечает. Правка включается сразу, к любой версии можно вернуться.' },
   admin: { title: 'Права и лимиты', sub: 'Что боту позволено и сколько. Меняет владелец организации.' },
 };
 
@@ -20,11 +23,13 @@ const ABOUT: Record<Section, { title: string; sub: string }> = {
  * «⋯ → Настройки бота» (#5035, п. 7): редкое — отдельным экраном с левым меню:
  * Навыки · Память · Быстрые ответы · Права и лимиты. Содержимое разделов прежнее.
  */
-export default function BotSettings({ canManage, onBack, onRunSkill }: {
+export default function BotSettings({ canManage, onBack, onRunSkill, start }: {
   canManage: boolean; onBack: () => void; onRunSkill: (s: AnthillSkill) => void;
+  /** #5127: открыть сразу нужный раздел (из «Как бот думал» — промпт, который участвовал в ответе). */
+  start?: { section?: Section; promptKey?: string } | null;
 }) {
-  const [sec, setSec] = useState<Section>('skills');
-  const list: Section[] = canManage ? ['skills', 'memory', 'responses', 'admin'] : ['skills', 'memory', 'admin'];
+  const [sec, setSec] = useState<Section>(start?.section && (canManage || start.section !== 'prompts') ? start.section : 'skills');
+  const list: Section[] = canManage ? ['skills', 'memory', 'responses', 'prompts', 'admin'] : ['skills', 'memory', 'admin'];
   return (
     <div className="bv-settings">
       <div className="bv-settings-head">
@@ -44,6 +49,7 @@ export default function BotSettings({ canManage, onBack, onRunSkill }: {
             {sec === 'skills' && <AnthillSkills onRun={onRunSkill} />}
             {sec === 'memory' && <AnthillMemory />}
             {sec === 'responses' && canManage && <AnthillResponses />}
+            {sec === 'prompts' && canManage && <AnthillPrompts initialKey={start?.promptKey ?? null} />}
             {sec === 'admin' && <AnthillAdmin />}
           </Suspense>
         </div>

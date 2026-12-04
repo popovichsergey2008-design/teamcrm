@@ -186,3 +186,29 @@ button.bv-pilot-text:hover b { color: var(--accent); }
 @media (max-width: 640px) { .anthill-v3 .anthill-empty { padding: 14px 14px 6px; } }
 .anthill-v3 .anthill-input .bv-plus { order: -1; }
 .anthill-v3 .bv-head .anthill-title-text { align-items: flex-start; text-align: left; }
+
+/* #5127: «Как бот думал» и «Настройки бота → Промпты» */
+.bv-trace-wrap { margin-top: 4px; }
+.bv-trace-toggle { background: none; border: 0; padding: 2px 0; font: inherit; font-size: 12px; color: var(--text-mut); cursor: pointer; text-decoration: underline dotted; }
+.bv-trace-toggle:hover, .bv-trace-toggle:focus-visible { color: var(--text); outline: none; text-decoration: underline; }
+.bv-trace { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2, var(--hover)); font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+.bv-trace-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.bv-trace-k { color: var(--text-mut); }
+.bv-trace-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface, #fff0); font: inherit; color: var(--text); }
+.bv-trace-chip.is-act { border-style: dashed; }
+.bv-trace-chip.is-link { cursor: pointer; }
+.bv-trace-chip.is-link:hover, .bv-trace-chip.is-link:focus-visible { border-color: var(--primary); color: var(--primary); outline: none; }
+.bv-trace-tools { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.bv-trace-tools li.is-err { color: var(--danger, #b42318); }
+.bv-prompts { display: flex; flex-direction: column; gap: 10px; }
+.bv-prompt { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface, transparent); font: inherit; color: var(--text); cursor: pointer; }
+.bv-prompt:hover { background: var(--hover); }
+.bv-prompt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.bv-prompt-title { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.bv-prompt-desc { font-size: 12.5px; color: var(--text-dim); }
+.bv-prompt-meta { font-size: 12px; }
+.bv-prompt-h { margin: 4px 0 0; font-size: 16px; }
+.bv-prompt-hint { font-size: 12px; margin: 0; }
+.bv-prompt-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.45; resize: vertical; min-height: 220px; }
+.bv-prompt-done { font-size: 13px; color: var(--success, #067647); }
+.bv-prompt-history { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

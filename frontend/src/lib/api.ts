@@ -3511,10 +3511,19 @@ export interface AnthillSchedule {
   lastResult: string | null; lastError: string | null;
   runs: number; sessionId: string | null;
 }
+/** #5127: след ответа — «Как бот думал»: промпты и их версии, план, инструменты, время. */
+export interface BotTrace {
+  startedAt: string; ms: number; path: 'rules' | 'model'; fast: string | null; skill: string | null;
+  prompts: { key: string; version: number | null }[];
+  plan: { calls: { tool: string; params: Record<string, unknown> }[]; actions: { tool: string; params: Record<string, unknown> }[]; skill: string | null; byRules: boolean } | null;
+  tools: { tool: string; params: Record<string, unknown>; ms: number; chars: number; sources: number; error?: boolean }[];
+  answer?: { feature: string; ms: number; chars: number };
+}
 export interface AnthillMessage {
   id: string; role: 'user' | 'assistant'; content: string; citations: AnthillSource[]; createdAt: string;
   action: AnthillAction | null;
   buttons?: AnthillButton[];
+  trace?: BotTrace | null;
 }
 /** #4893, п. 4: кнопка следующего шага — просьба боту, заготовка, регулярное, файл, переход. */
 export type AnthillButton =
