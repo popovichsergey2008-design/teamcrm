@@ -134,7 +134,7 @@ export class TelegramBotService {
         case 'link_code': {
           const linked = await this.telegram.tryLink(who.tgId, route.code);
           return this.say(who.chatId, {
-            text: linked ? linkReply(linked, 'Можно присылать дейлик.') : 'Код не подошёл или устарел. Получите новый в QEVO: Личный кабинет → «Открыть бота».',
+            text: linked ? linkReply(linked, 'Можно присылать дейлик.') : T.LINK_CODE_BAD,
           });
         }
         case 'start': return await this.onStart(who, actor ? { tenantId: actor.tenant_id, userId: actor.user_id } : null);
@@ -179,6 +179,8 @@ export class TelegramBotService {
       case 'tm': return this.teamSize(who, TEAM_SIZES[arg] ?? null);
       case 'in': return this.invite(who);
       case 'op': return this.openLink(who);
+      // уже клиент QEVO: как привязать аккаунт (код из профиля или ссылка «…и привязать»)
+      case 'ln': return this.say(who.chatId, T.linkHowTo(this.base));
       // #4778: старая кнопка «Зарегистрироваться: +7 дней» в прежних сообщениях — просто приветствие
       case 'bn': return this.onStart(who, await this.ownSpace(who.tgId));
       default: return;

@@ -29,10 +29,16 @@ export class TelegramController {
     return { linked: !!chatId, botUrl: botName ? `https://t.me/${botName}` : null };
   }
 
-  /** Выдать одноразовый код привязки (любая internal-роль для себя). */
+  /**
+   * Выдать одноразовый код привязки (любая internal-роль для себя).
+   * Вместе с кодом — ссылка t.me/бот?start=КОД: по ней Telegram сам отправит код
+   * боту при нажатии «Запустить», переписывать руками ничего не нужно.
+   */
   @Post('link-code')
-  linkCode(@CurrentUser() user: AuthUser) {
-    return this.telegram.issueLinkCode(user.tenantId, user.userId);
+  async linkCode(@CurrentUser() user: AuthUser) {
+    const [issued, botName] = await Promise.all([this.telegram.issueLinkCode(user.tenantId, user.userId), this.sender.username()]);
+    const botUrl = botName ? `https://t.me/${botName}` : null;
+    return { ...issued, botUrl, startUrl: botUrl ? `${botUrl}?start=${issued.code}` : null };
   }
 
   /** Отвязать свой Telegram: сменил аккаунт, отдал телефон, просто больше не хочет. */

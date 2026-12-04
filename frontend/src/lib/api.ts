@@ -1870,7 +1870,7 @@ export const api = {
   createRate: (b: { userId: string; hourlyRate: number }) => request<any>('POST', '/rates', b),
 
   // Этап 3 — Telegram binding & standup
-  telegramLinkCode: () => request<{ code: string; expiresAt: string }>('POST', '/me/telegram/link-code'),
+  telegramLinkCode: () => request<{ code: string; expiresAt: string; botUrl?: string | null; startUrl?: string | null }>('POST', '/me/telegram/link-code'),
   // Спросить секретаря о текущих делах обычным языком
   // «Сделаю сегодня» — ответ делом; по нему считается отклик на напоминания
   actedPing: (id: string) => request<{ done: true }>('POST', `/assistant/pings/${id}/acted`),

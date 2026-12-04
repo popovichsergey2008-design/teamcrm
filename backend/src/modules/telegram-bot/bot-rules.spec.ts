@@ -98,7 +98,10 @@ describe('кнопки', () => {
     expect(w.markup.inline_keyboard.map((r) => r[0].text)).toEqual([
       'Зарегистрироваться',
       'Проверить на готовом примере', 'Открыть демо-доску QEVO (Mini App)', 'Перенести доски из Битрикс24 / YouGile',
+      'У меня уже есть QEVO — привязать аккаунт',
     ]);
+    // клиент с кодом из профиля должен понять, куда его слать
+    expect(w.text).toContain('код привязки');
     expect(JSON.stringify(w.markup)).toContain('/tg/board?demo=1');
   });
 });

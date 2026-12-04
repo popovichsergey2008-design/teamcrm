@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 /** Сбои установки соединения — запрос до Telegram не дошёл, повтор безопасен. */
@@ -9,12 +9,20 @@ const TRY_MS = 5_000;
 
 /** Отправка сообщений в Telegram. No-op без TELEGRAM_BOT_TOKEN (dev/тесты). */
 @Injectable()
-export class TelegramSender {
+export class TelegramSender implements OnModuleInit {
   private readonly logger = new Logger('TelegramSender');
   private readonly token: string | undefined;
+  /** Имя бота из настроек (TELEGRAM_BOT_USERNAME): ссылка в профиле не зависит от связи с Telegram. */
+  private readonly envName: string | null;
 
   constructor(config: ConfigService) {
     this.token = config.get<string>('TELEGRAM_BOT_TOKEN');
+    this.envName = String(config.get<string>('TELEGRAM_BOT_USERNAME') ?? '').trim().replace(/^@/, '') || null;
+  }
+
+  /** Имя бота узнаём заранее, чтобы первый же профиль после перезапуска получил ссылку. */
+  onModuleInit(): void {
+    if (this.token) void this.username();
   }
 
   get enabled() {
@@ -46,24 +54,37 @@ export class TelegramSender {
   }
 
   /**
-   * Имя бота для ссылки «открыть чат». Спрашиваем у самого Telegram, а не держим
-   * в настройках: бот один раз меняют — и ссылка ведёт в чужой чат, чего никто
-   * не заметит. Ответ не меняется, поэтому запоминаем до перезапуска.
+   * Имя бота для ссылки «открыть чат». Спрашиваем у самого Telegram (бот один раз
+   * меняют — и ссылка из настроек вела бы в чужой чат), ответ запоминаем до перезапуска.
+   *
+   * Связь с Telegram из России рвётся (см. tg): раньше профиль ждал getMe до 30 с и,
+   * не дождавшись, терял и ссылку «Открыть бота», и отметку «привязан» — люди получали
+   * код и не знали, куда его нести (клиенты, 04.12). Теперь ответ не ждём: пока имя не
+   * пришло, отдаём TELEGRAM_BOT_USERNAME из настроек; сеть спрашиваем в фоне, один раз
+   * за раз, коротко.
    */
-  private cachedName?: string | null;
+  private cachedName: string | null = null;
+  private naming: Promise<string | null> | null = null;
 
   async username(): Promise<string | null> {
     if (!this.token) return null;
-    if (this.cachedName !== undefined) return this.cachedName;
+    if (this.cachedName) return this.cachedName;
+    this.naming ??= this.askName().finally(() => { this.naming = null; });
+    if (this.envName) return this.envName;
+    return this.naming; // имени в настройках нет — ждём Telegram, но недолго
+  }
+
+  private async askName(): Promise<string | null> {
     try {
-      const res = await this.tg(`https://api.telegram.org/bot${this.token}/getMe`);
+      const res = await this.tg(`https://api.telegram.org/bot${this.token}/getMe`, { signal: AbortSignal.timeout(TRY_MS) });
       const json: any = await res.json();
-      this.cachedName = (json?.result?.username as string | undefined) ?? null;
+      const name = (json?.result?.username as string | undefined) ?? null;
+      if (name) this.cachedName = name;
+      return name ?? this.envName;
     } catch (e) {
       this.logger.warn(`getMe failed: ${(e as Error).message}`);
-      return null; // не запоминаем: связь могла лечь на секунду
+      return this.envName; // не запоминаем: связь могла лечь на секунду
     }
-    return this.cachedName ?? null;
   }
 
   /**

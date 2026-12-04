@@ -116,14 +116,21 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
   const [mailPrefs, setMailPrefs] = useState<{ eventKey: string; title: string; enabled: boolean }[]>([]);
   const [tgLinked, setTgLinked] = useState<boolean | null>(null);
   const [tgBotUrl, setTgBotUrl] = useState<string | null>(null);
+  /** Ссылка t.me/бот?start=КОД: Telegram сам передаст код боту — привязка без переписывания. */
+  const [tgStartUrl, setTgStartUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   // Список строится один раз: перебор четырёхсот поясов с форматированием заметен,
   // если делать его на каждый ввод символа в соседнем поле.
   const zones = useMemo(() => listTimezones(), []);
 
   const linkTelegram = async () => {
-    try { const r = await api.telegramLinkCode(); setTgCode(r.code); }
-    catch (e) { setTgCode(e instanceof ApiError ? e.message : 'ошибка'); }
+    try {
+      const r = await api.telegramLinkCode();
+      setTgCode(r.code);
+      setTgStartUrl(r.startUrl ?? null);
+      // имя бота приходит и с кодом: ссылка «Открыть бота» не должна зависеть от отдельного запроса
+      if (r.botUrl) setTgBotUrl(r.botUrl);
+    } catch (e) { setTgCode(e instanceof ApiError ? e.message : 'ошибка'); }
   };
 
   const setMailPref = async (eventKey: string, enabled: boolean) => {
@@ -466,15 +473,17 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 {/* Ссылка на сам чат: с кодом на руках человек иначе ищет бота поиском
                     по имени и натыкается на чужих похожих. */}
                 {tgBotUrl && (
-                  <a className="ui-btn ui-btn-outline ui-btn-sm" href={tgBotUrl} target="_blank" rel="noreferrer">
-                    <Icon name="link" size={14} /> {tgLinked ? 'Открыть чат с ботом' : 'Открыть бота'}
+                  <a className="ui-btn ui-btn-outline ui-btn-sm" href={(!tgLinked && tgStartUrl) || tgBotUrl} target="_blank" rel="noreferrer">
+                    <Icon name="link" size={14} /> {tgLinked ? 'Открыть чат с ботом' : tgStartUrl ? 'Открыть бота и привязать' : 'Открыть бота'}
                   </a>
                 )}
                 {tgLinked && <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={unlinkTelegram}>Отвязать Telegram</button>}
               </div>
               {tgCode && !tgLinked && (
                 <div className="dim" style={{ marginTop: 6 }}>
-                  Код: <b>{tgCode}</b> — откройте бота и отправьте ему этот код сообщением.
+                  {tgStartUrl
+                    ? <>Нажмите «Открыть бота и привязать», в Telegram — «Запустить»: код <b>{tgCode}</b> передастся сам. Или отправьте этот код боту сообщением.</>
+                    : <>Код: <b>{tgCode}</b> — откройте бота и отправьте ему этот код сообщением.</>}
                 </div>
               )}
             </div>
