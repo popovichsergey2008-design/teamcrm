@@ -86,7 +86,8 @@ BEGIN
     'secretary_sent','calendar_reminder_log','demo_shares','onboarding_ai_demo_drafts','chat_extracted_action_messages',
     'push_subscriptions','web_push_subscriptions','signup_attribution','site_events'
   ] LOOP
-    IF to_regclass('public.' || t) IS NOT NULL THEN EXECUTE format('TRUNCATE TABLE public.%I', t); END IF;
+    -- DELETE, не TRUNCATE: на таблицы ссылаются внешние ключи, а проверки выключены режимом replica
+    IF to_regclass('public.' || t) IS NOT NULL THEN EXECUTE format('DELETE FROM public.%I', t); END IF;
   END LOOP;
 END \$\$;
 
