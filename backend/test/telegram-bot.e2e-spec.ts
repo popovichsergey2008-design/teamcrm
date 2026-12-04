@@ -73,6 +73,7 @@ describe('Telegram-бот для сайта (e2e)', () => {
     expect(buttons(m).map((b) => b.text)).toEqual([
       'Зарегистрироваться',
       'Проверить на готовом примере', 'Открыть демо-доску QEVO (Mini App)', 'Перенести доски из Битрикс24 / YouGile',
+      'У меня уже есть QEVO — привязать аккаунт',
     ]);
     expect(calls.some((c) => c.method === 'answerCallbackQuery')).toBe(false);
     const row = await db.one<{ first_source: string }>(`SELECT first_source FROM telegram_bot_users WHERE telegram_user_id = $1`, [guest]);
