@@ -652,8 +652,15 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     const t = window.setTimeout(() => {
       const el = document.querySelector<HTMLTextAreaElement>('.chat-edit textarea');
       if (!el) return;
-      el.focus();
+      /*
+        #5126: фокус с курсором в конце заставлял браузер докручивать ленту так, что конец
+        поля упирался в нижний край — длинное сообщение «уезжало», правимая строка оказывалась
+        последней видимой. Фокус без прокрутки, а поле (у него теперь своя предельная высота,
+        см. chat-notes.css) показываем ближним краем: что было на экране, остаётся на месте.
+      */
+      el.focus({ preventScroll: true });
       el.setSelectionRange(el.value.length, el.value.length);
+      el.closest('.chat-edit')?.scrollIntoView({ block: 'nearest' });
     }, 60);
     return () => window.clearTimeout(t);
   }, [editing]);
