@@ -21,6 +21,10 @@ KEEP="${1:-2,120}"
 say() { echo "[dev-seed $(date +%H:%M:%S)] $*"; }
 PG="docker compose exec -T crm-postgres"
 DUMP=/tmp/teamcrm-prod.dump
+# замок для deploy/dev-env.sh: выкладка в это время dev-API не поднимает (иначе deadlock на чистке)
+install -d -m 700 state
+touch state/dev-seed.lock
+trap 'rm -f state/dev-seed.lock' EXIT
 
 say "снимок боевой базы (pg_dump, только чтение)"
 $PG pg_dump -U teamcrm -Fc --no-owner --no-acl -f "$DUMP" teamcrm
@@ -43,6 +47,10 @@ $PG pg_restore -U teamcrm -d teamcrm_dev --no-owner --no-acl --role=teamcrm_dev 
 $PG rm -f "$DUMP"
 
 say "оставляем только пространства $KEEP, чистим чужое, секреты, привязки и пароли"
+# dev-API ещё раз останавливаем прямо перед чисткой и повторяем её при deadlock:
+# 04.12 выкладка подняла dev-API посреди чистки, его индексатор взял замки на knowledge_chunks
+prune() {
+docker compose stop crm-api-dev >/dev/null 2>&1 || true
 $PG psql -U teamcrm -d teamcrm_dev -v ON_ERROR_STOP=1 -q <<SQL
 SET session_replication_role = replica;  -- внешние ключи не мешают: сироты вычищаются ниже
 
@@ -110,6 +118,13 @@ END \$\$;
 SET session_replication_role = DEFAULT;
 ANALYZE;
 SQL
+}
+ok=0
+for try in 1 2 3; do
+  if prune; then ok=1; break; fi
+  say "чистка не прошла (попытка $try) — повторяем через 10 с"; sleep 10
+done
+[ "$ok" = 1 ] || { say "чистка не удалась трижды — dev-API оставлен остановленным, база НЕ готова"; exit 1; }
 
 say "файлы пространств $KEEP → корзина teamcrm-dev"
 docker compose exec -T -e KEEP="$KEEP" crm-minio sh -s <<'SH'

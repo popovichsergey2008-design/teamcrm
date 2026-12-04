@@ -17,6 +17,13 @@ cd /opt/teamcrm
 say() { echo "[dev-env] $*"; }
 ENV=.env
 
+# #5127: идёт dev-seed-from-prod.sh (копия пространства в teamcrm_dev) — dev-API поднимет он сам,
+# когда база готова. Замок старше часа считаем забытым.
+if [ -f state/dev-seed.lock ] && [ -z "$(find state/dev-seed.lock -mmin +60 2>/dev/null)" ]; then
+  say "идёт dev-seed (state/dev-seed.lock) — dev-API не трогаем, выйдем без ошибки"
+  exit 0
+fi
+
 # ── пароли среды ──
 gen() { openssl rand -hex 24; }
 for k in DEV_POSTGRES_PASSWORD DEV_REDIS_PASSWORD DEV_RABBITMQ_PASSWORD DEV_MINIO_PASSWORD DEV_JWT_ACCESS_SECRET DEV_JWT_REFRESH_SECRET; do
