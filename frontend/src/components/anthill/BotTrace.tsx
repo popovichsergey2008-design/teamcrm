@@ -7,6 +7,7 @@ const TOOL_WORDS: Record<string, string> = {
   my_events: 'мои встречи', find_slots: 'свободные окна', team_status: 'кто свободен', team_pulse: 'пульс команды',
   web_search: 'интернет', read_url: 'страница из интернета', unanswered: 'без ответа', whats_missed: 'что пропущено',
   waiting_for_me: 'что ждёт меня', mail_inbox: 'почта', calendar_agent: 'календарь',
+  'переход': 'переход по разделу', ui: 'действие в приложении', space: 'смена пространства', status: 'статус',
 };
 const PROMPT_WORDS: Record<string, string> = {
   'anthill.identity': 'Кто такой бот', 'anthill.answer_rules': 'Правила ответа', 'anthill.plan': 'Планировщик',

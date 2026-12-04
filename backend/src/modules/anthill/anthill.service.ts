@@ -285,7 +285,7 @@ export class AnthillService {
     const nav = attachments.length || forcedSkillId ? null
       : await this.nav.resolve({ tenantId, userId: user.userId, role: user.role }, text).catch(() => null);
     if (nav) {
-      await this.quick(tenantId, sessionId, session.title, text, nav.text, nav.buttons, emit);
+      await this.quick(tenantId, sessionId, session.title, text, nav.text, nav.buttons, emit, 'переход');
       if (!nav.rest) return;
       emit({ type: 'next' });
       userStored = true;
@@ -295,7 +295,7 @@ export class AnthillService {
       : fastCommand(text, user.role, { now: new Date(), tz: tz0 || 'Europe/Moscow' });
     if (fast && fast.kind !== 'tool') {
       const a = await this.fastUi(tenantId, user, fast);
-      await this.quick(tenantId, sessionId, session.title, userStored ? null : text, a.text, a.buttons, emit);
+      await this.quick(tenantId, sessionId, session.title, userStored ? null : text, a.text, a.buttons, emit, fast.kind);
       return;
     }
     // #5118 п. 3: ответ инструмента отдаётся как есть, без модели, — лимит вопросов не тратится
@@ -527,12 +527,16 @@ export class AnthillService {
    */
   private async quick(
     tenantId: string, sessionId: string, title: string | null, question: string | null, answer: string, buttons: NextButton[], emit: (e: StreamEvent) => void,
+    kind = 'переход',
   ): Promise<void> {
+    const t0 = Date.now();
     if (question) {
       await this.repo.addMessage({ tenantId, sessionId, role: 'user', content: question, model: 'rules' });
       if (!title) await this.repo.setTitle(sessionId, question);
     }
-    const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, model: 'rules' });
+    // #5127: след и у ответа без модели — видно, что это было правило, а не нейросеть
+    const trace: BotTrace = { startedAt: new Date(t0).toISOString(), ms: Date.now() - t0, path: 'rules', fast: kind, skill: null, prompts: [], plan: null, tools: [] };
+    const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, model: 'rules', trace });
     if (buttons.length) await this.repo.setMessageButtons(String(msg.id), buttons).catch(() => undefined);
     emit({ type: 'delta', text: answer });
     if (buttons.length) emit({ type: 'buttons', messageId: String(msg.id), buttons });
