@@ -23,6 +23,7 @@ import {
   taskTitleFrom,
 } from './task-draft';
 import { buildEventDraft, EventDraft } from './event-draft';
+import { wantsChecklist } from './checklist-rules';
 import { ConfirmSource, pickAutoProject } from './auto-task';
 import { AutoConfirmService } from './auto-confirm.service';
 import { OrgService } from '../org/org.service';
@@ -140,8 +141,8 @@ const FALLBACK_SYSTEM = [
   'description — что не так, где, что сделать и каким должен быть результат, плюс названные условия.',
   'Наклонение и залог требований не меняй, условия не теряй, своих не добавляй. Мало сказано — дополни',
   'СТРУКТУРУ (что, где, признак готовности), но не придумывай новых требований и сроков.',
-  'checklist — 3–6 шагов ПРОВЕРКИ «как понять, что сделано», выведенных из самой задачи, каждый с глагола.',
-  'Шаги не расширяют задачу. Проверять нечего — пустой массив.',
+  'checklist — ТОЛЬКО если человек сам просит чек-лист или перечисляет шаги списком; тогда 2–12 пунктов',
+  'его словами, каждый с глагола. Иначе пустой массив: шаги проверки сам не придумывай.',
   'Исполнитель называется после «на», «для», «поручи», «назначь»; имя обычно в косвенном падеже — это тот же человек.',
   'Постановщика не ищи: им становится говорящий, его подставит система.',
   'deadline — срок выполнения задачи, а не любая дата в тексте: если дата часть содержания, ставь null.',
@@ -467,7 +468,8 @@ export class NlService {
       // Согласование считаем правилами: это переключатель права закрыть задачу,
       // и ошибка модели тут стоит дорого в обе стороны.
       const requiresApproval = pickApproval(clean);
-      const checklist = Array.isArray(t.checklist)
+      // #5162: чек-лист из разбора — только когда его просили или перечислили шаги; иначе задача без него
+      const checklist = Array.isArray(t.checklist) && (wantsChecklist(clean) || (!!around && wantsChecklist(around)))
         ? t.checklist.map((x: unknown) => String(x ?? '').trim()).filter(Boolean).slice(0, 12)
         : [];
       // Оценку сначала берём правилами: модель охотно «оценивает» сама, а нам нужна только названная
@@ -643,9 +645,9 @@ export class NlService {
       if (!draft?.task) return null;
       draft.task.title = cleanTitle(title, item?.description ? String(item.description) : null).slice(0, 255);
       if (item?.description) draft.task.description = String(item.description);
-      if (Array.isArray(item?.checklist)) {
+      if (Array.isArray(item?.checklist) && (wantsChecklist(source) || wantsChecklist(clean))) {
         draft.task.checklist = item.checklist.map((x: unknown) => String(x ?? '').trim()).filter(Boolean).slice(0, 12);
-      }
+      } else draft.task.checklist = [];
       // Имя, названное в команде: в самом поручении или в общей части надиктовки.
       // Для слов — только свой кусок: вся команда дала бы каждому пункту направления всего ТЗ.
       if (item?.assignee) {
