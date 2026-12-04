@@ -139,8 +139,9 @@ SH
 
 say "поднимаем dev-API (миграции применятся при старте)"
 docker compose up -d crm-api-dev >/dev/null
+# в образе API нет wget/curl — смотрим healthcheck самого контейнера
 for i in $(seq 1 60); do
-  if docker compose exec -T crm-api-dev wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1; then say "dev-API здоров"; break; fi
+  if [ "$(docker inspect -f '{{.State.Health.Status}}' teamcrm-crm-api-dev-1 2>/dev/null)" = healthy ]; then say "dev-API здоров"; break; fi
   sleep 3
   [ "$i" = 60 ] && say "dev-API не поднялся: docker compose logs crm-api-dev"
 done
