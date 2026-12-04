@@ -845,10 +845,10 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
         aria-label="Поиск проекта"
         autoFocus
       />
+      {/* #5169: без обрезки до 12 — проекты ниже по списку (например, 13-й) пропадали; список прокручивается */}
       {projects
         .filter((p) => p.status !== 'archived')
         .filter((p) => p.name.toLowerCase().includes(switchQuery.trim().toLowerCase()))
-        .slice(0, 12)
         .map((p) => (
           <button
             key={p.id}

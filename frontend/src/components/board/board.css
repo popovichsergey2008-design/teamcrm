@@ -96,6 +96,8 @@
 .bp-head .board-switch { position: relative; }
 /* #4829: список — по левому краю вызвавшей кнопки; у края экрана его сдвигает BoardPage */
 .bp-head .board-switch-pop { left: 0; right: auto; }
+/* #5169: все проекты видны — список длиннее, прокрутка внутри */
+.board-switch-pop { max-height: min(70vh, 520px); }
 .board-v2 .bp-head .bp-all-btn { font-size: var(--fs-sm); font-weight: 500; margin-right: 0; letter-spacing: 0; }
 .bb-chip.is-main { font-weight: 600; padding: 0 12px; }
 .bb-n-big { font-size: var(--fs-sm); }
