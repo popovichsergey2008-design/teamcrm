@@ -6,6 +6,7 @@ const AiTab = lazy(() => import('./AiTab'));
 const PlansTab = lazy(() => import('./PlansTab'));
 const SecretsTab = lazy(() => import('./SecretsTab'));
 const PartnersTab = lazy(() => import('./PartnersTab'));
+const AgentTab = lazy(() => import('./AgentTab'));
 
 type Metric = { value: number; prev?: number; deltaPct?: number | null };
 interface Overview {
@@ -34,22 +35,24 @@ interface Staff {
 interface AuditRow { id: string; at: string; who: string | null; app: string | null; action: string; target: string | null; meta: Record<string, unknown>; ip: string | null }
 
 const TABS = [
-  ['overview', 'Обзор'], ['tenants', 'Компании'], ['plans', 'Тарифы'], ['partners', 'Партнёры и регистрации'], ['ai', 'ИИ'], ['secrets', 'Ключи'], ['staff', 'Сотрудники платформы'], ['notice', 'Объявление'], ['audit', 'Журнал'],
+  ['overview', 'Обзор'], ['tenants', 'Компании'], ['plans', 'Тарифы'], ['partners', 'Партнёры и регистрации'], ['ai', 'ИИ'], ['secrets', 'Ключи'], ['agent', 'Обучение агента'], ['staff', 'Сотрудники платформы'], ['notice', 'Объявление'], ['audit', 'Журнал'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
 const PERIOD_LABEL: [string, string][] = [
   ['today', 'Сегодня'], ['yesterday', 'Вчера'], ['7d', '7 дней'], ['month', 'Этот месяц'], ['prev_month', 'Прошлый месяц'], ['year', 'Год'], ['custom', 'Свой период'],
 ];
-const ROLE_LABEL: Record<string, string> = { owner: 'Владелец', developer: 'Разработчик', support: 'Поддержка' };
+const ROLE_LABEL: Record<string, string> = { owner: 'Владелец', developer: 'Разработчик', support: 'Поддержка', trainer: 'Обучение агента' };
 
 export default function OwnerConsole({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>('overview');
   const canStaff = me.perms.includes('staff.manage');
+  // #5127: «Обучение агента» видят только те, кому выдана роль trainer (право owner.agent)
+  const canAgent = me.perms.includes('owner.agent');
   return (
     <>
       <nav className="pc-tabs" aria-label="Разделы">
-        {TABS.filter(([k]) => k !== 'staff' || canStaff).map(([k, l]) => (
+        {TABS.filter(([k]) => (k !== 'staff' || canStaff) && (k !== 'agent' || canAgent)).map(([k, l]) => (
           <button key={k} type="button" className="pc-tab" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </nav>
@@ -59,6 +62,7 @@ export default function OwnerConsole({ me }: { me: Me }) {
       {tab === 'partners' && <Suspense fallback={<p className="dim">Загрузка…</p>}><PartnersTab canManage={me.perms.includes('owner.manage')} /></Suspense>}
       {tab === 'ai' && <Suspense fallback={<p className="dim">Загрузка…</p>}><AiTab canManage={me.perms.includes('owner.manage')} /></Suspense>}
       {tab === 'secrets' && <Suspense fallback={<p className="dim">Загрузка…</p>}><SecretsTab canManage={me.perms.includes('owner.manage')} /></Suspense>}
+      {tab === 'agent' && canAgent && <Suspense fallback={<p className="dim">Загрузка…</p>}><AgentTab /></Suspense>}
       {tab === 'staff' && canStaff && <StaffTab meId={me.id} />}
       {tab === 'notice' && <NoticeTab canManage={me.perms.includes('owner.manage')} />}
       {tab === 'audit' && <AuditTab />}
@@ -339,7 +343,7 @@ function StaffTab({ meId }: { meId: string }) {
                 <td><b>{s.full_name}</b><div className="dim">{s.email}</div>{s.status === 'pending' && s.requested_role && <div className="dim">просит: {ROLE_LABEL[s.requested_role] ?? s.requested_role}</div>}</td>
                 <td>{s.status === 'pending' ? 'заявка' : s.status === 'active' ? 'активен' : 'заблокирован'}</td>
                 <td>
-                  {(['owner', 'developer', 'support'] as const).map((r) => (
+                  {(['owner', 'developer', 'support', 'trainer'] as const).map((r) => (
                     <label key={r} className="pc-check">
                       <input type="checkbox" checked={s.roles.includes(r)} disabled={s.id === meId && r === 'owner'}
                         onChange={(e) => void save(s, { roles: e.target.checked ? [...s.roles, r] : s.roles.filter((x) => x !== r) })} />

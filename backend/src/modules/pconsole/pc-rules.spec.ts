@@ -6,6 +6,13 @@ describe('консоли платформы: права', () => {
     expect(permsFor(['developer'], 'owner')).toEqual([]);
     expect(permsFor(['developer'], 'developer')).toEqual(['dev.view', 'dev.triage']);
   });
+  it('#5127: trainer входит в консоль владельца только ради «Обучения агента»', () => {
+    expect(canEnter(['trainer'], 'owner')).toBe(true);
+    expect(canEnter(['trainer'], 'developer')).toBe(false);
+    expect(permsFor(['trainer'], 'owner')).toEqual(['owner.agent']);
+    expect(permsFor(['owner'], 'owner')).not.toContain('owner.agent');
+    expect(permsFor(['owner', 'trainer'], 'owner')).toContain('owner.agent');
+  });
   it('раздавать роли может только владелец', () => {
     expect(permsFor(['owner'], 'owner')).toContain('staff.manage');
     expect(permsFor(['owner', 'developer'], 'developer')).not.toContain('staff.manage');

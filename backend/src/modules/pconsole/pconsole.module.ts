@@ -26,5 +26,7 @@ import { MediaModule } from '../media/media.module';
   // PcSupportController — первым: его «support/presence» и «support/queue» не должны уйти в «support/:id»
   controllers: [PcAuthController, PcSupportController, PcController],
   providers: [PcRepository, PcAuthService, PcStatsService, PcDevService, PcSupportService, PcGuard, IntegrationCryptoService],
+  // #5127: охрана и журнал консоли нужны «Обучению агента» (модуль agent-studio)
+  exports: [PcGuard, PcRepository, PcAuthService],
 })
 export class PconsoleModule {}

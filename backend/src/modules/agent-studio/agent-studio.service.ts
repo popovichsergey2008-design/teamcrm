@@ -1,0 +1,249 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { existsSync, readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { AppException } from '../../common/http/app-exception';
+import { AnthillService, StreamEvent } from '../anthill/anthill.service';
+import { BOT_PROMPT_KEYS } from '../anthill/bot-prompts';
+import { PcAuth } from '../pconsole/pc.guard';
+import { PcRepository } from '../pconsole/pc.repository';
+import { PromptsService } from '../prompts/prompts.service';
+import qaBase from '../support/qa-base.data.json';
+import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
+import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
+import { AgentStudioRepository } from './agent-studio.repository';
+
+const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
+
+/**
+ * #5127: «Обучение агента» — панель в консоли владельца и API для Claude Code.
+ *
+ * Правит ГЛОБАЛЬНЫЕ промпты бота (для всех компаний) через PromptOps, проверяет их в
+ * песочнице — пространстве платформы (QEVO TEAM): туда включается копия, туда задаются
+ * вопросы от имени владельца ключа. Включение для всех — отдельный шаг человека с кодом;
+ * откат — одной кнопкой. Тексты других компаний сюда не попадают — только числа.
+ */
+@Injectable()
+export class AgentStudioService {
+  private readonly log = new Logger('AgentStudio');
+  private readonly touched = new Map<string, number>();
+
+  constructor(
+    private readonly repo: AgentStudioRepository,
+    private readonly prompts: PromptsService,
+    private readonly anthill: AnthillService,
+    private readonly pcRepo: PcRepository,
+  ) {}
+
+  docs() { return { markdown: AGENT_STUDIO_DOCS }; }
+
+  async overview() {
+    const sandbox = await this.sandbox();
+    const [stats7, tokens, list] = await Promise.all([this.repo.stats(7), this.repo.activeTokens(), this.prompts.listTemplates(sandbox?.tenantId ?? '0')]);
+    return {
+      sandbox,
+      prompts: { total: list.length, bot: list.filter((p) => p.key.startsWith('anthill.')).length },
+      week: { answers: stats7.answers, tenants: stats7.tenants, avgMs: stats7.avgMs, byPath: stats7.byPath, votesDown: stats7.votes.filter((v) => v.vote < 0).reduce((s, v) => s + v.n, 0) },
+      tokens,
+      where: [
+        { what: 'Промпты бота (кто он, правила ответа, планировщик, глубокий разбор, память, картинки)', where: 'здесь, раздел «Промпты»: глобальные версии для всех компаний; копии компаний — у них в «Настройки бота → Промпты»' },
+        { what: 'Инструменты бота и их описания для модели', where: 'код: backend/src/modules/anthill/tools.ts и commands/extra-tools.ts — через PR; здесь только чтение (GET /tools)' },
+        { what: 'Переходы и быстрые команды без нейросети', where: 'код: backend/src/modules/anthill/commands/nav-rules.ts, fast-rules.ts' },
+        { what: 'Что требует подтверждения человека', where: 'код: tool-policy.ts — потолок, который настройкой не снимается' },
+        { what: 'Справка о QEVO, которую бот читает (how_to)', where: 'backend/handbook/*.md — через PR; здесь чтение (GET /handbook)' },
+        { what: 'База вопросов-ответов о продукте', where: 'backend/src/modules/support/qa-base.data.json — через PR; здесь поиск (GET /qa?q=)' },
+        { what: 'Навыки, память, быстрые ответы, автопилоты', where: 'у каждой компании свои: «Настройки бота»; у песочницы — в QEVO TEAM' },
+      ],
+    };
+  }
+
+  // ── ключи ──
+  tokens() { return this.repo.tokens(); }
+
+  async createToken(pc: PcAuth, input: { name: unknown; days?: unknown }, ip?: string | null) {
+    const name = validName(input.name);
+    if (!name) throw AppException.validation('Назовите ключ: от 2 до 120 знаков (например, «Claude Code Бориса»)');
+    const days = input.days === undefined || input.days === null || input.days === '' ? null : Number(input.days);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) throw AppException.validation('Срок ключа — от 1 до 365 дней или без срока');
+    if ((await this.repo.activeTokens()) >= MAX_AGENT_TOKENS) throw AppException.conflict(`Живых ключей уже ${MAX_AGENT_TOKENS} — отзовите ненужный`);
+    const t = newAgentToken();
+    const row = await this.repo.insertToken({ accountId: pc.accountId, name, hash: t.hash, hint: t.hint, days });
+    await this.audit(pc, 'agent.token.create', row!.id, { name }, ip);
+    return { id: row!.id, name, token: t.token, hint: t.hint, expiresAt: row!.expires_at };
+  }
+
+  async revokeToken(pc: PcAuth, id: string, ip?: string | null) {
+    if (!(await this.repo.revokeToken(id))) throw AppException.notFound('Ключ не найден или уже отозван');
+    await this.audit(pc, 'agent.token.revoke', id, {}, ip);
+    return { ok: true };
+  }
+
+  /** Ключ из заголовка → владелец ключа (для охраны маршрутов). */
+  async resolveToken(token: string) {
+    const row = await this.repo.tokenAuth(hashToken(token));
+    if (!row || row.revoked_at || row.status !== 'active' || !row.roles.includes('trainer')) return null;
+    if (row.expires_at && row.expires_at.getTime() <= Date.now()) return null;
+    const now = Date.now();
+    if ((this.touched.get(row.token_id) ?? 0) < now - 60_000) {
+      this.touched.set(row.token_id, now);
+      void this.repo.touchToken(row.token_id).catch(() => undefined);
+    }
+    return row;
+  }
+
+  // ── промпты (глобальные) ──
+  async promptList() {
+    const sandbox = await this.sandbox();
+    const [list, overrides] = await Promise.all([this.prompts.listGlobal(), this.repo.overrideCounts()]);
+    const byKey = new Map(overrides.map((o) => [o.key, Number(o.n)]));
+    const sandboxActive = new Map<string, number | null>();
+    if (sandbox) {
+      for (const p of list) {
+        const v = await this.prompts.tenantActiveVersion(sandbox.tenantId, p.key);
+        if (v) sandboxActive.set(p.key, v.version);
+      }
+    }
+    return list.map((p) => ({
+      ...p,
+      isBot: (BOT_PROMPT_KEYS as string[]).includes(p.key),
+      overrides: byKey.get(p.key) ?? 0,
+      sandboxVersion: sandboxActive.get(p.key) ?? null,
+    }));
+  }
+
+  async prompt(key: string) {
+    const sandbox = await this.sandbox();
+    const g = await this.prompts.globalVersions(key);
+    const sb = sandbox ? await this.prompts.tenantActiveVersion(sandbox.tenantId, key) : null;
+    const overrides = (await this.repo.overrideCounts()).find((o) => o.key === key);
+    return { ...g, overrides: Number(overrides?.n ?? 0), sandbox: sb ? { version: sb.version, body: sb.body, note: sb.note } : null, rollbackTo: rollbackTarget(g.versions) };
+  }
+
+  async createDraft(pc: PcAuth, key: string, dto: { body: unknown; note?: unknown }, ip?: string | null) {
+    const body = String(dto.body ?? '').trim();
+    if (body.length < 20 || body.length > 20000) throw AppException.validation('Текст промпта — от 20 до 20 000 знаков');
+    const note = String(dto.note ?? '').trim().slice(0, 500) || null;
+    const v = await this.prompts.createGlobalVersion(key, body, note ? `${note} — ${pc.name}` : `черновик: ${pc.name}`);
+    await this.audit(pc, 'agent.prompt.draft', key, { version: v.version }, ip);
+    return v;
+  }
+
+  /** Включить глобальную версию в песочнице: у пространства платформы появляется (обновляется) своя копия. */
+  async applySandbox(pc: PcAuth, key: string, version: number, ip?: string | null) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const user = await this.repo.sandboxUser(sandbox.tenantId, pc.email);
+    if (!user) throw AppException.conflict(`В пространстве платформы нет сотрудника с почтой ${pc.email} — некем проверять`);
+    const g = await this.prompts.globalVersions(key);
+    const v = g.versions.find((x) => x.version === version);
+    if (!v) throw AppException.notFound('Версия не найдена');
+    const created = await this.prompts.createVersion(sandbox.tenantId, user.id, key, { body: v.body, note: `Песочница: глобальная версия ${version} (${pc.name})` });
+    await this.prompts.activate(sandbox.tenantId, key, created.version);
+    await this.audit(pc, 'agent.prompt.sandbox', key, { global: version, sandboxVersion: created.version }, ip);
+    return { ok: true, sandboxVersion: created.version };
+  }
+
+  /** Для всех компаний — только человек в консоли с кодом (см. контроллер). */
+  async activateGlobal(pc: PcAuth, key: string, version: number, ip?: string | null) {
+    const before = await this.prompts.globalVersions(key);
+    const was = before.versions.find((v) => v.status === 'active')?.version ?? null;
+    await this.prompts.activateGlobal(key, version);
+    const overrides = Number((await this.repo.overrideCounts()).find((o) => o.key === key)?.n ?? 0);
+    const affected = Math.max(0, (await this.repo.tenantsTotal()) - overrides);
+    await this.audit(pc, 'agent.prompt.activate', key, { from: was, to: version, affectedTenants: affected }, ip);
+    return { ok: true, from: was, to: version, affectedTenants: affected };
+  }
+
+  async rollback(pc: PcAuth, key: string, ip?: string | null) {
+    const g = await this.prompts.globalVersions(key);
+    const target = rollbackTarget(g.versions);
+    if (!target) throw AppException.conflict('Откатывать не на что: предыдущей рабочей версии нет');
+    return this.activateGlobal(pc, key, target, ip);
+  }
+
+  metrics(key: string, days: number) {
+    return this.prompts.globalMetrics(key, days);
+  }
+
+  // ── песочница ──
+  async sandboxAsk(pc: PcAuth, dto: { question: unknown; overrides?: unknown; sessionId?: unknown }) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const user = await this.repo.sandboxUser(sandbox.tenantId, pc.email);
+    if (!user) throw AppException.conflict(`В пространстве платформы нет сотрудника с почтой ${pc.email} — некем спрашивать`);
+    const question = String(dto.question ?? '').trim();
+    if (question.length < 2 || question.length > 4000) throw AppException.validation('Вопрос — от 2 до 4000 знаков');
+    const overrides: Record<string, string> = {};
+    if (dto.overrides && typeof dto.overrides === 'object') {
+      for (const [k, v] of Object.entries(dto.overrides as Record<string, unknown>)) {
+        if ((BOT_PROMPT_KEYS as string[]).includes(k) && typeof v === 'string' && v.trim().length >= 20) overrides[k] = v.trim().slice(0, 20000);
+        else throw AppException.validation(`overrides: ключ ${k} неизвестен или текст короче 20 знаков`);
+      }
+    }
+    const auth = { userId: user.id, tenantId: sandbox.tenantId, role: user.role as 'owner' | 'manager' | 'member' | 'client', email: pc.email };
+    const sessionId = dto.sessionId ? String(dto.sessionId) : String((await this.anthill.start(sandbox.tenantId, user.id, null)).id);
+    let answer = '';
+    const events: StreamEvent[] = [];
+    let error: string | null = null;
+    await this.anthill.ask(
+      sandbox.tenantId, auth, sessionId, question, null,
+      (e) => { events.push(e); if (e.type === 'delta') answer += e.text; if (e.type === 'error') error = e.text; },
+      () => false, null, false, null, [], Object.keys(overrides).length ? overrides : null,
+    ).catch((e: Error) => { error = e instanceof AppException ? e.message : 'Бот не ответил'; });
+    const done = events.find((e) => e.type === 'done') as { messageId?: string } | undefined;
+    const messages = await this.anthill.messages(sandbox.tenantId, user.id, sessionId);
+    const last = messages.filter((m) => m.role === 'assistant').pop() ?? null;
+    return {
+      sessionId, messageId: done?.messageId ?? last?.id ?? null, error,
+      answer: answer || last?.content || '', sources: last?.citations ?? [], buttons: last?.buttons ?? [],
+      trace: last?.trace ?? null, overridesUsed: Object.keys(overrides),
+    };
+  }
+
+  async traces(limit: number) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) return { sandbox: null, items: [] };
+    const rows = await this.repo.traces(sandbox.tenantId, Math.min(200, Math.max(1, limit)));
+    return {
+      sandbox,
+      items: rows.map((r) => ({
+        id: r.id, sessionId: r.session_id, at: r.created_at, user: r.user_name, question: r.question,
+        answer: r.answer.length > 1200 ? `${r.answer.slice(0, 1200)}…` : r.answer, trace: r.trace,
+        vote: r.vote, reason: r.reason, comment: r.comment,
+      })),
+    };
+  }
+
+  stats(days: number) { return this.repo.stats(Math.min(90, Math.max(1, days))); }
+
+  tools() { return this.anthill.toolCatalog(); }
+
+  handbook() {
+    if (!existsSync(HANDBOOK_DIR)) return [];
+    return readdirSync(HANDBOOK_DIR).filter((f) => f.endsWith('.md')).sort().map((f) => {
+      const text = readFileSync(join(HANDBOOK_DIR, f), 'utf8');
+      const title = (text.match(/^#\s+(.+)$/m)?.[1] ?? f).trim();
+      return { file: f, title, chars: text.length };
+    });
+  }
+  handbookFile(name: string) {
+    if (!/^[\w.-]+\.md$/.test(name)) throw AppException.validation('Имя файла справки');
+    const p = join(HANDBOOK_DIR, name);
+    if (!existsSync(p)) throw AppException.notFound('Файла справки нет');
+    return { file: name, markdown: readFileSync(p, 'utf8') };
+  }
+  qa(q: string) {
+    const items = (qaBase as unknown as { segment?: string; question?: string; answer?: string }[]);
+    const needle = q.trim().toLowerCase();
+    const hit = needle ? items.filter((x) => `${x.segment ?? ''} ${x.question ?? ''} ${x.answer ?? ''}`.toLowerCase().includes(needle)) : items;
+    return { total: items.length, found: hit.length, items: hit.slice(0, 50) };
+  }
+
+  private async sandbox() {
+    const tenantId = await this.repo.platformTenantId();
+    return tenantId ? { tenantId } : null;
+  }
+
+  private audit(pc: PcAuth, action: string, target: string, meta: Record<string, unknown>, ip?: string | null) {
+    return this.pcRepo.audit({ accountId: pc.accountId, app: pc.app, action, target, meta, ip }).catch((e: Error) => this.log.warn(`журнал: ${e.message}`));
+  }
+}

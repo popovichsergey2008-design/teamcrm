@@ -11,7 +11,7 @@ import { PcStatsService } from './pc-stats.service';
 import { PcDevService } from './pc-dev.service';
 import { PcSupportService } from './pc-support.service';
 import { SharedSecretsService } from '../shared-secrets/shared-secrets.service';
-import { PC_APPS, PERIODS, PeriodKey, periodOf, safeTz } from './pc-rules';
+import { PC_APPS, PC_ROLES, PERIODS, PeriodKey, periodOf, safeTz } from './pc-rules';
 import { AiGuardService } from '../ai/ai-guard.service';
 import { AppErrorsService } from '../app-errors/app-errors.service';
 import { BillingService } from '../billing/billing.service';
@@ -40,7 +40,7 @@ class RefreshDto {
 }
 class StaffDto {
   @IsIn(['pending', 'active', 'blocked']) status!: string;
-  @IsArray() @ArrayMaxSize(3) @IsIn(PC_APPS as unknown as string[], { each: true }) roles!: string[];
+  @IsArray() @ArrayMaxSize(4) @IsIn(PC_ROLES as unknown as string[], { each: true }) roles!: string[];
 }
 class TestDto { @IsBoolean() isTest!: boolean }
 class NoticeDto {

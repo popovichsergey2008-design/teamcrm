@@ -16,6 +16,8 @@ export type PcRole = PcApp;
  */
 export type PcPerm =
   | 'owner.view' | 'owner.manage' | 'staff.manage'
+  /** #5127: «Обучение агента» в консоли владельца — промпты бота для всей CRM, песочница, ключи для Claude Code. */
+  | 'owner.agent'
   | 'dev.view' | 'dev.triage' | 'dev.execute'
   | 'support.view';
 
@@ -26,13 +28,23 @@ const ROLE_PERMS: Record<PcRole, PcPerm[]> = {
   support: ['support.view'],
 };
 
-/** Права в конкретной консоли: только от роли этой консоли. */
+/**
+ * #5127: роль trainer — вход в консоль владельца ради одного раздела «Обучение агента».
+ * Выдаёт владелец платформы в «Сотрудниках»; владелец без этой роли раздел не видит:
+ * доступ к обучению — только у тех двоих, кому его дали, а не у всех владельцев.
+ */
+export const TRAINER_ROLE = 'trainer';
+export const PC_ROLES = [...PC_APPS, TRAINER_ROLE] as const;
+
+/** Права в конкретной консоли: от роли этой консоли; trainer добавляет owner.agent в консоли владельца. */
 export function permsFor(roles: readonly string[], app: PcApp): PcPerm[] {
-  return roles.includes(app) ? ROLE_PERMS[app] : [];
+  const base: PcPerm[] = roles.includes(app) ? [...ROLE_PERMS[app]] : [];
+  if (app === 'owner' && roles.includes(TRAINER_ROLE)) base.push('owner.agent');
+  return base;
 }
 
 export function canEnter(roles: readonly string[], app: PcApp): boolean {
-  return roles.includes(app);
+  return roles.includes(app) || (app === 'owner' && roles.includes(TRAINER_ROLE));
 }
 
 export const APP_TITLE: Record<PcApp, string> = {

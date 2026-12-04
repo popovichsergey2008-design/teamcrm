@@ -254,6 +254,8 @@ export class AnthillService {
     identity?: string | null,
     /** #4726: прочитанные вложения (скриншот, фото, документ) — текстом, см. readAttachment */
     attachments: { name: string; text: string }[] = [],
+    /** #5127: песочница консоли обучения — подставить текст промпта только в этот вопрос. */
+    promptOverrides: Record<string, string> | null = null,
   ): Promise<void> {
     let text = String(question ?? '').trim();
     if (text.length < 2) throw AppException.validation('Слишком короткий вопрос');
@@ -368,7 +370,7 @@ export class AnthillService {
       ? (fastDef.kind === 'write'
         ? { calls: [] as { tool: string; params: Record<string, unknown> }[], actions: [{ tool: fast.tool, params: fast.params }], skill: null as string | null }
         : { calls: [{ tool: fast.tool, params: fast.params }], actions: [] as { tool: string; params: Record<string, unknown> }[], skill: null as string | null })
-      : await this.plan(tenantId, text, history, pageText, skill ? [] : available, allowed, tctx.timezone ?? null);
+      : await this.plan(tenantId, text, history, pageText, skill ? [] : available, allowed, tctx.timezone ?? null, promptOverrides);
     if (aborted()) return;
     trace.plan = {
       calls: plan.calls.map((c: { tool: string; params: Record<string, unknown> }) => ({ tool: c.tool, params: trimParams(c.params) })),
@@ -432,7 +434,7 @@ export class AnthillService {
       }
       if (!deep || wave === waves - 1) break;
       emit({ type: 'status', text: 'Смотрю, чего не хватает…' });
-      const nw = await this.nextWave(tenantId, text, findings, used);
+      const nw = await this.nextWave(tenantId, text, findings, used, promptOverrides);
       calls = nw.calls;
       trace.prompts.push({ key: 'anthill.next_wave', version: nw.version });
       if (aborted()) return;
@@ -490,9 +492,9 @@ export class AnthillService {
     const tAnswer = Date.now();
     try {
       // #5127: инструкции — из PromptOps (владелец правит их в «Настройки бота → Промпты»)
-      const rules = await this.botPrompts.get(tenantId, 'anthill.answer_rules', user.userId);
-      const deepPrompt = deep ? await this.botPrompts.get(tenantId, 'anthill.deep', user.userId) : null;
-      const who = identity ?? (await this.botPrompts.get(tenantId, 'anthill.identity', user.userId)).text;
+      const rules = await this.botPrompts.get(tenantId, 'anthill.answer_rules', user.userId, promptOverrides);
+      const deepPrompt = deep ? await this.botPrompts.get(tenantId, 'anthill.deep', user.userId, promptOverrides) : null;
+      const who = identity ?? (await this.botPrompts.get(tenantId, 'anthill.identity', user.userId, promptOverrides)).text;
       const answerPrompt = deepPrompt ?? rules;
       trace.prompts.push({ key: deepPrompt ? 'anthill.deep' : 'anthill.answer_rules', version: answerPrompt.version });
       const system = deepPrompt ? deepPrompt.text : `${who} ${rules.text}`;
@@ -542,6 +544,11 @@ export class AnthillService {
     if (buttons.length) emit({ type: 'buttons', messageId: String(msg.id), buttons });
     emit({ type: 'done', messageId: String(msg.id) });
     await this.repo.touch(sessionId);
+  }
+
+  /** #5127: инструменты бота для консоли обучения — только описание, без выполнения. */
+  toolCatalog() {
+    return this.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description, params: t.params, direct: !!t.direct }));
   }
 
   /** #5118 п. 4: «Что агент сделал за неделю» — блок в «Автопилотах» вместо отдельного журнала. */
@@ -826,11 +833,11 @@ export class AnthillService {
   /** План — структурированный JSON от модели; сломанный JSON = ответ без инструментов. */
   private async plan(
     tenantId: string, question: string, history: { role: string; text: string }[], page: string,
-    skills: SkillRow[] = [], allowed?: ToolDef[], tz: string | null = null,
+    skills: SkillRow[] = [], allowed?: ToolDef[], tz: string | null = null, overrides: Record<string, string> | null = null,
   ) {
     const catalog = (allowed ?? this.tools).map((t) => ({ name: t.name, kind: t.kind, description: t.description, params: t.params }));
     const skillList = skills.map((x) => ({ id: String(x.id), name: x.name, when: x.when_to_use }));
-    const prompt = await this.botPrompts.get(tenantId, 'anthill.plan');
+    const prompt = await this.botPrompts.get(tenantId, 'anthill.plan', undefined, overrides);
     const raw = await this.ai.generate(tenantId, prompt.text, JSON.stringify({ question, history, page: page || null, tools: catalog, skills: skillList, now: nowLocal(new Date(), tz) }), 'anthill_plan', { promptVersionId: prompt.versionId });
     const json = extractJson(raw);
     const calls = Array.isArray(json?.calls) ? json.calls.filter((c: any) => c && typeof c.tool === 'string').map((c: any) => ({ tool: String(c.tool), params: (c.params && typeof c.params === 'object') ? c.params : {} })) : [];
@@ -851,14 +858,14 @@ export class AnthillService {
    * законный: значит, данных достаточно, и лишний круг только сожжёт деньги.
    */
   private async nextWave(
-    tenantId: string, question: string, findings: string[], used: { tool: string; params: Record<string, unknown> }[],
+    tenantId: string, question: string, findings: string[], used: { tool: string; params: Record<string, unknown> }[], overrides: Record<string, string> | null = null,
   ): Promise<{ calls: { tool: string; params: Record<string, unknown> }[]; version: number | null }> {
     const catalog = this.tools.filter((t) => t.kind === 'read')
       .map((t) => ({ name: t.name, description: t.description, params: t.params }));
     let raw = '';
     let version: number | null = null;
     try {
-      const prompt = await this.botPrompts.get(tenantId, 'anthill.next_wave');
+      const prompt = await this.botPrompts.get(tenantId, 'anthill.next_wave', undefined, overrides);
       version = prompt.version;
       raw = await this.ai.generate(tenantId, prompt.text, JSON.stringify({
         question,

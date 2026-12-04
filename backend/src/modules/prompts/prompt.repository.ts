@@ -190,6 +190,22 @@ export class PromptRepository {
    * которые делят versionId между tenant'ами: без tenant-фильтра счётчики потекли бы между ними).
    * Вызовы/токены из ai_usage + агрегаты обратной связи (👍/👎/переделки) из prompt_feedback.
    */
+  /** #5127: метрики глобальной версии по ВСЕМ компаниям — для консоли обучения (без обратной связи по арендатору). */
+  metricsByVersionAll(templateId: string, days: number) {
+    return this.db.many<any>(
+      `SELECT v.version, v.status,
+              count(u.id)::int AS calls,
+              coalesce(sum(u.input_tokens),0)::int AS input_tokens,
+              coalesce(sum(u.output_tokens),0)::int AS output_tokens,
+              count(DISTINCT u.tenant_id)::int AS tenants
+         FROM prompt_versions v
+         LEFT JOIN ai_usage u ON u.prompt_version_id = v.id AND u.created_at > now() - make_interval(days => $2)
+        WHERE v.template_id = $1
+        GROUP BY v.version, v.status ORDER BY v.version DESC`,
+      [templateId, days],
+    );
+  }
+
   metricsByVersion(templateId: string, days: number, tenantId: string) {
     return this.db.many<any>(
       `SELECT v.version, v.status,

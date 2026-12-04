@@ -31,7 +31,10 @@ export class BotPromptsService implements OnModuleInit {
     this.log.log(`промпты бота в PromptOps: ${BOT_PROMPT_KEYS.length}`);
   }
 
-  async get(tenantId: string, key: BotPromptKey, userId?: string): Promise<BotPrompt> {
+  /** overrides — #5127: песочница консоли обучения подставляет текст только в один вопрос; версии у такого текста нет. */
+  async get(tenantId: string, key: BotPromptKey, userId?: string, overrides?: Record<string, string> | null): Promise<BotPrompt> {
+    const o = overrides?.[key];
+    if (o && o.trim()) return { text: o, versionId: null, version: null };
     const r = await this.prompts.resolve(tenantId, key, {}, userId);
     if (!r || !r.body.trim()) return { text: BOT_PROMPTS[key].body, versionId: null, version: null };
     return { text: r.body, versionId: r.versionId, version: r.version };

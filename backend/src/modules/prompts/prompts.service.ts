@@ -108,6 +108,57 @@ export class PromptsService {
     }
   }
 
+  // ── #5127: глобальные дефолты — консоль обучения агента (owner.qevo.one) ──
+
+  async listGlobal() {
+    const keys = await this.repo.listGlobalKeys();
+    const out = [];
+    for (const g of keys) {
+      const active = await this.repo.activeVersion(g.id);
+      out.push({ key: g.key, title: g.title, description: g.description, activeVersion: active?.version ?? null, updatedAt: active?.created_at ?? null });
+    }
+    return out;
+  }
+
+  async globalVersions(key: string) {
+    const tpl = await this.repo.findGlobalTemplate(key);
+    if (!tpl) throw AppException.notFound('Промпт не найден');
+    const versions = await this.repo.listVersions(tpl.id);
+    return { key, title: tpl.title, description: tpl.description, versions: versions.map(view) };
+  }
+
+  /** Черновик глобальной версии: никого не затрагивает, пока её не включили. */
+  async createGlobalVersion(key: string, body: string, note: string | null) {
+    const tpl = await this.repo.findGlobalTemplate(key);
+    if (!tpl) throw AppException.notFound('Промпт не найден');
+    const version = await this.repo.nextVersion(tpl.id);
+    const created = await this.repo.insertVersion({ templateId: tpl.id, version, body, model: null, params: {}, variables: [], status: 'draft', note, createdBy: null });
+    return view(created!);
+  }
+
+  /** Включить глобальную версию для всех компаний без своей копии. Вызывающий требует код из приложения. */
+  async activateGlobal(key: string, version: number) {
+    const tpl = await this.repo.findGlobalTemplate(key);
+    if (!tpl) throw AppException.notFound('Промпт не найден');
+    const v = await this.repo.getVersion(tpl.id, version);
+    if (!v) throw AppException.notFound('Версия не найдена');
+    await this.repo.activateVersion(tpl.id, version);
+    return this.globalVersions(key);
+  }
+
+  async tenantActiveVersion(tenantId: string, key: string) {
+    const t = await this.repo.findTenantTemplate(tenantId, key);
+    if (!t) return null;
+    const a = await this.repo.activeVersion(t.id);
+    return a ? view(a) : null;
+  }
+
+  async globalMetrics(key: string, days: number) {
+    const tpl = await this.repo.findGlobalTemplate(key);
+    if (!tpl) throw AppException.notFound('Промпт не найден');
+    return { key, periodDays: days, byVersion: await this.repo.metricsByVersionAll(tpl.id, days) };
+  }
+
   // ── Управление (owner/manager) ──
 
   /** Список фич-шаблонов с действующей активной версией и признаком кастомизации. */
