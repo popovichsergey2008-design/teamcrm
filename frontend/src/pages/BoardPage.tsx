@@ -836,7 +836,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
 
   /** Список проектов — один, место зависит от кнопки, которой его открыли (#4829). */
   const switchPop = (
-    <span className="chat-pop board-switch-pop" data-pop ref={switchPopRef}>
+    <span className="chat-pop board-switch-pop" data-pop ref={switchPopRef} style={{ maxHeight: 'min(70vh, 520px)' }}>
       <input
         className="ui-input ui-input-sm"
         value={switchQuery}
