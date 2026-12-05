@@ -14,7 +14,7 @@ import { InvitesService } from '../team/invites.service';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { linkReply, TelegramService } from '../telegram/telegram.service';
 import { UsersRepository } from '../users/users.repository';
-import { CARD_PROMPT, cardByRules, cardFromModel, cardText, DemoCard, deadlineIso, exampleCard } from './bot-demo-rules';
+import { CARD_PROMPT, cardByRules, cardFromModel, cardText, DemoCard, deadlineIso, exampleCard, looksLikeInstruction } from './bot-demo-rules';
 import {
   decideDemo, hashCode, LOGIN_CODE_TTL_MS, loginUrl, looksLikeLoginCode, MOVE_FROM, newLoginCode, routeUpdate,
   TEAM_SIZES, trialDaysLeft,
@@ -222,6 +222,9 @@ export class TelegramBotService {
       cost += (Math.max(input.voice.duration, 1) / 60) * COST_STT_PER_MIN;
       if (!text) return this.say(who.chatId, { text: T.VOICE_FAILED });
     }
+
+    // #5173: из «777» задачу не сочиняем — просим настоящее поручение (лимит попытки не тратим)
+    if (!input.voice && !looksLikeInstruction(text)) return this.say(who.chatId, { text: T.CANT_PARSE });
 
     const now = new Date();
     const forwarded = !!input.forwarded;

@@ -167,6 +167,15 @@ export function directionOf(text: string): Direction {
 }
 
 /** Карточка правилами. Пустая или бессмысленная фраза — null (бот попросит сформулировать). */
+/**
+ * #5173: «777» или «привет» — не поручение; раньше модель честно сочиняла задачу
+ * «Уточнить содержание поручения». Поручение — хотя бы два слова из букв.
+ */
+export function looksLikeInstruction(text: string): boolean {
+  const words = String(text ?? '').match(/[a-zа-яё]{2,}/gi) ?? [];
+  return words.length >= 2;
+}
+
 export function cardByRules(input: string, now: Date, forwarded = false): DemoCard | null {
   let text = String(input ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
   if (text.replace(/[^а-яёa-z]/gi, '').length < 4) return null;

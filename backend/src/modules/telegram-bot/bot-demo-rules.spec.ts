@@ -1,5 +1,5 @@
 import {
-  cardByRules, cardFromModel, cardText, deadlineIso, deadlineLabel, exampleCard, EXAMPLE_PHRASE, imperativeToInfinitive, pickTime,
+  cardByRules, cardFromModel, cardText, deadlineIso, deadlineLabel, exampleCard, EXAMPLE_PHRASE, imperativeToInfinitive, looksLikeInstruction, pickTime,
 } from './bot-demo-rules';
 
 // понедельник, 26.10.2026
@@ -80,4 +80,9 @@ describe('карточка из ответа модели', () => {
     expect(c.checklist.length).toBe(3);
     expect(c.assignee).toBeNull();
   });
+});
+
+describe('#5173: что считать поручением', () => {
+  it.each(['777', 'привет', 'ok', '?', ''])('не поручение: %s', (t) => expect(looksLikeInstruction(t)).toBe(false));
+  it.each([EXAMPLE_PHRASE, 'позвони клиенту', 'Аня, пришли счёт'])('поручение: %s', (t) => expect(looksLikeInstruction(t)).toBe(true));
 });

@@ -156,25 +156,37 @@ export class TelegramSender implements OnModuleInit {
    * бот не должен ронять обработку вебхука из-за того, что Telegram не принял кнопку.
    */
   async call<T = unknown>(method: string, body: Record<string, unknown>): Promise<T | null> {
+    const r = await this.callFull<T>(method, body);
+    return r.ok ? (r.result as T) : null;
+  }
+
+  /**
+   * То же, но с кодом и описанием отказа — опросу (#5173) важно отличать 409 «getUpdates
+   * уже держит другой экземпляр» и «стоит вебхук» от сетевого сбоя. init.signal — свой срок
+   * запроса (long polling ждёт дольше обычных 5 с).
+   */
+  async callFull<T = unknown>(method: string, body: Record<string, unknown>, init?: { signal?: AbortSignal }): Promise<{ ok: boolean; result?: T; status?: number; description?: string }> {
     if (!this.token) {
       this.logger.debug(`(no token) ${method}`);
-      return null;
+      return { ok: false, description: 'no token' };
     }
     try {
       const res = await this.tg(`https://api.telegram.org/bot${this.token}/${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
+        ...(init?.signal ? { signal: init.signal } : {}),
       });
       const json: any = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        this.logger.warn(`${method} отклонён: ${String(json?.description ?? res.status).slice(0, 200)}`);
-        return null;
+        const description = String(json?.description ?? res.status).slice(0, 200);
+        this.logger.warn(`${method} отклонён: ${description}`);
+        return { ok: false, status: res.status, description };
       }
-      return json.result as T;
+      return { ok: true, result: json.result as T, status: res.status };
     } catch (e) {
       this.logger.warn(`${method} failed: ${(e as Error).message}`);
-      return null;
+      return { ok: false, description: (e as Error).message };
     }
   }
 

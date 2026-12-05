@@ -15,6 +15,8 @@ import { TelegramBotService } from './telegram-bot.service';
 import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 import { TelegramBotWorkService } from './telegram-bot-work.service';
 import { StickersModule } from '../stickers/stickers.module';
+import { CacheModule } from '../../cache/cache.module';
+import { TelegramPollingService } from './telegram-polling.service';
 
 /**
  * Telegram-бот QEVO (#4619): диспетчер вебхука, демо, аккаунт в один клик, вход без пароля;
@@ -23,9 +25,11 @@ import { StickersModule } from '../stickers/stickers.module';
 @Module({
   imports: [TelegramModule, StandupModule, AuthModule, UsersModule, ProjectsModule, TasksModule, InvitesModule, LeadsModule, NlModule, NotificationsModule,
     // #4997: «напомни…», «идея…» в Telegram — стикер на доску
-    StickersModule],
+    StickersModule,
+    // #5173: замок лидера опроса Telegram — в Redis
+    CacheModule],
   controllers: [TelegramBotController],
-  providers: [TelegramBotService, TelegramBotRepository, TelegramBotWorkService, TelegramBotWorkRepository],
+  providers: [TelegramBotService, TelegramBotRepository, TelegramBotWorkService, TelegramBotWorkRepository, TelegramPollingService],
   exports: [TelegramBotWorkService],
 })
 export class TelegramBotModule {}

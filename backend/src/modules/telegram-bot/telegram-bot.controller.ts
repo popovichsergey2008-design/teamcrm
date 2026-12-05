@@ -39,7 +39,9 @@ export class TelegramBotController {
   @Post('telegram/webhook')
   async webhook(@Headers('x-telegram-bot-api-secret-token') secret: string | undefined, @Body() update: any) {
     if (this.secret && secret !== this.secret) throw AppException.unauthorized('Bad webhook secret');
-    await this.bot.handle(update);
+    // #5173: долгий разбор не должен держать ответ Telegram — ждём не дольше 5 с, дальше он идёт следом
+    const done = this.bot.handle(update).catch((e: Error) => this.log.warn(`вебхук: ${e.message}`));
+    await Promise.race([done, new Promise((r) => setTimeout(r, 5_000))]);
     return { received: true };
   }
 
