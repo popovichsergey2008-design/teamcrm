@@ -1,6 +1,6 @@
 import { bestTime, chainWith, dayBar, Person, zoneLabel } from './best-time';
 import { bufferChanges, candidates, Meeting, weekInsight } from './assistant-rules';
-import { durationAnywhere, MEETING_INTENT, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
+import { cityZone, durationAnywhere, MEETING_INTENT, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
 import { numeralsToDigits, pickTime } from '../nl/event-draft';
 import { zonedToUtc } from '../calendar/find-time';
 
@@ -162,5 +162,21 @@ describe('#5124: встреча из чата, когда день и время
   it('время «9-30» через дефис читается как 9:30', () => {
     expect(pickTime(numeralsToDigits('завтра в 9-30 по мск созвон'))).toEqual({ hour: 9, minute: 30 });
     expect(pickTime(numeralsToDigits('завтра в 9.30 созвон'))).toEqual({ hour: 9, minute: 30 });
+  });
+});
+
+describe('#5172: «созвон на завтра 8 по киеву» в «Заметках» — время без предлога и чужой пояс', () => {
+  it.each(['созвон на завтра 8 по киеву', 'созвон в 15:00', 'созвон к 11 с Глебом', 'созвон на понедельник'])('похоже на встречу: %s', (t) => {
+    expect(MEETING_INTENT.test(t)).toBe(true);
+  });
+  it('час без предлога берётся только сразу после дня', () => {
+    expect(pickTime('созвон на завтра 8 по киеву')).toEqual({ hour: 8, minute: 0 });
+    expect(pickTime('завтра 9-30 мск созвон')).toEqual({ hour: 9, minute: 30 });
+    expect(pickTime('завтра 3 задачи сдать')).toBeNull();
+  });
+  it('пояс по городу', () => {
+    expect(cityZone('созвон на завтра 8 по киеву')).toEqual({ zone: 'Europe/Kiev', name: 'Киеву' });
+    expect(cityZone('в 10 по мск')?.zone).toBe('Europe/Moscow');
+    expect(cityZone('созвон завтра в 10')).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { bestTime } from './best-time';
 import { CalendarPlusRepository, ProposalRow } from './calendar-plus.repository';
 import { CalendarPlusService } from './calendar-plus.service';
-import { durationAnywhere, isMeetingCommand, MEETING_INTENT, pickTopic } from './phrase-rules';
+import { cityZone, durationAnywhere, isMeetingCommand, MEETING_INTENT, pickTopic } from './phrase-rules';
 
 export { isMeetingCommand, MEETING_INTENT };
 
@@ -69,9 +69,14 @@ export class ChatMeetingService implements OnModuleInit {
   async propose(tenantId: string, chatId: string, authorId: string, text: string, sourceMessageId: string | null, chatTitle: string | null) {
     const members = await this.members(tenantId, chatId);
     if (!members.some((x) => x.id === String(authorId))) throw AppException.forbidden('Вы не участник этого чата');
-    if (members.length < 2) throw AppException.validation('В чате один человек — встречаться не с кем');
+    /*
+      #5172 (петля «срок_событие»): в «Заметках» или чате с одним человеком слоты
+      подбирать не с кем — но названное время («созвон на завтра 8 по киеву») должно
+      попасть в календарь: предлагаем одно событие автору, без «Да» ничего не создаётся.
+    */
+    const solo = members.length < 2;
     const tz = await this.plus.timezoneOf(tenantId, authorId);
-    const minutes = durationAnywhere(text) ?? 30;
+    const minutes = durationAnywhere(text) ?? (solo ? 60 : 30);
     const now = Date.now();
     // «встретимся завтра» — начиная с названного дня
     const localNow = new Date(new Date(now).toLocaleString('en-US', { timeZone: tz }));
@@ -83,12 +88,20 @@ export class ChatMeetingService implements OnModuleInit {
       а не ближайшее общее окно: раньше предлагались три чужих слота, а нужного не было.
     */
     const at = day ? pickTime(numeralsToDigits(text)) : null;
-    const namedMs = day && at ? zonedToUtc(day.getFullYear(), day.getMonth() + 1, day.getDate(), at.hour, at.minute, tz) : null;
+    // «8 по киеву»: час назван в чужом поясе — считаем в нём, подписываем оба времени
+    const city = cityZone(text);
+    const namedMs = day && at ? zonedToUtc(day.getFullYear(), day.getMonth() + 1, day.getDate(), at.hour, at.minute, city?.zone ?? tz) : null;
     const named = namedMs && namedMs > now
       ? { startsAt: new Date(namedMs).toISOString(), endsAt: new Date(namedMs + minutes * 60_000).toISOString(), reasons: ['время из сообщения'] }
       : null;
-    const people = await this.plus.peopleFor(tenantId, authorId, members.map((x) => x.id), [], now - DAY, now + 12 * DAY);
-    const res = bestTime({ now, minutes, people: people.map((p) => ({ ...p, me: p.id === String(authorId) })), viewerTimeZone: tz, days: 10, limit: 3, notBefore });
+    const cityNote = named && city && city.zone !== tz
+      ? ` (${new Date(named.startsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: city.zone })} по ${city.name})`
+      : '';
+    if (solo && !named) throw AppException.validation('В чате один человек — встречаться не с кем. Назовите день и время, и я поставлю событие в календарь.');
+    const people = solo ? [] : await this.plus.peopleFor(tenantId, authorId, members.map((x) => x.id), [], now - DAY, now + 12 * DAY);
+    const res = solo
+      ? { slots: [] as { startsAt: string; endsAt: string; reasons: string[] }[], message: null as string | null }
+      : bestTime({ now, minutes, people: people.map((p) => ({ ...p, me: p.id === String(authorId) })), viewerTimeZone: tz, days: 10, limit: 3, notBefore });
     if (!res.slots.length && !named) throw AppException.conflict(res.message ?? 'Нет общего свободного времени');
     const free = [...res.slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
       .filter((s) => !named || s.startsAt !== named.startsAt)
@@ -102,9 +115,11 @@ export class ChatMeetingService implements OnModuleInit {
     const labels = slots.map((s) => this.label(s.startsAt, tz)).join(', ');
     const msg = await this.chats.addMessage({
       tenantId, chatId, authorId, fileId: null, isAi: true,
-      body: named
-        ? `Похоже на встречу: ${this.label(named.startsAt, tz)}, как в сообщении. Нажмите «Назначить» — событие встанет в календарь${slots.length > 1 ? `; или другое время: ${slots.slice(1).map((s) => this.label(s.startsAt, tz)).join(', ')}` : ''}.`
-        : `Похоже на встречу. Свободны ${who}: ${labels}. Голосуйте — встреча назначится, когда ответят все.`,
+      body: solo && named
+        ? `Добавить в календарь: ${topic ? `созвон «${topic}»` : 'созвон'} ${this.label(named.startsAt, tz).toLowerCase()}${cityNote}, ${minutes} мин? Нажмите «Да» — событие встанет в календарь; без этого ничего не создаётся.`
+        : named
+          ? `Похоже на встречу: ${this.label(named.startsAt, tz)}${cityNote}, как в сообщении. Нажмите «Назначить» — событие встанет в календарь${slots.length > 1 ? `; или другое время: ${slots.slice(1).map((s) => this.label(s.startsAt, tz)).join(', ')}` : ''}.`
+          : `Похоже на встречу. Свободны ${who}: ${labels}. Голосуйте — встреча назначится, когда ответят все.`,
     });
     await this.repo.attachProposalMessage(id, String(msg.id));
     this.realtime.emitToUsers(tenantId, members.map((x) => x.id), 'chat.message', { chatId, message: { ...msg, proposal_id: id } });
@@ -188,6 +203,7 @@ export class ChatMeetingService implements OnModuleInit {
     let topic = p.topic;
     let points: string[] = [];
     try {
+      if (p.member_ids.length < 2) throw new Error('solo'); // личное событие: тема из фразы, модель не нужна
       const raw = await this.ai.generate(tenantId, AGENDA_SYSTEM, lines.map((l) => `${l.author ?? ''}: ${l.body.slice(0, 300)}`).join('\n'), 'meeting_agenda');
       const j = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim()) as { topic?: string; points?: string[] };
       if (!topic && typeof j.topic === 'string' && j.topic.trim()) topic = j.topic.trim().slice(0, 120);

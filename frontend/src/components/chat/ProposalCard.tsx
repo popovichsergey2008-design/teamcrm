@@ -55,7 +55,8 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
   const voted = p?.members.filter((m) => m.voted).length ?? 0;
   return (
     <div className="prop-card">
-      <div className="prop-head"><span className="prop-badge">QEVO AI</span> {p ? `Похоже на встречу. Свободны ${p.members.length === 2 ? 'оба' : p.members.length === 3 ? 'все трое' : `все ${p.members.length}`}:` : body}</div>
+      {/* #5172: в «Заметках» и чате с одним человеком — личное событие, голосовать не с кем */}
+      <div className="prop-head"><span className="prop-badge">QEVO AI</span> {p ? (p.members.length < 2 ? 'Добавить в календарь?' : `Похоже на встречу. Свободны ${p.members.length === 2 ? 'оба' : p.members.length === 3 ? 'все трое' : `все ${p.members.length}`}:`) : body}</div>
       {p && (
         <>
           <div className="prop-slots">
@@ -67,12 +68,14 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
             ))}
           </div>
           <div className="prop-sub">
-            Участники из чата · {p.minutes} мин · ссылка на звонок будет создана · ответили {voted} из {p.members.length}
+            {p.members.length < 2
+              ? <>Только вы · {p.minutes} мин · без «Да» событие не создаётся</>
+              : <>Участники из чата · {p.minutes} мин · ссылка на звонок будет создана · ответили {voted} из {p.members.length}</>}
             {p.status === 'scheduled' && ' · встреча назначена'}
           </div>
           {p.isAuthor && p.status === 'open' && (
             <div className="prop-actions">
-              <span className="prop-sub">Назначить сейчас:</span>
+              <span className="prop-sub">{p.members.length < 2 ? 'Да, в календарь:' : 'Назначить сейчас:'}</span>
               {p.slots.map((s) => (
                 <button key={s.index} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void act('schedule', s.index)}>{s.label}</button>
               ))}
