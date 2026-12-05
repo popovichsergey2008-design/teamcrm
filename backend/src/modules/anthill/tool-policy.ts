@@ -102,7 +102,8 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   booking_link: READ,
   // приглашение увидит другой человек — всегда с подтверждением («да, для приглашения»)
   invite_link: { risk: 'high_write', group: 'self', alwaysConfirm: true, affectsOthers: false },
-  quiet_hours: { risk: 'low_write', group: 'self', affectsOthers: false },
+  // #5171 п. 1: настройки уведомлений — карточкой: «включи тихие часы, сначала покажи» включались сразу
+  quiet_hours: { risk: 'low_write', group: 'self', affectsOthers: false, alwaysConfirm: true },
   guest_link: { risk: 'low_write', group: 'self', affectsOthers: false },
 
   create_reminder: { risk: 'low_write', group: 'self', affectsOthers: false },
@@ -190,10 +191,19 @@ export function autonomyOf(saved: Record<string, unknown> | null | undefined): A
  * никогда — даже если в группе стоит «auto». Разрушительное — тоже. Настройку можно
  * только ужесточить, но не ослабить ниже правила.
  */
-export function decide(tool: string, params: Params, autonomy: Autonomy): AutonomyMode {
+export function decide(tool: string, params: Params, autonomy: Autonomy, showFirst = false): AutonomyMode {
   const pol = policyOf(tool);
   if (pol.group === 'read') return 'auto';
   const mode = autonomy[pol.group];
-  if (mode === 'auto' && (affectsOthers(tool, params) || pol.risk === 'destructive' || pol.alwaysConfirm)) return 'confirm';
+  if (mode === 'auto' && (showFirst || affectsOthers(tool, params) || pol.risk === 'destructive' || pol.alwaysConfirm)) return 'confirm';
   return mode;
+}
+
+/**
+ * #5171 п. 1: человек просит сначала показать — любое действие идёт карточкой, даже
+ * личное. Сюда же «Сделай за меня»: карточка услуги обещает «без изменений до моего „да“».
+ */
+export function wantsPreview(text: string): boolean {
+  const t = String(text ?? '').toLowerCase().replace(/ё/g, 'е');
+  return /(сначала|прежде|перед этим|для начала)\s+(покажи|показать|покажите)|покажи(те)?,?\s+(что|как)\s+(сделаешь|будет|получится|изменишь)|только покажи|покажи карточку|не (делай|выполняй|включай|создавай|меняй)[^.!?]*(пока|сразу|без)|без (моего )?подтверждени|спроси (меня )?(сначала|перед)|^сделай (это )?за меня/.test(t);
 }

@@ -63,7 +63,8 @@ export interface AiProvider {
   /** Аналитическая генерация (AI Brain): system + user → текст ответа. */
   generate(system: string, user: string, opts?: GenerateOpts): Promise<string>;
   /** Потоковая генерация: onDelta вызывается по мере поступления фрагментов; возвращает полный текст. */
-  generateStream(system: string, user: string, opts: GenerateOpts | undefined, onDelta: (text: string) => void): Promise<string>;
+  /** onDelta: кусок ответа; meta.replace — стрим оборвался, пришёл весь ответ заново (заменить показанное). */
+  generateStream(system: string, user: string, opts: GenerateOpts | undefined, onDelta: (text: string, meta?: { replace?: boolean }) => void): Promise<string>;
   /** Синтез речи (ТЗ-21, утренний бриф): MP3 или null, если синтеза нет (нет ключа OpenAI). */
   speak?(text: string, voice?: string): Promise<Buffer | null>;
   /** Есть ли распознавание речи (Whisper): без ключа OpenAI записи остаются без стенограммы. */
@@ -789,8 +790,11 @@ export class RealAiProvider implements AiProvider {
     return full;
   }
 
-  async generateStream(system: string, user: string, opts: GenerateOpts | undefined, onDelta: (t: string) => void): Promise<string> {
+  async generateStream(system: string, user: string, opts: GenerateOpts | undefined, onDelta: (t: string, meta?: { replace?: boolean }) => void): Promise<string> {
     const maxTokens = opts?.maxTokens ?? 1500;
+    // #5171 п. 3: помним, что уже показали, — при откате на обычную генерацию не дублировать
+    let sent = '';
+    const tap = (t: string) => { sent += t; onDelta(t); };
     const model = opts?.model || this.brainModel || '';
     const isYandex = isYandexModel(model);
     const isOpenRouter = model.includes('/') && !isYandex;
@@ -799,12 +803,12 @@ export class RealAiProvider implements AiProvider {
       let full = '';
       if (isYandex && this.yandex) {
         const y = this.yandex;
-        full = await this.openaiStream(`${YANDEX_BASE_URL}/chat/completions`, y.key, `gpt://${y.folder}/${model.slice(YANDEX_PREFIX.length)}`, system, user, maxTokens, onDelta,
+        full = await this.openaiStream(`${YANDEX_BASE_URL}/chat/completions`, y.key, `gpt://${y.folder}/${model.slice(YANDEX_PREFIX.length)}`, system, user, maxTokens, tap,
           { Authorization: `Api-Key ${y.key}`, 'OpenAI-Project': y.folder });
-      } else if (this.kimiFirst(model)) full = await this.kimiStream(this.kimiModelFor(model), system, user, maxTokens, onDelta);
-      else if (isOpenRouter && this.openrouterKey) full = await this.openaiStream('https://openrouter.ai/api/v1/chat/completions', this.openrouterKey, model, system, user, maxTokens, onDelta, ORH);
-      else if (this.anthropicKey && (!model || /^claude/i.test(model))) full = await this.anthropicStream(model || 'claude-3-5-sonnet-latest', system, user, maxTokens, onDelta);
-      else if (this.openaiKey && !isOpenRouter && !isKimiModel(model)) full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, model || 'gpt-4o-mini', system, user, maxTokens, onDelta);
+      } else if (this.kimiFirst(model)) full = await this.kimiStream(this.kimiModelFor(model), system, user, maxTokens, tap);
+      else if (isOpenRouter && this.openrouterKey) full = await this.openaiStream('https://openrouter.ai/api/v1/chat/completions', this.openrouterKey, model, system, user, maxTokens, tap, ORH);
+      else if (this.anthropicKey && (!model || /^claude/i.test(model))) full = await this.anthropicStream(model || 'claude-3-5-sonnet-latest', system, user, maxTokens, tap);
+      else if (this.openaiKey && !isOpenRouter && !isKimiModel(model)) full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, model || 'gpt-4o-mini', system, user, maxTokens, tap);
       else throw new Error('нет бэкенда для стрима');
       if (full && full.trim()) return full;
       throw new Error('пустой поток');
@@ -812,7 +816,12 @@ export class RealAiProvider implements AiProvider {
       // стрим не удался → обычная генерация (полный набор фолбэков) одним куском, чтобы не терять ответ
       providerLog.warn(`generateStream fallback: ${(e as Error).message}`);
       const full = await this.generate(system, user, opts);
-      if (full) onDelta(full);
+      if (full) {
+        // показанный кусок — начало полного ответа: дошлём хвост; иначе заменим целиком
+        if (!sent) onDelta(full);
+        else if (full.startsWith(sent)) { if (full.length > sent.length) onDelta(full.slice(sent.length)); }
+        else onDelta(full, { replace: true });
+      }
       return full;
     }
   }

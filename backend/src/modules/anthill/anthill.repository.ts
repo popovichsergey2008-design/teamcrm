@@ -751,16 +751,21 @@ export class AnthillRepository {
       deadline_at: Date | null; priority: string | null; project_id: string; project_name: string;
       assignee: string | null; assignee_id: string | null; manager: string | null;
       checklist: { text: string; done: boolean }[];
-      comments: { author: string | null; body: string; at: Date }[];
+      comments: { author: string | null; body: string | null; at: Date; files: { id: string | number; name: string }[] }[];
     }>(
       `SELECT t.id, t.title, t.description, bc.name AS status, t.closed_at, t.deadline_at, t.priority,
               t.project_id, p.name AS project_name, a.full_name AS assignee, t.assignee_id, mg.full_name AS manager,
               COALESCE((SELECT json_agg(json_build_object('text', ci.text, 'done', ci.is_done) ORDER BY ci.position)
                           FROM task_checklist_items ci WHERE ci.task_id = t.id), '[]'::json) AS checklist,
               COALESCE((SELECT json_agg(x) FROM (
-                          SELECT u.full_name AS author, c.body, c.created_at AS at
+                          SELECT u.full_name AS author, c.body, c.created_at AS at,
+                                 -- #5171 п. 2: файлы реплики (новый список и старое file_id) — раньше такие реплики были пустыми
+                                 COALESCE((SELECT json_agg(json_build_object('id', ff.id, 'name', ff.file_name) ORDER BY cf.position)
+                                             FROM task_comment_files cf JOIN files ff ON ff.id = cf.file_id WHERE cf.comment_id = c.id),
+                                          (SELECT json_build_array(json_build_object('id', f1.id, 'name', f1.file_name)) FROM files f1 WHERE f1.id = c.file_id),
+                                          '[]'::json) AS files
                             FROM task_comments c LEFT JOIN users u ON u.id = c.author_id
-                           WHERE c.task_id = t.id ORDER BY c.id DESC LIMIT 12) x), '[]'::json) AS comments
+                           WHERE c.task_id = t.id ORDER BY c.id DESC LIMIT 20) x), '[]'::json) AS comments
          FROM tasks t
          JOIN board_columns bc ON bc.id = t.column_id
          JOIN projects p ON p.id = t.project_id

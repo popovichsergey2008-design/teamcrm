@@ -157,3 +157,14 @@ export function answerRows(answer: string): string[][] {
   }
   return rows;
 }
+
+/**
+ * #5171 (скорость, #5129): у «Статуса поручений» под ответом выходило 40+ кнопок — по три
+ * на каждую строку. Действий у строк — не больше шести, всего кнопок — не больше двенадцати;
+ * остальное человек делает со страницы, ссылка на неё есть в источниках.
+ */
+export function capButtons(toolButtons: NextButton[], next: NextButton[]): NextButton[] {
+  const acts = toolButtons.filter((b) => b.kind === 'act').slice(0, 6);
+  const rest = toolButtons.filter((b) => b.kind !== 'act');
+  return [...acts, ...rest, ...next].slice(0, 12);
+}

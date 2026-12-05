@@ -29,12 +29,12 @@ import { SecurityService } from '../security/security.service';
 import { can, PermissionMap } from '../security/permissions';
 import { TaskActivityRepository } from '../tasks/task-activity.repository';
 import { AgentSettings } from './anthill-admin.service';
-import { decide, maxRisk, permissionFor, policyOf } from './tool-policy';
+import { decide, maxRisk, permissionFor, policyOf, wantsPreview } from './tool-policy';
 import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
 import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel, tzLabel } from './schedule-ru';
-import { answerRows, NextButton, nextSteps } from './next-steps';
+import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
 import { xlsxFrom } from './xlsx';
 import { detectKind, extractText } from '../knowledge/file-text';
 import { decodeUploadName } from '../files/files.validation';
@@ -58,7 +58,7 @@ export interface PageContext { type: 'task' | 'project' | 'chat' | 'meeting'; id
 /** События потока: этап → дельты текста → источники и действие → конец. */
 export type StreamEvent =
   | { type: 'status'; text: string }
-  | { type: 'delta'; text: string }
+  | { type: 'delta'; text: string; replace?: boolean }
   | { type: 'sources'; sources: Source[] }
   | { type: 'action'; action: { id: string; tool: string; preview: string; fields: { key: string; label: string; type: string }[]; values: Record<string, string> } }
   /**
@@ -450,7 +450,7 @@ export class AnthillService {
       const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, citations: uniqD, tools: used, model: 'rules', trace: { ...trace, path: 'rules', ms: Date.now() - t0 } });
       emit({ type: 'delta', text: answer });
       if (uniqD.length) emit({ type: 'sources', sources: uniqD });
-      const btns = [...toolButtons, ...nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null })].slice(0, 48);
+      const btns = capButtons(toolButtons, nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null }));
       if (btns.length) {
         await this.repo.setMessageButtons(String(msg.id), btns).catch(() => undefined);
         emit({ type: 'buttons', messageId: String(msg.id), buttons: btns });
@@ -498,7 +498,8 @@ export class AnthillService {
       const answerPrompt = deepPrompt ?? rules;
       trace.prompts.push({ key: deepPrompt ? 'anthill.deep' : 'anthill.answer_rules', version: answerPrompt.version });
       const system = deepPrompt ? deepPrompt.text : `${who} ${rules.text}`;
-      answer = await this.ai.generateStream(tenantId, system, payload, (d) => { if (!aborted()) { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { promptVersionId: answerPrompt.versionId });
+      // #5171 п. 3: стрим оборвался — провайдер присылает ответ целиком с replace, иначе на экране был кусок + весь ответ
+      answer = await this.ai.generateStream(tenantId, system, payload, (d, meta) => { if (aborted()) return; if (meta?.replace) { answer = d; emit({ type: 'delta', text: d, replace: true }); } else { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { params: { max_tokens: deep ? 4000 : 2500 }, promptVersionId: answerPrompt.versionId });
     } catch (e) {
       this.log.warn(`answer: ${(e as Error).message}`);
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
@@ -510,7 +511,7 @@ export class AnthillService {
     });
     emit({ type: 'sources', sources: cited });
     // #4893, п. 4: ответ заканчивается кнопками действия, а не «скажите, что дальше»; #5118 п. 3 — сначала кнопки к строкам
-    const buttons = [...toolButtons, ...nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null })].slice(0, 48);
+    const buttons = capButtons(toolButtons, nextSteps({ question: text, used, findings, tz: tctx.timezone ?? null }));
     if (buttons.length) {
       await this.repo.setMessageButtons(String(msg.id), buttons).catch(() => undefined);
       emit({ type: 'buttons', messageId: String(msg.id), buttons });
@@ -799,7 +800,7 @@ export class AnthillService {
     }
     let text = '';
     await this.ask(String(row.tenant_id), user, sessionId, row.instruction, null, (e) => {
-      if (e.type === 'delta') text += e.text;
+      if (e.type === 'delta') text = e.replace ? e.text : text + e.text;
     }, () => false);
     return { text: text.trim(), sessionId };
   }
@@ -961,7 +962,7 @@ export class AnthillService {
       if (!def?.preview) continue;
       try {
         const pv = await def.preview(tctx, step.params);
-        const mode = decide(def.name, pv.params, settings.autonomy);
+        const mode = decide(def.name, pv.params, settings.autonomy, wantsPreview(intent));
         if (mode === 'off') continue;
         prepared.push({ def, text: pv.text, params: pv.params, mode });
       } catch (e) {

@@ -327,7 +327,7 @@ export class AiService {
 
   /** Потоковая генерация (Brain «печатается»): маскирование + метеринг как в generate(); onDelta — фрагменты. */
   async generateStream(
-    tenantId: string, system: string, user: string, onDelta: (t: string) => void, feature = 'brain',
+    tenantId: string, system: string, user: string, onDelta: (t: string, meta?: { replace?: boolean }) => void, feature = 'brain',
     opts?: { promptVersionId?: string | null; model?: string | null; params?: Record<string, unknown> },
   ): Promise<string> {
     const p = await this.providerFor(tenantId);

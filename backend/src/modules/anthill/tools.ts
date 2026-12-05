@@ -291,7 +291,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
             const files = await repo.taskFiles(ctx.tenantId, String(t.id)).catch(() => []);
             return files.length ? [`Вложения (читать через read_file по номеру): ${files.map((f) => `#${f.id} ${f.file_name}`).join('; ')}`] : [];
           })()),
-          t.comments.length ? `Последние реплики:\n${[...t.comments].reverse().map((c) => `— ${c.author ?? 'система'} (${dateRu(c.at)}): ${clip(c.body, 300)}`).join('\n')}` : 'Обсуждения пока нет.',
+          // #5171 п. 2: реплики не режем до 300 знаков (решения постановщика лежат в конце), файлы реплики — с номерами для read_file
+          t.comments.length ? `Последние реплики:\n${[...t.comments].reverse().map((c) => `— ${c.author ?? 'система'} (${dateRu(c.at)}): ${c.body?.trim() ? clip(c.body, 1500) : 'прислал файл'}${c.files?.length ? ` [файлы: ${c.files.map((f) => `#${f.id} ${f.name}`).join(', ')}]` : ''}`).join('\n')}` : 'Обсуждения пока нет.',
         ];
         return { text: parts.join('\n'), sources: [taskSource(ctx, t)] };
       },
@@ -521,7 +522,12 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
             return { text: `Интернет сейчас недоступен: ${(e as Error).message}. Отвечай по данным QEVO.`, sources: [] };
           }
         }
-        const hits = await webSearch(key, query).catch(() => []);
+        const { hits, error } = await webSearch(key, query);
+        // #5171 п. 4: сбой поиска (ключ, сервис, сеть) — не «ничего не нашлось», а честно и без списания
+        if (error) {
+          if (reservation) await plan.releaseWeb(ctx.tenantId, reservation).catch(() => undefined);
+          return { text: `Поиск в интернете сейчас не работает (${error}). Скажи об этом прямо и ответь по данным QEVO; ключ поиска проверяет владелец в «Настройки бота → Интернет».`, sources: [] };
+        }
         await plan.commitWeb(ctx.tenantId, reservation, {
           userId: ctx.user.userId, requestId: randomUUID(), feature: 'web_search', provider: own ? 'tavily_own' : 'tavily',
           webRequests: 1, pagesFetched: 0, bytes: 0, credits: own ? 0 : 1,
@@ -1833,7 +1839,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
  * Любая неудача — не исключение наружу, а пустой список: интернет лишь дополняет
  * данные CRM, и падать из-за него весь ответ не должен.
  */
-async function webSearch(key: string, query: string): Promise<{ title: string; url: string; snippet: string }[]> {
+type WebHit = { title: string; url: string; snippet: string };
+/** Поиск Tavily. Сбой — отдельно от пустой выдачи: ключ не подошёл и «ничего нет» — разные ответы человеку (#5171 п. 4). */
+async function webSearch(key: string, query: string): Promise<{ hits: WebHit[]; error: string | null }> {
   try {
     const res = await fetch('https://api.tavily.com/search', {
       method: 'POST',
@@ -1841,16 +1849,20 @@ async function webSearch(key: string, query: string): Promise<{ title: string; u
       body: JSON.stringify({ api_key: key, query, max_results: 5, search_depth: 'basic' }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      const why = res.status === 401 || res.status === 403 ? 'ключ поиска не принят' : res.status === 429 ? 'исчерпан лимит сервиса поиска' : `сервис поиска ответил ${res.status}`;
+      return { hits: [], error: why };
+    }
     const json: any = await res.json();
     const items = Array.isArray(json?.results) ? json.results : [];
-    return items.slice(0, 5).map((r: any) => ({
+    const hits = items.slice(0, 5).map((r: any) => ({
       title: String(r?.title ?? 'Без названия').slice(0, 160),
       url: String(r?.url ?? ''),
       snippet: String(r?.content ?? '').replace(/\s+/g, ' ').slice(0, 400),
     })).filter((r: { url: string }) => r.url.startsWith('http'));
-  } catch {
-    return [];
+    return { hits, error: null };
+  } catch (e) {
+    return { hits: [], error: /abort|timeout/i.test(String((e as Error).message)) ? 'сервис поиска не ответил за 15 с' : 'нет связи с сервисом поиска' };
   }
 }
 

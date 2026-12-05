@@ -1,4 +1,4 @@
-import { affectsOthers, autonomyOf, decide, DEFAULT_AUTONOMY, maxRisk, permissionFor, policyOf, TOOL_POLICY } from './tool-policy';
+import { affectsOthers, autonomyOf, decide, DEFAULT_AUTONOMY, maxRisk, permissionFor, policyOf, TOOL_POLICY, wantsPreview } from './tool-policy';
 import { isPermission } from '../security/permissions';
 
 describe('tool-policy', () => {
@@ -33,7 +33,9 @@ describe('tool-policy', () => {
     }
     // личное — сразу, с «Отменить»
     expect(decide('create_sticker', {}, all)).toBe('auto');
-    expect(decide('quiet_hours', {}, all)).toBe('auto');
+    // #5171 п. 1: настройки — карточкой даже в «auto»; «сначала покажи» — карточкой всё
+    expect(decide('quiet_hours', {}, all)).toBe('confirm');
+    expect(decide('create_sticker', {}, all, true)).toBe('confirm');
   });
 
   it('по умолчанию сам выполняется только «для себя»', () => {
@@ -55,4 +57,13 @@ describe('tool-policy', () => {
     expect(maxRisk(['low_write', 'high_write', 'read'])).toBe('high_write');
     expect(maxRisk([])).toBe('read');
   });
+});
+
+describe('#5171: просьба сначала показать', () => {
+  it.each([
+    'Сделай за меня: включи тихие часы уведомлений ночью. Сначала покажи, что сделаешь',
+    'поставь напоминание на завтра, только покажи карточку',
+    'Сделай это за меня: как включить тихие часы?',
+  ])('карточкой: %s', (t) => expect(wantsPreview(t)).toBe(true));
+  it.each(['включи тихие часы', 'напомни завтра в 9 позвонить Глебу'])('сразу: %s', (t) => expect(wantsPreview(t)).toBe(false));
 });

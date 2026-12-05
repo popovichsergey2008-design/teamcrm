@@ -1598,7 +1598,7 @@ export const api = {
     /** «Глубокий анализ»: несколько волн поиска и отчёт по разделам. */
     deep: boolean,
     on: {
-      onStatus?: (t: string) => void; onDelta?: (t: string) => void; onSources?: (s: AnthillSource[]) => void;
+      onStatus?: (t: string) => void; onDelta?: (t: string, replace?: boolean) => void; onSources?: (s: AnthillSource[]) => void;
       onAction?: (a: { id: string; tool: string; preview: string; fields: AnthillField[]; values: Record<string, string> }) => void;
       /** Шаг прогона — готовое сообщение с карточкой; introId — вступление, после которого он встаёт. */
       onStep?: (s: { introId: string; message: { id: string; content: string; action: AnthillAction | null } }) => void;
@@ -1642,7 +1642,7 @@ export const api = {
             if (!ev || !dm) continue;
             let data: any; try { data = JSON.parse(dm); } catch { continue; }
             if (ev === 'status') on.onStatus?.(data.text);
-            else if (ev === 'delta') on.onDelta?.(data.text);
+            else if (ev === 'delta') on.onDelta?.(data.text, !!data.replace);
             else if (ev === 'sources') on.onSources?.(data.sources ?? []);
             else if (ev === 'action') on.onAction?.(data.action);
             else if (ev === 'step') on.onStep?.(data);

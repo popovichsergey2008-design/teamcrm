@@ -360,7 +360,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
 
     const run = api.anthillAsk(id, question, ctxArg, skill ? skill.id : null, deep, {
       onStatus: (t) => { acc.status = t; show(); },
-      onDelta: (t) => { acc.text += t; acc.status = ''; show(); },
+      // replace — стрим оборвался и ответ пришёл заново целиком: показанное заменяем, а не дописываем (#5171 п. 3)
+      onDelta: (t, replace) => { acc.text = replace ? t : acc.text + t; acc.status = ''; show(); },
       onSources: (s) => { acc.sources = s; show(); },
       onAction: (a) => { pending = a; },
       onButtons: (b) => { buttons = b; },
