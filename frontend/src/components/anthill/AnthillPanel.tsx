@@ -9,6 +9,7 @@ import { shrinkImage } from '../../lib/image-shrink';
 import './anthill-attach.css';
 import { Lightbox } from '../LightboxLazy';
 import { navigate } from '../../lib/router';
+import { openChatMessage } from '../../lib/chat-jump';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { useHoldToTalk } from '../../hooks/useHoldToTalk';
 import { askFor, INTENT_LABEL, type IntentKind } from '../../lib/voice-intent';
@@ -685,10 +686,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     }
     const msg = /\/chat\/([^/#?]+)#m([^/#?]+)/.exec(url);
     if (msg) {
-      navigate({ section: 'chat', chatId: msg[1] });
-      window.setTimeout(() => window.dispatchEvent(
-        new CustomEvent('teamcrm:chat-jump', { detail: { chatId: msg[1], messageId: msg[2] } }),
-      ), 300);
+      openChatMessage(msg[1], msg[2]); // #5177: с первого нажатия
       return;
     }
     navigate({ section: 'chat', chatId: String(s.id) });

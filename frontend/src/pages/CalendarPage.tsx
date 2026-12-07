@@ -14,6 +14,7 @@ import { GoogleFilesBlock } from '../components/google/GoogleFilesBlock';
 import { api, ApiError, request } from '../lib/api';
 import { feedback } from '../lib/feedback';
 import { navigate } from '../lib/router';
+import { openChatMessage } from '../lib/chat-jump';
 import {
   addDays, daysOf, DaySegment, DUE_LABEL, dueMark, isDayOff, layoutDay, rangeTitle, splitByDay,
   startOfDay, timeToFraction,
@@ -1752,13 +1753,9 @@ function EventDialog({ value, people, onClose, onSaved, onStartCall, onRespond, 
             <button
               className="ui-btn ui-btn-outline ui-btn-sm"
               onClick={() => {
-                navigate({ section: 'chat', chatId: String(value.sourceChatId) });
-                // раздел откроется и сам подсветит строку — событием, адреса у сообщения нет
-                if (value.sourceMessageId) {
-                  window.setTimeout(() => window.dispatchEvent(new CustomEvent('teamcrm:chat-jump', {
-                    detail: { chatId: String(value.sourceChatId), messageId: String(value.sourceMessageId) },
-                  })), 300);
-                }
+                // раздел откроется и сам подсветит строку (#5177: с первого нажатия)
+                if (value.sourceMessageId) openChatMessage(String(value.sourceChatId), String(value.sourceMessageId));
+                else navigate({ section: 'chat', chatId: String(value.sourceChatId) });
                 onClose();
               }}
               title="Встречу поставили по договорённости в чате"

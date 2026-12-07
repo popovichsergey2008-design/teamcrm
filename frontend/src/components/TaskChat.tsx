@@ -1439,7 +1439,8 @@ export function TaskChat({
                       mark={quoteMark?.id === String(c.id) ? quoteMark.text : null}
                     />
                   )}
-                  {c.body && <LinkCards text={c.body} />}
+                  {/* #5178: «×» как в чатах — скрывает карточку у себя; номер с префиксом, чтобы не спутать с сообщением чата */}
+                  {c.body && <LinkCards text={c.body} messageId={`tc:${c.id}`} />}
                   {/* #4896: отчёт «было/стало» — одним щелчком, а не поиском по вкладкам */}
                   {c.is_ai && /вкладке «Было\/стало»/.test(String(c.body ?? '')) && (
                     <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent('teamcrm:task-tab', { detail: { taskId: String(taskId), tab: 'check' } }))}>

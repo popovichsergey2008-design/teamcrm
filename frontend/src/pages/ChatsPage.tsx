@@ -87,6 +87,10 @@ import { DeepFocusGuard } from '../components/DeepFocusGuard';
 import { useTitleHint } from '../lib/page-title';
 import { splitMessage } from '../lib/split-message';
 import { openQuickSticker } from '../lib/stickers-api';
+import { CHAT_JUMP_EVENT, peekChatJump, takeChatJump, type ChatJump } from '../lib/chat-jump';
+
+/** Сколько после перехода к сообщению поздний хвост переписки не заменяет ленту (#5177). */
+const JUMP_GUARD_MS = 8000;
 
 /** Сенсорный экран: подсказки «Tab — вставить» там не работают. */
 
@@ -275,6 +279,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const hasNewerRef = useRef(false);
   /** Пока подшиваем старое сверху, прокрутку вниз не трогаем — иначе прыжок к концу. */
   const keepScroll = useRef(false);
+  /*
+    #5177: идёт переход к сообщению в этом чате — хвост переписки, пришедший позже
+    (открытие чата по адресу), ленту не заменяет: иначе окно вокруг сообщения пропадало.
+  */
+  const jumpingTo = useRef<{ chatId: string; until: number } | null>(null);
+  const jumpActive = (id: string) => !!jumpingTo.current && jumpingTo.current.chatId === String(id) && Date.now() < jumpingTo.current.until;
   /*
     Идёт переход к сообщению.
 
@@ -790,6 +800,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   /** Вернуться к живой ленте: перечитываем хвост и встаём в самый низ. */
   const goToLatest = async () => {
     if (!activeId) return;
+    jumpingTo.current = null; // человек сам попросил сегодняшние — переход больше не держит ленту
     try {
       const list = await api.chatMessages(activeId);
       keepScroll.current = true;           // ставим прокрутку сами, ниже
@@ -826,9 +837,28 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       return;
     }
     el.scrollIntoView({ block: 'center' });
+    holdInView(el);
     setHighlight(id);
     window.setTimeout(() => { jumping.current = false; }, 300);
     window.setTimeout(() => setHighlight((cur) => (cur === id ? null : cur)), 2600);
+  };
+
+  /*
+    #5177: картинки выше сообщения догружаются уже после прокрутки и толкают ленту —
+    человек оказывался «совсем не в том месте». Пару секунд после перехода каждая
+    догруженная картинка возвращает сообщение в центр, пока человек сам не тронул ленту.
+  */
+  const holdInView = (el: Element) => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const recenter = () => { if (el.isConnected) el.scrollIntoView({ block: 'center' }); };
+    const stop = () => {
+      feed.removeEventListener('load', recenter, true);
+      for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) feed.removeEventListener(ev, stop);
+    };
+    feed.addEventListener('load', recenter, true); // load у картинок не всплывает — ловим на погружении
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) feed.addEventListener(ev, stop, { passive: true });
+    window.setTimeout(stop, 2500);
   };
 
   /** Есть ли это сообщение в загруженной ленте прямо сейчас. */
@@ -1303,23 +1333,33 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     api.listScheduled(chatId).then((r) => setScheduled(r.items)).catch(() => setScheduled([]));
   }, []);
 
-  const openChat = useCallback(async (id: string) => {
+  const openChat = useCallback(async (id: string, opts: { keepFeed?: boolean } = {}) => {
     /*
       #4794: «затуп на доли секунды» при переключении чатов — лента каждый раз
       очищалась и ждала сервера. Теперь последняя виденная лента этого чата встаёт
       сразу, а свежая подменяет её, когда придёт; без памяти — как раньше, со скелетом.
     */
     const seen = feedCache.get(id);
-    setActiveId(id); setErr(''); setMessages(seen ?? []); setMsgLoading(!seen); setView('chat'); markWindow(false);
+    /*
+      #5177: открываем чат ради перехода к сообщению — ленту ставит переход (окно вокруг
+      сообщения). Хвост переписки приходил позже и затирал окно: лента уезжала вниз.
+    */
+    const keepFeed = !!opts.keepFeed;
+    if (jumpingTo.current && jumpingTo.current.chatId !== id) jumpingTo.current = null; // ушли в другой чат
+    setActiveId(id); setErr(''); setView('chat');
+    if (!keepFeed) { setMessages(seen ?? []); setMsgLoading(!seen); markWindow(false); }
     const unreadBefore = chatsRef.current.find((c) => String(c.id) === String(id))?.unread ?? 0;
     try {
       const list = await api.chatMessages(id); // чтение помечается на сервере этим же запросом
       // пока шёл ответ, человек ушёл в другой чат — чужая лента ему не нужна
       if (activeIdRef.current !== id) return;
-      setMessages(list);
-      setHasOlder(list.length >= 50); // страница полная — значит, выше ещё есть
-      markWindow(false);              // это хвост переписки: ниже ничего нет
-      setUnreadFrom(firstUnreadId(list, unreadBefore, user?.id));
+      const j = jumpingTo.current;
+      if (!keepFeed && !(j && j.chatId === id && Date.now() < j.until)) {
+        setMessages(list);
+        setHasOlder(list.length >= 50); // страница полная — значит, выше ещё есть
+        markWindow(false);              // это хвост переписки: ниже ничего нет
+        setUnreadFrom(firstUnreadId(list, unreadBefore, user?.id));
+      }
       loadPinned(id);
       // Незавершённые черновики задач: по ним рисуются строки под сообщениями.
       api.openTaskDrafts(id)
@@ -1363,7 +1403,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   useEffect(() => {
     if (!initialChatId) return;
     if (String(initialChatId) === 'anthill') { setActiveId(null); setMessages([]); setView('anthill'); return; }
-    void openChat(String(initialChatId)).then(() => {
+    const cid = String(initialChatId);
+    void openChat(cid, { keepFeed: peekChatJump(cid) || jumpActive(cid) }).then(() => {
       // Ветку открываем после чата: её лента живёт внутри него.
       if (initialThreadId) void openThread(String(initialThreadId), String(initialChatId));
     });
@@ -1831,13 +1872,17 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
    */
   useEffect(() => {
     const onJump = (e: Event) => {
-      const d = (e as CustomEvent<{ chatId: string; messageId: string; threadRootId?: string | null }>).detail;
+      const d = (e as CustomEvent<ChatJump>).detail;
+      takeChatJump(); // выполняем здесь — второй раз при открытии страницы не нужен
       if (d?.chatId && d?.messageId) {
         void openFound({ chatId: String(d.chatId), messageId: String(d.messageId), threadRootId: d.threadRootId ? String(d.threadRootId) : null });
       }
     };
-    window.addEventListener('teamcrm:chat-jump', onJump);
-    return () => window.removeEventListener('teamcrm:chat-jump', onJump);
+    window.addEventListener(CHAT_JUMP_EVENT, onJump);
+    // #5177: страница открылась уже после просьбы (первое нажатие) — событие прошло мимо, забираем сами
+    const waiting = takeChatJump();
+    if (waiting) void openFound({ chatId: waiting.chatId, messageId: waiting.messageId, threadRootId: waiting.threadRootId ?? null });
+    return () => window.removeEventListener(CHAT_JUMP_EVENT, onJump);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1852,6 +1897,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   };
 
   const openFound = async (hit: { chatId: string; messageId: string; threadRootId: string | null }) => {
+    jumpingTo.current = { chatId: String(hit.chatId), until: Date.now() + JUMP_GUARD_MS };
     setView('chat');
     setActiveId(hit.chatId);
     setErr('');

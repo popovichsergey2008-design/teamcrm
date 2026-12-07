@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactElement, ReactNode, useEffect, useRef, useState } from 'react';
+import { Tooltip as BaseTip } from '@base-ui/react/tooltip';
 import { openSupport } from './support/SupportDock';
 import { QevoBotMark } from './QevoBotMark';
 import { CLIENTS_ENABLED } from '../config';
@@ -123,10 +124,12 @@ const MENU: Item[] = [
     label: 'Проекты, спринты и задачи',
     icon: 'board',
     hint: 'Пространства задач компании: списки и канбан',
-    // #5079/#5078: «Все проекты» — то, что открывалось раньше; «Спринты» и «Scrum» — новые страницы
+    // #5079/#5078: «Проекты» — то, что открывалось раньше; «Спринты» и «Scrum» — новые страницы.
+    // #5183: подпункты повторяют название раздела — «Проекты», «Спринты», «Задачи» (реестр по всем проектам)
     subs: [
-      { label: 'Все проекты', icon: 'board', route: { section: 'projects' } },
+      { label: 'Проекты', icon: 'board', route: { section: 'projects' } },
       { label: 'Спринты', icon: 'target', route: { section: 'projects', view: 'sprints' }, need: 'sprints' },
+      { label: 'Задачи', icon: 'list', route: { section: 'tasks' } },
       // 30.11 (п. 12 ТЗ): отдельного «Scrum» нет — режим включается переключателем в ⚙ спринтов
     ],
     // «Клиенты и сделки» переехали в личный кабинет и видны только тому, кто завёл
@@ -210,6 +213,35 @@ const FOLDED_KEY = 'teamcrm.navFolded';
 
 function readFolded(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]')); } catch { return new Set(); }
+}
+
+/**
+ * #5182: название пункта не влезло и обрезано многоточием («Проекты, спринт…») —
+ * при наведении оно всплывает целиком справа от меню. Влезшее название подсказку
+ * не показывает: повторять то, что и так видно, незачем. В свёрнутом меню
+ * название даёт обычный title — там подсказка своя.
+ */
+function NavTip({ label, off, children }: { label: string; off: boolean; children: ReactElement }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLElement | null>(null);
+  if (off) return children;
+  return (
+    <BaseTip.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) { setOpen(false); return; }
+        const text = ref.current?.querySelector<HTMLElement>('.nav-label');
+        setOpen(!!text && text.scrollWidth > text.clientWidth + 1);
+      }}
+    >
+      <BaseTip.Trigger ref={(el: HTMLElement | null) => { ref.current = el; }} delay={250} render={children} />
+      <BaseTip.Portal>
+        <BaseTip.Positioner className="ui-positioner" side="right" sideOffset={8}>
+          <BaseTip.Popup className="ui-tooltip">{label}</BaseTip.Popup>
+        </BaseTip.Positioner>
+      </BaseTip.Portal>
+    </BaseTip.Root>
+  );
 }
 
 export function Sidebar({
@@ -654,6 +686,7 @@ export function Sidebar({
     /** Повторный клик по уже открытому разделу — сворачивает его содержимое. */
     onRepeat?: () => void,
   ) => (
+    <NavTip off={collapsed} label={title}>
     <a
       className={`${cls}${active ? ' active' : ''}`}
       href={buildPath(to)}
@@ -675,6 +708,7 @@ export function Sidebar({
     >
       {children}
     </a>
+    </NavTip>
   );
 
   const org = organizations.find((o) => o.tenantId === user.tenantId);
@@ -905,7 +939,7 @@ export function Sidebar({
                 {/* подпункты — только у открытого раздела: панель должна оставаться короткой */}
                 {unfolded && subs.map((sub) => (
                   <span key={sub.label}>
-                    {link(sub.route, route.section === sub.route.section && route.view === sub.route.view, 'nav-sub', sub.label, (
+                    {link(sub.route, route.section === sub.route.section && (sub.route.section === 'tasks' || route.view === sub.route.view), 'nav-sub', sub.label, (
                       <>
                         <Icon name={sub.icon} size={15} />
                         <span className="nav-label">{sub.label}</span>

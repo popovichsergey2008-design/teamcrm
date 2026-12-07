@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { askOnConflict } from '../lib/device-prefs';
 import { TaskClientField } from './TaskClientField';
 import { navigate, parsePath } from '../lib/router';
+import { openChatMessage } from '../lib/chat-jump';
 import { useAuth } from '../state/auth';
 import { Icon } from './Icon';
 import { SaveTemplateDialog } from './SaveTemplateDialog';
@@ -1297,12 +1298,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       {fromMessage.author_name ? `(${fromMessage.author_name})` : ''}:{' '}
                       <button
                         className="link-btn"
-                        onClick={() => {
-                          navigate({ section: 'chat', chatId: String(fromMessage.chat_id) });
-                          window.setTimeout(() => window.dispatchEvent(new CustomEvent('teamcrm:chat-jump', {
-                            detail: { chatId: String(fromMessage.chat_id), messageId: String(fromMessage.message_id) },
-                          })), 300);
-                        }}
+                        onClick={() => openChatMessage(String(fromMessage.chat_id), String(fromMessage.message_id))}
                         title={fromMessage.body}
                       >
                         «{sourceOpen || fromMessage.body.length <= 80 ? fromMessage.body : `${fromMessage.body.slice(0, 80).trimEnd()}…`}»

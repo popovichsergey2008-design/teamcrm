@@ -5,6 +5,7 @@ import { AiFeedback } from './AiFeedback';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { navigate } from '../lib/router';
+import { openChatMessage } from '../lib/chat-jump';
 import { stampLabel } from '../lib/chat-text';
 import type { IconName } from './Icon';
 import type { ChatAnalysisAction, ChatAnalysisRun, ChatAnalysisSettings, ChatAnalysisStats, Decision } from '../types';
@@ -777,13 +778,9 @@ export function ChatAnalysisPanel({ canManage, onClose }: { canManage: boolean; 
                   <button
                     className="ui-btn ui-btn-ghost ui-btn-sm"
                     onClick={() => {
-                      navigate({ section: 'chat', chatId: String(d.chat_id) });
-                      // раздел откроется и сам подсветит строку — событием, адреса у сообщения нет
-                      if (d.source_message_id) {
-                        window.setTimeout(() => window.dispatchEvent(new CustomEvent('teamcrm:chat-jump', {
-                          detail: { chatId: String(d.chat_id), messageId: String(d.source_message_id) },
-                        })), 300);
-                      }
+                      // раздел откроется и сам подсветит строку (#5177: с первого нажатия)
+                      if (d.source_message_id) openChatMessage(String(d.chat_id), String(d.source_message_id));
+                      else navigate({ section: 'chat', chatId: String(d.chat_id) });
                       onClose();
                     }}
                   >
