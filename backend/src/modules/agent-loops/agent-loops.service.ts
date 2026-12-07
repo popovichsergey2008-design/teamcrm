@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
+import { maskSecrets } from '../../common/secrets';
 import { AiService } from '../ai/ai.service';
 import { AnthillRepository } from '../anthill/anthill.repository';
 import { AnthillService } from '../anthill/anthill.service';
@@ -207,7 +208,9 @@ export class AgentLoopsService implements OnModuleInit {
 
   // ───────────── прогон ─────────────
 
-  private async run(ev: LoopEvent): Promise<void> {
+  private async run(ev0: LoopEvent): Promise<void> {
+    // пароли, ключи, карты из переписки в модель не уходят (PROJECT_MEMORY: любой новый путь текста в ИИ — через maskSecrets)
+    const ev: LoopEvent = { ...ev0, text: maskSecrets(ev0.text) };
     const { mode, single } = await this.modeOf(ev.tenantId);
     if (mode === 'off') return;
     if (ev.source === 'timer' && await this.repo.processed(ev.tenantId, ev.ref)) return;
@@ -416,8 +419,9 @@ export class AgentLoopsService implements OnModuleInit {
       projectId = chat?.linked_project_id ?? chat?.project_id ?? projectId;
       const chatKindRu = chat?.kind === 'dm' ? 'личный' : 'групповой';
       context.chat = { kind: chatKindRu, title: chat?.title ?? null, participants: members.map((m) => ({ name: m.name, role: roleRu(m.role) })) };
-      context.messages = history.map((h) => ({ id: h.id, author: h.is_ai ? 'QEVO Bot' : h.author, time: h.created_at, text: h.body, file: h.has_file || undefined, chat_kind: chatKindRu }));
-      haystacks.push(...history.map((h) => h.body));
+      const bodies = history.map((h) => maskSecrets(h.body));
+      context.messages = history.map((h, i) => ({ id: h.id, author: h.is_ai ? 'QEVO Bot' : h.author, time: h.created_at, text: bodies[i], file: h.has_file || undefined, chat_kind: chatKindRu }));
+      haystacks.push(...bodies);
     }
     if (ev.where.kind === 'task' || /задач[аеи]?\s*#?\s*\d+/i.test(ev.text)) {
       const ids = new Set<string>();
@@ -430,12 +434,12 @@ export class AgentLoopsService implements OnModuleInit {
         const comments = await this.repo.taskComments(ev.tenantId, id, 10);
         if (ev.where.kind === 'task' && id === ev.where.id) { task = t; projectId = t.project_id; }
         tasks.push({
-          id: t.id, title: t.title, description: t.description ? t.description.slice(0, 1500) : null, project: t.project, column: t.column, stage: t.stage,
+          id: t.id, title: t.title, description: t.description ? maskSecrets(t.description.slice(0, 1500)) : null, project: t.project, column: t.column, stage: t.stage,
           status: t.status, approval: t.approval_state, assignee: t.assignee, creator: t.creator, reviewer: nameOf(t.reviewer_id), deadline: t.deadline_at, submitted_at: t.submitted_at,
           created_at: t.created_at, updated_at: t.updated_at, closed_at: t.closed_at, priority: t.priority,
-          comments: comments.map((c) => ({ id: c.id, author: c.is_ai ? 'QEVO Bot' : c.author, time: c.created_at, text: c.body, files: c.files ?? undefined })),
+          comments: comments.map((c) => ({ id: c.id, author: c.is_ai ? 'QEVO Bot' : c.author, time: c.created_at, text: maskSecrets(c.body), files: c.files ?? undefined })),
         });
-        haystacks.push(t.title, t.description ?? '', ...comments.map((c) => c.body));
+        haystacks.push(t.title, maskSecrets(t.description ?? ''), ...comments.map((c) => maskSecrets(c.body)));
       }
       if (tasks.length) context.tasks = tasks;
     }
@@ -447,7 +451,7 @@ export class AgentLoopsService implements OnModuleInit {
       if (m?.chat_id) chatMembers = (await this.repo.chatMembers(ev.tenantId, m.chat_id)).map((x) => x.id);
       const decisions = Array.isArray(summary?.decisions) ? summary!.decisions.map((d) => (typeof d === 'string' ? d : String((d as { text?: string })?.text ?? ''))) : [];
       context.meeting = {
-        title: m?.title ?? ev.where.title, date: m?.happened_at ?? null, summary: summary?.summary ?? null, decisions,
+        title: m?.title ?? ev.where.title, date: m?.happened_at ?? null, summary: maskSecrets(summary?.summary ?? null), decisions,
         task_drafts: drafts.map((d) => ({ title: d.title, assignee: d.assignee ?? d.assignee_hint, deadline: d.deadline_at, quote: d.quote, status: d.status, task_id: d.task_id })),
         participants: chatMembers.map((id) => nameOf(id)).filter(Boolean),
       };
