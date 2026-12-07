@@ -23,8 +23,8 @@ const TARGETS = [
   { table: 'prompt_templates', column: 'description', where: 'tenant_id IS NULL' },
   { table: 'prompt_versions', column: 'body', where: 'template_id IN (SELECT id FROM prompt_templates WHERE tenant_id IS NULL)' },
   { table: 'prompt_versions', column: 'note', where: 'template_id IN (SELECT id FROM prompt_templates WHERE tenant_id IS NULL)' },
-  { table: 'billing_plans', column: 'title', where: 'TRUE' },
-  { table: 'billing_plans', column: 'description', where: 'TRUE' },
+  { table: 'billing_plans', column: 'title', where: 'TRUE', key: 'code' },
+  { table: 'billing_plans', column: 'description', where: 'TRUE', key: 'code' },
   { table: 'billing_plan_versions', column: 'title', where: 'TRUE' },
   { table: 'billing_plan_versions', column: 'description', where: 'TRUE' },
 ];
@@ -35,7 +35,9 @@ async function main() {
   await db.connect();
   const rows = [];
   for (const t of TARGETS) {
-    const r = await db.query(`SELECT id::text AS id, ${t.column} AS v FROM ${t.table} WHERE ${t.where} AND ${t.column} ~ '[А-Яа-яЁё]'`).catch(() => ({ rows: [] }));
+    const key = t.key || 'id';
+    const r = await db.query(`SELECT ${key}::text AS id, ${t.column} AS v FROM ${t.table} WHERE ${t.where} AND ${t.column} ~ '[А-Яа-яЁё]'`)
+      .catch((e) => { console.error(`${t.table}.${t.column}: ${e.message}`); return { rows: [] }; });
     for (const x of r.rows) rows.push({ ...t, id: x.id, v: x.v });
   }
   console.log(`системных строк по-русски: ${rows.length}`);
@@ -50,8 +52,10 @@ async function main() {
   for (const r of rows) {
     const tr = dict[r.v];
     if (typeof tr !== 'string' || !tr.trim() || CYR.test(tr)) continue;
-    await db.query(`UPDATE ${r.table} SET ${r.column} = $1 WHERE id = $2`, [tr, r.id]);
-    n++;
+    try {
+      await db.query(`UPDATE ${r.table} SET ${r.column} = $1 WHERE ${r.key || 'id'}::text = $2`, [tr, r.id]);
+      n++;
+    } catch (e) { console.error(`${r.table}.${r.column} ${r.id}: ${e.message}`); }
   }
   // объявление о переезде русского сервера здесь не к месту
   await db.query(`DELETE FROM system_notices WHERE text ~ '[А-Яа-яЁё]'`).catch(() => undefined);
