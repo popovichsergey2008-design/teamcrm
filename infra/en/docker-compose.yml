@@ -83,7 +83,7 @@ services:
 
   # Один процесс API: на стенде делить на главный и рабочие незачем.
   en-api:
-    build: { context: ./backend }
+    build: { context: ./backend, args: { LOCALE: en } }
     image: qevo-en-api
     <<: *restart
     depends_on:
@@ -142,7 +142,7 @@ services:
       start_period: 30s
 
   en-web:
-    build: { context: ./frontend }
+    build: { context: ./frontend, args: { LOCALE: en } }
     image: qevo-en-web
     <<: *restart
     networks: [en-net]

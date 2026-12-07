@@ -8,6 +8,11 @@ COPY src ./src
 # знак приложения и манифест: без них сборка проходит, а в образе иконок нет —
 # и браузер получает по адресу картинки оболочку приложения с кодом 200
 COPY public ./public
+# Английская версия (my.qevo.app): русские строки исходников заменяются переводом из
+# словаря до сборки — см. scripts/i18n.cjs. Русская сборка (LOCALE=ru) этот шаг пропускает.
+ARG LOCALE=ru
+COPY scripts/i18n.cjs scripts/i18n-*.jso[n] ./scripts/
+RUN if [ "$LOCALE" != "ru" ]; then       node scripts/i18n.cjs apply src scripts/i18n-$LOCALE.json $LOCALE       && sed -i "s/<html lang=\"ru\">/<html lang=\"$LOCALE\">/" index.html platform.html       && sed -i "s/\"lang\": \"ru\"/\"lang\": \"$LOCALE\"/; s/\"description\": \"[^\"]*\"/\"description\": \"Team tasks, calls and calendar\"/" public/manifest.json;     fi
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runner

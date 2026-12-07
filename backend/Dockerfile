@@ -9,6 +9,11 @@ COPY package*.json ./
 RUN npm ci --omit=optional
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
+# Английская версия (my.qevo.app): перевод строк исходников до компиляции — scripts/i18n.cjs.
+# Русская сборка (LOCALE=ru) этот шаг пропускает.
+ARG LOCALE=ru
+COPY scripts/i18n.cjs scripts/i18n-*.jso[n] ./scripts/
+RUN if [ "$LOCALE" != "ru" ]; then node scripts/i18n.cjs apply src scripts/i18n-$LOCALE.json $LOCALE; fi
 RUN npm run build
 
 # Продакшен-зависимости. mediasoup тянет готовый бинарник воркера, а при недоступности

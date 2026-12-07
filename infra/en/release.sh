@@ -11,6 +11,31 @@ mkdir -p backups
 # compose ищет файл рядом с каталогом проекта
 cp -f en/docker-compose.yml docker-compose.yml
 
+# ── Перевод (scripts/i18n*.cjs). Словарь живёт на сервере (i18n/en.json) и только
+#    дополняется: переводятся лишь строки, которых в нём нет, — новые правки кода доезжают
+#    до my.qevo.app уже английскими. Первый словарь — из репозитория (en/i18n/en.json).
+#    Справка бота (backend/handbook) переводится целиком, неизменённые файлы — из кэша.
+I18N=/opt/qevo-en/i18n
+mkdir -p "$I18N/tools"
+[ -f "$I18N/en.json" ] || cp en/i18n/en.json "$I18N/en.json"
+cp -f frontend/scripts/i18n.cjs frontend/scripts/i18n-translate.cjs frontend/scripts/i18n-docs.cjs "$I18N/"
+if [ ! -d "$I18N/tools/node_modules/typescript" ]; then
+  say "ставим typescript для разбора исходников"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$I18N/tools:/t" -w /t node:20-bookworm-slim npm i --no-audit --no-fund --silent typescript@5.6 >/dev/null
+fi
+KEYF=$(mktemp); chmod 600 "$KEYF"; grep -E '^OPENAI_API_KEY=' .env > "$KEYF" || true
+say "перевод новых строк"
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" -e NODE_PATH=/tools/node_modules -v /opt/qevo-en:/w -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim sh -c '
+  node i18n/i18n.cjs extract frontend/src i18n/src-front.json &&
+  node i18n/i18n.cjs extract backend/src i18n/src-back.json &&
+  node i18n/i18n-translate.cjs i18n/en.json i18n/src-front.json i18n/src-back.json &&
+  node i18n/i18n-docs.cjs i18n/handbook backend/handbook' || say "перевод с ошибкой — собираем с тем, что есть"
+rm -f "$KEYF"
+cp -f "$I18N/en.json" frontend/scripts/i18n-en.json
+cp -f "$I18N/en.json" backend/scripts/i18n-en.json
+cp -f frontend/scripts/i18n.cjs backend/scripts/i18n.cjs   # один инструмент на оба пакета
+cp -f "$I18N"/handbook/*.md backend/handbook/ 2>/dev/null || true
+
 say "сборка образов"
 docker compose build --pull en-api en-web
 say "запуск"
