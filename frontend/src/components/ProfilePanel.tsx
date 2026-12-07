@@ -23,6 +23,7 @@ import qrcode from 'qrcode-generator';
 import { lazyComponent } from '../lib/lazy';
 
 import { InboxPrefs } from './InboxPrefs';
+import { LoopsPrefs } from './LoopsPrefs';
 import { NotifyChannels } from './NotifyChannels';
 import { DateInput } from './DateInput';
 import { LANG_OPTIONS } from '../lib/lang';
@@ -552,6 +553,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
             {/* #4807 §6.5, п. 6 */}
             <NotifyChannels />
             <InboxPrefs />
+            {/* #5176 п. 22 */}
+            <LoopsPrefs />
             <div className="drawer-section-title">Письма</div>
             {NOTIFY_KEYS.map(([k, label]) => (
               <label key={k} className="notify-row">

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgentLoopsModule } from '../agent-loops/agent-loops.module';
 import { AnthillModule } from '../anthill/anthill.module';
 import { PconsoleModule } from '../pconsole/pconsole.module';
 import { AgentStudioController } from './agent-studio.controller';
@@ -8,7 +9,7 @@ import { AgentStudioService } from './agent-studio.service';
 
 /** #5127: «Обучение агента» — панель в консоли владельца и API для Claude Code. */
 @Module({
-  imports: [PconsoleModule, AnthillModule],
+  imports: [PconsoleModule, AnthillModule, AgentLoopsModule],
   controllers: [AgentStudioController],
   providers: [AgentStudioRepository, AgentStudioService, AgentStudioGuard],
 })

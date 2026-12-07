@@ -6,7 +6,8 @@ describe('#5127: промпты бота — набор для «Настрой�
     expect(BOT_PROMPT_KEYS.length).toBeGreaterThanOrEqual(7);
     for (const key of BOT_PROMPT_KEYS) {
       const d = BOT_PROMPTS[key];
-      expect(key.startsWith('anthill.')).toBe(true);
+      // #5176: ключ фонового помощника — agent.loops (ТЗ TZ_AGENT_LOOPS называет его так)
+      expect(key.startsWith('anthill.') || key === 'agent.loops').toBe(true);
       expect(d.title.length).toBeGreaterThan(3);
       expect(d.description.length).toBeGreaterThan(20);
       expect(d.body.length).toBeGreaterThan(40);

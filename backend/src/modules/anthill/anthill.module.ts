@@ -74,6 +74,7 @@ import { BotPromptsService } from './bot-prompts.service';
   providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService, BotPromptsService],
   // AnthillRepository наружу: служба заботы заводит агенту сессию под каждый разговор,
   // чтобы первая линия помнила нить, а не отвечала с чистого листа каждый раз.
-  exports: [AnthillService, AnthillRepository, BotDelivery],
+  // BotPromptsService — #5176: фоновый помощник берёт промпт agent.loops той же версией, что видит консоль обучения
+  exports: [AnthillService, AnthillRepository, BotDelivery, BotPromptsService],
 })
 export class AnthillModule {}

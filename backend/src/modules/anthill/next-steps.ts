@@ -36,7 +36,11 @@ export type ActDo =
   /** открыть — задачу, чат, встречу */
   | { type: 'open'; href: string }
   /** заготовка ответа в строку ввода: «Ответь Глебу: …» */
-  | { type: 'fill'; text: string };
+  | { type: 'fill'; text: string }
+  /** #5176: кнопка фонового помощника — index в buttons сообщения agent_loop_messages */
+  | { type: 'loop'; id: string; index: number }
+  /** #5176: «Полезно» / «Больше не предлагать» / «Почему мне?» под сообщением помощника */
+  | { type: 'loop_feedback'; id: string; value: 'useful' | 'mute' | 'why' };
 
 const SUMMARY = new Set(['team_pulse', 'chat_digest', 'time_audit', 'news_today', 'team_status', 'get_project', 'search_meetings', 'get_meeting']);
 const TASKS = new Set(['search_tasks', 'my_day', 'get_task']);

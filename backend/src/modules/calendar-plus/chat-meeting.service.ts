@@ -56,7 +56,7 @@ export class ChatMeetingService implements OnModuleInit {
       // не чаще одного предложения на обсуждение
       if (await this.repo.recentProposal(m.chatId, 6)) return;
     }
-    await this.propose(m.tenantId, m.chatId, m.authorId, m.text, m.messageId, m.chatTitle).catch((e) => {
+    await this.propose(m.tenantId, m.chatId, m.authorId, m.text, m.messageId, m.chatTitle, m.authorTz ?? null).catch((e) => {
       this.log.warn(`предложение встречи в чате ${m.chatId}: ${(e as Error).message}`);
     });
   }
@@ -66,7 +66,7 @@ export class ChatMeetingService implements OnModuleInit {
   }
 
   /** Предложить 3 слота. Вызывается фразой, командой /встреча или кнопкой меню чата. */
-  async propose(tenantId: string, chatId: string, authorId: string, text: string, sourceMessageId: string | null, chatTitle: string | null) {
+  async propose(tenantId: string, chatId: string, authorId: string, text: string, sourceMessageId: string | null, chatTitle: string | null, authorTz: string | null = null) {
     const members = await this.members(tenantId, chatId);
     if (!members.some((x) => x.id === String(authorId))) throw AppException.forbidden('Вы не участник этого чата');
     /*
@@ -75,7 +75,8 @@ export class ChatMeetingService implements OnModuleInit {
       попасть в календарь: предлагаем одно событие автору, без «Да» ничего не создаётся.
     */
     const solo = members.length < 2;
-    const tz = await this.plus.timezoneOf(tenantId, authorId);
+    // #5171 п. 20: без названного пояса время — в поясе КОМПЬЮТЕРА автора (как ставит календарь), а не профиля
+    const tz = authorTz ?? await this.plus.timezoneOf(tenantId, authorId);
     const minutes = durationAnywhere(text) ?? (solo ? 60 : 30);
     const now = Date.now();
     // «встретимся завтра» — начиная с названного дня

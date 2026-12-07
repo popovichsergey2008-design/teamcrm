@@ -11,6 +11,8 @@ export interface ChatText {
   messageId: string;
   authorId: string;
   text: string;
+  /** #5171 п. 20: пояс компьютера автора (X-Client-Tz); нет — слушатель берёт пояс профиля */
+  authorTz?: string | null;
 }
 type Listener = (m: ChatText) => Promise<void>;
 

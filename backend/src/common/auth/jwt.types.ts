@@ -31,4 +31,12 @@ export interface AuthUser {
   sessionId?: string;
   /** #1562: сессия тестового сотрудника, открытая этим человеком (см. qa-switch). */
   actorId?: string;
+  /** #5171 п. 20: пояс компьютера из заголовка X-Client-Tz (проверен Intl); нет — пояс профиля. */
+  clientTz?: string;
+}
+
+/** Пояс из заголовка годится, только если его знает Intl: иначе любой мусор уйдёт в toLocaleString и уронит запрос. */
+export function validTimezone(tz: unknown): string | null {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return null;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return null; }
 }

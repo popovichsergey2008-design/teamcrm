@@ -22,3 +22,44 @@ export function onTaskCreated(fn: Listener): void { listeners.push(fn); }
 export async function emitTaskCreated(t: TaskCreated): Promise<void> {
   await Promise.all(listeners.map((fn) => fn(t).catch(() => undefined)));
 }
+
+/**
+ * #5176: фоновый помощник слушает комментарии и изменения задач (статус, срок,
+ * исполнитель, описание). Через тот же реестр, по той же причине: ему нужны задачи,
+ * а задачам о нём знать незачем.
+ */
+export interface TaskComment {
+  tenantId: string;
+  taskId: string;
+  projectId: string;
+  commentId: string;
+  authorId: string;
+  text: string;
+  clientVisible: boolean;
+  /** #5171 п. 20: пояс компьютера автора, если известен */
+  authorTz?: string | null;
+}
+type CommentListener = (c: TaskComment) => Promise<void>;
+const commentListeners: CommentListener[] = [];
+export function onTaskComment(fn: CommentListener): void { commentListeners.push(fn); }
+export function emitTaskComment(c: TaskComment): void {
+  for (const fn of commentListeners) void fn(c).catch(() => undefined);
+}
+
+export interface TaskChanged {
+  tenantId: string;
+  taskId: string;
+  projectId: string;
+  actorId: string | null;
+  /** что изменилось */
+  fields: ('status' | 'deadline' | 'assignee' | 'description' | 'title')[];
+  /** человекочитаемо: «статус → Готово», «срок → 10.12» */
+  summary: string;
+}
+type ChangedListener = (c: TaskChanged) => Promise<void>;
+const changedListeners: ChangedListener[] = [];
+export function onTaskChanged(fn: ChangedListener): void { changedListeners.push(fn); }
+export function emitTaskChanged(c: TaskChanged): void {
+  if (!c.fields.length) return;
+  for (const fn of changedListeners) void fn(c).catch(() => undefined);
+}

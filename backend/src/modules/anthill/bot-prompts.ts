@@ -12,6 +12,8 @@
  * получат новую версию при следующем старте; пространства со своей копией её не заметят.
  */
 
+import { AGENT_LOOPS_PROMPT } from '../agent-loops/detector-prompt';
+
 export const ATTACHMENT_IMAGE_SYSTEM = [
   'Человек приложил изображение (скриншот, фото, документ) к вопросу ассистенту рабочей CRM.',
   'Опиши его так, чтобы по описанию можно было ответить на вопрос, не видя картинки:',
@@ -132,7 +134,8 @@ export const IDENTITY = 'Ты — QEVO Bot, персональный AI-помо
 
 export type BotPromptKey =
   | 'anthill.identity' | 'anthill.answer_rules' | 'anthill.plan' | 'anthill.deep'
-  | 'anthill.next_wave' | 'anthill.memory' | 'anthill.attachment_image';
+  | 'anthill.next_wave' | 'anthill.memory' | 'anthill.attachment_image'
+  | 'agent.loops';
 
 export const BOT_PROMPTS: Record<BotPromptKey, { title: string; description: string; body: string }> = {
   'anthill.identity': {
@@ -169,6 +172,12 @@ export const BOT_PROMPTS: Record<BotPromptKey, { title: string; description: str
     title: 'Картинка во вложении: что прочитать',
     description: 'Человек приложил к вопросу картинку или скриншот: модель описывает её словами (весь текст дословно, что изображено), и это описание идёт в разговор как текст вложения.',
     body: ATTACHMENT_IMAGE_SYSTEM,
+  },
+  // #5176: детектор незакрытых дел — фоновый помощник. Первая версия — DETECTOR_PROMPT_v2 заказчика.
+  'agent.loops': {
+    title: 'Фоновый помощник: детектор петель',
+    description: 'Фоновый помощник читает событие (сообщение, комментарий, пункт итогов встречи, изменение задачи) с контекстом и решает, есть ли незакрытое дело и кому написать. Модели приходит JSON: event, context, history, now, work_hours. Ответ строго JSON: action, loop, loop_id, recipients, where, text, source.quote, buttons (≤3), remind_after_min, delay_until. Проверить в консоли: «Фоновый помощник → Проверить событие».',
+    body: AGENT_LOOPS_PROMPT,
   },
 };
 export const BOT_PROMPT_KEYS = Object.keys(BOT_PROMPTS) as BotPromptKey[];

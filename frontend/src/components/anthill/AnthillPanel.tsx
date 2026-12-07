@@ -118,6 +118,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
 }) {
   const [sessions, setSessions] = useState<AnthillSession[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const sessionRef = useRef<string | null>(null);
+  sessionRef.current = sessionId;
   const [messages, setMessages] = useState<AnthillMessage[]>([]);
   const [live, setLive] = useState<Live | null>(null);
   /*
@@ -290,7 +292,13 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       showNotification('QEVO-бот', `${p?.title ?? 'Автопилот'} — отчёт готов`);
     };
     socket.on('anthill.task.done', done);
-    return () => { socket.off('anthill.task.done', done); };
+    // #5176: фоновый помощник написал в разговор «Фоновый помощник» — список разговоров и открытая нить обновляются
+    const loop = (p: { sessionId?: string }) => {
+      loadSessions();
+      if (p?.sessionId && sessionRef.current === String(p.sessionId)) void api.anthillMessages(String(p.sessionId)).then(setMessages).catch(() => undefined);
+    };
+    socket.on('anthill.loop', loop);
+    return () => { socket.off('anthill.task.done', done); socket.off('anthill.loop', loop); };
   }, [loadSessions]);
 
   // Лента вниз на каждый кусок ответа: его читают с конца, пока он печатается.
@@ -417,6 +425,25 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       if (d.type === 'proposal') {
         const r = await api.proposalAct(d.id, d.action);
         markActed(key, r.text || 'Сделано');
+      } else if (d.type === 'loop_feedback') {
+        // #5176: «Почему мне?» — только подсказка, строка остаётся живой
+        const r = await api.loopFeedback(d.id, d.value);
+        if (d.value === 'why') { setActed((a) => { const n = { ...a }; delete n[key]; return n; }); showToast({ kind: 'info', title: 'Почему вам', body: r.text }); }
+        else markActed(key, r.text || 'Спасибо');
+      } else if (d.type === 'loop') {
+        const r = await api.loopPress(d.id, d.index);
+        if (r.kind === 'closed') markActed(key, r.text);
+        else if (r.kind === 'open') { setActed((a) => { const n = { ...a }; delete n[key]; return n; }); navigate(r.href); if (!fullscreen) onClose?.(); }
+        else if (r.kind === 'ui') { setActed((a) => { const n = { ...a }; delete n[key]; return n; }); openSupport(); }
+        else if (r.kind === 'decide') {
+          const rr = await decisionsApi.decide({ key: r.key, action: r.action, note: null });
+          markActed(key, r.action === 'accept' ? 'Принято' : 'Возвращено', async () => { await decisionsApi.undo(rr.actionId); setActed((a) => { const n = { ...a }; delete n[key]; return n; }); });
+        } else {
+          // карточка действия появилась в этой же нити — дочитываем её
+          markActed(key, r.status === 'done' ? 'Сделано' : r.status === 'pending' ? 'Проверьте карточку ниже' : r.status === 'failed' ? 'Не получилось' : 'Предложение ниже');
+          if (sessionRef.current === String(r.sessionId)) void api.anthillMessages(String(r.sessionId)).then(setMessages).catch(() => undefined);
+          else loadSessions();
+        }
       } else if (d.type === 'decide') {
         const r = await decisionsApi.decide({ key: d.key, action: d.action, note: noteValue ?? null });
         const label = d.action === 'accept' ? 'Принято' : d.action === 'return' ? 'Возвращено' : 'Вопрос отправлен';

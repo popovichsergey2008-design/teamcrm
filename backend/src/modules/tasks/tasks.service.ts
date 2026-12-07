@@ -1,4 +1,4 @@
-import { emitTaskCreated } from './task-hooks';
+import { emitTaskChanged, emitTaskCreated } from './task-hooks';
 import { stripPasteJunk } from '../../common/text/paste-junk';
 import { withShotsItem } from './checklist-shots';
 import { WorkloadGuardService } from '../workload/workload.service';
@@ -484,6 +484,15 @@ ${dto.description ?? ''}`,
     }
     const changed = Object.keys(dto).filter((k) => (dto as any)[k] !== undefined);
     const logId = await this.activity.log(tenantId, id, actorId, 'updated', { fields: changed });
+    // #5176: фоновый помощник — смена исполнителя или описания может оставить человека без шага
+    {
+      const fields: ('assignee' | 'description' | 'title')[] = [];
+      if (dto.assigneeId !== undefined && newAssignee !== String(existing.assignee_id ?? '')) fields.push('assignee');
+      if (dto.description !== undefined && (dto.description ?? '') !== (existing.description ?? '')) fields.push('description');
+      if (dto.title !== undefined && dto.title !== existing.title) fields.push('title');
+      const who = fields.includes('assignee') ? `исполнитель → ${updated?.assignee_id ? 'другой человек' : 'снят'}` : '';
+      emitTaskChanged({ tenantId, taskId: String(id), projectId: String(existing.project_id), actorId: actorId ? String(actorId) : null, fields, summary: [who, fields.includes('description') ? 'описание изменено' : '', fields.includes('title') ? `название → «${updated?.title ?? ''}»` : ''].filter(Boolean).join('; ') });
+    }
     void this.historyOfUpdate(tenantId, existing, updated, actorId, logId);
     if (actorId) await this.repo.stampTransition(tenantId, id, actorId, 'MANUAL').catch(() => undefined);
     if (dto.title !== undefined || dto.description !== undefined) this.knowledge.enqueue(tenantId, 'task', id); // переиндексация при смене текста
@@ -756,6 +765,7 @@ ${dto.description ?? ''}`,
     }
     this.realtime.emit(tenantId, moved.project_id, 'task.moved', moved as any);
     const moveId = await this.activity.log(tenantId, id, actorId, 'moved', { to: column.name });
+    if (String(task.column_id) !== String(dto.columnId)) emitTaskChanged({ tenantId, taskId: String(id), projectId: String(moved.project_id), actorId: actorId ? String(actorId) : null, fields: ['status'], summary: `колонка → «${column.name}»${needsApproval ? ' (сдана, ждёт приёмки)' : ''}` });
     // Обход гейта — не молчаливый: проверяющий должен видеть, чего в работе не хватало.
     if (missing.length) {
       await this.activity.log(tenantId, id, actorId, 'handoff_forced', {
@@ -1038,6 +1048,7 @@ ${dto.description ?? ''}`,
     const decidesHimself = String(task.created_by ?? '') === String(actor.userId) || actor.role === 'owner';
     if (decidesHimself) {
       await this.repo.setDeadline(tenantId, id, target);
+      emitTaskChanged({ tenantId, taskId: String(id), projectId: String(task.project_id), actorId: String(actor.userId), fields: ['deadline'], summary: `срок → ${target.toISOString().slice(0, 10)}` });
       // чужая просьба о переносе этим решением исчерпана — висеть ей незачем
       if (task.deadline_shift_to) await this.repo.clearDeadlineShift(tenantId, id);
       await this.shiftRecurrence(tenantId, task, target);
@@ -1122,6 +1133,7 @@ ${dto.description ?? ''}`,
     const asked = task.deadline_shift_by ? String(task.deadline_shift_by) : null;
     if (approve) {
       await this.repo.setDeadline(tenantId, id, to);
+      emitTaskChanged({ tenantId, taskId: String(id), projectId: String(task.project_id), actorId: String(actor.userId), fields: ['deadline'], summary: `срок → ${to.toISOString().slice(0, 10)} (перенос согласован)` });
       await this.shiftRecurrence(tenantId, task, to);
       await this.pushDeadlineOut(tenantId, task);
     }
@@ -1152,6 +1164,7 @@ ${dto.description ?? ''}`,
     if (!task) throw AppException.notFound('Task not found');
     this.assertCanDecide(task, actor);
     await this.repo.setDeadline(tenantId, id, to);
+    emitTaskChanged({ tenantId, taskId: String(id), projectId: String(task.project_id), actorId: String(actor.userId), fields: ['deadline'], summary: `срок → ${to.toISOString().slice(0, 10)}` });
     await this.shiftRecurrence(tenantId, task, to);
     await this.pushDeadlineOut(tenantId, task);
     const logId = await this.activity.log(tenantId, id, actor.userId, 'deadline_shifted', { to: to.toISOString(), source: 'chat' });

@@ -1,4 +1,5 @@
 import { stripPasteJunk } from '../../common/text/paste-junk';
+import { emitTaskComment } from '../tasks/task-hooks';
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -65,6 +66,8 @@ export class TaskCardService {
     extra?: {
       fileId?: string | null; replyExcerpt?: string | null; threadRootId?: string | null; alsoInChannel?: boolean;
       fileIds?: string[];
+      /** #5171 п. 20: пояс компьютера автора */
+      authorTz?: string | null;
     },
   ) {
     body = stripPasteJunk(body);
@@ -88,6 +91,8 @@ export class TaskCardService {
     // становится ссылкой на само сообщение, иначе история отсылает в никуда
     await this.activity.log(tenantId, taskId, authorId, 'commented', { commentId: c.id });
     this.realtime.emitScoped(tenantId, task.project_id, 'task.comment_added', { taskId, commentId: c.id, authorId }, clientVisible);
+    // #5176: фоновый помощник читает комментарии людей (вопрос без ответа, обещание, блокер)
+    emitTaskComment({ tenantId, taskId: String(taskId), projectId: String(task.project_id), commentId: String(c.id), authorId: String(authorId), text: body, clientVisible, authorTz: extra?.authorTz ?? null });
     await this.outbox.enqueue(tenantId, task.project_id, 'comment.create', c.id, { taskId });
     // в базу знаний — сразу, а не до ночной переиндексации: «что решили в задаче?» ищут по обсуждению
     if (body.trim().length >= 20) this.knowledge.enqueue(tenantId, 'comment', String(c.id));

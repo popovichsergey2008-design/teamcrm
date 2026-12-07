@@ -107,6 +107,7 @@ export class TaskCardController {
       replyExcerpt: dto.replyExcerpt ?? null,
       threadRootId: dto.threadRootId ?? null,
       alsoInChannel: dto.alsoInChannel === true,
+      authorTz: u.clientTz ?? null,
     });
   }
 

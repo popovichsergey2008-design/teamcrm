@@ -313,7 +313,8 @@ export class AnthillService {
         throw AppException.conflict(`На сегодня исчерпан лимит глубоких разборов (${settings.limits.deepPerDay}). Обычный вопрос по-прежнему работает.`);
       }
     }
-    const tctx: ToolContext = { tenantId, user, now: new Date(), base: this.base(), timezone: await this.repo.userTz(tenantId, user.userId) };
+    // #5171 п. 20: без названного пояса время — в поясе компьютера (X-Client-Tz), а не профиля
+    const tctx: ToolContext = { tenantId, user, now: new Date(), base: this.base(), timezone: (user as { clientTz?: string }).clientTz ?? await this.repo.userTz(tenantId, user.userId) };
     // #5127: след ответа — что участвовало и сколько заняло; показывается под ответом («Как бот думал»)
     const t0 = Date.now();
     const trace: BotTrace = { startedAt: new Date(t0).toISOString(), ms: 0, path: 'model', fast: fast?.kind === 'tool' ? fast.tool : null, skill: null, prompts: [], plan: null, tools: [] };
@@ -1006,6 +1007,31 @@ export class AnthillService {
     return true;
   }
 
+  /**
+   * #5176: кнопка фонового помощника → действие бота в разговоре «Фоновый помощник».
+   * Тот же путь, что у шага прогона: preview → режим по настройкам автономности → карточка
+   * или выполнение. forceConfirm — код требует «Да» (задача на другого, срок, клиент), даже
+   * если организация разрешила боту действовать сам.
+   */
+  async actFromAgent(
+    tenantId: string, user: { userId: string; role: string }, sessionId: string, tool: string,
+    params: Record<string, unknown>, forceConfirm: boolean,
+  ): Promise<{ messageId: string; status: 'done' | 'pending' | 'suggest' | 'failed'; text: string; action: StepAction | null }> {
+    const settings = await this.admin.get(tenantId);
+    this.assertAgent(settings, user.role);
+    const def = this.tools.find((t) => t.name === tool && t.kind === 'write');
+    if (!def?.preview) throw AppException.validation('Такого действия у бота нет');
+    const tctx: ToolContext = { tenantId, user, now: new Date(), base: this.base(), timezone: await this.repo.userTz(tenantId, user.userId) };
+    const pv = await def.preview(tctx, params);
+    let mode = decide(def.name, pv.params, settings.autonomy, false);
+    if (mode === 'off') throw AppException.conflict('Такие действия бота выключены в организации');
+    if (forceConfirm && mode === 'auto') mode = 'confirm';
+    const { msgId, view, content } = await this.placeStep(tctx, sessionId, null, 1, { def, text: pv.text, params: pv.params, mode }, null);
+    await this.repo.touch(sessionId);
+    const status = !view ? 'suggest' : view.status === 'done' ? 'done' : view.status === 'pending' ? 'pending' : 'failed';
+    return { messageId: msgId, status, text: content, action: view };
+  }
+
   /** Один шаг в ленту: сообщение + действие (карточка, уже выполненное или только предложение). */
   private async placeStep(
     tctx: ToolContext, sessionId: string, runId: string | null, stepNo: number, p: PreparedStep,
@@ -1279,7 +1305,7 @@ function scheduleView(s: ScheduleRow, tz: string | null = null) {
 }
 
 /** Карточка действия, как её видит панель. */
-interface ActionView {
+export interface ActionView {
   id: string;
   tool: string;
   status: string;

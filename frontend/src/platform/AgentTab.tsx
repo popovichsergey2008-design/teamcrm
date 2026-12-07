@@ -6,9 +6,9 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
  * Промпты здесь глобальные (для всех компаний); проверка — в песочнице (пространство
  * платформы); включить для всех и откатить — только человек, с кодом из приложения.
  */
-type Pane = 'overview' | 'prompts' | 'sandbox' | 'log' | 'keys' | 'help';
+type Pane = 'overview' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
 const PANES: [Pane, string][] = [
-  ['overview', 'Обзор'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
+  ['overview', 'Обзор'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
@@ -33,6 +33,7 @@ export default function AgentTab() {
       {pane === 'prompts' && <PromptsPane onTry={(key, body) => { setSandboxSeed({ key, body }); setPane('sandbox'); }} />}
       {pane === 'sandbox' && <SandboxPane seed={sandboxSeed} />}
       {pane === 'log' && <LogPane />}
+      {pane === 'loops' && <LoopsPane />}
       {pane === 'keys' && <KeysPane />}
       {pane === 'help' && <HelpPane />}
     </section>
@@ -291,6 +292,187 @@ function LogPane() {
                     <pre className="pc-answer">{it.answer}</pre>
                     {it.comment && <p className="dim">Комментарий: {it.comment}</p>}
                     {it.trace && <TraceView t={it.trace} />}
+                  </td></tr>
+                )}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+// ── #5176: фоновый помощник ──
+type LoopMode = 'off' | 'shadow' | 'single' | 'team' | 'all';
+interface LoopsView {
+  sandbox: { tenantId: string } | null;
+  tenant: { mode: LoopMode; singleUserId: string | null; updatedAt: string; updatedBy: string | null } | null;
+  global: { mode: LoopMode; updatedAt: string; updatedBy: string | null } | null;
+  effective: LoopMode;
+  people: { id: string; name: string; role: string }[];
+  stats: { runs: number; sent: number; silent: number; errors: number; avgMs: number | null; p95Ms: number | null; tokens: number; feedback: Record<string, number> } | null;
+}
+interface LoopRun {
+  id: string; created_at: string; source: string; event_type: string | null; event_where: string | null; event_text: string | null; author_name: string | null;
+  input: unknown; output_raw: string | null; output: any; action: string | null; loop: string | null; loop_key: string | null; confidence: string | null;
+  why_silent: string | null; recipients: { id?: string; name: string; why: string }[] | null; delivered: string; error: string | null; mode: string | null; ms: number | null;
+  model: string | null; prompt_version: number | null; tokens_in: number | null; tokens_out: number | null;
+  messages: { id: string; user: string; kind: string; where: string; sentAt: string | null; scheduledAt: string | null; reaction: string | null }[] | null;
+}
+const MODE_RU: Record<LoopMode, string> = { off: 'выключен', shadow: 'тень (журнал без отправки)', single: 'только одному человеку', team: 'команде пространства', all: 'для всех компаний' };
+const DELIVERED_RU: Record<string, string> = { sent: 'отправлено', queued: 'отложено', digest: 'в сводку', shadow: 'тень', blocked: 'не доставлено', error: 'ошибка', none: '—' };
+const SAMPLE_EVENT = JSON.stringify({
+  event: { type: 'сообщение', text: 'сейчас я тебе скину файл, ты не ищи', author: 'Руководитель', author_role: 'Руководитель', where: 'личный чат', chat_kind: 'личный', time: new Date().toISOString(), timezone: 'Europe/Moscow' },
+  context: { messages: [{ author: 'Разработчик', text: 'где лежит ТЗ по боту?', time: new Date(Date.now() - 120000).toISOString(), chat_kind: 'личный' }], participants: ['Руководитель', 'Разработчик'], tasks: [], defaults: { default_assignee: null, owner: 'Руководитель' } },
+  history: { bot_messages: [], open_loops: [] }, now: new Date().toISOString(), work_hours: { start: '10:00', end: '19:00', weekend_days: [0, 6] },
+}, null, 2);
+
+function LoopsPane() {
+  const [view, setView] = useState<LoopsView | null>(null);
+  const [runs, setRuns] = useState<LoopRun[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [showJson, setShowJson] = useState<string | null>(null);
+  const [action, setAction] = useState('');
+  const [user, setUser] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [single, setSingle] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [input, setInput] = useState(SAMPLE_EVENT);
+  const [res, setRes] = useState<any>(null);
+
+  const load = useCallback(() => {
+    pc<LoopsView>('GET', '/pc/agent/loops').then((v) => { setView(v); if (v.tenant?.singleUserId) setSingle(v.tenant.singleUserId); }).catch((e) => setErr(errText(e, 'Не загрузилось')));
+  }, []);
+  const loadRuns = useCallback(() => {
+    const q = new URLSearchParams({ source: 'loops', limit: '100' });
+    if (action) q.set('action', action);
+    if (user) q.set('user', user);
+    if (from) q.set('from', new Date(from).toISOString());
+    if (to) q.set('to', new Date(to).toISOString());
+    pc<{ items: LoopRun[] }>('GET', `/pc/agent/traces?${q}`).then((r) => setRuns(r.items)).catch((e) => setErr(errText(e, 'Журнал не загрузился')));
+  }, [action, user, from, to]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadRuns(); }, [loadRuns]);
+
+  const setMode = async (mode: 'off' | 'shadow' | 'single' | 'team') => {
+    setBusy(true); setErr('');
+    try { const r = await pc<Partial<LoopsView>>('PUT', '/pc/agent/loops/mode', { mode, singleUserId: mode === 'single' ? single || null : null }); setView((v) => ({ ...(v as LoopsView), ...r })); }
+    catch (e) { setErr(errText(e, 'Режим не сменился')); }
+    finally { setBusy(false); }
+  };
+  const global = async (on: boolean) => {
+    if (!window.confirm(on ? 'Включить фонового помощника для всех компаний? Нужен код из приложения.' : 'Выключить фонового помощника для всех компаний?')) return;
+    setBusy(true); setErr('');
+    try { await pc('POST', on ? '/pc/agent/loops/activate' : '/pc/agent/loops/deactivate', {}); load(); }
+    catch (e) { setErr(errText(e, 'Не получилось')); }
+    finally { setBusy(false); }
+  };
+  const run = async () => {
+    setBusy(true); setErr(''); setRes(null);
+    try {
+      const parsed = JSON.parse(input);
+      setRes(await pc('POST', '/pc/agent/sandbox/loops', { input: parsed }));
+      loadRuns();
+    } catch (e) { setErr(e instanceof SyntaxError ? 'JSON события не разбирается' : errText(e, 'Детектор не ответил')); }
+    finally { setBusy(false); }
+  };
+
+  const st = view?.stats;
+  return (
+    <>
+      {err && <p className="pc-err">{err}</p>}
+      <div className="pc-card pc-gap">
+        <h3 className="pc-h-flat">agent.loops · режим: <b>{MODE_RU[view?.effective ?? 'off']}</b></h3>
+        <p className="dim pc-meta">
+          Порядок запуска: тень (три рабочих дня, только журнал) → только одному человеку (неделя) → команда QEVO TEAM → «Включить для всех» владельцем.
+          Песочница — пространство платформы{view?.sandbox ? ` #${view.sandbox.tenantId}` : ' (не назначено)'}.
+          {view?.global?.mode === 'all' && ' Глобально включено для всех компаний.'}
+        </p>
+        <div className="pc-row pc-wrap pc-gap">
+          {(['off', 'shadow', 'single', 'team'] as const).map((m) => (
+            <button key={m} type="button" className={view?.tenant?.mode === m ? 'pc-btn' : 'pc-btn-ghost'} disabled={busy || !view?.sandbox} onClick={() => void setMode(m)}>{MODE_RU[m]}</button>
+          ))}
+          <select className="pc-input" value={single} onChange={(e) => setSingle(e.target.value)} disabled={busy}>
+            <option value="">— кому одному —</option>
+            {view?.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <div className="pc-row pc-wrap pc-gap">
+          {view?.global?.mode === 'all'
+            ? <button type="button" className="pc-btn-ghost" disabled={busy} onClick={() => void global(false)}>Выключить для всех</button>
+            : <button type="button" className="pc-btn" disabled={busy} onClick={() => void global(true)}>Включить для всех (код)</button>}
+          {view?.tenant && <span className="dim pc-meta">Режим песочницы менял: {view.tenant.updatedBy ?? '—'}, {fmtDate(view.tenant.updatedAt)}</span>}
+        </div>
+        {st && (
+          <div className="pc-row pc-wrap pc-meta">
+            <span>Прогонов за 7 дней: <b>{fmtNum(st.runs)}</b></span><span>Отправлено: <b>{st.sent}</b></span><span>Молча: <b>{st.silent}</b></span><span>Ошибок: <b>{st.errors}</b></span>
+            <span>Среднее: <b>{sec(st.avgMs)}</b></span><span>p95: <b>{sec(st.p95Ms)}</b></span><span>Токенов: <b>{fmtNum(st.tokens)}</b></span>
+            {Object.keys(st.feedback).length > 0 && <span>Реакции: {Object.entries(st.feedback).map(([k, n]) => `${k} ×${n}`).join(' · ')}</span>}
+          </div>
+        )}
+      </div>
+
+      <div className="pc-card pc-gap">
+        <h3 className="pc-h-flat">Проверить событие (POST /sandbox/loops) — ничего не отправляется</h3>
+        <textarea className="pc-prompt pc-mono" rows={10} value={input} onChange={(e) => setInput(e.target.value)} />
+        <div className="pc-row pc-gap"><button type="button" className="pc-btn" disabled={busy} onClick={() => void run()}>{busy ? 'Думает…' : 'Прогнать детектор'}</button>
+          <button type="button" className="pc-btn-ghost" disabled={busy} onClick={() => setInput(SAMPLE_EVENT)}>Пример</button></div>
+        {res && (
+          <div className="pc-gap">
+            <p className={res.ok ? 'dim' : 'pc-err'}>{res.ok ? 'Код принял бы этот ответ' : `Код отклонил бы: ${(res.checks ?? []).join('; ')}`} · {sec(res.ms)} · {res.model} · токены {res.tokens?.in}/{res.tokens?.out}{res.promptVersion ? ` · промпт v${res.promptVersion}` : ''}{res.degraded ? ' · БЕЗ КЛЮЧА ИИ (заглушка)' : ''}</p>
+            <pre className="pc-answer">{res.raw}</pre>
+          </div>
+        )}
+      </div>
+
+      <h3 className="pc-h-flat pc-gap">Журнал агента (GET /traces?source=loops)</h3>
+      <div className="pc-row pc-wrap pc-gap">
+        <select className="pc-input" value={action} onChange={(e) => setAction(e.target.value)}>
+          <option value="">все действия</option><option value="send">send</option><option value="remind">remind</option><option value="ask_owner">ask_owner</option>
+          <option value="close">close</option><option value="none">none</option><option value="error">ошибки</option>
+        </select>
+        <select className="pc-input" value={user} onChange={(e) => setUser(e.target.value)}>
+          <option value="">все люди</option>
+          {view?.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <input className="pc-input" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input className="pc-input" type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
+        <button type="button" className="pc-btn-ghost" onClick={() => loadRuns()}>Обновить</button>
+      </div>
+      {!runs.length && <p className="dim">Пока пусто: включите режим «тень» и напишите что-нибудь в чате QEVO TEAM или прогоните событие выше.</p>}
+      <div className="pc-table-wrap">
+        <table className="pc-table">
+          <thead><tr><th>Когда</th><th>Событие</th><th>Решение</th><th>Кому</th><th>Доставка</th><th>Реакция</th><th>Время</th></tr></thead>
+          <tbody>
+            {runs.map((r) => (
+              <>
+                <tr key={r.id} className="pc-clickable" onClick={() => setOpen(open === r.id ? null : r.id)}>
+                  <td className="dim">{fmtDate(r.created_at)}{r.source !== 'live' ? <><br /><span className="pc-meta">{r.source}</span></> : null}</td>
+                  <td><span className="pc-meta dim">{r.event_type} · {r.event_where}{r.author_name ? ` · ${r.author_name}` : ''}</span><br />{(r.event_text ?? '').slice(0, 140)}</td>
+                  <td>{r.error ? <span className="pc-err">ошибка</span> : <>{r.action ?? '—'}{r.loop ? <><br /><span className="pc-meta dim">{r.loop}{r.confidence ? ` · ${Number(r.confidence).toFixed(2)}` : ''}</span></> : null}</>}</td>
+                  <td>{(r.recipients ?? []).map((x) => x.name).join(', ') || '—'}</td>
+                  <td>{DELIVERED_RU[r.delivered] ?? r.delivered}</td>
+                  <td>{(r.messages ?? []).map((m) => m.reaction).filter(Boolean).join(', ') || '—'}</td>
+                  <td>{sec(r.ms)}</td>
+                </tr>
+                {open === r.id && (
+                  <tr key={`${r.id}-x`}><td colSpan={7}>
+                    {r.error && <p className="pc-err">{r.error}</p>}
+                    {r.why_silent && <p className="dim">Почему молча: {r.why_silent}</p>}
+                    {r.output?.text && <pre className="pc-answer">{r.output.text}{r.output.source?.quote ? `\n\n> «${r.output.source.quote}» — ${r.output.source.author ?? ''}` : ''}</pre>}
+                    {(r.recipients ?? []).length > 0 && <p className="dim pc-meta">Кому и почему: {(r.recipients ?? []).map((x) => `${x.name} — ${x.why}`).join(' · ')}</p>}
+                    {(r.output?.buttons ?? []).length > 0 && <p className="dim pc-meta">Кнопки: {r.output.buttons.map((b: any) => `${b.label} [${b.tool}${b.needs_confirm ? ', «Да»' : ''}]`).join(' · ')}</p>}
+                    {(r.messages ?? []).length > 0 && <p className="dim pc-meta">Сообщения: {(r.messages ?? []).map((m) => `${m.user} · ${m.kind} · ${m.where} · ${m.sentAt ? fmtDate(m.sentAt) : m.scheduledAt ? `отложено до ${fmtDate(m.scheduledAt)}` : 'не отправлено'}${m.reaction ? ` · ${m.reaction}` : ''}`).join(' | ')}</p>}
+                    <p className="dim pc-meta">{r.model ?? ''}{r.prompt_version ? ` · промпт v${r.prompt_version}` : ''}{r.tokens_in ? ` · токены ${r.tokens_in}/${r.tokens_out ?? 0}` : ''} · режим {r.mode ?? '—'}</p>
+                    <div className="pc-row pc-gap">
+                      <button type="button" className="pc-btn-ghost" onClick={() => setShowJson(showJson === `${r.id}:out` ? null : `${r.id}:out`)}>JSON ответа</button>
+                      <button type="button" className="pc-btn-ghost" onClick={() => setShowJson(showJson === `${r.id}:in` ? null : `${r.id}:in`)}>JSON события</button>
+                    </div>
+                    {showJson === `${r.id}:out` && <pre className="pc-answer pc-mono">{r.output_raw ?? JSON.stringify(r.output, null, 2)}</pre>}
+                    {showJson === `${r.id}:in` && <pre className="pc-answer pc-mono">{JSON.stringify(r.input, null, 2)}</pre>}
                   </td></tr>
                 )}
               </>

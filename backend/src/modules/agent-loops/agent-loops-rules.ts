@@ -1,0 +1,344 @@
+/**
+ * #5176: правила фонового помощника без базы и модели.
+ *
+ * Детектор (промпт agent.loops) решает, есть ли незакрытое дело и кому написать. Но
+ * то, что нельзя доверить модели, живёт здесь и проверяется тестом: дешёвый фильтр до
+ * вызова модели, схема её ответа, принудительное «Да» для кнопок, задевающих других,
+ * частота (одно сообщение + одно напоминание, не больше N в день), тихие часы и
+ * выходные, время в двух поясах.
+ */
+
+export const LOOP_ACTIONS = ['send', 'remind', 'close', 'ask_owner', 'none'] as const;
+export type LoopAction = typeof LOOP_ACTIONS[number];
+
+export const LOOP_TYPES = [
+  'обещание', 'решение_без_задачи', 'срок_событие', 'вопрос_без_ответа', 'блокер',
+  'сдано_ждёт_приёмки', 'повтор', 'противоречие', 'поиск', 'непонятно_в_QEVO',
+] as const;
+export type LoopType = typeof LOOP_TYPES[number];
+
+export const BUTTON_TOOLS = [
+  'create_task', 'create_event', 'create_reminder', 'send_message', 'open_link',
+  'accept_task', 'return_task', 'call_engineer', 'none',
+] as const;
+export type ButtonTool = typeof BUTTON_TOOLS[number];
+
+export const EVENT_TYPES = ['сообщение', 'комментарий', 'итог встречи', 'изменение задачи'] as const;
+export type EventType = typeof EVENT_TYPES[number];
+
+/** Режим запуска (ТЗ п. 23): тень → одному человеку → команде пространства → всем. */
+export const LOOP_MODES = ['off', 'shadow', 'single', 'team', 'all'] as const;
+export type LoopMode = typeof LOOP_MODES[number];
+
+export const DEFAULT_DAILY_LIMIT = 5;
+export const MAX_BUTTONS = 3;
+export const REMIND_MIN_DEFAULT = 20;
+
+export interface DetectorButton {
+  label: string;
+  tool: ButtonTool;
+  params: Record<string, unknown>;
+  needs_confirm: boolean;
+}
+export interface DetectorSource {
+  type: string; id: string; author: string; date: string; quote: string;
+}
+export interface DetectorOutput {
+  action: LoopAction;
+  loop: LoopType | null;
+  loop_id: string;
+  confidence: number;
+  why_silent: string | null;
+  recipients: { name: string; why: string }[];
+  where: string;
+  text: string;
+  source: DetectorSource | null;
+  buttons: DetectorButton[];
+  remind_after_min: number | null;
+  delay_until: string | null;
+}
+
+const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/ё/g, 'е');
+//  в JS не видит кириллицу — границы слов через просмотр назад/вперёд
+const L = '[a-zA-Zа-яёА-ЯЁ]';
+const word = (body: string, flags = 'i') => new RegExp(`(?<!${L})(?:${body})(?!${L})`, flags);
+
+// ───────────── дешёвый фильтр до модели (ТЗ п. 8) ─────────────
+
+const TIME_RE = word('\d{1,2}[:.]\d{2}|\d{1,2}\.\d{1,2}(?:\.\d{2,4})?|завтра|сегодня|послезавтра|вечером|утром|понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресень[ея]|пн|вт|ср|чт|пт|сб|вс|[вкд]о?\s+\d{1,2}');
+const EMOJI_ONLY_RE = /^[\s\p{Extended_Pictographic}\p{Emoji_Presentation}\u200d\ufe0f\u20e3\d+!.…]+$/u;
+const STICKER_RE = /^\s*\[(стикер|sticker|реакция|reaction|gif)\b/i;
+
+/**
+ * Что не стоит вызова модели: стикеры, реакции, короткие реплики без вопроса и без
+ * времени. Фильтр отсекает только очевидный мусор; сомневается — зовёт модель.
+ */
+export function prefilter(text: string, type: EventType): { skip: boolean; reason?: string } {
+  if (type === 'итог встречи' || type === 'изменение задачи') return { skip: false };
+  const t = String(text ?? '').trim();
+  if (!t) return { skip: true, reason: 'пусто' };
+  if (STICKER_RE.test(t)) return { skip: true, reason: 'стикер или реакция' };
+  if (EMOJI_ONLY_RE.test(t)) return { skip: true, reason: 'только эмодзи' };
+  const words = t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  if (words.length < 3 && !t.includes('?') && !TIME_RE.test(t)) return { skip: true, reason: 'короткое без вопроса и времени' };
+  return { skip: false };
+}
+
+/** Склейка (ТЗ п. 9): реплики одного автора в одном месте с паузой меньше 60 с — одно событие. */
+export const COALESCE_MS = 60_000;
+
+// ───────────── схема ответа модели (ТЗ п. 11) ─────────────
+
+export function parseDetectorOutput(raw: string): { ok: boolean; value: DetectorOutput | null; errors: string[] } {
+  const errors: string[] = [];
+  let text = String(raw ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  // модель иногда добавляет слова вокруг — берём самый внешний объект
+  if (!text.startsWith('{')) {
+    const a = text.indexOf('{'); const b = text.lastIndexOf('}');
+    if (a >= 0 && b > a) text = text.slice(a, b + 1);
+  }
+  let j: Record<string, unknown>;
+  try { j = JSON.parse(text); } catch { return { ok: false, value: null, errors: ['невалидный JSON'] }; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { ok: false, value: null, errors: ['ответ не объект'] };
+
+  const action = String(j.action ?? '') as LoopAction;
+  if (!(LOOP_ACTIONS as readonly string[]).includes(action)) errors.push(`action «${j.action}» не из списка`);
+  const loop = j.loop === null || j.loop === undefined || j.loop === '' ? null : String(j.loop) as LoopType;
+  if (loop && !(LOOP_TYPES as readonly string[]).includes(loop)) errors.push(`loop «${loop}» не из списка`);
+  const confidence = Number(j.confidence);
+  const conf = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+  const recipients = Array.isArray(j.recipients)
+    ? (j.recipients as unknown[]).filter((r) => r && typeof r === 'object').map((r) => ({ name: String((r as any).name ?? '').trim(), why: String((r as any).why ?? '').trim() })).filter((r) => r.name)
+    : [];
+  const src = j.source && typeof j.source === 'object' ? (j.source as Record<string, unknown>) : null;
+  const source: DetectorSource | null = src
+    ? { type: String(src.type ?? ''), id: String(src.id ?? ''), author: String(src.author ?? ''), date: String(src.date ?? ''), quote: String(src.quote ?? '').trim() }
+    : null;
+  const buttonsRaw = Array.isArray(j.buttons) ? (j.buttons as unknown[]) : [];
+  const buttons: DetectorButton[] = [];
+  for (const b of buttonsRaw) {
+    if (!b || typeof b !== 'object') continue;
+    const tool = String((b as any).tool ?? 'none') as ButtonTool;
+    if (!(BUTTON_TOOLS as readonly string[]).includes(tool)) { errors.push(`кнопка: инструмент «${tool}» не из списка`); continue; }
+    const label = String((b as any).label ?? '').trim().slice(0, 60);
+    if (!label) continue;
+    const params = (b as any).params && typeof (b as any).params === 'object' ? (b as any).params as Record<string, unknown> : {};
+    buttons.push({ label, tool, params, needs_confirm: (b as any).needs_confirm === true });
+  }
+  if (buttonsRaw.length > MAX_BUTTONS) errors.push(`кнопок ${buttonsRaw.length}, можно ${MAX_BUTTONS}`);
+  const text_ = String(j.text ?? '').trim();
+  const sends = action === 'send' || action === 'remind' || action === 'ask_owner';
+  if (sends && !text_) errors.push('send без текста');
+  if (sends && !source?.quote) errors.push('send без цитаты-источника');
+  if (sends && !recipients.length) errors.push('send без получателя');
+  const rem = j.remind_after_min === null || j.remind_after_min === undefined ? null : Number(j.remind_after_min);
+  const remind = rem === null || !Number.isFinite(rem) ? null : Math.max(10, Math.min(30, Math.round(rem)));
+  const du = j.delay_until ? String(j.delay_until) : null;
+  const delay = du && !Number.isNaN(Date.parse(du)) ? new Date(Date.parse(du)).toISOString() : null;
+
+  const value: DetectorOutput = {
+    action: (LOOP_ACTIONS as readonly string[]).includes(action) ? action : 'none',
+    loop, loop_id: String(j.loop_id ?? '').trim().slice(0, 200), confidence: conf,
+    why_silent: j.why_silent ? String(j.why_silent).slice(0, 300) : null,
+    recipients, where: String(j.where ?? 'личка').trim(), text: text_.slice(0, 1200), source,
+    buttons: buttons.slice(0, MAX_BUTTONS), remind_after_min: remind, delay_until: delay,
+  };
+  return { ok: errors.length === 0, value, errors };
+}
+
+/** Ключ петли: «тема/владелец» без регистра, пунктуации и места — одно дело в двух чатах не плодит две. */
+export function normalizeLoopKey(loopId: string, fallback: string): string {
+  const base = norm(loopId).replace(/\s*\/\s*/g, '/').replace(/[^\p{L}\p{N}/]+/gu, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return (base || norm(fallback).replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 80) || 'без-темы').slice(0, 160);
+}
+
+// ───────────── «Да» принудительно (ТЗ п. 15) ─────────────
+
+const SELF_RE = word('себе|мне|сам[аои]?|напомни(?:ть)?\s+мне');
+const CLIENT_RE = /клиент|заказчик|внешн|email|почт|e-mail|telegram-канал|whatsapp/i;
+const CHANGE_RE = /deadline|due|срок|перенес|assignee|исполнител|reassign|назнач/i;
+
+/**
+ * Код сам ставит needs_confirm = true, даже если модель вернула false: задача или
+ * встреча на другого человека, смена срока или исполнителя, сообщение клиенту или во
+ * внешний канал. Это защита от ошибки модели, а не настройка.
+ */
+export function enforceButtons(buttons: DetectorButton[]): DetectorButton[] {
+  return buttons.slice(0, MAX_BUTTONS).map((b) => {
+    const p = b.params ?? {};
+    const blob = norm(`${b.label} ${JSON.stringify(p)}`);
+    const selfOnly = SELF_RE.test(b.label) || /"(self|me|себе|мне)"/.test(JSON.stringify(p).toLowerCase()) || p.self === true;
+    let confirm = b.needs_confirm;
+    if (b.tool === 'create_task' && !selfOnly) confirm = true;
+    if (b.tool === 'create_event') {
+      const people = (p.people ?? p.participants ?? p.participantIds) as unknown;
+      const withOthers = Array.isArray(people) ? people.length > 0 : typeof people === 'string' ? people.trim().length > 0 : false;
+      if (withOthers || !/только\s+себе|себе/i.test(b.label)) confirm = true;
+    }
+    if (b.tool === 'send_message') {
+      const internalTask = /задача\s*#\d+/i.test(String(p.to ?? p.where ?? '')) || !!p.taskId;
+      if (!internalTask || CLIENT_RE.test(blob)) confirm = true;
+    }
+    if (b.tool !== 'none' && b.tool !== 'open_link' && b.tool !== 'call_engineer' && CHANGE_RE.test(Object.keys(p).join(' '))) confirm = true;
+    if (CLIENT_RE.test(blob) && b.tool !== 'none' && b.tool !== 'open_link' && b.tool !== 'call_engineer') confirm = true;
+    return { ...b, needs_confirm: confirm };
+  });
+}
+
+// ───────────── цитата и приватность (ТЗ п. 10, 11) ─────────────
+
+/** Цитата должна быть из данных: ищем её начало (без регистра и пунктуации) в event и context. */
+export function quoteFound(quote: string, haystacks: string[]): boolean {
+  const q = norm(quote).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (q.length < 4) return false;
+  const probe = q.length > 40 ? q.slice(0, 40) : q;
+  const hay = haystacks.map((h) => norm(h).replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' \n ');
+  if (hay.includes(probe)) return true;
+  // модель могла сократить цитату многоточием — хватит первых четырёх слов
+  const words = q.split(' ').filter(Boolean).slice(0, 4).join(' ');
+  return words.split(' ').length >= 3 && hay.includes(words);
+}
+
+/** Куда доставлять по полю where. */
+export function parseWhere(where: string): { kind: 'dm' | 'task' | 'chat'; id: string | null; title: string | null } {
+  const w = String(where ?? '').trim();
+  const t = w.match(/задач[аеи]?\s*#?\s*(\d+)/i);
+  if (t) return { kind: 'task', id: t[1], title: null };
+  const c = w.match(/^чат(?![а-яё])\s*[«"]?([^»"]*)[»"]?/iu);
+  if (c) return { kind: 'chat', id: null, title: c[1].trim() || null };
+  return { kind: 'dm', id: null, title: null };
+}
+
+// ───────────── частота и тишина (ТЗ п. 17–19) ─────────────
+
+export interface LocalNow { date: string; hour: number; minute: number; dow: number }
+export interface WorkHours { start: string; end: string; weekendDays: number[] }
+
+const hm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+
+export function inQuiet(nowHm: string, from: string | null, to: string | null): boolean {
+  if (!from || !to || from === to) return false;
+  return from < to ? nowHm >= from && nowHm < to : nowHm >= from || nowHm < to;
+}
+
+export function isWorkTime(local: LocalNow, work: WorkHours): boolean {
+  if (work.weekendDays.includes(local.dow)) return false;
+  const now = hm(local.hour, local.minute);
+  return now >= work.start && now < work.end;
+}
+
+/** Ближайшее начало рабочего дня (дата и время в поясе человека), не раньше чем сейчас. */
+export function nextWorkStart(local: LocalNow, work: WorkHours): { date: string; time: string } {
+  const [y, m, d] = local.date.split('-').map(Number);
+  const now = hm(local.hour, local.minute);
+  for (let i = 0; i < 8; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, d + i));
+    const dow = dt.getUTCDay();
+    const date = dt.toISOString().slice(0, 10);
+    if (work.weekendDays.includes(dow)) continue;
+    if (i === 0 && now >= work.start) continue;
+    return { date, time: work.start };
+  }
+  return { date: local.date, time: work.start };
+}
+
+/** Срочное идёт в тихие часы и выходные сразу: блокер и срок сегодня. */
+export function isUrgent(loop: LoopType | null, text: string): boolean {
+  if (loop === 'блокер') return true;
+  const t = norm(text);
+  return (loop === 'срок_событие' || loop === 'сдано_ждёт_приёмки') && /сегодня|просроч|срок прош|горит/.test(t);
+}
+
+export type Plan = { when: 'now' } | { when: 'delay'; reason: string } | { when: 'digest'; reason: string };
+
+/**
+ * Когда отправлять: сейчас, отложить к началу рабочего дня или в утреннюю сводку.
+ * Дневной лимит считается раньше тишины: шестое сообщение не отправляется и ночью.
+ */
+export function deliveryPlan(p: {
+  loop: LoopType | null; text: string; local: LocalNow; quiet: { from: string | null; to: string | null };
+  work: WorkHours; sentToday: number; dailyLimit: number; modelDelayUntil: string | null; nowMs: number;
+}): Plan {
+  if (p.sentToday >= Math.max(1, p.dailyLimit)) return { when: 'digest', reason: `лимит ${p.dailyLimit} в день` };
+  if (isUrgent(p.loop, p.text)) return { when: 'now' };
+  const nowHm = hm(p.local.hour, p.local.minute);
+  if (inQuiet(nowHm, p.quiet.from, p.quiet.to)) return { when: 'delay', reason: 'тихие часы' };
+  if (!isWorkTime(p.local, p.work)) return { when: 'delay', reason: p.work.weekendDays.includes(p.local.dow) ? 'выходной' : 'вне рабочих часов' };
+  if (p.modelDelayUntil) {
+    const at = Date.parse(p.modelDelayUntil);
+    if (Number.isFinite(at) && at > p.nowMs + 60_000 && at < p.nowMs + 3 * 86_400_000) return { when: 'delay', reason: 'delay_until от модели' };
+  }
+  return { when: 'now' };
+}
+
+/** Эффективный режим: своя строка пространства важнее глобальной; глобальная включает всех только как «all». */
+export function effectiveMode(tenantMode: LoopMode | null, globalMode: LoopMode | null): LoopMode {
+  if (tenantMode && tenantMode !== 'off') return tenantMode;
+  if (tenantMode === 'off') return 'off';
+  return globalMode === 'all' ? 'all' : 'off';
+}
+
+/** Доставлять ли этому человеку в этом режиме. */
+export function deliversTo(mode: LoopMode, userId: string, singleUserId: string | null): boolean {
+  if (mode === 'team' || mode === 'all') return true;
+  if (mode === 'single') return !!singleUserId && String(singleUserId) === String(userId);
+  return false;
+}
+
+// ───────────── время в двух поясах (ТЗ п. 16) ─────────────
+
+export function timeIn(ms: number, tz: string): string {
+  return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+}
+
+/** «12:30 (9:30 Москва)»: сначала пояс получателя, в скобках — названный. Один пояс — одно время. */
+export function bothTimes(ms: number, recipientTz: string, namedTz: string | null, namedLabel: string | null): string {
+  const mine = timeIn(ms, recipientTz);
+  if (!namedTz || namedTz === recipientTz) return mine;
+  const other = timeIn(ms, namedTz);
+  if (other === mine) return mine;
+  return `${mine} (${other}${namedLabel ? ` ${namedLabel}` : ''})`;
+}
+
+/** Текст напоминания: коротко, без повторения кнопок в словах. */
+export function remindText(text: string): string {
+  const first = String(text ?? '').split(/\n+/)[0].trim().replace(/[.!?]+$/, '');
+  return `Напоминаю: ${first.charAt(0).toLowerCase()}${first.slice(1)}.`;
+}
+
+export function roleRu(code: string | null | undefined): string {
+  switch (code) {
+    case 'owner': return 'Руководитель';
+    case 'manager': return 'Менеджер';
+    case 'client': return 'Клиент';
+    default: return 'Сотрудник';
+  }
+}
+
+/** Оценка токенов, когда провайдер не вернул счётчик: ~3,5 знака на токен для русского. */
+export const estimateTokens = (s: string) => Math.ceil(String(s ?? '').length / 3.5);
+
+/**
+ * Получатели из ответа модели → люди. Имя сравнивается без регистра с полным именем,
+ * первым словом имени и ролевыми словами («Руководитель» — владелец пространства,
+ * «автор» — автор события, «постановщик»/«исполнитель» — по задаче).
+ */
+export function resolveRecipient(
+  name: string,
+  people: { id: string; name: string; role: string }[],
+  special: { authorId: string | null; ownerId: string | null; creatorId: string | null; assigneeId: string | null },
+): string | null {
+  const n = norm(name).trim();
+  if (!n) return null;
+  if (/^(автор|author)(?![а-яё])/.test(n)) return special.authorId;
+  if (/^(постановщик|заказчик задачи)(?![а-яё])/.test(n)) return special.creatorId ?? special.ownerId;
+  if (/^исполнител/.test(n)) return special.assigneeId;
+  if (/^(руководител|владелец|owner)/.test(n)) return special.ownerId;
+  const exact = people.find((p) => norm(p.name) === n);
+  if (exact) return exact.id;
+  const first = n.split(/\s+/)[0];
+  const byFirst = people.filter((p) => norm(p.name).split(/\s+/).some((w) => w === first || (w.length > 3 && first.length > 3 && (w.startsWith(first) || first.startsWith(w)))));
+  if (byFirst.length === 1) return byFirst[0].id;
+  const contains = people.filter((p) => norm(p.name).includes(n) || n.includes(norm(p.name)));
+  return contains.length === 1 ? contains[0].id : null;
+}

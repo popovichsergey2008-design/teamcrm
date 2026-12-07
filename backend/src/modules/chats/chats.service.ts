@@ -325,7 +325,7 @@ export class ChatsService {
    * об одном сообщении разъезжаются при первой же правке.
    */
   async send(
-    tenantId: string, chatId: string, user: { userId: string; role: string },
+    tenantId: string, chatId: string, user: { userId: string; role: string; clientTz?: string },
     body: string, fileId: string | null,
     thread?: { rootId?: string | null; alsoInChannel?: boolean },
     mentionIds?: string[],
@@ -427,7 +427,7 @@ export class ChatsService {
     */
     if (text) void this.drafts.noticeAnswer(tenantId, chatId, user.userId, text).catch(() => undefined);
     // #4892, п. 5: «давайте созвонимся» и /встреча — календарь предложит время
-    if (text && !rootId) emitChatText({ tenantId, chatId: String(chatId), chatKind: chat.kind, chatTitle: chat.title ?? null, messageId: String(message.id), authorId: String(user.userId), text });
+    if (text && !rootId) emitChatText({ tenantId, chatId: String(chatId), chatKind: chat.kind, chatTitle: chat.title ?? null, messageId: String(message.id), authorId: String(user.userId), text, authorTz: user.clientTz ?? null });
     return message;
   }
 

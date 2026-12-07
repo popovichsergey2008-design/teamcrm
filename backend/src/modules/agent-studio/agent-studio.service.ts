@@ -11,6 +11,7 @@ import qaBase from '../support/qa-base.data.json';
 import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
 import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
 import { AgentStudioRepository } from './agent-studio.repository';
+import { AgentLoopsService } from '../agent-loops/agent-loops.service';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
 
@@ -32,6 +33,7 @@ export class AgentStudioService {
     private readonly prompts: PromptsService,
     private readonly anthill: AnthillService,
     private readonly pcRepo: PcRepository,
+    private readonly loopsSvc: AgentLoopsService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -41,7 +43,7 @@ export class AgentStudioService {
     const [stats7, tokens, list] = await Promise.all([this.repo.stats(7), this.repo.activeTokens(), this.prompts.listTemplates(sandbox?.tenantId ?? '0')]);
     return {
       sandbox,
-      prompts: { total: list.length, bot: list.filter((p) => p.key.startsWith('anthill.')).length },
+      prompts: { total: list.length, bot: list.filter((p) => (BOT_PROMPT_KEYS as string[]).includes(p.key)).length },
       week: { answers: stats7.answers, tenants: stats7.tenants, avgMs: stats7.avgMs, byPath: stats7.byPath, votesDown: stats7.votes.filter((v) => v.vote < 0).reduce((s, v) => s + v.n, 0) },
       tokens,
       where: [
@@ -120,7 +122,7 @@ export class AgentStudioService {
 
   async createDraft(pc: PcAuth, key: string, dto: { body: unknown; note?: unknown }, ip?: string | null) {
     const body = String(dto.body ?? '').trim();
-    if (body.length < 20 || body.length > 20000) throw AppException.validation('Текст промпта — от 20 до 20 000 знаков');
+    if (body.length < 20 || body.length > 60000) throw AppException.validation('Текст промпта — от 20 до 60 000 знаков');
     const note = String(dto.note ?? '').trim().slice(0, 500) || null;
     const v = await this.prompts.createGlobalVersion(key, body, note ? `${note} — ${pc.name}` : `черновик: ${pc.name}`);
     await this.audit(pc, 'agent.prompt.draft', key, { version: v.version }, ip);
@@ -175,7 +177,7 @@ export class AgentStudioService {
     const overrides: Record<string, string> = {};
     if (dto.overrides && typeof dto.overrides === 'object') {
       for (const [k, v] of Object.entries(dto.overrides as Record<string, unknown>)) {
-        if ((BOT_PROMPT_KEYS as string[]).includes(k) && typeof v === 'string' && v.trim().length >= 20) overrides[k] = v.trim().slice(0, 20000);
+        if ((BOT_PROMPT_KEYS as string[]).includes(k) && typeof v === 'string' && v.trim().length >= 20) overrides[k] = v.trim().slice(0, 60000);
         else throw AppException.validation(`overrides: ключ ${k} неизвестен или текст короче 20 знаков`);
       }
     }
@@ -214,6 +216,58 @@ export class AgentStudioService {
   }
 
   stats(days: number) { return this.repo.stats(Math.min(90, Math.max(1, days))); }
+
+  // ── #5176: фоновый помощник ──
+  /** Прогнать детектор на событии: ничего не отправляется, строка журнала с source=sandbox. */
+  async loopsSandbox(pc: PcAuth, dto: { input: unknown; overrides?: unknown }) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const overrides: Record<string, string> = {};
+    if (dto.overrides && typeof dto.overrides === 'object') {
+      for (const [k, v] of Object.entries(dto.overrides as Record<string, unknown>)) {
+        if (k === 'agent.loops' && typeof v === 'string' && v.trim().length >= 20) overrides[k] = v.trim().slice(0, 60000);
+        else throw AppException.validation(`overrides: здесь принимается только agent.loops (${k})`);
+      }
+    }
+    void pc;
+    return this.loopsSvc.sandboxRun(sandbox.tenantId, dto.input as Record<string, unknown>, Object.keys(overrides).length ? overrides : null);
+  }
+
+  async loopsJournal(f: { limit: number; action?: string; userId?: string; from?: string; to?: string }) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) return { sandbox: null, items: [] };
+    const items = await this.loopsSvc.journal(sandbox.tenantId, { limit: Math.min(200, Math.max(1, f.limit)), action: f.action ?? null, userId: f.userId ?? null, from: f.from ?? null, to: f.to ?? null });
+    return { sandbox, items };
+  }
+
+  async loops() {
+    const sandbox = await this.sandbox();
+    if (!sandbox) return { sandbox: null, tenant: null, global: null, effective: 'off', people: [], stats: null };
+    return { sandbox, ...(await this.loopsSvc.modes(sandbox.tenantId)) };
+  }
+
+  /** Режим в песочнице: тень → одному человеку → команде. «Для всех» — отдельно, с кодом. */
+  async loopsMode(pc: PcAuth, dto: { mode: 'off' | 'shadow' | 'single' | 'team'; singleUserId?: string | null }, ip?: string | null) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    await this.loopsSvc.setTenantMode(sandbox.tenantId, dto.mode, dto.singleUserId ? String(dto.singleUserId) : null, pc.email);
+    await this.audit(pc, 'agent.loops.mode', sandbox.tenantId, { mode: dto.mode, singleUserId: dto.singleUserId ?? null }, ip);
+    return this.loopsSvc.modes(sandbox.tenantId);
+  }
+
+  async loopsGlobal(pc: PcAuth, on: boolean, ip?: string | null) {
+    await this.loopsSvc.setGlobal(on, pc.email);
+    await this.audit(pc, on ? 'agent.loops.activate' : 'agent.loops.deactivate', 'global', {}, ip);
+    const sandbox = await this.sandbox();
+    return sandbox ? this.loopsSvc.modes(sandbox.tenantId) : { effective: on ? 'all' : 'off' };
+  }
+
+  async loopsClose(id: string, reason: string) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено');
+    await this.loopsSvc.closeLoop(sandbox.tenantId, id, reason);
+    return { ok: true };
+  }
 
   tools() { return this.anthill.toolCatalog(); }
 

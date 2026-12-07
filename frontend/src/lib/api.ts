@@ -12,6 +12,7 @@ import type { MobileConfig } from './mobile-config';
 import { enqueue, newChangeId, type QueuedChange } from './offline-queue';
 import { noteFailedRequest, noteRequestId, noteSupportError } from './support-context';
 import { apiUrl } from './origin';
+import { browserTimezone } from './timezones';
 
 /** #4832: увиденный чат или ветка — их всплывашки гаснут (Toasts слушает 'qevo:seen'). */
 const seen = (detail: Record<string, string>) => window.dispatchEvent(new CustomEvent('qevo:seen', { detail }));
@@ -664,6 +665,8 @@ export async function rawRequest<T>(
   if (withAuth && tokens.access) headers['Authorization'] = `Bearer ${tokens.access}`;
   if (extra?.idempotencyKey) headers['Idempotency-Key'] = extra.idempotencyKey;
   if (extra?.ifMatch !== undefined && extra.ifMatch !== null) headers['If-Match'] = String(extra.ifMatch);
+  // #5171 п. 20: пояс компьютера — «8 по Киеву» сервер пересчитывает в него, а не в пояс профиля
+  if (withAuth) headers['X-Client-Tz'] = browserTimezone();
 
   let res: Response;
   try {
@@ -1520,6 +1523,12 @@ export const api = {
   anthillAttach: (file: File) => upload<AnthillAttachment>('/api/anthill/attachments', { file }),
   anthillStart: (context?: AnthillContext | null) => request<{ id: string }>('POST', '/anthill/sessions', context ? { context } : {}),
   anthillMessages: (id: string) => request<AnthillMessage[]>('GET', `/anthill/sessions/${id}/messages`),
+  // #5176: фоновый помощник
+  loopPress: (id: string, index: number) => request<LoopsPressResult>('POST', `/agent-loops/messages/${id}/press`, { index }),
+  loopFeedback: (id: string, value: 'useful' | 'mute' | 'why') => request<{ text: string }>('POST', `/agent-loops/messages/${id}/feedback`, { value }),
+  loopsPrefs: () => request<LoopsPrefs>('GET', '/agent-loops/prefs'),
+  loopsSavePrefs: (p: Partial<Pick<LoopsPrefs, 'enabled' | 'dailyLimit' | 'digestEnabled' | 'digestTime'>>) => request<LoopsPrefs>('PUT', '/agent-loops/prefs', p),
+  loopsUnmute: (topic: string) => request<LoopsPrefs>('POST', '/agent-loops/mutes/restore', { topic }),
   anthillDelete: (id: string) => request<{ deleted: boolean }>('DELETE', `/anthill/sessions/${id}`),
   anthillConfirm: (actionId: string) => request<{ status: string; text: string; output: Record<string, unknown>; sources: AnthillSource[]; canUndo: boolean }>('POST', `/anthill/actions/${actionId}/confirm`, {}),
   anthillReject: (actionId: string) => request<{ status: string }>('POST', `/anthill/actions/${actionId}/reject`, {}),
@@ -3547,7 +3556,20 @@ export type AnthillActDo =
   | { type: 'decide'; key: string; action: 'accept' | 'return' | 'ask' }
   | { type: 'proposal'; id: string; action: string }
   | { type: 'open'; href: string }
-  | { type: 'fill'; text: string };
+  | { type: 'fill'; text: string }
+  /** #5176: кнопка фонового помощника — index в buttons его сообщения */
+  | { type: 'loop'; id: string; index: number }
+  /** #5176: «Полезно» / «Больше не предлагать» / «Почему мне?» */
+  | { type: 'loop_feedback'; id: string; value: 'useful' | 'mute' | 'why' };
+
+/** #5176: настройки фонового помощника в профиле. */
+export interface LoopsPrefs { enabled: boolean; dailyLimit: number; digestEnabled: boolean; digestTime: string | null; muted: { loop: string | null; topic: string; at: string }[]; active: boolean }
+export type LoopsPressResult =
+  | { kind: 'closed'; text: string }
+  | { kind: 'open'; href: string }
+  | { kind: 'ui'; action: 'support' }
+  | { kind: 'decide'; key: string; action: 'accept' | 'return' }
+  | { kind: 'bot'; sessionId: string; messageId: string; status: 'done' | 'pending' | 'suggest' | 'failed'; text: string };
 
 export interface ReportQuery { from: string; to: string; projectId?: string; userId?: string }
 export interface ReportKpi {

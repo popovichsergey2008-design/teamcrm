@@ -18,6 +18,7 @@ import {
 import { CardKind, CardRow, MeetingRecapRepository } from './meeting-recap.repository';
 import { MeetingsRepository } from './meetings.repository';
 import { MeetingsService } from './meetings.service';
+import { emitMeetingRecap } from './meeting-hooks';
 
 const TITLE_PROMPT = [
   'Придумай название рабочей встречи по её итогам.',
@@ -97,8 +98,26 @@ export class MeetingRecapService implements OnModuleInit {
         .catch((e) => this.log.warn(`карточка итогов ${meetingId}: ${(e as Error).message}`));
     }
     await this.sendConfirmations(tenantId, meetingId).catch((e) => this.log.warn(`подтверждения ${meetingId}: ${(e as Error).message}`));
+    await this.announceRecap(tenantId, meetingId, m as { title: string; project_id?: string | null }, chatId ? String(chatId) : null).catch((e) => this.log.warn(`петли по итогам ${meetingId}: ${(e as Error).message}`));
     // карточка ошибки, если была, теперь показывает «обработано»
     await this.refresh(tenantId, meetingId);
+  }
+
+  /** #5176: каждый пункт итогов (решение, черновик задачи, вопрос) — событие фоновому помощнику. */
+  private async announceRecap(tenantId: string, meetingId: string, m: { title: string; project_id?: string | null }, chatId: string | null): Promise<void> {
+    const [decisions, drafts, summary] = await Promise.all([
+      this.meetingsRepo.meetingDecisions(tenantId, meetingId).catch(() => []),
+      this.meetingsRepo.drafts(tenantId, meetingId).catch(() => []),
+      this.meetingsRepo.summary(tenantId, meetingId).catch(() => null),
+    ]);
+    const items: { kind: 'decision' | 'draft' | 'question'; text: string; assignee: string | null; quote: string | null; draftId?: string | null }[] = [];
+    for (const d of decisions) items.push({ kind: 'decision', text: d.text, assignee: d.speaker ?? null, quote: null });
+    for (const d of drafts) items.push({ kind: 'draft', text: d.title, assignee: d.assignee_hint ?? null, quote: d.quote ?? null, draftId: String(d.id) });
+    const questions = (summary as { questions?: unknown } | null)?.questions;
+    if (Array.isArray(questions)) for (const q of questions) { const t = typeof q === 'string' ? q : String((q as { text?: string })?.text ?? ''); if (t.trim()) items.push({ kind: 'question', text: t, assignee: null, quote: null }); }
+    if (!items.length) return;
+    const participantIds = chatId ? (await this.chats.members(tenantId, chatId).catch(() => [])).map((x) => String(x.user_id)) : [];
+    emitMeetingRecap({ tenantId, meetingId, projectId: m.project_id ? String(m.project_id) : null, chatId, title: m.title, items, participantIds });
   }
 
   /** Название от ИИ вместо «Созвон 11.11, 09:22»; модели нет — первое предложение итогов. */

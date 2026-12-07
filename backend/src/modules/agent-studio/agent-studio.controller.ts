@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { Public } from '../../common/auth/decorators';
 import { CurrentPc, PcAuth, PcNeed, PcStepUp } from '../pconsole/pc.guard';
@@ -11,7 +11,8 @@ class TokenDto {
   @IsOptional() @IsInt() @Min(1) @Max(365) days?: number;
 }
 class DraftDto {
-  @IsString() @MinLength(20) @MaxLength(20000) body!: string;
+  // #5176: детектор петель (agent.loops) — 25 тыс. знаков; потолок 60 тыс.
+  @IsString() @MinLength(20) @MaxLength(60000) body!: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 class AskDto {
@@ -19,6 +20,15 @@ class AskDto {
   @IsOptional() @IsObject() overrides?: Record<string, string>;
   @IsOptional() @IsString() @MaxLength(32) sessionId?: string;
 }
+class LoopsSandboxDto {
+  @IsObject() input!: Record<string, unknown>;
+  @IsOptional() @IsObject() overrides?: Record<string, string>;
+}
+class LoopsModeDto {
+  @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
+  @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
+}
+class LoopsCloseDto { @IsString() @MaxLength(80) reason!: string }
 
 /**
  * #5127: «Обучение агента» — /api/pc/agent. @Public — только для guard'а CRM: здесь своя
@@ -58,7 +68,26 @@ export class AgentStudioController {
   @Post('sandbox/ask') @HttpCode(200)
   ask(@CurrentPc() pc: PcAuth, @Body() dto: AskDto) { return this.studio.sandboxAsk(pc, dto); }
 
-  @Get('traces') traces(@Query('limit') limit?: string) { return this.studio.traces(Number(limit) || 50); }
+  @Get('traces') traces(
+    @Query('limit') limit?: string, @Query('source') source?: string, @Query('action') action?: string, @Query('user') user?: string,
+    @Query('from') from?: string, @Query('to') to?: string,
+  ) {
+    // #5176: source=loops — журнал фонового помощника (фильтры: action, user, from, to)
+    if (source === 'loops') return this.studio.loopsJournal({ limit: Number(limit) || 50, action, userId: user, from, to });
+    return this.studio.traces(Number(limit) || 50);
+  }
+
+  // ── #5176: фоновый помощник ──
+  @Post('sandbox/loops') @HttpCode(200)
+  loopsSandbox(@CurrentPc() pc: PcAuth, @Body() dto: LoopsSandboxDto) { return this.studio.loopsSandbox(pc, dto); }
+  @Get('loops') loops() { return this.studio.loops(); }
+  @Put('loops/mode') loopsMode(@CurrentPc() pc: PcAuth, @Body() dto: LoopsModeDto, @Req() req: Request) { return this.studio.loopsMode(pc, dto, req.ip); }
+  @Post('loops/activate') @PcStepUp() @HttpCode(200)
+  loopsActivate(@CurrentPc() pc: PcAuth, @Req() req: Request) { return this.studio.loopsGlobal(pc, true, req.ip); }
+  @Post('loops/deactivate') @PcStepUp() @HttpCode(200)
+  loopsDeactivate(@CurrentPc() pc: PcAuth, @Req() req: Request) { return this.studio.loopsGlobal(pc, false, req.ip); }
+  @Post('loops/:id/close') @HttpCode(200)
+  loopsClose(@Param('id') id: string, @Body() dto: LoopsCloseDto) { return this.studio.loopsClose(id, dto.reason); }
   @Get('stats') stats(@Query('days') days?: string) { return this.studio.stats(Number(days) || 7); }
   @Get('tools') tools() { return this.studio.tools(); }
   @Get('handbook') handbook() { return this.studio.handbook(); }

@@ -245,7 +245,7 @@ export class CalendarPlusController {
   /** Встреча из чата (п. 5). */
   @Post('proposals')
   propose(@CurrentUser() u: AuthUser, @Body() dto: ProposeDto) {
-    return this.chat.propose(u.tenantId, dto.chatId, u.userId, dto.text ?? '/встреча', null, null);
+    return this.chat.propose(u.tenantId, dto.chatId, u.userId, dto.text ?? '/встреча', null, null, u.clientTz ?? null);
   }
 
   @Get('proposals/:id')
