@@ -45,11 +45,22 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     this.vatCode = Number(config.get('YOOKASSA_VAT_CODE') ?? 1) || 1;
     const tax = Number(config.get('YOOKASSA_TAX_SYSTEM') ?? 0);
     this.taxSystem = tax > 0 ? tax : null;
+    /*
+      Оплата выключена целиком (07.12, английская версия my.qevo.app до подключения Stripe):
+      все пространства бесплатны без срока — ни пробного периода, ни «только чтения»,
+      ни писем об оплате, ни лимитов пробного периода. ЮKassa при этом не создаётся.
+    */
+    this.disabled = String(config.get('BILLING_DISABLED') ?? '').trim().toLowerCase() === 'true';
+    if (this.disabled) this.kassa = null;
   }
+
+  /** Оплата выключена переменной BILLING_DISABLED — всё бесплатно. */
+  readonly disabled: boolean;
 
   onModuleInit(): void {
     if (!runsBackground()) return; // фоновая работа — только в главном процессе (common/process-role)
     if (process.env.NODE_ENV === 'test') return;
+    if (this.disabled) return; // оплата выключена — ни писем о сроках, ни автоплатежей
     this.timer = setInterval(() => { void this.tick(); }, TICK_MS);
     this.timer.unref?.();
   }
@@ -67,7 +78,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   async state(tenantId: string, fresh = false): Promise<Effective> {
     const hit = this.cache.get(tenantId);
     if (!fresh && hit && Date.now() - hit.at < STATE_TTL_MS) return hit.eff;
-    const row = await this.repo.sub(tenantId);
+    const row = this.disabled ? null : await this.repo.sub(tenantId);
     const eff = row ? effective(row, new Date(row.tenant_created_at), new Date(), row.is_platform)
       : { status: 'ACTIVE' as const, until: null, writable: true, complimentary: true };
     this.cache.set(tenantId, { at: Date.now(), eff });

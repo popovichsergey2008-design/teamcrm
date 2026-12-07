@@ -190,6 +190,41 @@ jobs:
             bash /opt/teamcrm/deploy/release.sh
           '
 
+  # Английская версия — my.qevo.app (07.12.2026): тот же коммит, своя база и ключи на
+  # 109.199.99.13 в /opt/qevo-en (см. infra/en/docker-compose.yml). После выкладки прода:
+  # стенд не должен получить код раньше основной версии. Его сбой прод не задевает.
+  deploy-en:
+    name: Deploy EN → my.qevo.app
+    needs: [deploy]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-en
+      cancel-in-progress: true
+    env:
+      EN_HOST: 109.199.99.13
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EN_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host *\n  ServerAliveInterval 20\n  ServerAliveCountMax 15\n' >> ~/.ssh/config
+      - name: Build info
+        run: |
+          jq -n --arg sha "$GITHUB_SHA" --arg at "$(git show -s --format=%cI HEAD)" --arg run "$GITHUB_RUN_NUMBER"             --arg author "$(git show -s --format=%an HEAD)" --arg subject "$(git show -s --format=%s HEAD)"             '{sha:$sha, at:$at, run:$run, author:$author, subject:$subject}' > backend/build-info.json
+      - name: Sync code
+        run: |
+          R="${{ secrets.DEPLOY_USER }}@$EN_HOST"
+          S="ssh -i ~/.ssh/deploy_key"
+          rsync -az --delete --exclude node_modules --exclude dist --exclude coverage --exclude .git -e "$S" backend frontend "$R:/opt/qevo-en/"
+          rsync -az --delete -e "$S" infra/en/ "$R:/opt/qevo-en/en/"
+          rsync -az --delete -e "$S" infra/postgres/ "$R:/opt/qevo-en/postgres/"
+      - name: Build & restart
+        run: ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@$EN_HOST" 'bash /opt/qevo-en/en/release.sh'
+
   # Обновление веб-части по воздуху (ТЗ-34, этап D): после КАЖДОЙ выкладки main — тот же
   # коммит, собранный для оболочки (dist-capacitor), уезжает zip'ом в каталог раздачи
   # рядом с APK (nginx/html/app/bundle). Только после deploy: новый интерфейс не должен
