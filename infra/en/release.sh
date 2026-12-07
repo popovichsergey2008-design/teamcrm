@@ -18,19 +18,19 @@ cp -f en/docker-compose.yml docker-compose.yml
 I18N=/opt/qevo-en/i18n
 mkdir -p "$I18N/tools"
 [ -f "$I18N/en.json" ] || cp en/i18n/en.json "$I18N/en.json"
-cp -f frontend/scripts/i18n.cjs frontend/scripts/i18n-translate.cjs frontend/scripts/i18n-docs.cjs "$I18N/"
-if [ ! -d "$I18N/tools/node_modules/typescript" ]; then
-  say "ставим typescript для разбора исходников"
-  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$I18N/tools:/t" -w /t node:20-bookworm-slim npm i --no-audit --no-fund --silent typescript@5.6 >/dev/null
+cp -f frontend/scripts/i18n.cjs frontend/scripts/i18n-translate.cjs frontend/scripts/i18n-docs.cjs frontend/scripts/i18n-db.cjs "$I18N/"
+if [ ! -d "$I18N/tools/node_modules/typescript" ] || [ ! -d "$I18N/tools/node_modules/pg" ]; then
+  say "ставим typescript и pg для перевода"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$I18N/tools:/t" -w /t node:20-bookworm-slim npm i --no-audit --no-fund --silent typescript@5.6 pg@8 >/dev/null
 fi
 KEYF=$(mktemp); chmod 600 "$KEYF"; grep -E '^OPENAI_API_KEY=' .env > "$KEYF" || true
+envv() { grep -m1 "^$1=" .env | cut -d= -f2-; }
 say "перевод новых строк"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" -e NODE_PATH=/tools/node_modules -v /opt/qevo-en:/w -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim sh -c '
   node i18n/i18n.cjs extract frontend/src i18n/src-front.json &&
   node i18n/i18n.cjs extract backend/src i18n/src-back.json &&
   node i18n/i18n-translate.cjs i18n/en.json i18n/src-front.json i18n/src-back.json &&
   node i18n/i18n-docs.cjs i18n/handbook backend/handbook' || say "перевод с ошибкой — собираем с тем, что есть"
-rm -f "$KEYF"
 cp -f "$I18N/en.json" frontend/scripts/i18n-en.json
 cp -f "$I18N/en.json" backend/scripts/i18n-en.json
 cp -f frontend/scripts/i18n.cjs backend/scripts/i18n.cjs   # один инструмент на оба пакета
@@ -48,6 +48,10 @@ for i in $(seq 1 60); do
   sleep 5
 done
 [ "$st" = healthy ] || { say "API не поднялся ($st)"; docker compose logs --tail 80 en-api; exit 1; }
+# системные тексты базы (промпты из миграций, роли, тарифы) — после миграций, то есть после старта API
+say "перевод системных данных базы"
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" --network qevo-en_en-net   -e DATABASE_URL="postgres://$(envv POSTGRES_USER):$(envv POSTGRES_PASSWORD)@en-postgres:5432/$(envv POSTGRES_DB)"   -e NODE_PATH=/tools/node_modules -v "$I18N:/w" -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim   node i18n-db.cjs en.json || say "база: перевод с ошибкой"
+rm -f "$KEYF"
 docker compose up -d en-edge
 docker exec qevo-en-en-edge-1 nginx -s reload >/dev/null 2>&1 || true
 code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve my.qevo.app:8446:127.0.0.1 https://my.qevo.app:8446/api/health || true)
