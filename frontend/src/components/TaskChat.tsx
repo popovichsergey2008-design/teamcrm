@@ -793,7 +793,9 @@ export function TaskChat({
         found.mine ? (found.count -= 1) : (found.count += 1);
         found.mine = !found.mine;
       } else list.push({ emoji, count: 1, mine: true });
-      return { ...c, reactions: list.filter((r: any) => r.count > 0) };
+      // #5167: не больше трёх эмодзи — новые вытесняют старые (сервер отдаёт их по порядку появления)
+      const alive = list.filter((r: any) => r.count > 0);
+      return { ...c, reactions: alive.length > 3 ? alive.slice(alive.length - 3) : alive };
     }));
     try { await api.reactToComment(taskId, id, emoji); } catch { reload(); }
   };

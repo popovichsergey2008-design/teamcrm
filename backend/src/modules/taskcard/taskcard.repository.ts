@@ -94,9 +94,9 @@ export class TaskCardRepository {
               c.reply_to_id, c.file_id, c.thread_root_id, c.also_in_channel, c.pinned_at, f.file_name,
               COALESCE(c.reply_excerpt, r.body) AS reply_body, ru.full_name AS reply_author,
               COALESCE((
-                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine))
+                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine) ORDER BY x.first, x.emoji)
                   FROM (
-                    SELECT emoji, COUNT(*)::int AS n, BOOL_OR(user_id = $4::bigint) AS mine
+                    SELECT emoji, COUNT(*)::int AS n, min(created_at) AS first, BOOL_OR(user_id = $4::bigint) AS mine
                       FROM task_comment_reactions
                      WHERE tenant_id = c.tenant_id AND comment_id = c.id
                      GROUP BY emoji
@@ -166,9 +166,9 @@ export class TaskCardRepository {
               -- цитируем выделенный человеком кусок, а если его нет — начало сообщения
               COALESCE(c.reply_excerpt, r.body) AS reply_body, ru.full_name AS reply_author,
               COALESCE((
-                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine))
+                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine) ORDER BY x.first, x.emoji)
                   FROM (
-                    SELECT emoji, COUNT(*)::int AS n,
+                    SELECT emoji, COUNT(*)::int AS n, min(created_at) AS first,
                            BOOL_OR(user_id = $4::bigint) AS mine
                       FROM task_comment_reactions
                      WHERE tenant_id = c.tenant_id AND comment_id = c.id

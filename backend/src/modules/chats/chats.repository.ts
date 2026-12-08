@@ -282,9 +282,9 @@ export class ChatsRepository {
                  WHERE mf.message_id = m.id
               ), '[]'::json) AS files,
               COALESCE((
-                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine))
+                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine) ORDER BY x.first, x.emoji)
                   FROM (
-                    SELECT emoji, COUNT(*)::int AS n, BOOL_OR(user_id = $5::bigint) AS mine
+                    SELECT emoji, COUNT(*)::int AS n, min(created_at) AS first, BOOL_OR(user_id = $5::bigint) AS mine
                       FROM chat_message_reactions
                      WHERE message_id = m.id
                      GROUP BY emoji
@@ -336,9 +336,9 @@ export class ChatsRepository {
                  WHERE mf.message_id = m.id
               ), '[]'::json) AS files,
               COALESCE((
-                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine))
+                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine) ORDER BY x.first, x.emoji)
                   FROM (
-                    SELECT emoji, COUNT(*)::int AS n, BOOL_OR(user_id = $3::bigint) AS mine
+                    SELECT emoji, COUNT(*)::int AS n, min(created_at) AS first, BOOL_OR(user_id = $3::bigint) AS mine
                       FROM chat_message_reactions
                      WHERE message_id = m.id
                      GROUP BY emoji
@@ -782,9 +782,9 @@ export class ChatsRepository {
                  WHERE mf.message_id = m.id
               ), '[]'::json) AS files,
               COALESCE((
-                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine))
+                SELECT json_agg(json_build_object('emoji', x.emoji, 'count', x.n, 'mine', x.mine) ORDER BY x.first, x.emoji)
                   FROM (
-                    SELECT emoji, COUNT(*)::int AS n, BOOL_OR(user_id = $4::bigint) AS mine
+                    SELECT emoji, COUNT(*)::int AS n, min(created_at) AS first, BOOL_OR(user_id = $4::bigint) AS mine
                       FROM chat_message_reactions
                      WHERE message_id = m.id
                      GROUP BY emoji
