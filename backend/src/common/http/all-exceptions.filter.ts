@@ -28,7 +28,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message = 'Internal server error';
     let details: Record<string, unknown> | undefined;
 
-    if (exception instanceof HttpException) {
+    // #5191: тело больше предела разбора JSON — не «сбой сервера», а понятный отказ с размерами
+    const tooLarge = exception as { type?: string; length?: number; limit?: number } | null;
+    if (tooLarge && typeof tooLarge === 'object' && tooLarge.type === 'entity.too.large') {
+      const kb = (n?: number) => (Number.isFinite(n) ? `${Math.ceil(Number(n) / 1024)} КБ` : '?');
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      code = 'VALIDATION_FAILED';
+      message = `Запрос слишком большой: ${kb(tooLarge.length)}, предел ${kb(tooLarge.limit)}. Сократите текст.`;
+      details = { length: tooLarge.length ?? null, limit: tooLarge.limit ?? null };
+    } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
       if (typeof body === 'object' && body !== null && 'code' in body) {

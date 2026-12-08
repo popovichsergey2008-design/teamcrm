@@ -18,10 +18,11 @@ import { ProactiveScheduler } from '../proactive/proactive.scheduler';
 import { RealtimeService } from '../realtime/realtime.service';
 import { onTaskChanged, onTaskComment, onTaskCreated, TaskChanged, TaskComment } from '../tasks/task-hooks';
 import {
-  bothTimes, COALESCE_MS, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, effectiveMode, enforceButtons, estimateTokens, EventType,
-  LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu,
-  WorkHours,
+  bothTimes, COALESCE_MS, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, dmReminderText, effectiveMode, enforceButtons, estimateTokens, EventType,
+  isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu,
+  waitsForAnswer, WorkHours,
 } from './agent-loops-rules';
+import { genitive } from '../../common/text/ru-names';
 import { AgentLoopsRepository, LoopRow, MessageRow, Person } from './agent-loops.repository';
 
 /** Событие для детектора: откуда, кто, что сказано. */
@@ -142,6 +143,8 @@ export class AgentLoopsService implements OnModuleInit {
     if ((await this.modeOf(m.tenantId)).mode === 'off') return;
     // ответ человека там, где его ждали, закрывает петлю (ТЗ п. 20)
     await this.repo.closeByReply(m.tenantId, m.authorId, 'chat', m.chatId, 'ответил в чате').catch(() => undefined);
+    // #5191 п. 9: личную переписку детектор не читает; вопрос без ответа час — шаблон по таймеру
+    if (m.chatKind === 'dm') return;
     const text = m.text.trim();
     if (!text) return;
     this.coalesce(`${m.tenantId}:chat:${m.chatId}:${m.authorId}`, {
@@ -223,6 +226,14 @@ export class AgentLoopsService implements OnModuleInit {
       });
       return;
     }
+    // #5191 п. 8: свежий вопрос или @-упоминание адресат видит сам — детектор позовёт таймер через час без ответа
+    if (ev.source === 'live' && (ev.type === 'сообщение' || ev.type === 'комментарий') && waitsForAnswer(ev.text)) {
+      await this.repo.insertRun({
+        tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
+        authorId: ev.authorId, action: 'none', whySilent: 'свежий вопрос или упоминание — ждём ответа час', delivered: 'none', mode, ms: 0, reason: 'wait_hour',
+      });
+      return;
+    }
 
     const ctx = await this.context(ev);
     const prompt = await this.prompts.get(ev.tenantId, 'agent.loops');
@@ -252,41 +263,63 @@ export class AgentLoopsService implements OnModuleInit {
     }
     const parsed = parseDetectorOutput(raw);
     if (!parsed.ok || !parsed.value) {
-      await this.repo.insertRun({ ...base, output: parsed.value, action: parsed.value?.action ?? null, delivered: 'error', error: `ответ отклонён: ${parsed.errors.join('; ')}` });
+      await this.repo.insertRun({ ...base, output: parsed.value, action: parsed.value?.action ?? null, delivered: 'error', error: `ответ отклонён: ${parsed.errors.join('; ')}`, reason: 'rejected_by_check:schema' });
       return;
     }
-    const out = parsed.value;
+    let out = parsed.value;
+    // #5191 п. 5: модель вернула несколько ответов — работаем с первым, причина в журнале
+    const multipleNote = parsed.multiple ? 'multiple' : null;
     if (out.action === 'none' || out.action === 'close') {
       if (out.action === 'close' && out.loop_id) {
         const key = normalizeLoopKey(out.loop_id, out.text);
         const l = await this.repo.loop(ev.tenantId, key);
         if (l) await this.repo.closeLoop(l.id, 'детектор: закрыто');
       }
-      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey: out.loop_id || null, confidence: out.confidence, whySilent: out.why_silent ?? (out.action === 'close' ? 'петля закрыта' : null), delivered: 'none' });
+      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey: out.loop_id || null, confidence: out.confidence, whySilent: out.why_silent ?? (out.action === 'close' ? 'петля закрыта' : null), delivered: 'none', reason: multipleNote });
       return;
     }
 
     // ── проверки, которым модель не доверяем ──
     const errors: string[] = [];
-    if (!out.source?.quote || !quoteFound(out.source.quote, ctx.haystacks)) errors.push('цитата не найдена в данных события и контекста');
+    let reason: string | null = null;
+    if (!out.source?.quote || !quoteFound(out.source.quote, ctx.haystacks)) { errors.push('цитата не найдена в данных события и контекста'); reason = 'rejected_by_check:quote'; }
     const special = {
       authorId: ev.authorId, ownerId: ctx.owner?.id ?? null, creatorId: ctx.task?.creator_id ?? null, assigneeId: ctx.task?.assignee_id ?? null,
     };
     const peopleForNames = ctx.people.map((p) => ({ id: p.id, name: p.name, role: p.role }));
-    let recipients = (out.action === 'ask_owner' && ctx.owner ? [{ name: ctx.owner.name, why: out.recipients[0]?.why ?? 'нужно решение руководителя' }] : out.recipients)
-      .map((r) => ({ ...r, id: resolveRecipient(r.name, peopleForNames, special) }))
-      .filter((r): r is { name: string; why: string; id: string } => !!r.id);
+    const resolved = (out.action === 'ask_owner' && ctx.owner ? [{ name: ctx.owner.name, why: out.recipients[0]?.why ?? 'нужно решение руководителя' }] : out.recipients)
+      .map((r) => ({ ...r, id: resolveRecipient(r.name, peopleForNames, special) }));
+    const unresolved = resolved.filter((r) => !r.id);
+    let recipients = resolved.filter((r): r is { name: string; why: string; id: string } => !!r.id);
     // приватность личного чата (ТЗ п. 10): получатели — только его участники
     if (ctx.dmMembers) {
       const leaked = recipients.filter((r) => !ctx.dmMembers!.includes(r.id));
-      if (leaked.length) errors.push(`получатели вне личного чата: ${leaked.map((r) => r.name).join(', ')}`);
+      if (leaked.length) { errors.push(`получатели вне личного чата: ${leaked.map((r) => r.name).join(', ')}`); reason = reason ?? 'not_participant'; }
       recipients = recipients.filter((r) => ctx.dmMembers!.includes(r.id));
     }
     // уникальные
     recipients = recipients.filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i);
-    if (!recipients.length) errors.push('получатель не найден среди людей пространства');
+    /*
+      #5191 п. 6: получатель-заглушка («Команда», «Участники встречи», «Неизвестно») или
+      человек не из пространства — сообщение не уходит. Вместо него автору события (без
+      автора — руководителю) вопрос «Кому поручить: …?», в журнал bad_recipient.
+    */
+    if (!errors.length && out.action !== 'ask_owner' && (unresolved.length || !recipients.length)) {
+      const askId = (ev.authorId && ctx.people.some((p) => p.id === ev.authorId) ? ev.authorId : null) ?? ctx.owner?.id ?? null;
+      const asked = askId ? ctx.people.find((p) => p.id === askId) : null;
+      const names = unresolved.map((r) => `«${r.name}»${isStubRecipient(r.name) ? '' : ' (нет в пространстве)'}`).join(', ');
+      if (!asked) {
+        errors.push(`получатель не найден среди людей пространства: ${names}`);
+      } else {
+        const topic = out.text.split('\n')[0].trim().replace(/[.!?]+$/, '');
+        out = { ...out, action: 'ask_owner', text: `Кому поручить: ${topic.charAt(0).toLowerCase()}${topic.slice(1)}?`, buttons: [] };
+        recipients = [{ name: asked.name, why: `модель указала получателя ${names || 'без имени'} — нужно ваше решение`, id: asked.id }];
+      }
+      reason = 'bad_recipient';
+    }
+    if (!recipients.length && !errors.length) { errors.push('получатель не найден среди людей пространства'); reason = 'bad_recipient'; }
     if (errors.length) {
-      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey: out.loop_id || null, confidence: out.confidence, recipients: out.recipients, delivered: 'error', error: errors.join('; ') });
+      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey: out.loop_id || null, confidence: out.confidence, recipients: out.recipients, delivered: 'error', error: errors.join('; '), reason });
       return;
     }
 
@@ -295,28 +328,25 @@ export class AgentLoopsService implements OnModuleInit {
     const loop = await this.repo.upsertLoop({ tenantId: ev.tenantId, key: loopKey, loop: out.loop, ownerId: owner });
     const recJson = recipients.map((r) => ({ id: r.id, name: r.name, why: r.why }));
     if (loop.status !== 'open') {
-      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: loop.status === 'muted' ? 'тема отключена человеком' : 'петля уже закрыта', delivered: 'none' });
+      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: loop.status === 'muted' ? 'тема отключена человеком' : 'петля уже закрыта', delivered: 'none', reason: 'loop_closed' });
       return;
     }
     if (loop.messages >= 2 || (loop.messages >= 1 && out.action !== 'remind')) {
-      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: loop.messages >= 2 ? 'по петле уже два сообщения' : 'по петле уже написано, ждём напоминание', delivered: 'none' });
+      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: loop.messages >= 2 ? 'по петле уже два сообщения' : 'по петле уже написано, ждём напоминание', delivered: 'none', reason: 'duplicate_loop' });
       return;
     }
 
     const buttons = enforceButtons(out.buttons);
     const text = this.withBothTimes(out.text, ev, ctx, recipients[0].id);
-    const runId = await this.repo.insertRun({ ...base, output: { ...out, buttons }, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, delivered: 'none' });
+    const runId = await this.repo.insertRun({ ...base, output: { ...out, buttons }, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, delivered: 'none', reason: reason ?? multipleNote });
 
     // ── куда и кому ──
+    // #5191 п. 16: в общий (групповой) чат помощник не пишет никогда, даже если модель так
+    // указала, — только в личку получателю или в задачу
     const where = parseWhere(out.where);
-    let whereKind: 'dm' | 'task' | 'chat' = 'dm';
+    let whereKind: 'dm' | 'task' = 'dm';
     let whereId: string | null = null;
     if (where.kind === 'task') { whereKind = 'task'; whereId = where.id; }
-    else if (where.kind === 'chat' && ev.where.kind === 'chat' && ev.where.chatKind !== 'dm') {
-      // в групповой чат — только если это чат события и все получатели в нём (ТЗ п. 12)
-      const sameChat = !where.title || (ev.where.title ?? '').toLowerCase().includes(where.title.toLowerCase());
-      if (sameChat && recipients.every((r) => ctx.chatMembers.includes(r.id))) { whereKind = 'chat'; whereId = ev.where.id; }
-    }
     if (whereKind === 'task' && whereId && ev.where.kind === 'task' && whereId !== ev.where.id && !(await this.repo.task(ev.tenantId, whereId))) {
       whereKind = 'dm'; whereId = null;
     }
@@ -324,13 +354,15 @@ export class AgentLoopsService implements OnModuleInit {
     const now = Date.now();
     const sentAny: string[] = [];
     let delivered: string = 'none';
+    // #5191 п. 4: первая причина недоставки — кодом в журнал
+    let skip: string | null = null;
     const source = { ...out.source, whereKind: ev.where.kind, whereId: ev.where.id, eventRef: ev.ref, projectId: ctx.projectId };
     for (const r of recipients) {
       const person = ctx.people.find((p) => p.id === r.id);
       const prefs = await this.repo.prefs(ev.tenantId, r.id);
       const why = { why: r.why, loop: out.loop, loopKey, event: ev.ref };
-      if (!prefs.enabled) { await this.note(runId, 'blocked', `${r.name}: помощник выключен`); continue; }
-      if (prefs.muted.some((m) => (m.loop && m.loop === out.loop && m.topic === loopKey) || m.topic === loopKey)) { await this.note(runId, 'blocked', `${r.name}: тема отключена`); continue; }
+      if (!prefs.enabled) { await this.note(runId, 'blocked', `${r.name}: помощник выключен`); skip = skip ?? 'user_off'; delivered = delivered === 'none' ? 'blocked' : delivered; continue; }
+      if (prefs.muted.some((m) => (m.loop && m.loop === out.loop && m.topic === loopKey) || m.topic === loopKey)) { await this.note(runId, 'blocked', `${r.name}: тема отключена`); skip = skip ?? 'loop_closed'; delivered = delivered === 'none' ? 'blocked' : delivered; continue; }
       if (!deliversTo(mode, r.id, single)) {
         await this.repo.insertMessage({ tenantId: ev.tenantId, runId, loopId: loop.id, userId: r.id, kind: 'send', whereKind, whereId, text, source, buttons, why, scheduledAt: null });
         delivered = delivered === 'none' ? 'shadow' : delivered;
@@ -346,12 +378,14 @@ export class AgentLoopsService implements OnModuleInit {
       if (plan.when === 'digest') {
         await this.repo.insertMessage({ tenantId: ev.tenantId, runId, loopId: loop.id, userId: r.id, kind: 'digest', whereKind, whereId, text, source, buttons, why: { ...why, reason: plan.reason }, scheduledAt: null });
         delivered = 'digest';
+        skip = skip ?? 'limit_day';
         continue;
       }
       if (plan.when === 'delay') {
         const at = this.delayUntil(local, tz, ctx.work, person, out.delay_until, now);
         await this.repo.insertMessage({ tenantId: ev.tenantId, runId, loopId: loop.id, userId: r.id, kind: 'send', whereKind, whereId, text, source, buttons, why: { ...why, reason: plan.reason }, scheduledAt: at });
         delivered = delivered === 'sent' ? 'sent' : 'queued';
+        skip = skip ?? (plan.reason === 'delay_until от модели' ? null : 'quiet_hours');
         sentAny.push(r.id);
         continue;
       }
@@ -366,7 +400,7 @@ export class AgentLoopsService implements OnModuleInit {
     } else if (delivered === 'shadow' || delivered === 'digest') {
       await this.repo.bumpLoop(loop.id, { remindAt: null, text, source, buttons });
     }
-    await this.repo.setRunDelivery(runId, delivered);
+    await this.repo.setRunDelivery(runId, delivered, null, skip);
   }
 
   private async note(runId: string, delivered: string, reason: string): Promise<void> {
@@ -631,14 +665,9 @@ export class AgentLoopsService implements OnModuleInit {
         this.realtime.emitToUsers(row.tenant_id, [row.user_id, ...(t.assignee_id ? [t.assignee_id] : []), ...(t.creator_id ? [t.creator_id] : [])], 'task.comment_added', { taskId: t.id, commentId: cid, authorId: row.user_id });
         path = `/projects/${t.project_id}/task/${t.id}`;
       }
-    } else if (row.where_kind === 'chat' && row.where_id) {
-      const members = await this.repo.chatMembers(row.tenant_id, row.where_id);
-      const author = (row.source as { eventRef?: string } | null) && loop?.owner_user_id ? loop.owner_user_id : row.user_id;
-      const body = `${me ? `@${me.name} ` : ''}${row.text}\n\n_Фоновый помощник QEVO._`;
-      const m = await this.chats.addMessage({ tenantId: row.tenant_id, chatId: row.where_id, authorId: author, body, fileId: null, isAi: true });
-      this.realtime.emitToUsers(row.tenant_id, members.map((x) => x.id), 'chat.message', { chatId: row.where_id, message: m });
-      path = `/chats/${row.where_id}`;
     }
+    // #5191 п. 16: в общий чат помощник не пишет никогда — и отложенное с where_kind='chat' уходит только в личку
+    if (row.where_kind === 'chat' && row.where_id) path = `/chats/${row.where_id}`;
 
     await this.repo.markSent(row.id, String(msg.id));
     this.realtime.emitToUsers(row.tenant_id, [row.user_id], 'anthill.loop', { sessionId, messageId: String(msg.id), loopMessageId: row.id });
@@ -750,10 +779,22 @@ export class AgentLoopsService implements OnModuleInit {
 
     const questions = await this.repo.unansweredQuestions(tenantId, 60, 26);
     for (const q of questions.slice(0, MAX_TIMER_EVENTS)) {
+      // #5191 п. 9: личный чат — не детектор, а шаблон адресату без пересказа
+      const job = q.chat_kind === 'dm'
+        ? this.dmReminder(tenantId, q)
+        : this.run({
+          tenantId, ref: `q:${q.id}`, type: 'сообщение', text: `[вопрос без ответа больше часа] ${q.body}`, authorId: q.author_id,
+          where: { kind: 'chat', id: q.chat_id, title: q.chat_title, chatKind: q.chat_kind }, source: 'timer', firstMessageId: String(Number(q.id) + 1),
+        });
+      await job.catch((e) => this.log.warn(`вопрос ${q.id}: ${(e as Error).message}`));
+    }
+    // #5191 п. 8: вопрос или упоминание в комментарии задачи без ответа час
+    const asks = await this.repo.unansweredTaskComments(tenantId, 60, 26);
+    for (const c of asks.slice(0, MAX_TIMER_EVENTS)) {
       await this.run({
-        tenantId, ref: `q:${q.id}`, type: 'сообщение', text: `[вопрос без ответа больше часа] ${q.body}`, authorId: q.author_id,
-        where: { kind: 'chat', id: q.chat_id, title: q.chat_title, chatKind: q.chat_kind }, source: 'timer', firstMessageId: String(Number(q.id) + 1),
-      }).catch((e) => this.log.warn(`вопрос ${q.id}: ${(e as Error).message}`));
+        tenantId, ref: `qc:${c.id}`, type: 'комментарий', text: `[вопрос без ответа больше часа] ${c.body}`, authorId: c.author_id,
+        where: { kind: 'task', id: c.task_id, title: c.title, projectId: c.project_id }, source: 'timer',
+      }).catch((e) => this.log.warn(`вопрос в задаче ${c.id}: ${(e as Error).message}`));
     }
     const overdue = await this.repo.overdueTasks(tenantId, day);
     for (const t of overdue.slice(0, MAX_TIMER_EVENTS)) {
@@ -771,6 +812,76 @@ export class AgentLoopsService implements OnModuleInit {
         where: { kind: 'task', id: t.id, title: t.title, projectId: t.project_id }, source: 'timer',
       }).catch((e) => this.log.warn(`приёмка ${t.id}: ${(e as Error).message}`));
     }
+  }
+
+  /**
+   * #5191 п. 9: вопрос в личном чате без ответа час. Переписку детектору не отдаём —
+   * адресату (второму участнику чата) уходит готовый шаблон: без пересказа и цитат, без
+   * готового ответа, одно напоминание на вопрос, в лимит дня и с тихими часами.
+   */
+  private async dmReminder(tenantId: string, q: { id: string; chat_id: string; author_id: string; author: string }): Promise<void> {
+    const ref = `q:${q.id}`;
+    if (await this.repo.processed(tenantId, ref)) return;
+    const { mode, single } = await this.modeOf(tenantId);
+    if (mode === 'off') return;
+    const [members, people, tenant] = await Promise.all([this.repo.chatMembers(tenantId, q.chat_id), this.repo.people(tenantId), this.repo.tenant(tenantId)]);
+    const base = {
+      tenantId, source: 'timer' as const, eventRef: ref, eventType: 'сообщение', eventWhere: 'личный чат',
+      eventText: '[личная переписка — текст в журнал не пишется]', authorId: q.author_id, loop: 'вопрос_без_ответа', mode, ms: 0,
+    };
+    const to = members.filter((m) => m.id !== String(q.author_id));
+    if (to.length !== 1) {
+      await this.repo.insertRun({ ...base, action: 'none', whySilent: 'у вопроса нет одного адресата', delivered: 'none', reason: 'not_participant' });
+      return;
+    }
+    const userId = to[0].id;
+    const text = dmReminderText(genitive(q.author) || q.author);
+    const loopKey = `личный-вопрос/${q.id}`;
+    const loop = await this.repo.upsertLoop({ tenantId, key: loopKey, loop: 'вопрос_без_ответа', ownerId: userId });
+    const recipients = [{ id: userId, name: to[0].name, why: 'вопрос в личном чате адресован вам' }];
+    if (loop.status !== 'open' || loop.messages >= 1) {
+      await this.repo.insertRun({ ...base, action: 'send', loopKey, recipients, whySilent: 'по этому вопросу уже напоминали', delivered: 'none', reason: 'duplicate_loop' });
+      return;
+    }
+    const buttons: DetectorButton[] = [
+      { label: 'Открыть чат', tool: 'open_link', params: { href: `/chats/${q.chat_id}` }, needs_confirm: false },
+      { label: 'Позже', tool: 'none', params: {}, needs_confirm: false },
+    ];
+    const runId = await this.repo.insertRun({
+      ...base, action: 'send', loopKey, recipients, confidence: 1, delivered: 'none',
+      output: { action: 'send', loop: 'вопрос_без_ответа', loop_id: loopKey, where: 'личка', text, buttons, template: 'личный чат' },
+    });
+    const source = { type: 'личный чат', whereKind: 'chat', whereId: q.chat_id, eventRef: ref };
+    const why = { why: 'вопрос в личном чате адресован вам', loop: 'вопрос_без_ответа', loopKey, event: ref };
+    const msg = { tenantId, runId, loopId: loop.id, userId, whereKind: 'dm' as const, whereId: null, text, source, buttons };
+    if (!deliversTo(mode, userId, single)) {
+      await this.repo.insertMessage({ ...msg, kind: 'send', why, scheduledAt: null });
+      await this.repo.bumpLoop(loop.id, { remindAt: null, text, source, buttons });
+      await this.repo.setRunDelivery(runId, 'shadow');
+      return;
+    }
+    const prefs = await this.repo.prefs(tenantId, userId);
+    if (!prefs.enabled) { await this.repo.setRunDelivery(runId, 'blocked', null, 'user_off'); return; }
+    const person = people.find((p) => p.id === userId);
+    const tz = person?.timezone || tenant.timezone;
+    const now = Date.now();
+    const local = this.localNow(now, tz);
+    const plan = deliveryPlan({
+      loop: 'вопрос_без_ответа', text, local, quiet: { from: person?.quiet_from ?? null, to: person?.quiet_to ?? null }, work: tenant.work,
+      sentToday: await this.repo.sentSince(tenantId, userId, this.startOfLocalDay(now, tz)), dailyLimit: prefs.daily_limit, modelDelayUntil: null, nowMs: now,
+    });
+    if (plan.when === 'digest') {
+      await this.repo.insertMessage({ ...msg, kind: 'digest', why: { ...why, reason: plan.reason }, scheduledAt: null });
+      await this.repo.setRunDelivery(runId, 'digest', null, 'limit_day');
+    } else if (plan.when === 'delay') {
+      await this.repo.insertMessage({ ...msg, kind: 'send', why: { ...why, reason: plan.reason }, scheduledAt: this.delayUntil(local, tz, tenant.work, person, null, now) });
+      await this.repo.setRunDelivery(runId, 'queued', null, 'quiet_hours');
+    } else {
+      const row = await this.repo.insertMessage({ ...msg, kind: 'send', why, scheduledAt: null });
+      await this.deliver(row, people);
+      await this.repo.setRunDelivery(runId, 'sent');
+    }
+    await this.repo.bumpLoop(loop.id, { remindAt: null, text, source, buttons });
   }
 
   // ───────────── кнопки и отзывы ─────────────
@@ -800,6 +911,17 @@ export class AgentLoopsService implements OnModuleInit {
       }
       case 'call_engineer':
         return { kind: 'ui' as const, action: 'support' as const };
+      case 'send_message': {
+        /*
+          #5191 п. 7: кнопка не отвечает за человека. Готовый текст модели не подставляем,
+          а открываем место ответа — задачу или чат, где возник вопрос, — и человек пишет сам.
+        */
+        const to = String(b.params.to ?? b.params.where ?? '');
+        const tref = to.match(/задач[аеи]?\s*#?\s*(\d+)/i)?.[1] ?? (b.params.taskId ? String(b.params.taskId) : null) ?? taskId;
+        if (tref) return { kind: 'open' as const, href: `/tasks/${tref}` };
+        if (src?.whereKind === 'chat' && src.whereId) return { kind: 'open' as const, href: `/chats/${src.whereId}` };
+        return { kind: 'open' as const, href: '/chats' };
+      }
       case 'accept_task':
       case 'return_task': {
         const tid = String(b.params.taskId ?? b.params.task_id ?? taskId ?? '');
@@ -925,16 +1047,32 @@ export class AgentLoopsService implements OnModuleInit {
     };
     const userJson = JSON.stringify(full);
     const t0 = Date.now();
-    const r = await this.ai.generateWithModel(tenantId, prompt.text, userJson, FEATURE, { maxTokens: 1200, timeoutMs: 90_000, promptVersionId: prompt.versionId });
+    let r: Awaited<ReturnType<AiService['generateWithModel']>>;
+    try {
+      r = await this.ai.generateWithModel(tenantId, prompt.text, userJson, FEATURE, { maxTokens: 1200, timeoutMs: 90_000, promptVersionId: prompt.versionId });
+    } catch (e) {
+      // #5191 п. 1: сбой модели — понятной ошибкой с размером запроса, а не 500
+      const tokens = estimateTokens(prompt.text + userJson);
+      throw AppException.validation(`Модель не ответила: ${(e as Error).message}. Запрос ≈${tokens.toLocaleString('ru-RU')} токенов (промпт ≈${estimateTokens(prompt.text).toLocaleString('ru-RU')}).`);
+    }
     const ms = Date.now() - t0;
     const parsed = parseDetectorOutput(r.text);
     const checks: string[] = [...parsed.errors];
+    const reasons: string[] = parsed.ok ? [] : ['rejected_by_check:schema'];
+    /** что код поправит сам, не считая ошибкой модели */
+    const notes: string[] = [];
+    if (parsed.multiple) { notes.push('модель вернула несколько ответов — взят первый'); reasons.push('multiple'); }
     const out = parsed.value;
     if (out && (out.action === 'send' || out.action === 'remind' || out.action === 'ask_owner')) {
       const hay = [JSON.stringify(full.event), JSON.stringify(full.context)];
-      if (out.source?.quote && !quoteFound(out.source.quote, hay)) checks.push('цитата не найдена в event/context');
+      if (out.source?.quote && !quoteFound(out.source.quote, hay)) { checks.push('цитата не найдена в event/context'); reasons.push('rejected_by_check:quote'); }
       const forced = enforceButtons(out.buttons);
-      forced.forEach((b, i) => { if (b.needs_confirm && !out.buttons[i].needs_confirm) checks.push(`кнопка «${b.label}»: код требует «Да»`); });
+      forced.forEach((b, i) => { if (b.needs_confirm && !out.buttons[i].needs_confirm) { checks.push(`кнопка «${b.label}»: код требует «Да»`); reasons.push('no_yes_button'); } });
+      // #5191 п. 6: заглушка вместо человека — код отправит автору «Кому поручить?»
+      const stubs = out.action === 'ask_owner' ? [] : out.recipients.filter((x) => isStubRecipient(x.name));
+      if (stubs.length) { checks.push(`получатель-заглушка ${stubs.map((x) => `«${x.name}»`).join(', ')} → код заменит на ask_owner автору`); reasons.push('bad_recipient'); }
+      // #5191 п. 16: общий чат код не использует
+      if (parseWhere(out.where).kind === 'chat') notes.push('where — групповой чат: код отправит в личку получателю');
     }
     const tokensIn = estimateTokens(prompt.text + userJson);
     const tokensOut = estimateTokens(r.text);
@@ -943,8 +1081,12 @@ export class AgentLoopsService implements OnModuleInit {
       eventText: String((full.event as { text?: string }).text ?? ''), input: full, outputRaw: r.text, output: out, action: out?.action ?? null, loop: out?.loop ?? null,
       loopKey: out?.loop_id ?? null, confidence: out?.confidence ?? null, whySilent: out?.why_silent ?? null, recipients: out?.recipients ?? null,
       delivered: 'none', error: checks.length ? checks.join('; ') : null, mode: 'sandbox', ms, model: r.model, promptVersion: prompt.version ?? null, tokensIn, tokensOut,
+      reason: reasons[0] ?? null,
     });
-    return { raw: r.text, parsed: out, ok: parsed.ok && !checks.length, checks, ms, model: r.model, degraded: r.degraded, promptVersion: prompt.version ?? null, tokens: { in: tokensIn, out: tokensOut } };
+    return {
+      raw: r.text, parsed: out, ok: parsed.ok && !checks.length, checks, reasons, notes, ms, model: r.model, degraded: r.degraded, promptVersion: prompt.version ?? null,
+      tokens: { in: tokensIn, out: tokensOut },
+    };
   }
 
   journal(tenantId: string, f: { limit?: number; action?: string | null; userId?: string | null; source?: string | null; from?: string | null; to?: string | null }) {

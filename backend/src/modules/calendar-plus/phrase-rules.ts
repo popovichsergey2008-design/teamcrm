@@ -5,7 +5,8 @@
  * Общий разбор (nl/event-draft) считает день, час и людей; здесь — части дня без
  * часа, повтор, длительность без «на» и тема. Всё правилами: модель в датах ошибается.
  */
-import { buildEventDraft, EventContextUser, parseLocalInput, pickDay, pickDuration, pickTime, toLocalInput } from '../nl/event-draft';
+import { buildEventDraft, EventContextUser, numeralsToDigits, parseLocalInput, pickDay, pickDuration, pickTime, toLocalInput } from '../nl/event-draft';
+import { zonedToUtc } from '../calendar/find-time';
 
 export type RepeatFreq = 'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly';
 
@@ -30,7 +31,7 @@ const LETTER = '[а-яa-z0-9]';
  * обсудим»: раньше ловилось только «созвон завтра», и бот на такое не реагировал.
  */
 export const MEETING_INTENT = new RegExp(
-  `(?<!${LETTER})(?:созвонимся|созвониться|созвонитесь|созвон(?:ик)?(?=\\s+(?:завтра|сегодня|послезавтра|в\\s|на\\s|к\\s))|давайте\\s+(?:созвон|встрет|обсудим\\s+голосом|созвонимся)|давай\\s+(?:созвон|встрет)|встретимся|встретиться|назначим\\s+(?:встречу|созвон)|го\\s+(?:в\\s+)?(?:созвон|звонок|зум|zoom)`
+  `(?<!${LETTER})(?:созвонимся|созвониться|созвонитесь|созвон(?:ик)?(?=\\s+(?:завтра|сегодня|послезавтра|\\d{1,2}\\.\\d{1,2}|в\\s|на\\s|к\\s))|давайте\\s+(?:созвон|встрет|обсудим\\s+голосом|созвонимся)|давай\\s+(?:созвон|встрет)|встретимся|встретиться|назначим\\s+(?:встречу|созвон)|го\\s+(?:в\\s+)?(?:созвон|звонок|зум|zoom)`
   + `|(?:завтра|сегодня|послезавтра|в\\s+\\d{1,2}(?:[:.\\-]\\d{2})?)[^.!?\\n]{0,60}?(?<!${LETTER})(?:созвон(?:имся|чик)?|мит|зум|zoom|google\\s+meet))(?!${LETTER})`,
   'i',
 );
@@ -53,8 +54,37 @@ const CITY_ZONES: [RegExp, string, string][] = [
 ];
 export function cityZone(text: string): { zone: string; name: string } | null {
   const t = norm(text);
+  // #5191 п. 11: «UTC+3», «по GMT+6», «utc−5» — смещение; Etc/GMT-N значит UTC+N (знак наоборот)
+  const off = /(?:utc|gmt|гмт)\s*([+\-−])\s*(\d{1,2})(?![\d:])/.exec(t);
+  if (off) {
+    const n = Number(off[2]);
+    if (n > 0 && n <= 14) {
+      const plus = off[1] === '+';
+      return { zone: `Etc/GMT${plus ? '-' : '+'}${n}`, name: `UTC${plus ? '+' : '−'}${n}` };
+    }
+  }
   for (const [re, zone, name] of CITY_ZONES) if (re.test(t)) return { zone, name };
+  // «в 15 мск» — без «по»
+  if (/(?<![а-яa-z])мск(?![а-яa-z])/.test(t)) return { zone: 'Europe/Moscow', name: 'Москве' };
   return null;
+}
+
+/** Подпись пояса для «(08:00 по Киеву)»: по IANA-имени из списка городов; нет — null. */
+export function zoneLabel(zone: string): string | null {
+  const hit = CITY_ZONES.find(([, z]) => z === zone);
+  if (hit) return hit[2];
+  const m = /^Etc\/GMT([+-])(\d{1,2})$/.exec(zone);
+  return m ? `UTC${m[1] === '-' ? '+' : '−'}${m[2]}` : null;
+}
+
+/** «12:00 (08:00 по Киеву)» — названный пояс в скобках, если он не совпадает с поясом человека. */
+export function namedZoneNote(ms: number, viewerTz: string, zone: string | null | undefined): string {
+  if (!zone || zone === viewerTz) return '';
+  const fmt = (tz: string) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  const other = fmt(zone);
+  if (other === fmt(viewerTz)) return '';
+  const label = zoneLabel(zone);
+  return ` (${other}${label ? (label.startsWith('UTC') ? ` ${label}` : ` по ${label}`) : ''})`;
 }
 const word = (body: string) => new RegExp(`(?<!${LETTER})(?:${body})(?!${LETTER})`, 'i');
 const norm = (t: string) => t.toLowerCase().replace(/ё/g, 'е');
@@ -151,4 +181,23 @@ export function phraseDraft(text: string, now: Date, users: EventContextUser[], 
     repeat,
     timeGuessed: !!start && timeGuessed && !base.allDay,
   };
+}
+
+/**
+ * #5191 п. 11: «созвон на завтра 8 по киеву», «созвон послезавтра в 15 мск», «созвон 10.12
+ * в 9 UTC+3» — встреча с названным днём и часом. День — в поясе человека, час — в
+ * названном поясе (не назван — в поясе человека). В календарь пишется UTC.
+ * Одинаково на странице бота и в чатах; null — во фразе нет дня или часа.
+ */
+export function meetingPhrase(text: string, nowMs: number, tz: string): { title: string; startMs: number; minutes: number; zone: string | null } | null {
+  if (!isMeetingCommand(text) && !MEETING_INTENT.test(text)) return null;
+  const localNow = new Date(new Date(nowMs).toLocaleString('en-US', { timeZone: tz }));
+  const day = pickDay(text, localNow);
+  const at = day ? pickTime(numeralsToDigits(text)) : null;
+  if (!day || !at) return null;
+  const city = cityZone(text);
+  const startMs = zonedToUtc(day.getFullYear(), day.getMonth() + 1, day.getDate(), at.hour, at.minute, city?.zone ?? tz);
+  if (startMs <= nowMs) return null;
+  const topic = pickTopic(isMeetingCommand(text) ? text.replace(/^\s*\/\S+\s*/, '') : text);
+  return { title: topic ? `Созвон: ${topic}` : 'Созвон', startMs, minutes: durationAnywhere(text) ?? 60, zone: city && city.zone !== tz ? city.zone : null };
 }

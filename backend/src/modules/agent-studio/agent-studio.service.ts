@@ -12,6 +12,7 @@ import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
 import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
 import { AgentStudioRepository } from './agent-studio.repository';
 import { AgentLoopsService } from '../agent-loops/agent-loops.service';
+import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
 
@@ -123,6 +124,9 @@ export class AgentStudioService {
   async createDraft(pc: PcAuth, key: string, dto: { body: unknown; note?: unknown }, ip?: string | null) {
     const body = String(dto.body ?? '').trim();
     if (body.length < 20 || body.length > 60000) throw AppException.validation('Текст промпта — от 20 до 60 000 знаков');
+    // #5191 п. 1: детектору нужен запас под событие и ответ — длинный промпт не создаём
+    const tooLong = key === 'agent.loops' ? loopsPromptTooLong(body) : null;
+    if (tooLong) throw AppException.validation(tooLong);
     const note = String(dto.note ?? '').trim().slice(0, 500) || null;
     const v = await this.prompts.createGlobalVersion(key, body, note ? `${note} — ${pc.name}` : `черновик: ${pc.name}`);
     await this.audit(pc, 'agent.prompt.draft', key, { version: v.version }, ip);
@@ -225,8 +229,11 @@ export class AgentStudioService {
     const overrides: Record<string, string> = {};
     if (dto.overrides && typeof dto.overrides === 'object') {
       for (const [k, v] of Object.entries(dto.overrides as Record<string, unknown>)) {
-        if (k === 'agent.loops' && typeof v === 'string' && v.trim().length >= 20) overrides[k] = v.trim().slice(0, 60000);
-        else throw AppException.validation(`overrides: здесь принимается только agent.loops (${k})`);
+        if (k === 'agent.loops' && typeof v === 'string' && v.trim().length >= 20) {
+          const tooLong = loopsPromptTooLong(v.trim());
+          if (tooLong) throw AppException.validation(tooLong.replace('Версия не создана.', 'Прогон не запускался.'));
+          overrides[k] = v.trim();
+        } else throw AppException.validation(`overrides: здесь принимается только agent.loops (${k})`);
       }
     }
     void pc;

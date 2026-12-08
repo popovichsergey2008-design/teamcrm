@@ -13,6 +13,22 @@ const SECRET = /(парол[а-яё]*|password|passwd|pwd|пин[\s-]?код|pin
 // решение PHONE vs NUMBER принимается по числу цифр в функции-заменителе
 const NUMRUN = /\+?\d[\d\s\-()]{7,}\d/g;
 
+/**
+ * #5191: телефон — только с кодом страны (+…, 10–13 цифр) или российский из 11 цифр
+ * с 7 или 8 в начале. Раньше телефоном считалась любая цепочка из 10–12 цифр, и номера
+ * пунктов уходили в модель как [PHONE] — цитата из ответа модели уже не сходилась.
+ */
+function isPhone(run: string, digits: number): boolean {
+  if (run.startsWith('+')) return digits >= 10 && digits <= 13;
+  return digits === 11 && /^[78]/.test(run);
+}
+
+/** Перечень чисел через пробел или запятую с короткими группами — пункты, id, минуты. */
+function isNumberList(run: string): boolean {
+  const groups = run.split(/[\s,;]+/).filter(Boolean);
+  return groups.length >= 3 && groups.some((g) => g.replace(/\D/g, '').length <= 2) && !/[()]/.test(run);
+}
+
 export interface MaskResult {
   masked: string;
   counts: { email: number; phone: number; secret: number; number: number };
@@ -36,12 +52,17 @@ export function maskPII(input: string): MaskResult {
   text = text.replace(NUMRUN, (m) => {
     const digits = (m.match(/\d/g) || []).length;
     if (digits < 10) return m; // короткие числа (id задач, минуты) не трогаем
+    if (isPhone(m, digits)) {
+      phone++;
+      return '[PHONE]';
+    }
+    // #5191: «5 9 13 19 23 24» — номера пунктов, а не телефон и не карта
+    if (isNumberList(m)) return m;
     if (digits >= 13) {
       number++;
       return '[NUMBER]';
     }
-    phone++;
-    return '[PHONE]';
+    return m;
   });
 
   return { masked: text, counts: { email, phone, secret, number } };

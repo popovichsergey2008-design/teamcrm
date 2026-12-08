@@ -8,6 +8,8 @@
  * выходные, время в двух поясах.
  */
 
+import { maskPII } from '../ai/pii';
+
 export const LOOP_ACTIONS = ['send', 'remind', 'close', 'ask_owner', 'none'] as const;
 export type LoopAction = typeof LOOP_ACTIONS[number];
 
@@ -89,17 +91,28 @@ export const COALESCE_MS = 60_000;
 
 // ───────────── схема ответа модели (ТЗ п. 11) ─────────────
 
-export function parseDetectorOutput(raw: string): { ok: boolean; value: DetectorOutput | null; errors: string[] } {
+export function parseDetectorOutput(raw: string): { ok: boolean; value: DetectorOutput | null; errors: string[]; multiple?: boolean } {
   const errors: string[] = [];
   let text = String(raw ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-  // модель иногда добавляет слова вокруг — берём самый внешний объект
-  if (!text.startsWith('{')) {
+  // модель иногда добавляет слова вокруг — берём самый внешний объект или массив (#5191 п. 5)
+  if (!text.startsWith('{') && !text.startsWith('[')) {
     const a = text.indexOf('{'); const b = text.lastIndexOf('}');
-    if (a >= 0 && b > a) text = text.slice(a, b + 1);
+    const la = text.indexOf('['); const lb = text.lastIndexOf(']');
+    if (la >= 0 && lb > la && (a < 0 || la < a)) text = text.slice(la, lb + 1);
+    else if (a >= 0 && b > a) text = text.slice(a, b + 1);
   }
-  let j: Record<string, unknown>;
-  try { j = JSON.parse(text); } catch { return { ok: false, value: null, errors: ['невалидный JSON'] }; }
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return { ok: false, value: null, errors: ['ответ не объект'] };
+  let parsedJson: unknown;
+  try { parsedJson = JSON.parse(text); } catch { return { ok: false, value: null, errors: ['невалидный JSON'] }; }
+  // #5191 п. 5: массив из одного объекта — тот же ответ; из нескольких — первый, в журнал «multiple»
+  let multiple = false;
+  if (Array.isArray(parsedJson)) {
+    const objs = parsedJson.filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+    if (!objs.length) return { ok: false, value: null, errors: ['ответ — пустой массив'] };
+    multiple = objs.length > 1;
+    parsedJson = objs[0];
+  }
+  const j = parsedJson as Record<string, unknown>;
+  if (!j || typeof j !== 'object') return { ok: false, value: null, errors: ['ответ не объект'] };
 
   const action = String(j.action ?? '') as LoopAction;
   if (!(LOOP_ACTIONS as readonly string[]).includes(action)) errors.push(`action «${j.action}» не из списка`);
@@ -143,7 +156,7 @@ export function parseDetectorOutput(raw: string): { ok: boolean; value: Detector
     recipients, where: String(j.where ?? 'личка').trim(), text: text_.slice(0, 1200), source,
     buttons: buttons.slice(0, MAX_BUTTONS), remind_after_min: remind, delay_until: delay,
   };
-  return { ok: errors.length === 0, value, errors };
+  return { ok: errors.length === 0, value, errors, ...(multiple ? { multiple } : {}) };
 }
 
 /** Ключ петли: «тема/владелец» без регистра, пунктуации и места — одно дело в двух чатах не плодит две. */
@@ -176,8 +189,11 @@ export function enforceButtons(buttons: DetectorButton[]): DetectorButton[] {
       if (withOthers || !/только\s+себе|себе/i.test(b.label)) confirm = true;
     }
     if (b.tool === 'send_message') {
-      const internalTask = /задача\s*#\d+/i.test(String(p.to ?? p.where ?? '')) || !!p.taskId;
-      if (!internalTask || CLIENT_RE.test(blob)) confirm = true;
+      // #5191 п. 7: кнопка не отвечает за человека — всегда «Да» и пустой черновик;
+      // готовый ответ, который модель вписала в params, в черновик не идёт
+      const { text: _t, message: _m, body: _b, ...rest } = p as Record<string, unknown>;
+      void _t; void _m; void _b;
+      return { ...b, params: rest, needs_confirm: true };
     }
     if (b.tool !== 'none' && b.tool !== 'open_link' && b.tool !== 'call_engineer' && CHANGE_RE.test(Object.keys(p).join(' '))) confirm = true;
     if (CLIENT_RE.test(blob) && b.tool !== 'none' && b.tool !== 'open_link' && b.tool !== 'call_engineer') confirm = true;
@@ -187,12 +203,17 @@ export function enforceButtons(buttons: DetectorButton[]): DetectorButton[] {
 
 // ───────────── цитата и приватность (ТЗ п. 10, 11) ─────────────
 
-/** Цитата должна быть из данных: ищем её начало (без регистра и пунктуации) в event и context. */
+/**
+ * Цитата должна быть из данных: ищем её начало (без регистра и пунктуации) в event и context.
+ * #5191 п. 3: модели текст уходит через maskPII — она честно копирует [PHONE] в цитату,
+ * поэтому сверяем и с тем же замаскированным текстом, который видела модель.
+ */
 export function quoteFound(quote: string, haystacks: string[]): boolean {
   const q = norm(quote).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   if (q.length < 4) return false;
   const probe = q.length > 40 ? q.slice(0, 40) : q;
-  const hay = haystacks.map((h) => norm(h).replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' \n ');
+  const all = [...haystacks, ...haystacks.map((h) => maskPII(String(h ?? '')).masked)];
+  const hay = all.map((h) => norm(h).replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' \n ');
   if (hay.includes(probe)) return true;
   // модель могла сократить цитату многоточием — хватит первых четырёх слов
   const words = q.split(' ').filter(Boolean).slice(0, 4).join(' ');
@@ -319,6 +340,75 @@ export function roleRu(code: string | null | undefined): string {
 export const estimateTokens = (s: string) => Math.ceil(String(s ?? '').length / 3.5);
 
 /**
+ * #5191 п. 1: предел промпта agent.loops. Модель бота (YandexGPT) берёт 32 тыс. токенов
+ * на запрос; кроме промпта в него идут событие с контекстом (живые — до ~10 тыс.) и ответ
+ * (1,2 тыс.). 16 тыс. на промпт оставляют этот запас. Описано в /docs консоли.
+ */
+export const LOOPS_PROMPT_TOKEN_LIMIT = 16_000;
+
+/** Ошибка для человека, если промпт длиннее предела; null — помещается. */
+export function loopsPromptTooLong(body: string): string | null {
+  const tokens = estimateTokens(body);
+  if (tokens <= LOOPS_PROMPT_TOKEN_LIMIT) return null;
+  const fmt = (n: number) => n.toLocaleString('ru-RU');
+  return `Промпт длиннее предела: ≈${fmt(tokens)} токенов (${fmt(String(body).length)} знаков) при пределе ${fmt(LOOPS_PROMPT_TOKEN_LIMIT)}. `
+    + `Сократите примерно на ${fmt(tokens - LOOPS_PROMPT_TOKEN_LIMIT)} токенов. Версия не создана.`;
+}
+
+/**
+ * #5191 п. 6: «получатели»-заглушки, которых нет среди людей: модель пишет их, когда не
+ * знает, кому. Такое сообщение не отправляется — автору события уходит «Кому поручить?».
+ */
+const STUB_RE = /^(команд[аеуы]|вся команда|все|всем|участник[иам]*|участники встречи|неизвестн[оыйая]*|кто-?то|ответственн[ыйого]*|исполнител[ьи] не назначен|не назначен|никто|unknown|team|everyone|n\/a|-)$/;
+export function isStubRecipient(name: string): boolean {
+  const n = norm(name).trim().replace(/[«»"'.]/g, '');
+  return !n || STUB_RE.test(n) || /^участники\s/.test(n) || /^команда\s/.test(n);
+}
+
+/**
+ * #5191 п. 4: почему сообщение не доставлено — один код в журнале консоли.
+ * rejected_by_check пишется с уточнением: rejected_by_check:quote, :schema и т. п.
+ */
+export const SKIP_REASONS = {
+  limit_day: 'лимит сообщений в день',
+  quiet_hours: 'тихие часы или нерабочее время',
+  duplicate_loop: 'по этой петле уже писали',
+  no_yes_button: 'кнопка без «Да»',
+  not_participant: 'получатель не участник чата',
+  bad_recipient: 'получатель не найден в пространстве',
+  rejected_by_check: 'отклонено проверкой кода',
+  loop_closed: 'петля закрыта или тема отключена',
+  user_off: 'помощник выключен у человека',
+  wait_hour: 'свежий вопрос или упоминание — ждём час',
+  dm_private: 'личный чат детектору не отдаётся',
+  multiple: 'модель вернула несколько ответов — взят первый',
+} as const;
+export type SkipReason = keyof typeof SKIP_REASONS;
+
+/** Подпись причины для журнала: «rejected_by_check:quote» → «отклонено проверкой кода: quote». */
+export function reasonLabel(code: string | null | undefined): string | null {
+  if (!code) return null;
+  const [k, sub] = String(code).split(':');
+  const base = (SKIP_REASONS as Record<string, string>)[k] ?? k;
+  return sub ? `${base}: ${sub}` : base;
+}
+
+/**
+ * #5191 п. 8: свежий вопрос или @-упоминание адресат и так видит — детектор не зовём
+ * сразу. Через час без ответа событие придёт таймером (q:<сообщение>, qc:<комментарий>).
+ */
+export function waitsForAnswer(text: string): boolean {
+  // знак вопроса в ссылке (?usp=sharing) — не вопрос
+  const t = String(text ?? '').replace(/https?:\/\/\S+/g, '');
+  return t.includes('?') || /(^|[\s(])@[\p{L}\d_]/u.test(t);
+}
+
+/** #5191 п. 9: шаблон напоминания о вопросе в личном чате — без пересказа и цитат. */
+export function dmReminderText(fromName: string): string {
+  return `Вам вопрос в личном чате от ${fromName || 'коллеги'}, без ответа 1 час.`;
+}
+
+/**
  * Получатели из ответа модели → люди. Имя сравнивается без регистра с полным именем,
  * первым словом имени и ролевыми словами («Руководитель» — владелец пространства,
  * «автор» — автор события, «постановщик»/«исполнитель» — по задаче).
@@ -329,9 +419,10 @@ export function resolveRecipient(
   special: { authorId: string | null; ownerId: string | null; creatorId: string | null; assigneeId: string | null },
 ): string | null {
   const n = norm(name).trim();
-  if (!n) return null;
+  if (!n || isStubRecipient(n)) return null;
   if (/^(автор|author)(?![а-яё])/.test(n)) return special.authorId;
-  if (/^(постановщик|заказчик задачи)(?![а-яё])/.test(n)) return special.creatorId ?? special.ownerId;
+  // #5191 п. 6: «Постановщик» без задачи — заглушка, а не руководитель
+  if (/^(постановщик|заказчик задачи)(?![а-яё])/.test(n)) return special.creatorId;
   if (/^исполнител/.test(n)) return special.assigneeId;
   if (/^(руководител|владелец|owner)/.test(n)) return special.ownerId;
   const exact = people.find((p) => norm(p.name) === n);

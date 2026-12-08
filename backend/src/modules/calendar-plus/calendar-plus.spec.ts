@@ -1,6 +1,6 @@
 import { bestTime, chainWith, dayBar, Person, zoneLabel } from './best-time';
 import { bufferChanges, candidates, Meeting, weekInsight } from './assistant-rules';
-import { cityZone, durationAnywhere, MEETING_INTENT, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
+import { cityZone, durationAnywhere, MEETING_INTENT, meetingPhrase, namedZoneNote, phraseDraft, pickRepeat, pickTopic } from './phrase-rules';
 import { numeralsToDigits, pickTime } from '../nl/event-draft';
 import { zonedToUtc } from '../calendar/find-time';
 
@@ -178,5 +178,38 @@ describe('#5172: «созвон на завтра 8 по киеву» в «За�
     expect(cityZone('созвон на завтра 8 по киеву')).toEqual({ zone: 'Europe/Kiev', name: 'Киеву' });
     expect(cityZone('в 10 по мск')?.zone).toBe('Europe/Moscow');
     expect(cityZone('созвон завтра в 10')).toBeNull();
+  });
+});
+
+describe('#5191 п. 11: час в чужом поясе — пересчёт в пояс человека', () => {
+  // 08.12.2026 10:00 по Бишкеку (UTC+6)
+  const NOW = Date.UTC(2026, 11, 8, 4, 0);
+  const BISHKEK = 'Asia/Bishkek';
+  const hm = (ms: number, tz: string) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  it('«созвон на завтра 8 по киеву» при Бишкеке → завтра 12:00, оба времени', () => {
+    const m = meetingPhrase('созвон на завтра 8 по киеву', NOW, BISHKEK)!;
+    expect(m).not.toBeNull();
+    expect(new Date(m.startMs).toISOString()).toBe('2026-12-09T06:00:00.000Z');
+    expect(hm(m.startMs, BISHKEK)).toBe('12:00');
+    expect(m.zone).toBe('Europe/Kiev');
+    expect(namedZoneNote(m.startMs, BISHKEK, m.zone)).toBe(' (08:00 по Киеву)');
+  });
+  it('«послезавтра», дата и UTC+3 распознаются', () => {
+    expect(new Date(meetingPhrase('созвон послезавтра 8 по киеву', NOW, BISHKEK)!.startMs).toISOString()).toBe('2026-12-10T06:00:00.000Z');
+    expect(new Date(meetingPhrase('созвон 10.12 в 15 по мск', NOW, BISHKEK)!.startMs).toISOString()).toBe('2026-12-10T12:00:00.000Z');
+    const utc = meetingPhrase('созвон завтра в 9 UTC+3', NOW, BISHKEK)!;
+    expect(new Date(utc.startMs).toISOString()).toBe('2026-12-09T06:00:00.000Z');
+    expect(namedZoneNote(utc.startMs, BISHKEK, utc.zone)).toBe(' (09:00 UTC+3)');
+  });
+  it('пояс не назван — час в поясе человека, без скобок', () => {
+    const m = meetingPhrase('созвон завтра в 15', NOW, BISHKEK)!;
+    expect(hm(m.startMs, BISHKEK)).toBe('15:00');
+    expect(m.zone).toBeNull();
+  });
+  it('cityZone: «по бишкеку», «по алматы», «15 мск», «GMT+6»', () => {
+    expect(cityZone('в 10 по бишкеку')?.zone).toBe('Asia/Bishkek');
+    expect(cityZone('в 10 по алматы')?.zone).toBe('Asia/Almaty');
+    expect(cityZone('в 15 мск')?.zone).toBe('Europe/Moscow');
+    expect(cityZone('в 9 GMT+6')?.zone).toBe('Etc/GMT-6');
   });
 });

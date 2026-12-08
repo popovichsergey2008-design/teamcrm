@@ -316,11 +316,23 @@ interface LoopsView {
 interface LoopRun {
   id: string; created_at: string; source: string; event_type: string | null; event_where: string | null; event_text: string | null; author_name: string | null;
   input: unknown; output_raw: string | null; output: any; action: string | null; loop: string | null; loop_key: string | null; confidence: string | null;
-  why_silent: string | null; recipients: { id?: string; name: string; why: string }[] | null; delivered: string; error: string | null; mode: string | null; ms: number | null;
+  why_silent: string | null; recipients: { id?: string; name: string; why: string }[] | null; delivered: string; error: string | null; reason?: string | null; mode: string | null; ms: number | null;
   model: string | null; prompt_version: number | null; tokens_in: number | null; tokens_out: number | null;
   messages: { id: string; user: string; kind: string; where: string; sentAt: string | null; scheduledAt: string | null; reaction: string | null }[] | null;
 }
 const MODE_RU: Record<LoopMode, string> = { off: 'выключен', shadow: 'тень (журнал без отправки)', single: 'только одному человеку', team: 'команде пространства', all: 'для всех компаний' };
+/** #5191 п. 4: код причины недоставки → подпись (те же, что agent-loops-rules.SKIP_REASONS). */
+const REASON_RU: Record<string, string> = {
+  limit_day: 'лимит сообщений в день', quiet_hours: 'тихие часы или нерабочее время', duplicate_loop: 'по этой петле уже писали',
+  no_yes_button: 'кнопка без «Да»', not_participant: 'получатель не участник чата', bad_recipient: 'получатель не найден — заменено кодом на «Кому поручить?»',
+  rejected_by_check: 'отклонено проверкой кода', loop_closed: 'петля закрыта или тема отключена', user_off: 'помощник выключен у человека',
+  wait_hour: 'свежий вопрос — ждём ответа час', dm_private: 'личный чат детектору не отдаётся', multiple: 'модель вернула несколько ответов — взят первый',
+};
+const reasonRu = (code?: string | null) => {
+  if (!code) return null;
+  const [k, sub] = code.split(':');
+  return `${REASON_RU[k] ?? k}${sub ? `: ${sub}` : ''}`;
+};
 const DELIVERED_RU: Record<string, string> = { sent: 'отправлено', queued: 'отложено', digest: 'в сводку', shadow: 'тень', blocked: 'не доставлено', error: 'ошибка', none: '—' };
 const SAMPLE_EVENT = JSON.stringify({
   event: { type: 'сообщение', text: 'сейчас я тебе скину файл, ты не ищи', author: 'Руководитель', author_role: 'Руководитель', where: 'личный чат', chat_kind: 'личный', time: new Date().toISOString(), timezone: 'Europe/Moscow' },
@@ -423,6 +435,7 @@ function LoopsPane() {
         {res && (
           <div className="pc-gap">
             <p className={res.ok ? 'dim' : 'pc-err'}>{res.ok ? 'Код принял бы этот ответ' : `Код отклонил бы: ${(res.checks ?? []).join('; ')}`} · {sec(res.ms)} · {res.model} · токены {res.tokens?.in}/{res.tokens?.out}{res.promptVersion ? ` · промпт v${res.promptVersion}` : ''}{res.degraded ? ' · БЕЗ КЛЮЧА ИИ (заглушка)' : ''}</p>
+            {(res.notes ?? []).length > 0 && <p className="dim pc-meta">Код поправит сам: {(res.notes as string[]).join('; ')}</p>}
             <pre className="pc-answer">{res.raw}</pre>
           </div>
         )}
@@ -454,7 +467,7 @@ function LoopsPane() {
                   <td><span className="pc-meta dim">{r.event_type} · {r.event_where}{r.author_name ? ` · ${r.author_name}` : ''}</span><br />{(r.event_text ?? '').slice(0, 140)}</td>
                   <td>{r.error ? <span className="pc-err">ошибка</span> : <>{r.action ?? '—'}{r.loop ? <><br /><span className="pc-meta dim">{r.loop}{r.confidence ? ` · ${Number(r.confidence).toFixed(2)}` : ''}</span></> : null}</>}</td>
                   <td>{(r.recipients ?? []).map((x) => x.name).join(', ') || '—'}</td>
-                  <td>{DELIVERED_RU[r.delivered] ?? r.delivered}</td>
+                  <td>{DELIVERED_RU[r.delivered] ?? r.delivered}{r.reason ? <><br /><span className="pc-meta dim">Причина: {reasonRu(r.reason)}</span></> : null}</td>
                   <td>{(r.messages ?? []).map((m) => m.reaction).filter(Boolean).join(', ') || '—'}</td>
                   <td>{sec(r.ms)}</td>
                 </tr>

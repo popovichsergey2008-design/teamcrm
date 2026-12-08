@@ -249,13 +249,13 @@ export class CalendarPlusController {
   }
 
   @Get('proposals/:id')
-  proposal(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.chat.view(u.tenantId, u.userId, id); }
+  proposal(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.chat.view(u.tenantId, u.userId, id, u.clientTz ?? null); }
 
   @Post('proposals/:id/vote')
-  vote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.vote(u.tenantId, u.userId, id, dto.index); }
+  vote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.vote(u.tenantId, u.userId, id, dto.index, u.clientTz ?? null); }
 
   @Post('proposals/:id/schedule')
-  schedule(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.schedule(u.tenantId, u.userId, id, dto.index); }
+  schedule(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.schedule(u.tenantId, u.userId, id, dto.index, false, u.clientTz ?? null); }
 
   @Post('proposals/mute')
   mute(@CurrentUser() u: AuthUser, @Body() dto: ProposeDto) { return this.chat.mute(u.tenantId, u.userId, dto.chatId); }

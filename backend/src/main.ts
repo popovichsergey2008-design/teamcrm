@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -8,8 +9,11 @@ import { RedisIoAdapter } from './common/auth/redis-io.adapter';
 import { REQUEST_ID_HEADER, requestId } from './common/http/request-id.middleware';
 import { securityHeaders } from './common/http/security-headers.middleware';
 
+/** Предел тела JSON-запроса; превышение — 413 с пределом в тексте (all-exceptions.filter). */
+export const JSON_BODY_LIMIT = '2mb';
+
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
   const config = app.get(ConfigService);
   /*
     API стоит за edge-nginx: без доверия к первому прокси @Ip() отдаёт адрес контейнера
@@ -24,7 +28,12 @@ async function bootstrap() {
     НЕ подключать здесь express.json() даже на один адрес: Nest видит в стеке слой
     jsonParser и решает, что общий разбор JSON уже есть, — и тела ВСЕХ запросов
     приходят пустыми (29.10 так легли вход и обновление сессий у всех).
+
+    #5191: штатный useBodyParser — общий разбор JSON с большим пределом (не express.json
+    на один адрес). По умолчанию 100 КБ: промпт консоли на 23 тыс. русских символов,
+    присланный экранированными кодами (6 байт на букву), уже не влезал — и был 500.
   */
+  app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
 
   /*
     Всё приложение живёт под `/api`, кроме метрик.

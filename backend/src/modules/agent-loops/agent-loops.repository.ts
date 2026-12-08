@@ -17,6 +17,8 @@ export interface RunInsert {
   loop?: string | null; loopKey?: string | null; confidence?: number | null; whySilent?: string | null; recipients?: unknown;
   delivered: string; error?: string | null; mode?: string | null; ms?: number | null; model?: string | null; promptVersion?: number | null;
   tokensIn?: number | null; tokensOut?: number | null;
+  /** #5191 п. 4: код причины недоставки (agent-loops-rules.SKIP_REASONS) */
+  reason?: string | null;
 }
 export interface MessageRow {
   id: string; tenant_id: string; run_id: string | null; loop_id: string | null; user_id: string; kind: string; where_kind: string;
@@ -149,17 +151,20 @@ export class AgentLoopsRepository {
   async insertRun(i: RunInsert): Promise<string> {
     const r = await this.db.one<{ id: string }>(
       `INSERT INTO agent_loop_runs (tenant_id, source, event_ref, event_type, event_where, event_text, author_id, input, output_raw, output, action, loop, loop_key,
-                                    confidence, why_silent, recipients, delivered, error, mode, ms, model, prompt_version, tokens_in, tokens_out)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id::text`,
+                                    confidence, why_silent, recipients, delivered, error, mode, ms, model, prompt_version, tokens_in, tokens_out, reason)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id::text`,
       [i.tenantId, i.source, i.eventRef ?? null, i.eventType ?? null, i.eventWhere ?? null, i.eventText?.slice(0, 2000) ?? null, i.authorId ?? null,
         i.input === undefined ? null : JSON.stringify(i.input), i.outputRaw?.slice(0, 20000) ?? null, i.output === undefined ? null : JSON.stringify(i.output),
         i.action ?? null, i.loop ?? null, i.loopKey ?? null, i.confidence ?? null, i.whySilent ?? null, i.recipients === undefined ? null : JSON.stringify(i.recipients),
-        i.delivered, i.error?.slice(0, 1000) ?? null, i.mode ?? null, i.ms ?? null, i.model?.slice(0, 80) ?? null, i.promptVersion ?? null, i.tokensIn ?? null, i.tokensOut ?? null],
+        i.delivered, i.error?.slice(0, 1000) ?? null, i.mode ?? null, i.ms ?? null, i.model?.slice(0, 80) ?? null, i.promptVersion ?? null, i.tokensIn ?? null, i.tokensOut ?? null, i.reason ?? null],
     );
     return String(r?.id ?? '');
   }
-  async setRunDelivery(id: string, delivered: string, error?: string | null): Promise<void> {
-    await this.db.query(`UPDATE agent_loop_runs SET delivered = $2, error = COALESCE($3, error) WHERE id = $1`, [id, delivered, error ?? null]);
+  async setRunDelivery(id: string, delivered: string, error?: string | null, reason?: string | null): Promise<void> {
+    await this.db.query(
+      `UPDATE agent_loop_runs SET delivered = $2, error = COALESCE($3, error), reason = COALESCE($4, reason) WHERE id = $1`,
+      [id, delivered, error ?? null, reason ?? null],
+    );
   }
   async processed(tenantId: string, ref: string): Promise<boolean> {
     const r = await this.db.one<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM agent_loop_runs WHERE tenant_id = $1 AND event_ref = $2) AS ok`, [tenantId, ref]);
@@ -168,7 +173,7 @@ export class AgentLoopsRepository {
   journal(tenantId: string, f: { limit: number; action?: string | null; userId?: string | null; source?: string | null; from?: Date | null; to?: Date | null }) {
     return this.db.many<Record<string, unknown> & { id: string }>(
       `SELECT r.id::text, r.created_at, r.source, r.event_type, r.event_where, r.event_text, r.author_id::text, ua.full_name AS author_name,
-              r.input, r.output_raw, r.output, r.action, r.loop, r.loop_key, r.confidence, r.why_silent, r.recipients, r.delivered, r.error, r.mode,
+              r.input, r.output_raw, r.output, r.action, r.loop, r.loop_key, r.confidence, r.why_silent, r.recipients, r.delivered, r.error, r.reason, r.mode,
               r.ms, r.model, r.prompt_version, r.tokens_in, r.tokens_out,
               (SELECT json_agg(json_build_object('id', m.id, 'user', u.full_name, 'kind', m.kind, 'where', m.where_kind, 'sentAt', m.sent_at,
                                                  'scheduledAt', m.scheduled_at, 'reaction', m.reaction))
@@ -389,11 +394,27 @@ export class AgentLoopsRepository {
       `SELECT m.id::text, m.chat_id::text, c.kind AS chat_kind, c.title AS chat_title, m.author_id::text, u.full_name AS author, m.body, m.created_at
          FROM chat_messages m JOIN chats c ON c.id = m.chat_id JOIN users u ON u.id = m.author_id
         WHERE m.tenant_id = $1 AND m.deleted_at IS NULL AND NOT m.is_ai AND c.kind IN ('dm', 'group', 'project')
-          AND position('?' in m.body) > 0 AND length(m.body) >= 8
+          AND (position('?' in regexp_replace(m.body, 'https?://[^[:space:]]+', '', 'g')) > 0 OR m.body ~ '(^|[[:space:](])@[[:alnum:]_]') AND length(m.body) >= 8
           AND m.created_at < now() - make_interval(mins => $2) AND m.created_at > now() - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM chat_messages r WHERE r.chat_id = m.chat_id AND r.id > m.id AND r.deleted_at IS NULL AND r.author_id IS DISTINCT FROM m.author_id)
           AND NOT EXISTS (SELECT 1 FROM agent_loop_runs x WHERE x.tenant_id = $1 AND x.event_ref = 'q:' || m.id::text)
         ORDER BY m.id DESC LIMIT 10`, [tenantId, minAgeMin, maxAgeHours],
+    );
+  }
+  /**
+   * #5191 п. 8: вопрос или @-упоминание в комментарии задачи без ответа другого человека
+   * дольше часа — событие для детектора (qc:<комментарий>); свежие он не видит.
+   */
+  unansweredTaskComments(tenantId: string, minAgeMin: number, maxAgeHours: number) {
+    return this.db.many<{ id: string; task_id: string; title: string; project_id: string; author_id: string; body: string }>(
+      `SELECT c.id::text, c.task_id::text, t.title, t.project_id::text, c.author_id::text, c.body
+         FROM task_comments c JOIN tasks t ON t.id = c.task_id
+        WHERE c.tenant_id = $1 AND NOT c.is_ai AND c.author_id IS NOT NULL AND t.deleted_at IS NULL AND t.closed_at IS NULL
+          AND (position('?' in regexp_replace(c.body, 'https?://[^[:space:]]+', '', 'g')) > 0 OR c.body ~ '(^|[[:space:](])@[[:alnum:]_]') AND length(c.body) >= 8
+          AND c.created_at < now() - make_interval(mins => $2) AND c.created_at > now() - make_interval(hours => $3)
+          AND NOT EXISTS (SELECT 1 FROM task_comments r WHERE r.task_id = c.task_id AND r.id > c.id AND NOT r.is_ai AND r.author_id IS DISTINCT FROM c.author_id)
+          AND NOT EXISTS (SELECT 1 FROM agent_loop_runs x WHERE x.tenant_id = $1 AND x.event_ref = 'qc:' || c.id::text)
+        ORDER BY c.id DESC LIMIT 10`, [tenantId, minAgeMin, maxAgeHours],
     );
   }
   overdueTasks(tenantId: string, day: string) {

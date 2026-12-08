@@ -50,6 +50,7 @@ import { NavService } from './commands/nav.service';
 import { FocusDayService } from '../focus/focus-day.service';
 import { DbService } from '../../database/db.service';
 import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
+import { meetingPhrase } from '../calendar-plus/phrase-rules';
 import { buildExtraTools } from './commands/extra-tools';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
@@ -96,6 +97,21 @@ const ATTACHMENT_MAX_CHARS = 20_000;
  * Модель не видит базу. Она видит текст, который инструменты собрали от имени
  * человека, — и потому не может ни увидеть лишнего, ни сослаться на выдуманное.
  */
+
+/**
+ * #5191 п. 11: «созвон на завтра 8 по киеву» на странице бота — правилами, как в чатах:
+ * час в названном поясе, показ в поясе человека, в календарь UTC. Модель пересчёт пояса
+ * не делала (ставила 08:00 как есть). Фраза с участниками («с Глебом») — модели.
+ */
+export function meetingFast(text: string, tz: string, nowMs = Date.now()): FastCommand | null {
+  if (/(?:^|\s)(?:с|со)\s+(?!утра|обеда|вечера)[а-яёa-z]{2,}/i.test(text)) return null;
+  const m = meetingPhrase(text, nowMs, tz);
+  if (!m) return null;
+  return {
+    kind: 'tool', tool: 'create_event',
+    params: { title: m.title, start: new Date(m.startMs).toISOString(), end: new Date(m.startMs + m.minutes * 60_000).toISOString(), ...(m.zone ? { zone: m.zone } : {}) },
+  };
+}
 
 @Injectable()
 export class AnthillService {
@@ -282,7 +298,8 @@ export class AnthillService {
       п. 2 — действия в приложении («позови инженера», «переключи на пространство X»,
       «поставь статус Фокус») — кнопка или сразу сделано, тоже без модели.
     */
-    const tz0 = await this.repo.userTz(tenantId, user.userId);
+    // #5191 п. 11: пояс тот же, что дальше у модели и календаря, — компьютера, иначе профиля
+    const tz0 = (user as { clientTz?: string }).clientTz ?? await this.repo.userTz(tenantId, user.userId);
     let userStored = false;
     const nav = attachments.length || forcedSkillId ? null
       : await this.nav.resolve({ tenantId, userId: user.userId, role: user.role }, text).catch(() => null);
@@ -294,7 +311,7 @@ export class AnthillService {
       text = nav.rest;
     }
     const fast: FastCommand | null = attachments.length || forcedSkillId || deep ? null
-      : fastCommand(text, user.role, { now: new Date(), tz: tz0 || 'Europe/Moscow' });
+      : fastCommand(text, user.role, { now: new Date(), tz: tz0 || 'Europe/Moscow' }) ?? meetingFast(text, tz0 || 'Europe/Moscow');
     if (fast && fast.kind !== 'tool') {
       const a = await this.fastUi(tenantId, user, fast);
       await this.quick(tenantId, sessionId, session.title, userStored ? null : text, a.text, a.buttons, emit, fast.kind);

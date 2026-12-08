@@ -18,6 +18,8 @@ import { FilesService } from '../files/files.service';
 import { ForecastService } from '../forecast/forecast.service';
 import { AnthillAdminService } from './anthill-admin.service';
 import { CalendarService } from '../calendar/calendar.service';
+import { namedZoneNote } from '../calendar-plus/phrase-rules';
+import { validTimezone } from '../../common/auth/jwt.types';
 import { TaskCardService } from '../taskcard/taskcard.service';
 import { extractText } from '../knowledge/file-text';
 import { buildDocx, DOCX_MIME } from '../../common/files/docx.util';
@@ -1131,21 +1133,24 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     },
     {
       name: 'create_event', kind: 'write',
-      description: 'Поставить встречу в календарь: «созвон с Глебом завтра в 10 на час», «планёрка в понедельник в 9». start и end — ISO дата-время (вычисли из слов и текущего времени), people — имена участников.',
+      description: 'Поставить встречу в календарь: «созвон с Глебом завтра в 10 на час», «планёрка в понедельник в 9». start и end — дата-время без пояса (вычисли из слов и текущего времени), people — имена участников. Если час назван в чужом поясе («8 по Киеву», «15 мск», «UTC+3») — start в ТОМ поясе как назван (08:00), а zone — его имя IANA (Europe/Kiev, Europe/Moscow, Etc/GMT-3); пересчёт в пояс человека сделает код.',
       params: {
-        title: 'о чём встреча', start: 'ISO начало', end: 'ISO конец (по умолчанию час)',
+        title: 'о чём встреча', start: 'начало без пояса', end: 'конец без пояса (по умолчанию час)',
         people: 'имена участников через запятую (необязательно)', location: 'где или ссылка (необязательно)',
+        zone: 'пояс, в котором назван час, IANA (необязательно)',
       },
       async preview(ctx, p) {
         const title = str(p.title, 255);
         if (!title) throw new Error('Не понял, как назвать встречу');
         const tz = tzOf(ctx);
-        const start = atLocal(str(p.start, 40), tz);
+        // #5191 п. 11: час назван в чужом поясе — считаем в нём, показываем оба времени
+        const named = validZone(str(p.zone, 64)) && str(p.zone, 64) !== tz ? str(p.zone, 64) : null;
+        const start = atLocal(str(p.start, 40), named ?? tz);
         if (Number.isNaN(start.getTime())) throw new Error('Не понял, когда встреча — назовите день и время');
         if (start.getTime() < ctx.now.getTime() - 60_000) throw new Error('Это время уже прошло — назовите будущее');
-        const end = p.end && !Number.isNaN(atLocal(p.end, tz).getTime())
-          ? atLocal(p.end, tz)
-          : new Date(start.getTime() + 3600_000);
+        const end = p.end && !Number.isNaN(atLocal(p.end, named ?? tz).getTime())
+          ? atLocal(p.end, named ?? tz)
+          : new Date(start.getTime() + (Number(p.minutes) > 0 ? Math.min(Number(p.minutes), 600) : 60) * 60_000);
         if (end.getTime() <= start.getTime()) throw new Error('Конец встречи должен быть позже начала');
 
         const names = str(p.people, 300).split(',').map((x) => x.trim()).filter(Boolean);
@@ -1155,9 +1160,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           const u = await findUser(ctx.tenantId, n);
           if (u) { ids.push(String(u.id)); shown.push(u.full_name); }
         }
-        const when = `${start.toLocaleString('ru-RU', { timeZone: tzOf(ctx), day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}–${end.toLocaleTimeString('ru-RU', { timeZone: tzOf(ctx), hour: '2-digit', minute: '2-digit' })}`;
+        const when = `${dayWord(start.getTime(), tz, ctx.now.getTime())}${start.toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}–${end.toLocaleTimeString('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}${namedZoneNote(start.getTime(), tz, named)}`;
         return {
-          text: `Поставить встречу?\nЧто: ${title}\nКогда: ${when}\nКто: ${shown.length ? shown.join(', ') : 'только вы'}${p.location ? `\nГде: ${str(p.location, 255)}` : ''}`,
+          text: `Поставить встречу?\nЧто: ${title}\nКогда: ${when}\nВаш пояс: ${tz} (${tzLabel(tz, start)})\nКто: ${shown.length ? shown.join(', ') : 'только вы'}${p.location ? `\nГде: ${str(p.location, 255)}` : ''}`,
           params: { title, start: start.toISOString(), end: end.toISOString(), participantIds: ids, location: str(p.location, 255) || null, tz },
         };
       },
@@ -1877,6 +1882,21 @@ export function offsetMs(utcMs: number, tz: string): number {
   const utc = new Date(new Date(utcMs).toLocaleString('en-US', { timeZone: 'UTC' }));
   return shown.getTime() - utc.getTime();
 }
+/** IANA-пояс, который знает Intl; иначе false. */
+function validZone(tz: string): boolean {
+  return !!validTimezone(tz);
+}
+
+/** «Завтра, » / «Послезавтра, » / «Сегодня, » перед датой — в поясе человека. */
+function dayWord(ms: number, tz: string, nowMs: number): string {
+  const d = (x: number) => new Date(x).toLocaleDateString('en-CA', { timeZone: tz });
+  const day = d(ms);
+  if (day === d(nowMs)) return 'Сегодня, ';
+  if (day === d(nowMs + 86_400_000)) return 'Завтра, ';
+  if (day === d(nowMs + 2 * 86_400_000)) return 'Послезавтра, ';
+  return '';
+}
+
 export function atLocal(value: unknown, tz: string): Date {
   const v = String(value ?? '').trim();
   if (!v) return new Date(NaN);

@@ -10,7 +10,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { bestTime } from './best-time';
 import { CalendarPlusRepository, ProposalRow } from './calendar-plus.repository';
 import { CalendarPlusService } from './calendar-plus.service';
-import { cityZone, durationAnywhere, isMeetingCommand, MEETING_INTENT, pickTopic } from './phrase-rules';
+import { cityZone, durationAnywhere, isMeetingCommand, MEETING_INTENT, meetingPhrase, namedZoneNote, pickTopic } from './phrase-rules';
 
 export { isMeetingCommand, MEETING_INTENT };
 
@@ -53,8 +53,10 @@ export class ChatMeetingService implements OnModuleInit {
     if (!command) {
       const prefs = await this.repo.prefs(m.tenantId, m.authorId);
       if (prefs && (!prefs.chat_suggest || prefs.dismissed.includes(`chat:${m.chatId}`))) return;
-      // не чаще одного предложения на обсуждение
-      if (await this.repo.recentProposal(m.chatId, 6)) return;
+      // не чаще одного предложения на обсуждение — кроме фразы с названным днём и часом:
+      // #5191 п. 11: «созвон послезавтра 8 по киеву» после «завтра» в «Заметках» карточки не давал
+      const tz = m.authorTz ?? await this.plus.timezoneOf(m.tenantId, m.authorId);
+      if (!meetingPhrase(m.text, Date.now(), tz) && await this.repo.recentProposal(m.chatId, 6)) return;
     }
     await this.propose(m.tenantId, m.chatId, m.authorId, m.text, m.messageId, m.chatTitle, m.authorTz ?? null).catch((e) => {
       this.log.warn(`предложение встречи в чате ${m.chatId}: ${(e as Error).message}`);
@@ -92,12 +94,11 @@ export class ChatMeetingService implements OnModuleInit {
     // «8 по киеву»: час назван в чужом поясе — считаем в нём, подписываем оба времени
     const city = cityZone(text);
     const namedMs = day && at ? zonedToUtc(day.getFullYear(), day.getMonth() + 1, day.getDate(), at.hour, at.minute, city?.zone ?? tz) : null;
+    // #5191 п. 11: пояс, в котором назван час, — в слоте: карточка покажет оба времени каждому
     const named = namedMs && namedMs > now
-      ? { startsAt: new Date(namedMs).toISOString(), endsAt: new Date(namedMs + minutes * 60_000).toISOString(), reasons: ['время из сообщения'] }
+      ? { startsAt: new Date(namedMs).toISOString(), endsAt: new Date(namedMs + minutes * 60_000).toISOString(), reasons: ['время из сообщения'], ...(city ? { zone: city.zone } : {}) }
       : null;
-    const cityNote = named && city && city.zone !== tz
-      ? ` (${new Date(named.startsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: city.zone })} по ${city.name})`
-      : '';
+    const cityNote = named ? namedZoneNote(Date.parse(named.startsAt), tz, city?.zone) : '';
     if (solo && !named) throw AppException.validation('В чате один человек — встречаться не с кем. Назовите день и время, и я поставлю событие в календарь.');
     const people = solo ? [] : await this.plus.peopleFor(tenantId, authorId, members.map((x) => x.id), [], now - DAY, now + 12 * DAY);
     const res = solo
@@ -125,7 +126,7 @@ export class ChatMeetingService implements OnModuleInit {
     await this.repo.attachProposalMessage(id, String(msg.id));
     this.realtime.emitToUsers(tenantId, members.map((x) => x.id), 'chat.message', { chatId, message: { ...msg, proposal_id: id } });
     void chatTitle;
-    return this.view(tenantId, authorId, id);
+    return this.view(tenantId, authorId, id, tz);
   }
 
   private label(iso: string, tz: string): string {
@@ -138,11 +139,12 @@ export class ChatMeetingService implements OnModuleInit {
     return `${wd[0].toUpperCase()}${wd.slice(1)} ${t}`;
   }
 
-  async view(tenantId: string, userId: string, id: string) {
+  /** viewerTz — пояс компьютера смотрящего (X-Client-Tz); нет — пояс профиля (#5191 п. 11). */
+  async view(tenantId: string, userId: string, id: string, viewerTz: string | null = null) {
     const p = await this.repo.proposal(tenantId, id);
     if (!p) throw AppException.notFound('Предложение не найдено');
     if (!p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
-    const tz = await this.plus.timezoneOf(tenantId, userId);
+    const tz = viewerTz ?? await this.plus.timezoneOf(tenantId, userId);
     const names = await this.db.many<{ id: string; full_name: string }>(
       `SELECT id::text, full_name FROM users WHERE tenant_id = $1 AND id = ANY($2::bigint[])`, [tenantId, p.member_ids]);
     const ev = p.event_id ? await this.db.one<{ starts_at: Date; ends_at: Date; title: string }>(
@@ -154,7 +156,8 @@ export class ChatMeetingService implements OnModuleInit {
       isAuthor: String(p.author_id) === String(userId),
       members: names.map((n) => ({ id: n.id, name: n.full_name.split(' ')[0], voted: voted.has(n.id) })),
       slots: p.slots.map((s, i) => ({
-        index: i, startsAt: s.startsAt, endsAt: s.endsAt, label: this.label(s.startsAt, tz),
+        index: i, startsAt: s.startsAt, endsAt: s.endsAt,
+        label: `${this.label(s.startsAt, tz)}${namedZoneNote(Date.parse(s.startsAt), tz, (s as { zone?: string }).zone)}`,
         votes: (p.votes[String(i)] ?? []).length, mine: (p.votes[String(i)] ?? []).map(String).includes(String(userId)),
       })),
       event: ev && p.event_id ? {
@@ -170,7 +173,7 @@ export class ChatMeetingService implements OnModuleInit {
   }
 
   /** Голос за слот (повторный щелчок снимает). Ответили все — назначаем самый популярный. */
-  async vote(tenantId: string, userId: string, id: string, index: number) {
+  async vote(tenantId: string, userId: string, id: string, index: number, viewerTz: string | null = null) {
     const p = await this.repo.proposal(tenantId, id);
     if (!p || !p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
     if (p.status !== 'open') throw AppException.conflict('Встреча уже назначена');
@@ -187,11 +190,11 @@ export class ChatMeetingService implements OnModuleInit {
       return this.schedule(tenantId, String(p.author_id), id, best, true);
     }
     await this.broadcast({ ...p, votes });
-    return this.view(tenantId, userId, id);
+    return this.view(tenantId, userId, id, viewerTz);
   }
 
   /** «Назначить» — автор, или сами, когда проголосовали все. Встреча создаётся ровно один раз. */
-  async schedule(tenantId: string, userId: string, id: string, index: number, auto = false) {
+  async schedule(tenantId: string, userId: string, id: string, index: number, auto = false, viewerTz: string | null = null) {
     const p = await this.repo.proposal(tenantId, id);
     if (!p || !p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
     if (!auto && String(p.author_id) !== String(userId)) throw AppException.forbidden('Назначает тот, кто предложил встречу, — или когда проголосуют все');
@@ -237,7 +240,7 @@ export class ChatMeetingService implements OnModuleInit {
     await this.db.query(`UPDATE chat_messages SET proposal_id = $1 WHERE id = $2`, [id, msg.id]);
     this.realtime.emitToUsers(tenantId, p.member_ids.map(String), 'chat.message', { chatId: p.chat_id, message: { ...msg, proposal_id: id } });
     await this.broadcast(p);
-    return this.view(tenantId, userId, id);
+    return this.view(tenantId, userId, id, viewerTz);
   }
 
   /** «Не предлагать в этом чате». */

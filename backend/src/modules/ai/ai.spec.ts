@@ -23,6 +23,16 @@ describe('maskPII', () => {
     expect(r.masked).not.toContain('4276 1234 5678 9010');
   });
 
+  it('#5191: телефон — только с кодом страны или 11 цифр с 7/8; номера пунктов не трогаем', () => {
+    expect(maskPII('звони 8 (921) 983-53-11').masked).toBe('звони [PHONE]');
+    expect(maskPII('звони 89219835311').masked).toBe('звони [PHONE]');
+    expect(maskPII('звони +44 20 7946 0958').masked).toBe('звони [PHONE]');
+    const list = 'пункты 5 9 13 19 23 24 не работают';
+    expect(maskPII(list).masked).toBe(list);
+    expect(maskPII('пункты 1, 2, 3, 15, 16, 20, 21').masked).toBe('пункты 1, 2, 3, 15, 16, 20, 21');
+    expect(maskPII('счёт 40702810900000012345').masked).toContain('[NUMBER]');
+  });
+
   it('не трогает обычный текст и id задач', () => {
     const r = maskPII('задача #1420 готова, потратил 120 минут');
     expect(r.masked).toContain('#1420');

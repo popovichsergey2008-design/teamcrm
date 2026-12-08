@@ -1,6 +1,7 @@
 import {
   bothTimes, deliveryPlan, deliversTo, effectiveMode, enforceButtons, isUrgent, nextWorkStart, normalizeLoopKey,
   parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient,
+  dmReminderText, isStubRecipient, reasonLabel, waitsForAnswer,
 } from './agent-loops-rules';
 
 const WORK = { start: '10:00', end: '19:00', weekendDays: [0, 6] };
@@ -65,15 +66,14 @@ describe('agent-loops: «Да» принудительно', () => {
     ]);
     expect(out.map((b) => b.needs_confirm)).toEqual([true, true, true]);
   });
-  it('себе — без подтверждения, ответ в задачу — тоже, но не клиенту', () => {
+  it('себе — без подтверждения; send_message — всегда «Да» и пустой черновик (#5191 п. 7)', () => {
     const out = enforceButtons([
       { label: 'Поставить себе задачу', tool: 'create_task', params: { self: true }, needs_confirm: false },
       { label: 'Напомнить мне в 15:00', tool: 'create_reminder', params: { time: '15:00' }, needs_confirm: false },
       { label: 'Ответить «Да, поправьте»', tool: 'send_message', params: { to: 'задача #5028', text: 'Да, поправьте' }, needs_confirm: false },
     ]);
-    expect(out.map((b) => b.needs_confirm)).toEqual([false, false, false]);
-    const [client] = enforceButtons([{ label: 'Черновик ответа клиенту', tool: 'send_message', params: { to: 'задача #5028', text: 'ок клиенту' }, needs_confirm: false }]);
-    expect(client.needs_confirm).toBe(true);
+    expect(out.map((b) => b.needs_confirm)).toEqual([false, false, true]);
+    expect(out[2].params).toEqual({ to: 'задача #5028' });
   });
   it('смена срока или исполнителя в параметрах — подтверждение', () => {
     const [b] = enforceButtons([{ label: 'Перенести', tool: 'create_reminder', params: { deadline: '2026-12-10' }, needs_confirm: false }]);
@@ -145,5 +145,50 @@ describe('agent-loops: время и получатели', () => {
     expect(resolveRecipient('автор', people, sp)).toBe('3');
     expect(resolveRecipient('Постановщик', people, sp)).toBe('2');
     expect(resolveRecipient('Неизвестный', people, sp)).toBeNull();
+  });
+  it('#5191 п. 6: заглушки и «Постановщик» без задачи — не люди', () => {
+    const people = [{ id: '1', name: 'Борис Чест', role: 'owner' }];
+    const noTask = { authorId: null, ownerId: '1', creatorId: null, assigneeId: null };
+    for (const n of ['Команда', 'Участники встречи', 'Неизвестно', 'все', 'Сергей']) expect(resolveRecipient(n, people, noTask)).toBeNull();
+    expect(resolveRecipient('Постановщик', people, noTask)).toBeNull();
+    expect(isStubRecipient('Команда проекта')).toBe(true);
+    expect(isStubRecipient('Борис')).toBe(false);
+  });
+});
+
+describe('#5191: правки по проверке 07.12', () => {
+  const base = {
+    action: 'send', loop: 'обещание', loop_id: 'x/y', confidence: 0.9, recipients: [{ name: 'Борис', why: 'обещал' }], where: 'личка',
+    text: 'Вы обещали.', source: { type: 'сообщение', id: '1', author: 'Борис', date: '', quote: 'скину файл' }, buttons: [], remind_after_min: null, delay_until: null,
+  };
+  it('п. 5: массив из одного — принят, из нескольких — первый и multiple', () => {
+    const one = parseDetectorOutput('```json\n' + JSON.stringify([base]) + '\n```');
+    expect(one.ok).toBe(true);
+    expect(one.multiple).toBeUndefined();
+    const two = parseDetectorOutput(JSON.stringify([base, { ...base, action: 'none' }]));
+    expect(two.ok).toBe(true);
+    expect(two.value?.action).toBe('send');
+    expect(two.multiple).toBe(true);
+    expect(parseDetectorOutput('[]').ok).toBe(false);
+  });
+  it('п. 3: цитата с [PHONE] сверяется с тем же замаскированным текстом', () => {
+    const hay = ['позвони мне 8 (921) 983-53-11 до вечера'];
+    expect(quoteFound('позвони мне [PHONE] до вечера', hay)).toBe(true);
+    expect(quoteFound('пункты 5 9 13 19 23 24', ['не работают пункты 5 9 13 19 23 24'])).toBe(true);
+  });
+  it('п. 4: подпись причины', () => {
+    expect(reasonLabel('limit_day')).toBe('лимит сообщений в день');
+    expect(reasonLabel('rejected_by_check:quote')).toBe('отклонено проверкой кода: quote');
+    expect(reasonLabel(null)).toBeNull();
+  });
+  it('п. 8: вопрос или @-упоминание ждут час, обычная реплика — нет', () => {
+    expect(waitsForAnswer('Алина, есть файл?')).toBe(true);
+    expect(waitsForAnswer('@Алина глянь макет')).toBe(true);
+    expect(waitsForAnswer('почта ivan@mail.ru')).toBe(false);
+    expect(waitsForAnswer('сделаю к пятнице')).toBe(false);
+    expect(waitsForAnswer('тексты 441-450 https://docs.google.com/document/d/1?usp=sharing')).toBe(false);
+  });
+  it('п. 9: шаблон для личного чата — без пересказа', () => {
+    expect(dmReminderText('Глеба')).toBe('Вам вопрос в личном чате от Глеба, без ответа 1 час.');
   });
 });
