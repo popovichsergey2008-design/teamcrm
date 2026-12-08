@@ -8,6 +8,11 @@ import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
 import { clientId, goal, markFreshEmail } from '../lib/metrika';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
+import { EN_LEGAL, isRuBuild } from '../lib/region';
+
+/** #5190: за рубежом (my.qevo.app) без галочек — согласие строкой под кнопкой, как на образце. */
+const RU = isRuBuild();
+const enDoc = (path: string, text: string) => <a href={`${EN_LEGAL}/${path}/`} target="_blank" rel="noopener">{text}</a>;
 
 /** #5039: cookie сайта с кодом партнёра (qevo.one/?ref=КОД → qevo_partner, 90 дней). */
 function partnerCookie(): string {
@@ -37,7 +42,7 @@ export function LoginPage() {
   /** Поле-ловушка для ботов: скрыто от людей, бот заполняет его вместе со всеми. */
   const [website, setWebsite] = useState('');
   /** #4675: согласие с Политикой конфиденциальности — только для регистрации. */
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(!RU);
   const [error, setError] = useState(authNotice);
   const [busy, setBusy] = useState(false);
   /** #4949: адрес, на который ушло письмо подтверждения; пока не подтвердят — внутрь не пускаем. */
@@ -134,7 +139,9 @@ export function LoginPage() {
   return (
     <div className="center-screen">
       <form className="card auth-card" onSubmit={submit}>
-        {head(mode === 'login' ? 'Вход в систему' : 'Регистрация и создание пространства')}
+        {RU
+          ? head(mode === 'login' ? 'Вход в систему' : 'Регистрация и создание пространства')
+          : head(mode === 'login' ? 'Log in to your workspace' : 'Sign up and create your workspace')}
 
         {mode === 'register' && (
           <input
@@ -162,7 +169,15 @@ export function LoginPage() {
           )}
         </div>
 
-        {mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} />}
+        {/* #5190: «Забыли пароль?» за рубежом — ссылкой под паролем, справа */}
+        {!RU && mode === 'login' && (
+          <div style={{ textAlign: 'right', margin: '-4px 0 10px' }}>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ color: 'var(--accent)', padding: '0 2px' }}
+              onClick={() => { setMode('forgot'); setError(''); }}>Forgot password?</button>
+          </div>
+        )}
+
+        {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} />}
 
         <div className="error-text">{error}</div>
 
@@ -170,13 +185,21 @@ export function LoginPage() {
         {mode === 'register' && <p className="dim" style={{ fontSize: 13, margin: '0 0 8px' }}>14 дней бесплатно</p>}
 
         <button className="ui-btn ui-btn-primary ui-btn-md auth-submit" disabled={busy || (mode === 'register' && !agreed)} type="submit">
-          {busy ? '...' : mode === 'login' ? 'Войти' : 'Создать'}
+          {busy ? '...' : RU ? (mode === 'login' ? 'Войти' : 'Создать') : (mode === 'login' ? 'Log in' : 'Create account')}
         </button>
 
         {/* Кнопки провайдеров появятся, только когда на сервере будут ключи. */}
-        <SocialButtons acceptPrivacy={agreed} onAcceptPrivacy={setAgreed} />
+        <SocialButtons acceptPrivacy={agreed} onAcceptPrivacy={RU ? setAgreed : undefined} />
 
-        {mode === 'login' && (
+        {!RU && mode === 'register' && (
+          <p className="dim" style={{ fontSize: 13, lineHeight: 1.45, margin: '10px 0 0' }}>
+            By creating an account, you agree to the {enDoc('terms', 'Terms of Service')},{' '}
+            {enDoc('subscription-agreement', 'Subscription Agreement')} and {enDoc('license', 'License Agreement')} and confirm
+            you have read the {enDoc('privacy', 'Privacy Policy')}. You must be 18 or older.
+          </p>
+        )}
+
+        {RU && mode === 'login' && (
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle" onClick={() => { setMode('forgot'); setError(''); }}>
             Забыли пароль?
           </button>
@@ -190,7 +213,9 @@ export function LoginPage() {
             setError('');
           }}
         >
-          {mode === 'login' ? 'Создать новое пространство' : 'У меня уже есть аккаунт'}
+          {RU
+            ? (mode === 'login' ? 'Создать новое пространство' : 'У меня уже есть аккаунт')
+            : (mode === 'login' ? 'Create an account' : 'I already have an account')}
         </button>
 
         {/* #5039, п. 1-a: под «У меня уже есть аккаунт» — необязательный промокод партнёра */}
@@ -206,6 +231,12 @@ export function LoginPage() {
             <span className="dim" style={{ fontSize: 12 }}>Скидка 5 % на подписку в течение 12 месяцев с первой оплаты.</span>
           </div>
         ))}
+
+        {!RU && mode === 'login' && (
+          <p className="dim" style={{ fontSize: 13, textAlign: 'center', margin: '14px 0 0' }}>
+            {enDoc('terms', 'Terms of Service')} · {enDoc('privacy', 'Privacy Policy')}
+          </p>
+        )}
       </form>
       <ConsentBanner />
     </div>
