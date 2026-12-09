@@ -16,6 +16,8 @@ async function download(kind: string, q: Record<string, string> = {}) {
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+interface Source { source: string; campaign: string | null; go: string | null; signups: number; teams: number; paid: number }
+
 /** Неделя назад и сегодня — для отчёта по регистрациям по умолчанию. */
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const weekAgo = () => { const d = new Date(); d.setDate(d.getDate() - 7); return iso(d); };
@@ -36,6 +38,16 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     pc<Partner[]>('GET', '/pc/owner/partners').then(setRows).catch((e) => setErr(e instanceof PcError ? e.message : 'Не загрузилось'));
   }, []);
+
+  // #5175: регистрации по источникам — за тот же период, что и выгрузки
+  const [sources, setSources] = useState<Source[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    pc<Source[]>('GET', `/pc/owner/signup-sources?from=${from}&to=${to}`)
+      .then((r) => { if (live) setSources(r); })
+      .catch((e) => { if (live) setErr(e instanceof PcError ? e.message : 'Не загрузилось'); });
+    return () => { live = false; };
+  }, [from, to]);
 
   const add = async (e: FormEvent) => {
     e.preventDefault(); setErr('');
@@ -82,13 +94,25 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
         </form>
       )}
 
-      <h3>Выгрузки</h3>
+      <h3>Регистрации и выгрузки</h3>
       <div className="pc-row" style={{ flexWrap: "wrap" }}>
         <label>с <input className="pc-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>по <input className="pc-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
       </div>
+      {!sources ? <p className="dim">Загрузка…</p> : (
+        <div className="pc-table-wrap"><table className="pc-table">
+          <thead><tr><th>utm_source</th><th>utm_campaign</th><th>qv_go</th><th>Регистраций</th><th>Назвали пространство</th><th>Оплатили</th></tr></thead>
+          <tbody>
+            {sources.map((s) => (
+              <tr key={`${s.source}|${s.campaign}|${s.go}`}><td>{s.source}</td><td>{s.campaign ?? '—'}</td><td>{s.go ?? '—'}</td><td>{s.signups}</td><td>{s.teams}</td><td>{s.paid}</td></tr>
+            ))}
+            {!sources.length && <tr><td colSpan={6} className="dim">За период регистраций нет.</td></tr>}
+          </tbody>
+        </table></div>
+      )}
       <div className="pc-row" style={{ flexWrap: "wrap" }}>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('signups', { from, to })}>Регистрации за период (CSV)</button>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('sources', { from, to })}>По источникам (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partner-payments', { from, to })}>Оплаты клиентов партнёров (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partners')}>Итоги по партнёрам (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('offline-conversions', { days: '1' })}>Офлайн-конверсии Метрики за сутки (CSV)</button>

@@ -60,8 +60,8 @@ export class AccountService {
   }
 
   /**
-   * #4863: ссылка «Пригласить команду» для сайта — qevo.one/?ref=<код>. Сайт кладёт код
-   * в регистрацию, и мы знаем, какое пространство позвало новую команду. Код один на
+   * #4863: ссылка «Знакомой команде» — qevo.one/?invite=<код> (#5175: ?ref= только у партнёров;
+   * старые ссылки ?ref=<код команды> работают). Код доходит до регистрации, и мы знаем, какое пространство позвало новую команду. Код один на
    * пространство, выдаётся при первом запросе; без похожих букв (0/O, 1/I).
    */
   async referralLink(tenantId: string) {
@@ -76,7 +76,7 @@ export class AccountService {
     }
     if (!code) throw AppException.conflict('Не удалось выдать ссылку — попробуйте ещё раз');
     const joined = await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM signup_attribution WHERE referrer_tenant_id = $1`, [tenantId]);
-    return { code, url: `https://qevo.one/?ref=${code}`, joined: joined?.n ?? 0 };
+    return { code, url: `https://qevo.one/?invite=${code}`, joined: joined?.n ?? 0 };
   }
 
   async getMe(tenantId: string, userId: string, actorId?: string) {

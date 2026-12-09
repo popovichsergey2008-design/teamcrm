@@ -7,6 +7,8 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/http/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/http/response.interceptor';
 import { DbService } from '../src/database/db.service';
+import { PartnersService } from '../src/modules/partners/partners.service';
+import { PcStatsService } from '../src/modules/pconsole/pc-stats.service';
 
 /** #4779: регистрация с сайта — первый шаг без имени и пространства, UTM, задача из демо, ошибки по-русски. */
 describe('#4779 регистрация с сайта (e2e)', () => {
@@ -46,6 +48,27 @@ describe('#4779 регистрация с сайта (e2e)', () => {
     const board = (await http.get(`/api/projects/${r.projectId}/board`).set(H(tok)).expect(200)).body.data;
     const titles = board.columns.flatMap((c: any) => c.tasks.map((x: any) => x.title));
     expect(titles).toContain('Подготовить КП для клиента до пятницы');
+  });
+
+  it('#5175: yclid, qv_go и первое касание — в карточке компании, отчёте по источникам и выгрузке', async () => {
+    const campaign = `c${uniq()}`;
+    const reg = (await http.post('/api/auth/register').send({
+      acceptPrivacy: true, email: `u_${uniq()}@t.test`, password: 'Test-pass-2026',
+      utm: { utm_source: 'yandex', utm_medium: 'cpc', utm_campaign: campaign, yclid: '777', qv_go: 'tg-01', ft_utm_source: 'dzen', ft_qv_go: 'dz-1' },
+    }).expect(201)).body.data;
+    const id = String(reg.organizations[0].tenantId);
+    const card = (await app.get(PcStatsService, { strict: false }).tenants()).find((t) => t.id === id);
+    expect(card?.signup).toMatchObject({
+      signup_utm_source: 'yandex', signup_utm_campaign: campaign, signup_yclid: '777', signup_qv_go: 'tg-01',
+      signup_utm_content: null, first_touch: { utm_source: 'dzen', qv_go: 'dz-1' }, invited_by: null,
+    });
+    const partners = app.get(PartnersService, { strict: false });
+    expect((await partners.sources()).find((r) => r.campaign === campaign)).toEqual({ source: 'yandex', campaign, go: 'tg-01', signups: 1, teams: 0, paid: 0 });
+    expect(await partners.sourcesCsv()).toContain(`yandex;${campaign};tg-01;1;0;0`);
+    expect(await partners.signupsCsv()).toContain('777;tg-01;dzen;;dz-1;');
+    // компания с отметкой «тестовая» в отчёт по источникам не попадает
+    await db.query(`UPDATE tenants SET is_test = true WHERE id = $1`, [id]);
+    expect((await partners.sources()).some((r) => r.campaign === campaign)).toBe(false);
   });
 
   it('пробный период: лимиты видны; 21-я задача голосом — отказ, текстом можно (п. 4)', async () => {

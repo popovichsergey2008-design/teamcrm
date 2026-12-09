@@ -127,6 +127,9 @@ export class PartnersService {
       `SELECT a.account_id::text AS id, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_medium AS med, a.signup_utm_campaign AS camp,
               a.signup_utm_content AS cont, a.signup_utm_term AS term, a.signup_referrer_host AS host,
+              a.signup_yclid AS yclid, a.signup_qv_go AS go, a.signup_first_touch->>'utm_source' AS ft_src,
+              a.signup_first_touch->>'utm_campaign' AS ft_camp, a.signup_first_touch->>'qv_go' AS ft_go,
+              CASE WHEN t.is_test THEN 'да' ELSE '' END AS test,
               COALESCE(a.partner_code, t.signup_ref) AS partner,
               CASE WHEN t.id IS NOT NULL AND t.name <> 'Моё пространство' THEN 'да' ELSE 'нет' END AS team,
               (SELECT count(*)::text FROM invites i WHERE i.tenant_id = a.tenant_id) AS invites,
@@ -136,8 +139,34 @@ export class PartnersService {
         WHERE ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
         ORDER BY a.signup_at`, [from || null, to || null]);
     return toCsv([
-      ['ID', 'Дата регистрации', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'Домен источника', 'Код партнёра', 'Пространство создано', 'Приглашений отправлено', 'Первая задача'],
-      ...rows.map((r) => [r.id, r.at, r.src, r.med, r.camp, r.cont, r.term, r.host, r.partner, r.team, r.invites, r.first_task]),
+      ['ID', 'Дата регистрации', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'Домен источника', 'Код партнёра', 'Пространство создано', 'Приглашений отправлено', 'Первая задача',
+        'yclid', 'qv_go', 'Первое касание: utm_source', 'Первое касание: utm_campaign', 'Первое касание: qv_go', 'Тестовая'],
+      ...rows.map((r) => [r.id, r.at, r.src, r.med, r.camp, r.cont, r.term, r.host, r.partner, r.team, r.invites, r.first_task,
+        r.yclid, r.go, r.ft_src, r.ft_camp, r.ft_go, r.test]),
+    ]);
+  }
+
+  /**
+   * #5175 (ТЗ v2, п. 1c-3): регистрации за период по источнику, кампании и короткой ссылке —
+   * по последнему касанию. Компании с отметкой «тестовая» и площадка QEVO не считаются.
+   */
+  sources(from?: string, to?: string) {
+    return this.db.many<{ source: string; campaign: string | null; go: string | null; signups: number; teams: number; paid: number }>(
+      `SELECT a.signup_utm_source AS source, a.signup_utm_campaign AS campaign, a.signup_qv_go AS go,
+              count(*)::int AS signups,
+              (count(*) FILTER (WHERE t.name <> 'Моё пространство'))::int AS teams,
+              (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM billing_payments p WHERE p.tenant_id = t.id AND p.status = 'succeeded' AND NOT p.is_test)))::int AS paid
+         FROM signup_attribution a JOIN tenants t ON t.id = a.tenant_id
+        WHERE NOT t.is_test AND NOT t.is_platform
+          AND ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
+        GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1, 2, 3`, [from || null, to || null]);
+  }
+
+  async sourcesCsv(from?: string, to?: string): Promise<string> {
+    const rows = await this.sources(from, to);
+    return toCsv([
+      ['utm_source', 'utm_campaign', 'qv_go', 'Регистраций', 'Пространство названо', 'Оплатили'],
+      ...rows.map((r) => [r.source, r.campaign, r.go, r.signups, r.teams, r.paid]),
     ]);
   }
 

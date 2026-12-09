@@ -5,7 +5,13 @@
  * регистрации: метки уходят с ней на сервер, задача создаётся после знакомства.
  */
 const KEY = 'qevo.signup';
-type Intent = { utm?: Record<string, string>; task?: string; ref?: string; code?: string; at: number };
+type Intent = { utm?: Record<string, string>; task?: string; ref?: string; code?: string; invite?: string; at: number };
+
+/**
+ * #5175: `?invite=` — два разных значения. Короткое — код знакомой команды (qevo.one/?invite=KGZZHFB),
+ * длинное — одноразовый токен приглашения в пространство.
+ */
+export const isTeamCode = (v: string | null | undefined): v is string => /^[A-Za-z0-9]{5,16}$/.test(v ?? '');
 
 function read(): Intent | null {
   try {
@@ -20,7 +26,7 @@ export const signupMode: 'register' | 'login' | null = (() => {
   if (typeof window === 'undefined') return null;
   const path = window.location.pathname.replace(/\/+$/, '');
   const q = new URLSearchParams(window.location.search);
-  if (path === '/register' || path === '/signup' || q.get('signup') === '1') return 'register';
+  if (path === '/register' || path === '/signup' || q.get('signup') === '1' || (path === '' && isTeamCode(q.get('invite')))) return 'register';
   if (path === '/login' || path === '/signin') return 'login';
   return null;
 })();
@@ -28,8 +34,9 @@ export const signupMode: 'register' | 'login' | null = (() => {
 (() => {
   if (typeof window === 'undefined') return;
   const q = new URLSearchParams(window.location.search);
+  // последнее касание — как есть, первое сайт передаёт с приставкой ft_ (#5175)
   const utm: Record<string, string> = {};
-  q.forEach((v, k) => { if (/^utm_[a-z_]{1,20}$/.test(k) && v.trim()) utm[k] = v.trim().slice(0, 200); });
+  q.forEach((v, k) => { if (/^(ft_)?(utm_[a-z_]{1,20}|yclid|qv_go)$/.test(k) && v.trim()) utm[k] = v.trim().slice(0, 200); });
   const task = (q.get('task') ?? q.get('demo_task') ?? '').trim().slice(0, 500);
   /*
     #4804: домен, откуда пришли. Сайт передаёт его в ?qevo_ref= (сам он видит
@@ -43,18 +50,25 @@ export const signupMode: 'register' | 'login' | null = (() => {
       if (h && !/(^|\.)qevo\.one$/.test(h)) ref = h;
     } catch { /* без источника */ }
   }
-  // #4863: код «Пригласить команду» — сайт добавляет ?ref=<код> к ссылкам на регистрацию
+  // ?ref= — код партнёра (и код команды в старых ссылках), ?invite= — код знакомой команды
   const rawCode = (q.get('ref') ?? '').trim();
   const code = /^[A-Za-z0-9_-]{3,40}$/.test(rawCode) ? rawCode : '';
-  if (!Object.keys(utm).length && !task && !ref && !code) return;
+  const rawInvite = q.get('invite');
+  const invite = isTeamCode(rawInvite) ? rawInvite : '';
+  if (!Object.keys(utm).length && !task && !ref && !code && !invite) return;
   const prev = read();
-  const next: Intent = { utm: Object.keys(utm).length ? utm : prev?.utm, task: task || prev?.task, ref: ref || prev?.ref, code: code || prev?.code, at: Date.now() };
+  const next: Intent = { utm: Object.keys(utm).length ? utm : prev?.utm, task: task || prev?.task, ref: ref || prev?.ref, code: code || prev?.code, invite: invite || prev?.invite, at: Date.now() };
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* без хранилища — без меток */ }
 })();
 
 export function signupUtm(): Record<string, string> | undefined { return read()?.utm; }
 export function signupReferrer(): string | undefined { return read()?.ref; }
 export function signupReferralCode(): string | undefined { return read()?.code; }
+/** Кто позвал: ?invite= адреса → cookie сайта qevo_invite → старая ссылка ?ref=<код команды>. */
+export function signupInviteCode(): string | undefined {
+  const cookie = document.cookie.match(/(?:^|;\s*)qevo_invite=([A-Za-z0-9]{5,16})(?:;|$)/)?.[1];
+  return read()?.invite ?? cookie ?? read()?.code;
+}
 export function signupTask(): string | null { return read()?.task ?? null; }
 export function clearSignupTask(): void {
   const v = read();

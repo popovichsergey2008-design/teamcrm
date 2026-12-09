@@ -31,6 +31,7 @@ import { isConsoleHost, mainSiteHref, navigate, parsePath, Section, useRoute } f
 import { pageTitleFor, TITLE_HINTS_EVENT } from './lib/page-title';
 import { setPageTitle } from './lib/tab-alert';
 import { lastProject } from './lib/last-project';
+import { isTeamCode } from './lib/signup-intent';
 import { dropCache } from './lib/cache';
 import { notificationPermission, showToast, START_CALL_EVENT, StartCallRequest } from './lib/notifications';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -287,6 +288,16 @@ export function App() {
     taskId: route.taskId,
   });
 
+  /**
+   * #5204: задачу открыли из «Общих задач» — закрыв её, возвращаемся туда же, к своим фильтрам.
+   * `seen` — доска действительно показала карточку: пока она собирается, «задача не открыта»
+   * ещё не значит «закрыли». Ушли с карточки в другое место — возвращать уже некуда.
+   */
+  const taskBack = useRef<{ path: string; seen: boolean } | null>(null);
+  useEffect(() => {
+    if (route.section !== 'projects' || !route.taskId) taskBack.current = null;
+  }, [route.section, route.taskId]);
+
   // созвон: id комнаты, в которой мы сейчас, и список идущих в организации
   const [callId, setCallId] = useState<string | null>(null);
   const [callInvite, setCallInvite] = useState<string[]>([]);
@@ -482,7 +493,7 @@ export function App() {
     : null;
   const guestMeetToken = meetPathId && meetPathId.length > 20 ? meetPathId : null;
   const meetingPublicId = meetPathId && !guestMeetToken ? meetPathId : null;
-  const inviteToken = params.get('invite');
+  const inviteToken = isTeamCode(params.get('invite')) ? null : params.get('invite');
   const joinToken = params.get('join');
   const resetToken = params.get('reset');
   const verifyToken = params.get('verify');
@@ -925,6 +936,13 @@ export function App() {
                 // На «/projects» открыт СПИСОК проектов — доска, живущая под ним в
                 // фоне, не вправе подменять адрес своим последним проектом.
                 if (!now.projectId) return;
+                const back = taskBack.current;
+                if (back && taskId) back.seen = true;
+                if (back?.seen && !taskId && now.taskId && String(projectId) === now.projectId) {
+                  taskBack.current = null;
+                  navigate(back.path, { replace: true });
+                  return;
+                }
                 navigate(
                   { section: 'projects', projectId: projectId ?? undefined, taskId: taskId ?? undefined },
                   { replace: true },
@@ -980,7 +998,10 @@ export function App() {
               onVoiceTask={() => setNl({ voice: true })}
               scope={toScope(route.view === 'batch' || route.view === 'created' ? undefined : route.view)}
               onScope={(scope) => navigate({ section: 'tasks', view: scope === MY_SCOPE ? undefined : scope })}
-              onOpenTask={(projectId, taskId) => navigate({ section: 'projects', projectId, taskId })}
+              onOpenTask={(projectId, taskId) => {
+                taskBack.current = { path: window.location.pathname, seen: false };
+                navigate({ section: 'projects', projectId, taskId });
+              }}
             />
           </Pane>
         )}

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { Fragment, FormEvent, useCallback, useEffect, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { fmtDate, fmtNum, Me, pc, PcError } from './api';
 
@@ -27,7 +27,10 @@ interface Overview {
 interface Tenant {
   id: string; name: string; created_at: string; is_test: boolean; is_platform: boolean; people: number;
   last_active: string | null; plan_code: string | null; sub_status: string | null; complimentary: boolean | null;
+  partner_code: string | null; signup: Signup | null;
 }
+/** #5175: источник регистрации — последнее касание полями signup_*, первое — объектом. */
+type Signup = Record<string, string | null> & { first_touch: Record<string, string> | null } ;
 interface Staff {
   id: string; email: string; full_name: string; status: string; roles: string[]; requested_role: string | null;
   mfa: boolean; created_at: string; approved_at: string | null; last_login_at: string | null;
@@ -286,9 +289,31 @@ function Bars({ points }: { points: { bucket: string; users: number; companies: 
 // ── Компании ──
 const SUB_LABEL: Record<string, string> = { TRIAL: 'пробный', ACTIVE: 'оплачен', GRACE: 'льготные дни', READ_ONLY: 'только чтение', PAST_DUE: 'просрочен' };
 
+const SIGNUP_FIELDS = ['signup_utm_source', 'signup_utm_medium', 'signup_utm_campaign', 'signup_utm_content', 'signup_utm_term', 'signup_yclid', 'signup_qv_go', 'signup_referrer_host'];
+
+/** #5175, #5189: откуда пришла компания — поля так, как они названы в ТЗ и выгрузке. */
+function SignupSource({ t }: { t: Tenant }) {
+  if (!t.signup) return <p className="dim">Источник не записан: компания создана до учёта меток или не через форму регистрации.</p>;
+  const s = t.signup;
+  const rows: [string, string][] = [
+    ...SIGNUP_FIELDS.map((k): [string, string] => [k, s[k] || 'пусто']),
+    ['signup_ref (код партнёра)', t.partner_code || 'пусто'],
+    ['signup_at', s.signup_at ? new Date(s.signup_at).toLocaleString('ru-RU') : 'пусто'],
+    ['Первое касание', s.first_touch ? Object.entries(s.first_touch).map(([k, v]) => `${k}=${v}`).join(' · ') : 'пусто'],
+    ['Позвала команда', s.invited_by ? `#${s.invited_by}` : 'нет'],
+  ];
+  return (
+    <div>
+      <b>Источник регистрации</b>
+      <table className="pc-table"><tbody>{rows.map(([k, v]) => <tr key={k}><td><code>{k}</code></td><td className={v === 'пусто' ? 'dim' : ''}>{v}</td></tr>)}</tbody></table>
+    </div>
+  );
+}
+
 function TenantsTab({ canManage }: { canManage: boolean }) {
   const { data, err, reload } = useLoad(() => pc<Tenant[]>('GET', '/pc/owner/tenants'), []);
   const [showTest, setShowTest] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const toggle = async (t: Tenant) => {
     try { await pc('POST', `/pc/owner/tenants/${t.id}/test`, { isTest: !t.is_test }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
   };
@@ -304,16 +329,17 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
         <table className="pc-table">
           <thead><tr><th>Компания</th><th>Создана</th><th>Людей</th><th>Были в сети</th><th>Подписка</th><th>Тестовая</th></tr></thead>
           <tbody>
-            {rows.map((t) => (
-              <tr key={t.id} className={t.is_test ? 'dim' : ''}>
-                <td>{t.name}{t.is_platform && <span className="pc-tag">площадка QEVO</span>} <span className="dim">#{t.id}</span></td>
+            {rows.map((t) => (<Fragment key={t.id}>
+              <tr className={t.is_test ? 'dim' : ''}>
+                <td><button type="button" className="pc-btn pc-btn-ghost" aria-expanded={openId === t.id} onClick={() => setOpenId(openId === t.id ? null : t.id)} title="Источник регистрации">{t.name}</button>{t.is_platform && <span className="pc-tag">площадка QEVO</span>} <span className="dim">#{t.id}</span></td>
                 <td>{fmtDate(t.created_at)}</td>
                 <td>{t.people}</td>
                 <td>{fmtDate(t.last_active)}</td>
                 <td>{t.complimentary ? 'бесплатно' : t.sub_status ? `${SUB_LABEL[t.sub_status] ?? t.sub_status}${t.plan_code ? ` · ${t.plan_code}` : ''}` : 'пробный (по дате)'}</td>
                 <td>{!t.is_platform && <input type="checkbox" checked={t.is_test} disabled={!canManage} onChange={() => void toggle(t)} aria-label={`Тестовая: ${t.name}`} />}</td>
               </tr>
-            ))}
+              {openId === t.id && <tr><td colSpan={6}><SignupSource t={t} /></td></tr>}
+            </Fragment>))}
           </tbody>
         </table>
       </div>

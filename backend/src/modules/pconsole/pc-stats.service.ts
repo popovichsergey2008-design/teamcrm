@@ -272,12 +272,23 @@ export class PcStatsService {
     return this.db.many<{
       id: string; name: string; created_at: Date; is_test: boolean; is_platform: boolean; people: number;
       last_active: Date | null; plan_code: string | null; sub_status: string | null; complimentary: boolean | null;
+      partner_code: string | null; signup: Record<string, unknown> | null;
     }>(
       `SELECT t.id::text, t.name, t.created_at, t.is_test, t.is_platform,
               (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.is_active)::int AS people,
               (SELECT max(u.last_seen_at) FROM users u WHERE u.tenant_id=t.id) AS last_active,
-              s.plan_code, s.status AS sub_status, s.complimentary
+              s.plan_code, s.status AS sub_status, s.complimentary,
+              t.signup_ref AS partner_code, src.signup
          FROM tenants t LEFT JOIN tenant_subscriptions s ON s.tenant_id=t.id
+         -- #5175: источник регистрации — метки последнего и первого касания; без IP, почты и cookie
+         LEFT JOIN LATERAL (
+           SELECT jsonb_build_object(
+                    'signup_utm_source', a.signup_utm_source, 'signup_utm_medium', a.signup_utm_medium,
+                    'signup_utm_campaign', a.signup_utm_campaign, 'signup_utm_content', a.signup_utm_content,
+                    'signup_utm_term', a.signup_utm_term, 'signup_yclid', a.signup_yclid, 'signup_qv_go', a.signup_qv_go,
+                    'signup_referrer_host', a.signup_referrer_host, 'signup_at', a.signup_at,
+                    'first_touch', a.signup_first_touch, 'invited_by', a.referrer_tenant_id::text) AS signup
+             FROM signup_attribution a WHERE a.tenant_id = t.id ORDER BY a.signup_at LIMIT 1) src ON true
         ORDER BY t.is_test, t.created_at DESC`);
   }
 

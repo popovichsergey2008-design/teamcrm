@@ -170,9 +170,12 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
 
   const request = useMemo(() => ({ ...filters, q: debouncedQ }), [filters, debouncedQ]);
 
+  // #5204: вернулись из задачи к тому же отбору — список обновляется на месте, без скелета и прыжка наверх
+  const shownFor = useRef<typeof request | null>(null);
   useEffect(() => {
     if (!active) return;
-    void load(request);
+    void load(request, shownFor.current === request);
+    shownFor.current = request;
     // задачи меняют другие и сам человек в карточке — реестр обновляется на лету (#1531)
     const refresh = () => { if (!document.hidden) void load(request, true); };
     window.addEventListener('teamcrm:tasks-changed', refresh);

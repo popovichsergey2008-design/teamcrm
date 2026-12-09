@@ -1,4 +1,4 @@
-import { Candidate, deadlineScore, pickTop3, scoreCandidate } from './rule-of-3';
+import { Candidate, deadlineScore, isTestProject, pickTop3, scoreCandidate } from './rule-of-3';
 
 const TZ = 'Europe/Moscow';
 // 7 октября, 10:00 по Москве
@@ -116,5 +116,21 @@ describe('выбор тройки', () => {
   it('три задачи по 5 часов не влезают в 4 свободных часа', () => {
     const big = [1, 2, 3].map(() => score(task({ deadlineAt: msk('2026-10-07T18:00:00'), estimateHours: 5 })));
     expect(pickTop3(big, { freeHours: 4 })).toHaveLength(1);
+  });
+});
+
+describe('#5198: тестовый проект', () => {
+  it('узнаём по первому слову, «Тестирование» — обычная работа', () => {
+    expect(isTestProject('ТЕСТ спринты')).toBe(true);
+    expect(isTestProject('Test')).toBe(true);
+    expect(isTestProject('Тестирование сайта')).toBe(false);
+    expect(isTestProject(null)).toBe(false);
+  });
+
+  it('просроченные задачи теста из спринта не вытесняют настоящие', () => {
+    const late = msk('2026-10-04T12:00:00');
+    const tests = [1, 2, 3].map(() => score(task({ projectName: 'ТЕСТ спринты', deadlineAt: late, inSprint: true, priority: 'urgent' })));
+    const real = [late, msk('2026-10-07T18:00:00'), msk('2026-10-10T12:00:00')].map((deadlineAt) => score(task({ deadlineAt })));
+    expect(pickTop3([...tests, ...real]).map((c) => c.key).sort()).toEqual(real.map((c) => c.key).sort());
   });
 });

@@ -24,7 +24,7 @@ export function ConsentBanner() {
   return (
     <div role="dialog" aria-label="Cookie" style={BOX}>
       <span style={{ flex: '1 1 240px' }}>
-        Cookie помогают работе сайта. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Подробнее</a>. Принять — согласие на Метрику.
+        Cookie помогают работе сайта. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Подробнее</a>. Принять — <a href="https://qevo.one/legal/metrics/" target="_blank" rel="noopener noreferrer">согласие на Метрику и пиксель VK</a>.
       </span>
       <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => pick('all')}>Принять</button>
       <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => pick('necessary')}>Только необходимые</button>

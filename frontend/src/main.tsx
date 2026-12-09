@@ -10,6 +10,7 @@ import { AuthProvider } from './state/auth';
 import { initTheme } from './lib/theme';
 import { initFontScale } from './lib/font-scale';
 import { initRouter } from './lib/router';
+import { startMetrika } from './lib/metrika';
 import { unlockAudio } from './lib/sound';
 import { preloadFeedback } from './lib/feedback';
 import { platform, platformKind, setPlatformBridge } from './platform';
@@ -27,6 +28,7 @@ const ClientChatApp = lazy(() => import('./client-chat/ClientChatApp'));
 
 initTheme(); // до первой отрисовки: иначе тёмная тема мигнёт светлым
 initFontScale(); // тоже до отрисовки: увеличенный шрифт не должен моргать обычным
+startMetrika(); // с согласия и до первой смены адреса: визит с сайта продолжается здесь (#5175)
 initRouter(); // адрес должен быть разобран до первого рендера, иначе экран мигнёт разделом по умолчанию
 unlockAudio(); // браузер не даст звучать до первого касания страницы — готовимся заранее
 preloadFeedback(); // звуки и движения действий (ТЗ-23) — на первом касании, не в стартовой сборке

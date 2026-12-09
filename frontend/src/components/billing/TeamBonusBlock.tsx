@@ -31,7 +31,7 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
   onCopyLink?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
-  // #4863: ссылка для знакомой команды через сайт — qevo.one/?ref=<код>, код уходит в регистрацию
+  // #4863: ссылка для знакомой команды через сайт — qevo.one/?invite=<код> (?ref= — только у партнёров, #5175)
   const [ref, setRef] = useState<{ url: string; joined: number } | null>(null);
   useEffect(() => {
     if (view !== 'billing') return;

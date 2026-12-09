@@ -128,13 +128,18 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return many;
 }
 
+/** #5198: проект, названный «ТЕСТ …» / «Test …», — проверка самой системы, а не работа. «Тестирование сайта» — работа. */
+export const isTestProject = (name: string | null | undefined): boolean => /^\s*(тест|test)(?![а-яёa-z])/i.test(name ?? '');
+
 export function scoreCandidate(c: Candidate, now: Date, tz: string): Scored {
   const d = deadlineScore(c.deadlineAt, now, tz);
   const u = unlockScore(c.waiting);
   const m = Math.max(0, Math.min(100, c.meeting));
   const b = baseScore(c.priority);
   // Заблокированное сделать нельзя — пусть срок его и не тянет в главные (п. 19).
-  const penalty = c.isBlocked ? 50 : 0;
+  // #5198: задачи тестового проекта — после любых настоящих; закреплённое самим человеком не трогаем.
+  const test = !c.pinned && isTestProject(c.projectName);
+  const penalty = (c.isBlocked ? 50 : 0) + (test ? 60 : 0);
   // #5079: задачи текущего спринта — первыми в плане дня (заметная, но не абсолютная прибавка)
   const sprint = c.inSprint && c.kind === 'task' ? 25 : 0;
   const raw = 0.35 * d.score + 0.30 * u + 0.25 * m + 0.10 * b + sprint - penalty;
@@ -152,6 +157,7 @@ export function scoreCandidate(c: Candidate, now: Date, tz: string): Scored {
   if (c.priority === 'urgent') reasons.push('приоритет — срочно');
   else if (c.priority === 'high') reasons.push('приоритет — высокий');
   if (c.isBlocked) reasons.push('отмечена заблокированной — поэтому ниже');
+  if (test) reasons.push('тестовый проект — поэтому ниже');
 
   // Достойное место в тройке — то, что само говорит «сегодня» (п. 14: не добиваем
   // экран до трёх искусственно): срок до трёх дней, срочность, ждут люди, созвон, закрепление.

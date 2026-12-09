@@ -133,7 +133,7 @@ export class AuthService {
         [tenant.id, dto.email, passwordHash, fullName, account.id, JSON.stringify(prefs)],
       );
       // #4804: источник первой регистрации — для недельного отчёта по площадкам
-      await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(utm, dto.referrerHost, dto.referralCode)));
+      await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(dto.utm, dto.referrerHost, dto.referralCode)));
       /*
         #5039: код партнёра — один раз, у первого пространства (следующие пространства и
         повторный вход его не трогают): даёт скидку 5 % на 12 месяцев с первой оплаты.

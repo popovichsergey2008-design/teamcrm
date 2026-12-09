@@ -5,21 +5,32 @@
  * аналитику: cookie qevo_consent=all на домене .qevo.one (её ставит баннер сайта или наш
  * баннер на экране входа). При qevo_consent=necessary счётчик не загружается вовсе.
  *
- * Цели — ровно registration_complete, team_created, invite_sent, first_task, без имён,
+ * #5175: счётчик общий с сайтом и с той же cookie _ym_uid на .qevo.one (cookieDomain не
+ * задаём, referer не подменяем), поднимается при загрузке приложения — визит с сайта
+ * продолжается здесь, а не начинается заново. Просмотр уходит при каждой смене адреса.
+ * Внутри приложения — чужая переписка и задачи, поэтому запись экрана, карта кликов и
+ * внешние ссылки выключены, а в адресе нет ни токенов, ни поисковых запросов, ни заголовка
+ * страницы (в нём бывает название задачи).
+ *
+ * Цели — registration_complete, team_created, team_3plus, invite_sent, first_task, без имён,
  * почты и телефонов в параметрах. Цели воронки шлём только для пространства, которое
  * зарегистрировали в этом браузере (`fresh`): иначе старые компании «создавали бы первую
  * задачу» каждый раз в новом браузере.
  */
 export const METRIKA_ID = 113818325;
 const CONSENT = 'qevo_consent';
+/** Согласие новой редакции — «Метрика и пиксель VK»; без него пиксель не грузим. */
+const CONSENT_V = 'qevo_consent_v';
+/** Пиксель VK Рекламы (#5080) и его событие. */
+const VK_PIXEL = '3826972';
 const FRESH = 'qevo.metrika.fresh';
 const SENT = 'qevo.metrika.sent';
 
 type Ym = ((id: number, method: string, ...args: unknown[]) => void) & { a?: unknown[]; l?: number };
-declare global { interface Window { ym?: Ym } }
+declare global { interface Window { ym?: Ym; _tmr?: Record<string, unknown>[] } }
 
 export type Consent = 'all' | 'necessary' | null;
-export type Goal = 'registration_complete' | 'team_created' | 'invite_sent' | 'first_task';
+export type Goal = 'registration_complete' | 'team_created' | 'team_3plus' | 'invite_sent' | 'first_task';
 
 export function consent(): Consent {
   const m = typeof document !== 'undefined' ? document.cookie.match(/(?:^|;\s*)qevo_consent=([^;]+)/) : null;
@@ -31,18 +42,42 @@ export function consent(): Consent {
 export function setConsent(v: 'all' | 'necessary'): void {
   const host = location.hostname;
   const domain = /(^|\.)qevo\.one$/.test(host) ? '; Domain=.qevo.one' : '';
-  document.cookie = `${CONSENT}=${v}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}${domain}`;
+  const tail = `; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}${domain}`;
+  document.cookie = `${CONSENT}=${v}${tail}`;
+  if (v === 'all') document.cookie = `${CONSENT_V}=2${tail}`;
   if (v === 'all') ensureMetrika();
 }
 
-/** Только на боевом домене: локальная разработка и APK статистику не портят. */
-const allowedHost = () => typeof location !== 'undefined' && /(^|\.)qevo\.one$/.test(location.hostname) && location.protocol === 'https:';
+/** Только боевое приложение: dev, консоли, локальная разработка и APK статистику не портят. */
+const allowedHost = () => typeof location !== 'undefined' && location.hostname === 'app.qevo.one' && location.protocol === 'https:';
+
+/** Разделы, где в самом адресе лежит ключ доступа или текст человека. */
+const PRIVATE = /^\/(meet|cc|r|book|tg|search)(\/|$)/;
+/** Одноразовые ссылки: пока токен в адресе, счётчика на странице нет вовсе. */
+const secretAddress = () => {
+  const q = new URLSearchParams(location.search);
+  return PRIVATE.test(location.pathname) || ['join', 'reset', 'verify', 'tglogin', 'token'].some((k) => q.has(k)) || (q.get('invite') ?? '').length > 16;
+};
+
+/** Адрес для Метрики: раздел и номера; из параметров — только метки рекламы и только при входе. */
+export function metrikaUrl(href: string, withMarks = false): string {
+  const u = new URL(href);
+  const secret = PRIVATE.exec(u.pathname);
+  const path = secret ? `/${secret[1]}`
+    : `/${u.pathname.split('/').filter(Boolean).map((s) => (/^(\d{1,12}|[a-z][a-z-]{0,23})$/.test(s) ? s : 'x')).join('/')}`;
+  const marks = new URLSearchParams();
+  if (withMarks) u.searchParams.forEach((v, k) => { if (/^(utm_[a-z_]{1,20}|yclid|qv_go)$/.test(k)) marks.set(k, v); });
+  const qs = marks.toString();
+  return `${u.origin}${path}${qs ? `?${qs}` : ''}`;
+}
 
 let loaded = false;
-/** Загрузить счётчик (с согласия). Параметры init — как на сайте. */
+/** Последний отправленный адрес — он же referer следующего просмотра. */
+let shown = '';
+/** Загрузить счётчик (с согласия) и отправить первый просмотр. */
 export function ensureMetrika(): boolean {
   if (loaded) return true;
-  if (consent() !== 'all' || !allowedHost()) return false;
+  if (consent() !== 'all' || !allowedHost() || secretAddress()) return false;
   loaded = true;
   const w = window;
   w.ym = w.ym || (function (...args: unknown[]) { (w.ym!.a = w.ym!.a || []).push(args); } as Ym);
@@ -51,8 +86,36 @@ export function ensureMetrika(): boolean {
   s.async = true;
   s.src = `https://mc.yandex.ru/metrika/tag.js?id=${METRIKA_ID}`;
   document.head.appendChild(s);
-  w.ym(METRIKA_ID, 'init', { ssr: true, webvisor: true, clickmap: true, accurateTrackBounce: true, trackLinks: true });
+  w.ym(METRIKA_ID, 'init', { ssr: true, defer: true, webvisor: false, clickmap: false, trackLinks: false, accurateTrackBounce: true });
+  w.ym(METRIKA_ID, 'hit', metrikaUrl(location.href, true), { referer: document.referrer, title: 'QEVO' });
+  shown = metrikaUrl(location.href);
   return true;
+}
+
+/** При загрузке приложения, до первой смены адреса; дальше — просмотр на каждую смену. */
+export function startMetrika(): void {
+  ensureMetrika();
+  const onMove = () => {
+    if (!loaded) { ensureMetrika(); return; } // первый просмотр отправит сама загрузка
+    const url = metrikaUrl(location.href);
+    if (url === shown) return;
+    try { window.ym?.(METRIKA_ID, 'hit', url, { referer: shown, title: 'QEVO' }); } catch { /* статистика не важнее работы */ }
+    shown = url;
+  };
+  window.addEventListener('teamcrm:navigate', onMove);
+  window.addEventListener('popstate', onMove);
+}
+
+/** Регистрация для VK Рекламы: пиксель грузим только в этот момент и только с согласием на него. */
+export function vkRegistration(): void {
+  if (consent() !== 'all' || !/(?:^|;\s*)qevo_consent_v=2/.test(document.cookie) || !allowedHost()) return;
+  const q = (window._tmr = window._tmr || []);
+  q.push({ id: VK_PIXEL, type: 'pageView', start: Date.now(), url: metrikaUrl(location.href, true) });
+  q.push({ id: VK_PIXEL, type: 'reachGoal', goal: 'registration_complete' });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://top-fwz1.mail.ru/js/code.js';
+  document.head.appendChild(s);
 }
 
 /** ClientID для офлайн-конверсий (этап 2): только после согласия; нет за 1,5 с — без него. */
@@ -83,6 +146,14 @@ export function claimFresh(email: string | null | undefined, tenantId: string | 
     if (!email || tenantId == null) return;
     if (localStorage.getItem(FRESH) === `email:${email.trim().toLowerCase()}`) localStorage.setItem(FRESH, String(tenantId));
   } catch { /* ничего */ }
+}
+
+/**
+ * Окно «Давайте познакомимся» видит только создатель нового пространства — воронка его, даже
+ * если письмо открыли в другом браузере, где регистрации не было (#5175: так терялась team_created).
+ */
+export function claimSpace(tenantId: string | number | null | undefined): void {
+  try { if (tenantId != null) localStorage.setItem(FRESH, String(tenantId)); } catch { /* без хранилища — без воронки */ }
 }
 
 let active: string | null = null;

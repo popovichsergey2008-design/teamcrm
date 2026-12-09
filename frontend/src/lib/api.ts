@@ -1910,7 +1910,11 @@ export const api = {
   listStandups: () => request<any[]>('GET', '/standup/submissions'),
 
   // users / team
-  listUsers: () => request<any[]>('GET', '/users'),
+  listUsers: () => request<any[]>('GET', '/users').then((list) => {
+    // #5175: в новом пространстве стало трое — цель team_3plus (один раз, см. metrika)
+    if (list.filter((u) => (u.role ?? u.role_code) !== 'client' && u.is_active !== false).length >= 3) funnelGoalActive('team_3plus');
+    return list;
+  }),
   createUser: (b: { email: string; fullName: string; password: string; role?: string; positionId?: string; groupIds?: string[] }) =>
     request<any>('POST', '/users', b),
   updateUser: (id: string, b: {

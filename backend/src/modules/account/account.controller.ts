@@ -107,7 +107,7 @@ export class AccountController {
     return this.account.setNotifyModes(u.tenantId, u.userId, dto);
   }
 
-  /** #4863: ссылка для сайта «Пригласить команду» — qevo.one/?ref=<код>. */
+  /** #4863: ссылка для сайта «Пригласить команду» — qevo.one/?invite=<код>. */
   @Get('referral-link')
   referralLink(@CurrentUser() u: AuthUser) {
     if (u.role === 'client') throw AppException.forbidden('Приглашать команды могут сотрудники пространства');

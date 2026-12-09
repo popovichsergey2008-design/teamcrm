@@ -14,6 +14,11 @@ export interface SignupAttribution {
   referrerHost: string | null;
   /** #4863: код из ссылки «Пригласить команду» (qevo.one/?ref=<код>) — кто позвал. */
   referralCode: string | null;
+  /** #5175: номер клика Директа и метка короткой ссылки qevo.one/go/<метка> — последнее касание. */
+  yclid: string | null;
+  qvGo: string | null;
+  /** #5175: метки первого касания (сайт передаёт их с приставкой ft_), без приставки. */
+  firstTouch: Record<string, string> | null;
 }
 
 /** Код приглашения: буквы, цифры, «-» и «_», до 40 знаков; остальное не храним. */
@@ -38,7 +43,23 @@ export function referrerHostOf(raw: unknown): string | null {
   return /^[a-z0-9.-]{1,253}$/.test(host) && host.includes('.') ? host : null;
 }
 
-export function signupAttribution(utm: Record<string, string> | null | undefined, referrer?: unknown, referral?: unknown): SignupAttribution {
+const yclidOf = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v.trim()) ? v.trim() : null);
+const qvGoOf = (v: unknown): string | null => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
+const UTM = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
+
+/** Первое касание: только известные метки, остальное из запроса не храним. */
+export function firstTouchOf(raw: Record<string, unknown> | null | undefined): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  for (const k of UTM) { const v = val(raw?.[`ft_${k}`]); if (v) out[k] = v; }
+  const yclid = yclidOf(raw?.ft_yclid);
+  const go = qvGoOf(raw?.ft_qv_go);
+  if (yclid) out.yclid = yclid;
+  if (go) out.qv_go = go;
+  return Object.keys(out).length ? out : null;
+}
+
+/** `utm` — метки как пришли от приложения: utm_*, yclid, qv_go и те же с ft_ (первое касание). */
+export function signupAttribution(utm: Record<string, unknown> | null | undefined, referrer?: unknown, referral?: unknown): SignupAttribution {
   return {
     source: val(utm?.utm_source) ?? 'direct',
     medium: val(utm?.utm_medium),
@@ -47,6 +68,9 @@ export function signupAttribution(utm: Record<string, string> | null | undefined
     term: val(utm?.utm_term),
     referrerHost: referrerHostOf(referrer),
     referralCode: referralCodeOf(referral),
+    yclid: yclidOf(utm?.yclid),
+    qvGo: qvGoOf(utm?.qv_go),
+    firstTouch: firstTouchOf(utm),
   };
 }
 
@@ -54,11 +78,14 @@ export function signupAttribution(utm: Record<string, string> | null | undefined
 export const SIGNUP_ATTRIBUTION_SQL = `
   INSERT INTO signup_attribution (account_id, tenant_id, user_id, signup_utm_source, signup_utm_medium,
                                   signup_utm_campaign, signup_utm_content, signup_referrer_host,
-                                  signup_utm_term, referral_code, referrer_tenant_id)
+                                  signup_utm_term, referral_code, referrer_tenant_id,
+                                  signup_yclid, signup_qv_go, signup_first_touch)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text,
-          (SELECT t.id FROM tenants t WHERE $10::text IS NOT NULL AND upper(t.referral_code) = upper($10::text) AND t.id <> $2::bigint))
+          (SELECT t.id FROM tenants t WHERE $10::text IS NOT NULL AND upper(t.referral_code) = upper($10::text) AND t.id <> $2::bigint),
+          $11, $12, $13::jsonb)
   ON CONFLICT (account_id) DO NOTHING`;
 
 export function attributionParams(accountId: unknown, tenantId: unknown, userId: unknown, a: SignupAttribution): unknown[] {
-  return [accountId, tenantId, userId, a.source, a.medium, a.campaign, a.content, a.referrerHost, a.term, a.referralCode];
+  return [accountId, tenantId, userId, a.source, a.medium, a.campaign, a.content, a.referrerHost, a.term, a.referralCode,
+    a.yclid, a.qvGo, a.firstTouch ? JSON.stringify(a.firstTouch) : null];
 }

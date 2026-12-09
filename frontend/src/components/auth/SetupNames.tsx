@@ -1,4 +1,4 @@
-import { funnelGoal } from '../../lib/metrika';
+import { claimSpace, funnelGoal } from '../../lib/metrika';
 import { FormEvent, useState } from 'react';
 import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
@@ -26,7 +26,7 @@ export default function SetupNames({ onDone }: { onDone: () => void }) {
     setBusy(true); setError('');
     try {
       await api.updateProfile({ fullName: fullName.trim() });
-      if (user?.role === 'owner') { await renameOrg(space.trim()); funnelGoal('team_created', user.tenantId); }
+      if (user?.role === 'owner') { await renameOrg(space.trim()); claimSpace(user.tenantId); funnelGoal('team_created', user.tenantId); }
       await api.saveUiPrefs({ setupNames: false });
       const task = signupTask();
       let go: { projectId: string; taskId: string } | null = null;

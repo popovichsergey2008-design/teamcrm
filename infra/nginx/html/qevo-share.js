@@ -8,6 +8,31 @@
   WordPress не трогаем: скрипт подключается ко всем страницам сайта через nginx (как
   qevo-utm.js) и ничего не делает там, где демо нет.
 */
+/*
+  #5175: что приложению нужно знать с сайта — в cookie на .qevo.one, до конца сеанса.
+  qevo_invite — код из ссылки «Знакомой команде» (qevo.one/?invite=КОД);
+  qevo_consent_v=2 — человек принял новую редакцию «Метрика и пиксель VK» (версию баннер
+  cookie.js хранит в localStorage сайта, app.qevo.one её не видит).
+*/
+(function () {
+  'use strict';
+  var tail = '; Domain=.qevo.one; Path=/; SameSite=Lax; Secure';
+  try {
+    var code = new URLSearchParams(location.search).get('invite') || '';
+    if (/^[A-Za-z0-9]{5,16}$/.test(code)) document.cookie = 'qevo_invite=' + code + tail;
+  } catch (e) { /* без кода */ }
+  function consent() {
+    try {
+      var ok = localStorage.getItem('qevo-cookie-consent') === 'all' && localStorage.getItem('qevo-cookie-consent-v') === '2';
+      document.cookie = 'qevo_consent_v=' + (ok ? '2' + tail : tail + '; Max-Age=0');
+    } catch (e) { /* без хранилища — без пикселя */ }
+  }
+  consent();
+  window.addEventListener('pagehide', consent);
+  // ссылка на приложение может открыться в новой вкладке — pagehide тогда не наступит
+  document.addEventListener('click', function () { setTimeout(consent, 0); });
+})();
+
 (function () {
   'use strict';
   var view = document.getElementById('task-view');
