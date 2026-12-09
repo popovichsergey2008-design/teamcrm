@@ -41,6 +41,20 @@ export interface PaymentRow {
   period_months: number; plan_version: number | null; is_test: boolean;
 }
 
+/**
+ * #5194 п. 7: кто засчитывается в акцию «+1 месяц за команду». Сотрудник пространства
+ * (не гость), активен, не основатель пространства (первый владелец), принял приглашение и
+ * ВОШЁЛ (был в сети), и сделал в QEVO хоть что-то сам: сообщение, комментарий или задачу.
+ * Неподтверждённые приглашения, деактивированные, гости и пустые аккаунты «ради бонуса»
+ * не считаются. `t` — выражение с id пространства.
+ */
+export const teamBonusCountSql = (t: string) => `(SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id
+   WHERE u.tenant_id = ${t} AND u.is_active AND r.code <> 'client' AND u.last_seen_at IS NOT NULL
+     AND u.id <> COALESCE((SELECT min(x.id) FROM users x JOIN roles rx ON rx.id = x.role_id WHERE x.tenant_id = ${t} AND rx.code = 'owner'), 0)
+     AND (EXISTS (SELECT 1 FROM chat_messages m WHERE m.author_id = u.id AND NOT m.is_ai)
+       OR EXISTS (SELECT 1 FROM task_comments c WHERE c.author_id = u.id AND NOT c.is_ai)
+       OR EXISTS (SELECT 1 FROM tasks k WHERE k.created_by = u.id AND k.tenant_id = ${t})))`;
+
 @Injectable()
 export class BillingRepository {
   constructor(private readonly db: DbService) {}
@@ -319,7 +333,8 @@ export class BillingRepository {
    * (без клиентов, служебный профиль поддержки не активен и не считается) минус один.
    */
   async invitedCount(tenantId: string): Promise<number> {
-    return Math.max(0, (await this.membersCount(tenantId)) - 1);
+    const r = await this.db.one<{ n: string }>(`SELECT ${teamBonusCountSql('$1')}::text AS n`, [tenantId]);
+    return Number(r?.n ?? 0);
   }
 
   /** Отметка бонуса за команду: когда начислен и до какого числа продлил. */
@@ -335,8 +350,7 @@ export class BillingRepository {
       `SELECT t.id::text FROM tenants t
          LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.id
         WHERE t.team_bonus_at IS NULL AND NOT t.is_platform AND NOT COALESCE(s.complimentary, FALSE)
-          AND (SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id
-                WHERE u.tenant_id = t.id AND u.is_active AND r.code <> 'client') - 1 >= $1`,
+          AND ${teamBonusCountSql('t.id')} >= $1`,
       [minInvited],
     );
     return rows.map((r) => r.id);
@@ -387,6 +401,15 @@ export class BillingRepository {
       [tenantId],
     );
     return Number(r?.n ?? 0);
+  }
+
+  /** #5194: владельцы и руководители — им сообщение о бонусе за команду. */
+  ownersAndManagers(tenantId: string): Promise<{ id: string; email: string; full_name: string }[]> {
+    return this.db.many(
+      `SELECT u.id::text, u.email, u.full_name FROM users u JOIN roles r ON r.id=u.role_id
+        WHERE u.tenant_id=$1 AND u.is_active AND r.code IN ('owner', 'manager')`,
+      [tenantId],
+    );
   }
 
   owners(tenantId: string): Promise<{ id: string; email: string; full_name: string }[]> {

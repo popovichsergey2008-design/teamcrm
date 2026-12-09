@@ -68,10 +68,22 @@ describe('Оплата подписки (e2e)', () => {
     const before = (await http.get('/api/billing').set(H(o.token)).expect(200)).body.data;
     expect(before.teamBonus).toMatchObject({ need: 6, invited: 0, grantedAt: null });
     const role = await db.one<{ id: string }>(`SELECT id FROM roles WHERE code = 'member' LIMIT 1`);
+    // #5194 п. 7: засчитывается тот, кто вошёл и что-то сделал сам; пустой аккаунт — нет
+    const chat = await db.one<{ id: string }>(`INSERT INTO chats (tenant_id, kind) VALUES ($1, 'group') RETURNING id::text`, [o.tenantId]);
+    const ids: string[] = [];
     for (let i = 0; i < 6; i++) {
-      await db.query(`INSERT INTO users (tenant_id, email, full_name, password_hash, role_id) VALUES ($1, $2, 'Коллега', 'x', $3)`,
+      const u = await db.one<{ id: string }>(`INSERT INTO users (tenant_id, email, full_name, password_hash, role_id) VALUES ($1, $2, 'Коллега', 'x', $3) RETURNING id::text`,
         [o.tenantId, `team_${i}_${uniq()}@t.test`, role!.id]);
+      ids.push(u!.id);
     }
+    const work = async (id: string) => {
+      await db.query(`UPDATE users SET last_seen_at = now() WHERE id = $1`, [id]);
+      await db.query(`INSERT INTO chat_messages (tenant_id, chat_id, author_id, body) VALUES ($1, $2, $3, 'привет')`, [o.tenantId, chat!.id, id]);
+    };
+    for (const id of ids.slice(0, 5)) await work(id);
+    const five = (await http.get('/api/billing').set(H(o.token)).expect(200)).body.data;
+    expect(five.teamBonus).toMatchObject({ invited: 5, grantedAt: null });
+    await work(ids[5]);
     const after = (await http.get('/api/billing').set(H(o.token)).expect(200)).body.data;
     expect(after.teamBonus.invited).toBe(6);
     expect(after.teamBonus.grantedAt).toBeTruthy();

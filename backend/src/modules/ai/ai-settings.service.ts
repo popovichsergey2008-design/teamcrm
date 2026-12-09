@@ -133,7 +133,8 @@ export class AiSettingsService implements OnModuleInit {
     const reset = v.endsAt ? v.endsAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : '';
     const subject = level === 100 ? 'Лимит ИИ закончился' : 'Израсходовано 80% лимита ИИ';
     const text = level === 100
-      ? `Лимит ИИ на этот месяц (1 000 000 токенов) закончился. Обновится ${reset}. Чтобы ИИ работал сейчас, подключите ключ Kimi в «Настройки → Интеграции → ИИ» — для команды из 15 человек это примерно $2–5 в месяц.`
+      // #5194 п. 11: текст как в «Тариф и ИИ»
+      ? `Лимит ИИ на этот месяц закончился. Подключите свой ключ нейросети и оплачивайте её напрямую. Токены сверх лимита идут с вашего ключа, подписка QEVO не меняется. Без ключа ИИ-функции остановятся до ${reset}, остальной QEVO работает. Ключ подключается в «Настройки → Интеграции → ИИ».`
       : `Пространство израсходовало ${used} тыс. из 1 000 000 токенов ИИ этого месяца. Лимит обновится ${reset}. Чтобы ИИ не остановился, можно заранее подключить ключ Kimi в «Настройки → Интеграции → ИИ».`;
     const owners = await this.db.many<{ id: string; email: string }>(
       `SELECT u.id::text, u.email FROM users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND u.is_active AND r.code='owner'`, [tenantId]);

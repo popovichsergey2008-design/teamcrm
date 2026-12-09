@@ -7,49 +7,89 @@ import { dayMonth } from '../../lib/tg-bonus';
 import type { BillingView } from '../../lib/billing-api';
 import './billing.css';
 
+/** Условия акции на сайте (#5194). */
+const TERMS = 'https://qevo.one/akcii/plus-mesyac-za-komandu/';
+const peopleWord = (n: number) => { const a = n % 100; const b = n % 10; return a > 10 && a < 20 ? 'человек' : b >= 2 && b <= 4 ? 'человека' : 'человек'; };
+
 /**
- * «Пригласить команду · +1 мес» (Борис, чат 10.11): 6 человек в команде, не считая
- * владельца, — и месяц бесплатно, один раз, к пробному или оплаченному сроку.
- * Начислил сервер — показываем итог; пока нет — сколько осталось позвать и кнопку.
+ * Акция «+1 месяц за команду» (Борис, чат 10.11; #5194): 6 коллег, не считая владельца, — и
+ * месяц бесплатно, один раз, к пробному или оплаченному сроку. Засчитываются только принявшие
+ * приглашение, вошедшие и сделавшие в QEVO хоть что-то (правило — billing.repository).
+ *
+ * view="team" — блок в «Команда и пространство» (п. 3): прогресс, «Пригласить коллег»,
+ * «Скопировать ссылку», «Условия акции»; после начисления — одна строка «Бонус получен ДД.ММ».
+ * view="billing" — строка в «Тариф и оплата» (п. 6): начислен или сколько осталось, новая дата.
  */
-export function TeamBonusBlock({ bonus, canInvite, onChanged }: {
+export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', onInvite, onCopyLink }: {
   bonus: NonNullable<BillingView['teamBonus']>;
   canInvite: boolean;
   onChanged: () => void;
+  view?: 'team' | 'billing';
+  /** «Пригласить коллег» — то же окно, что «+ Добавить людей»; нет — своё окно приглашений */
+  onInvite?: () => void;
+  /** «Скопировать ссылку» — ссылка-приглашение в пространство */
+  onCopyLink?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   // #4863: ссылка для знакомой команды через сайт — qevo.one/?ref=<код>, код уходит в регистрацию
   const [ref, setRef] = useState<{ url: string; joined: number } | null>(null);
-  useEffect(() => { void request<{ url: string; joined: number }>('GET', '/me/referral-link').then(setRef).catch(() => undefined); }, []);
-  const copy = async () => {
+  useEffect(() => {
+    if (view !== 'billing') return;
+    void request<{ url: string; joined: number }>('GET', '/me/referral-link').then(setRef).catch(() => undefined);
+  }, [view]);
+  const copyRef = async () => {
     if (!ref) return;
     try { await navigator.clipboard.writeText(ref.url); toastSaved('Ссылка скопирована', ref.url); }
     catch { window.prompt('Скопируйте ссылку:', ref.url); }
   };
+  const invited = Math.min(bonus.invited, bonus.need);
   const left = Math.max(0, bonus.need - bonus.invited);
-  const month = bonus.months === 1 ? 'месяц' : `${bonus.months} мес.`;
-  const plus = bonus.months === 1 ? '1 месяц' : `${bonus.months} мес.`;
+  const invite = () => (onInvite ? onInvite() : setInviteOpen(true));
+  const dialog = inviteOpen && <InviteTeamDialog onClose={() => setInviteOpen(false)} onDone={() => { setInviteOpen(false); onChanged(); }} />;
+  const granted = bonus.grantedAt ? new Date(bonus.grantedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) : '';
+
+  if (view === 'team') {
+    if (bonus.grantedAt) {
+      return (
+        <div className="drawer-section team-bonus team-bonus-done">
+          <Icon name="check-circle" size={14} /> Бонус «+1 месяц за команду» получен {granted}{bonus.until ? `, QEVO бесплатно до ${dayMonth(bonus.until)}` : ''}. Акция действует один раз на пространство.
+        </div>
+      );
+    }
+    return (
+      <div className="drawer-section team-bonus" style={{ border: '1px solid var(--accent)', borderRadius: 'var(--radius)', padding: 12 }}>
+        <b>Пригласите {bonus.need} коллег и получите +1 месяц QEVO бесплатно</b>
+        <div className="team-bonus-bar" role="progressbar" aria-valuemin={0} aria-valuemax={bonus.need} aria-valuenow={invited} aria-label="Коллег в команде по акции">
+          <span style={{ width: `${Math.min(100, Math.round((invited / bonus.need) * 100))}%` }} />
+        </div>
+        <p style={{ margin: '6px 0 8px' }}>
+          <b>В команде {invited} из {bonus.need}.</b>{left ? ` Осталось пригласить ещё ${left} ${peopleWord(left)}.` : ''} Считаются только те, кто принял приглашение, вошёл и начал работать в QEVO.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {canInvite && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={invite}>Пригласить коллег</button>}
+          {canInvite && onCopyLink && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={onCopyLink}>Скопировать ссылку</button>}
+          <a className="dim" href={TERMS} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Условия акции</a>
+        </div>
+        {dialog}
+      </div>
+    );
+  }
+
   return (
     <div className="drawer-section">
-      <div className="drawer-section-title">Пригласить команду · +1 мес</div>
+      <div className="drawer-section-title">Бонус за команду · +1 месяц</div>
       {bonus.grantedAt ? (
         <p style={{ margin: 0 }}>
-          <Icon name="check-circle" size={14} /> Спасибо за команду: +{plus} начислен{bonus.until ? `, всё работает до ${dayMonth(bonus.until)}` : ''}.
+          <Icon name="check-circle" size={14} /> Бонус за команду: начислен {granted}{bonus.until ? `. QEVO работает до ${dayMonth(bonus.until)}` : ''}.
         </p>
       ) : (
         <>
           <p style={{ margin: '0 0 6px' }}>
-            Пригласите в QEVO {bonus.need} человек — и получите {month} бесплатно. Добавится к пробному периоду или к оплаченному сроку.
-          </p>
-          <div className="team-bonus-bar" role="progressbar" aria-valuemin={0} aria-valuemax={bonus.need} aria-valuenow={Math.min(bonus.invited, bonus.need)} aria-label="Приглашено в команду">
-            <span style={{ width: `${Math.min(100, Math.round((bonus.invited / bonus.need) * 100))}%` }} />
-          </div>
-          <p className="dim" style={{ margin: '6px 0 8px', fontSize: 13 }}>
-            Пригласили {Math.min(bonus.invited, bonus.need)} из {bonus.need}{left ? ` — осталось ${left}` : ''}. Считаются те, кто принял приглашение; вы сами в это число не входите.
+            Бонус за команду: осталось пригласить {left} {peopleWord(left)} (в команде {invited} из {bonus.need}). Месяц добавится к пробному периоду или к оплаченному сроку сам.
           </p>
           {canInvite && (
-            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setInviteOpen(true)}>
-              <Icon name="users" size={14} /> Пригласить
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={invite}>
+              <Icon name="users" size={14} /> Пригласить коллег
             </button>
           )}
         </>
@@ -57,11 +97,11 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged }: {
       {ref && (
         <p className="dim" style={{ margin: '8px 0 0', fontSize: 13 }}>
           Знакомой команде — ссылка на сайт: <a href={ref.url} target="_blank" rel="noreferrer">{ref.url.replace('https://', '')}</a>{' '}
-          <button type="button" className="link-btn" onClick={() => void copy()}>Скопировать</button>
+          <button type="button" className="link-btn" onClick={() => void copyRef()}>Скопировать</button>
           {ref.joined > 0 ? ` · по ней уже зарегистрировались: ${ref.joined}` : ''}
         </p>
       )}
-      {inviteOpen && <InviteTeamDialog onClose={() => setInviteOpen(false)} onDone={() => { setInviteOpen(false); onChanged(); }} />}
+      {dialog}
     </div>
   );
 }

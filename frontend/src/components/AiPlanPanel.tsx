@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AiLimitBar } from './AiLimitBar';
 import './ai-plan.css';
 import { Icon } from './Icon';
 import { SkeletonList } from './Skeleton';
@@ -58,12 +59,8 @@ export function AiPlanPanel({ canManage, onClose }: { canManage: boolean; onClos
               ТЗ 10.11: выбора тарифа ИИ («Базовый» / «Расширенный») больше нет — в тарифе QEVO
               один объём ИИ на пространство, как на сайте.
             */}
-            <div className="drawer-section">
-              <div className="drawer-section-title">ИИ в тарифе</div>
-              <p style={{ margin: 0 }}>
-                В тариф входит 1 000 000 токенов в месяц на пространство. Если не хватит, подключите свой ключ Kimi в «Интеграции» и платите Kimi напрямую. Без ключа ИИ-функции встанут, остальной QEVO работает как обычно.
-              </p>
-            </div>
+            {/* #5194 п. 10–11: «Использовано X из 1 000 000 · обновится ДД.ММ» и «лимит закончился» */}
+            <AiLimitBar />
 
             {w && (v.plan === 'AI_EXTENDED' || w.used > 0) && (
               <div className="drawer-section">
@@ -106,8 +103,10 @@ export function AiPlanPanel({ canManage, onClose }: { canManage: boolean; onClos
             )}
 
             <div className="drawer-section">
-              <div className="drawer-section-title">ИИ внутри QEVO · этот месяц</div>
+              <div className="drawer-section-title">Все обращения к ИИ · этот месяц</div>
               <div>{num(v.internal.calls)} обращений · {num(v.internal.tokens)} токенов</div>
+              {/* #5194 п. 10: здесь всё подряд — и со своим ключом, и обращения площадки; лимит считает только общий ключ QEVO */}
+              <div className="dim aip-note">Всё, что ИИ сделал в пространстве, включая работу с вашим ключом. В лимит идут только токены общего ключа QEVO.</div>
               <div className="aip-acts">
                 <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => navigate({ section: 'settings', tab: 'ai-usage' })}>
                   Подробно: где и сколько <Icon name="chevron-right" size={13} />

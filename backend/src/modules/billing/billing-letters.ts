@@ -13,6 +13,15 @@ const TEXTS: Record<string, (until: Date | null) => { subject: string; lead: str
   autopay_failed: () => ({ subject: 'Не удалось продлить QEVO', lead: 'Автоматическое продление не прошло: банк отклонил списание. Оплатите вручную, чтобы работа не прервалась.', button: 'Оплатить' }),
 };
 
+/** #5194 п. 5: «+1 месяц начислен. QEVO бесплатно до ДД.ММ (было до ДД.ММ)» — владельцу и руководителю. */
+export function teamBonusLetter(until: Date, before: Date | null, url: string): { subject: string; text: string; html: string } {
+  return wrap({
+    subject: '+1 месяц начислен',
+    lead: `В вашей команде 6 коллег. QEVO бесплатно до ${day(until)}${before ? ` (было до ${day(before)})` : ''}. Ничего делать не нужно.`,
+    button: 'Открыть «Тариф и оплата»',
+  }, url);
+}
+
 export function billingLetter(kind: string, until: Date | null, url: string): { subject: string; text: string; html: string } | null {
   const t = TEXTS[kind]?.(until);
   return t ? wrap(t, url) : null;

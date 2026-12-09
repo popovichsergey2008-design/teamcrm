@@ -13,6 +13,8 @@ import { overlayProps } from '../lib/overlay';
 import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
 import { CareEmpty } from './care/CareEmpty';
+import { TeamBonusBlock } from './billing/TeamBonusBlock';
+import { billingApi, type BillingView } from '../lib/billing-api';
 import { DIRECTIONS } from './DirectionsPicker';
 import { loadOrg, OrgStructure, OrgView } from './team/OrgStructure';
 
@@ -62,8 +64,33 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   const [linkForm, setLinkForm] = useState({ role: 'member', maxUses: '', expiresInDays: '' });
   const [newLink, setNewLink] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  // #5194: акция «+1 месяц за команду» — счётчик из «Тариф и оплата»
+  const [teamBonus, setTeamBonus] = useState<BillingView['teamBonus']>(null);
+  const loadBonus = () => { void billingApi.view().then((b) => setTeamBonus(b.teamBonus)).catch(() => undefined); };
+  /**
+   * «Скопировать ссылку»: ссылка-приглашение для сотрудников. На сервере хранится только хеш —
+   * созданную ссылку помним в браузере и отдаём снова, пока она включена; иначе создаём новую.
+   */
+  const copyJoinLink = async () => {
+    const key = `qevo.teamBonusLink.${me?.tenantId ?? ''}`;
+    let saved: { id: string; url: string } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { saved = null; }
+    const alive = saved && links.some((l) => String(l.id) === String(saved!.id) && l.is_active);
+    let url = alive ? saved!.url : '';
+    if (!url) {
+      try {
+        const r = await api.createInviteLink({ role: 'member' });
+        url = `${window.location.origin}/?join=${r.token}`;
+        localStorage.setItem(key, JSON.stringify({ id: r.id, url }));
+        reload();
+      } catch (e) { flash(e instanceof ApiError ? e.message : 'Не получилось создать ссылку'); return; }
+    }
+    try { await navigator.clipboard.writeText(url); toastSaved('Ссылка скопирована', 'Отправьте её коллегам — по ней они войдут в ваше пространство'); }
+    catch { window.prompt('Скопируйте ссылку:', url); }
+  };
   // сброс пароля сотруднику — только владелец (эндпоинт закрыт ролью owner)
   const { user: me } = useAuth();
+  useEffect(() => { if (me?.role === 'owner' || me?.role === 'manager') loadBonus(); }, [me?.role]); // eslint-disable-line react-hooks/exhaustive-deps
   /*
     Устройства сотрудника (ТЗ-9): потерянный телефон или уволенный человек — сессия
     отзывается отсюда и гаснет сразу. Грузится по нажатию: список нужен редко.
@@ -308,6 +335,11 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
             )}
             {/* ТЗ-34 «Сегодня» п.6.1: плашка доверия и зелёный бейдж ценности */}
             <CareEmpty k="team" />
+            {/* #5194 п. 3: акция «+1 месяц за команду» — владельцу и руководителю, над списком сотрудников */}
+            {teamBonus && (me?.role === 'owner' || me?.role === 'manager') && (
+              <TeamBonusBlock view="team" bonus={teamBonus} canInvite onChanged={loadBonus}
+                onInvite={() => setShowAdd(true)} onCopyLink={() => void copyJoinLink()} />
+            )}
             <div className="panel-toolbar">
               <div className="drawer-section-title" style={{ margin: 0 }}>Сотрудники ({users.length})</div>
               <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => setShowAdd((v) => !v)}>{showAdd ? 'Скрыть' : '＋ Добавить людей'}</button>

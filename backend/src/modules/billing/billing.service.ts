@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
 import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
-import { billingLetter, priceMoveLetter } from './billing-letters';
+import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
 import { ProviderPayment, Receipt, YooKassaClient, YooKassaError } from './yookassa.client';
 
 import { runsBackground } from '../../common/process-role';
@@ -151,11 +151,19 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   /** Набрали команду — начислить месяц и написать владельцам. Повторно ничего не делает. */
   async checkTeamBonus(tenantId: string): Promise<boolean> {
     if ((await this.repo.invitedCount(tenantId)) < TEAM_BONUS_INVITES) return false;
+    // #5194 п. 5: «было до» — срок до начисления
+    const before = (await this.state(tenantId, true).catch(() => null))?.until ?? null;
     const until = await this.repo.grantTeamBonus(tenantId, TEAM_BONUS_MONTHS, TRIAL_DAYS);
     if (!until) return false;
     this.forget(tenantId);
     this.log.log(`бонус за команду: пространство ${tenantId}, до ${until.toISOString().slice(0, 10)}`);
-    await this.notify(tenantId, 'team_bonus', until, `team_bonus:${tenantId}`).catch(() => undefined);
+    // письмо, а из него — строка во «Входящих» с переходом в «Тариф и оплата»; владельцу и руководителю
+    const letter = teamBonusLetter(until, before, `${this.base()}/settings/billing`);
+    for (const o of await this.repo.ownersAndManagers(tenantId)) {
+      await this.repo.enqueueMail({
+        tenantId, userId: o.id, to: o.email, ...letter, eventKey: 'billing.team_bonus', dedupKey: `billing:${tenantId}:${o.id}:team_bonus:${tenantId}`,
+      }).catch(() => undefined);
+    }
     return true;
   }
 

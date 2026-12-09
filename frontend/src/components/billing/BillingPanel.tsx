@@ -6,6 +6,7 @@ import { billingApi, periodLabel, periodPrice, type BillingView } from '../../li
 import { useEscape } from '../../hooks/useEscape';
 import { overlayProps } from '../../lib/overlay';
 import { TeamBonusBlock } from './TeamBonusBlock';
+import { openSupport } from '../support/SupportDock';
 import { isNativeShell } from '../../platform';
 import '../ai-plan.css';
 import './billing.css';
@@ -115,6 +116,11 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
                   </select>
                 </div>
                 <div className="dim bil-note">Скидка — только при оплате сразу за год. На 1–11 месяцев сумма — цена месяца × число месяцев.</div>
+                {/* #5194 п. 12: два способа — картой через ЮKassa и по счёту для компании */}
+                <div className="dim bil-note">
+                  Оплата картой через ЮKassa. Нужен счёт для компании?{" "}
+                  <button type="button" className="link-btn" onClick={() => openSupport(undefined, { text: "Нужен счёт на оплату QEVO для компании" })}>Запросить счёт</button>
+                </div>
                 {!v.configured && <div className="dim">Оплата скоро появится. Пока всё работает — напишите в поддержку, если нужен счёт.</div>}
                 <div className="bil-plans">
                   {v.plans.map((p) => {
