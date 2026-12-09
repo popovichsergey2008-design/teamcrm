@@ -13,14 +13,9 @@
   var view = document.getElementById('task-view');
   if (!view) return;
 
-  /*
-    #5187: цель — только через очередь сайта window.qevoGoal (cookie.js темы): она шлёт в
-    Метрику после «Принять» в cookie-баннере, до выбора копит, после «Только необходимые»
-    молчит. Напрямую в ym и dataLayer больше ничего не пишем.
-  */
   function goal(name) {
     try {
-      if (typeof window.qevoGoal === 'function') window.qevoGoal(name, { page: location.pathname });
+      if (typeof window.qevoGoal === 'function') window.qevoGoal(name);
     } catch (e) { /* без Метрики */ }
   }
   function text(el) { return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
@@ -112,3 +107,5 @@
   scan();
   if (window.MutationObserver) new MutationObserver(scan).observe(view, { childList: true, subtree: true });
 })();
+
+

@@ -59,6 +59,8 @@ services:
         define('FS_METHOD', 'direct');
     volumes:
       - ./wp:/var/www/html
+      # #5187: expose_php = Off — без версии PHP в заголовках
+      - ./php/zz-qevo.ini:/usr/local/etc/php/conf.d/zz-qevo.ini:ro
     networks: [site-db, site-web]
     mem_limit: 768m
 
