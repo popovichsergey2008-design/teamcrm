@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { plainClick, taskHref } from '../lib/task-link';
 import { Icon } from '../components/Icon';
 import { CareEmpty } from '../components/care';
 import { navigate } from '../lib/router';
@@ -525,11 +526,15 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
               const due = deadlineBadge(t.deadline_at, !!t.closed_at, ['testing', 'review', 'approval', 'waiting_external'].includes(String((t as { stage?: string }).stage ?? '')));
               const who = showWho === 'assignee' ? t.assignee_name : t.manager_name;
               return (
-                <button
+                // #5202: строка — ссылка на задачу: Ctrl/Cmd/колесо и «Открыть в новой вкладке» открывают
+                // её отдельно (пачкой); обычный клик — как раньше, карточкой здесь же
+                <a
                   key={t.id}
                   role="row"
+                  href={taskHref(t.project_id, t.id)}
                   className={`ui-row tasks-v2-row${t.overdue ? ' late' : ''}${t.closed_at ? ' done' : ''}`}
-                  onClick={() => onOpenTask(String(t.project_id), String(t.id))}
+                  style={{ textDecoration: 'none' }}
+                  onClick={(e) => { if (plainClick(e)) { e.preventDefault(); onOpenTask(String(t.project_id), String(t.id)); } }}
                 >
                   <span className="tasks-v2-title" role="cell">
                     {/*
@@ -588,7 +593,7 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
                       </span>
                     )}
                   </span>
-                </button>
+                </a>
               );
             })}
           </div>

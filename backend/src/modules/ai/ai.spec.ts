@@ -74,3 +74,12 @@ describe('validateStandupPackage', () => {
     expect(validateStandupPackage({ actions: [{ task_id: 1 }] }).valid).toBe(false);
   });
 });
+
+describe('#5198: все поставщики ИИ отказали', () => {
+  it('честный текст «ИИ недоступен», а не «в базе знаний не нашлось»', async () => {
+    const { MockAiProvider, AI_UNAVAILABLE_TEXT } = await import('./ai.provider');
+    expect(await new MockAiProvider().generate('ответь', 'где хранятся данные?', undefined, true)).toBe(AI_UNAVAILABLE_TEXT);
+    // без ключей вовсе (демо, CI) — прежняя заглушка
+    expect(await new MockAiProvider().generate('ответь', 'где хранятся данные?')).toMatch(/не нашлось/);
+  });
+});

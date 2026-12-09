@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
-import { applyDiscount, discountActive, discountUntil, partnerCodeOf, PARTNER_DISCOUNT_PCT, PARTNER_TIER_COMPANIES } from './partner-rules';
+import { applyDiscount, discountActive, discountUntil, partnerCodeOf, PARTNER_DISCOUNT_PCT } from './partner-rules';
 
 export interface PartnerDiscount { code: string; pct: number; until: string | null }
 
@@ -60,7 +60,7 @@ export class PartnersService {
   // ── консоль владельца ──
 
   async list() {
-    const rows = await this.db.many<{ code: string; partner_name: string; is_active: boolean; is_test: boolean; created_at: Date; signups: number; paid: number; tenth: Date | null }>(
+    const rows = await this.db.many<{ code: string; partner_name: string; is_active: boolean; is_test: boolean; created_at: Date; signups: number; paid: number; first: Date | null }>(
       `WITH firsts AS (
          SELECT t.id, upper(t.signup_ref) AS ref, min(p.paid_at) AS first_paid
            FROM tenants t JOIN billing_payments p ON p.tenant_id = t.id AND p.status = 'succeeded' AND NOT p.is_test
@@ -69,11 +69,11 @@ export class PartnersService {
        SELECT c.code, c.partner_name, c.is_active, c.is_test, c.created_at,
               (SELECT count(*)::int FROM tenants t WHERE upper(t.signup_ref) = upper(c.code)) AS signups,
               (SELECT count(*)::int FROM firsts f WHERE f.ref = upper(c.code)) AS paid,
-              (SELECT f.first_paid FROM firsts f WHERE f.ref = upper(c.code) ORDER BY f.first_paid OFFSET $1 LIMIT 1) AS tenth
-         FROM partner_codes c ORDER BY c.created_at DESC`, [PARTNER_TIER_COMPANIES - 1]);
+              (SELECT min(f.first_paid) FROM firsts f WHERE f.ref = upper(c.code)) AS first
+         FROM partner_codes c ORDER BY c.created_at DESC`);
     return rows.map((r) => ({
       code: r.code, name: r.partner_name, active: r.is_active, test: r.is_test, createdAt: r.created_at,
-      signups: r.signups, paidCompanies: r.paid, tenthPaidAt: r.tenth ? new Date(r.tenth).toISOString() : null,
+      signups: r.signups, paidCompanies: r.paid, firstPaidAt: r.first ? new Date(r.first).toISOString() : null,
     }));
   }
 
@@ -108,12 +108,12 @@ export class PartnersService {
     ]);
   }
 
-  /** По каждому партнёру: сколько компаний оплатили хотя бы раз и когда оплатила десятая. */
+  /** По каждому партнёру: сколько компаний оплатили хотя бы раз и когда пришла первая оплата (#5201: ступени 25 % нет). */
   async partnersCsv(): Promise<string> {
     const list = await this.list();
     return toCsv([
-      ['Код партнёра', 'Партнёр', 'Регистраций', 'Оплатили хотя бы раз', `Первая оплата ${PARTNER_TIER_COMPANIES}-й компании (ставка 25 %)`],
-      ...list.map((p) => [p.code, p.name, p.signups, p.paidCompanies, p.tenthPaidAt?.slice(0, 10) ?? '']),
+      ['Код партнёра', 'Партнёр', 'Регистраций', 'Оплатили хотя бы раз', 'Первая оплата приведённой компании'],
+      ...list.map((p) => [p.code, p.name, p.signups, p.paidCompanies, p.firstPaidAt?.slice(0, 10) ?? '']),
     ]);
   }
 

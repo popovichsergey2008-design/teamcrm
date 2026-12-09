@@ -157,6 +157,9 @@ function mockAgenda(user: string): string {
   return facts.length ? facts.join('\n') : '— Обсудить текущие дела';
 }
 
+/** #5198: ключи ИИ есть, но ни один поставщик не ответил (счёт, доступ, сеть). */
+export const AI_UNAVAILABLE_TEXT = 'ИИ сейчас недоступен: поставщики нейросети не отвечают. Попробуйте чуть позже. Если повторяется — напишите в поддержку или подключите свой ключ в «Настройки → Интеграции → ИИ».';
+
 export class MockAiProvider implements AiProvider {
   name = 'mock';
   async transcribe(audioRefOrText: string): Promise<string> {
@@ -180,7 +183,8 @@ export class MockAiProvider implements AiProvider {
   async embed(text: string): Promise<number[]> {
     return mockEmbed(text);
   }
-  async generate(_system: string, user: string, _opts?: GenerateOpts): Promise<string> {
+  /** failed — ключи есть, но ни один поставщик не ответил (#5198): тогда говорим это прямо. */
+  async generate(_system: string, user: string, _opts?: GenerateOpts, failed = false): Promise<string> {
     void _opts;
     // Разбор встречи: без LLM собираем ответ по схеме прямо из стенограммы —
     // берём реплики с явной договорённостью. Это делает путь «встреча → задача»
@@ -194,6 +198,9 @@ export class MockAiProvider implements AiProvider {
     // Повестка встречи: факты уже собраны правилами, «формулировка» без LLM —
     // это те же факты пунктами. Путь «встреча → повестка» остаётся проверяемым на CI.
     if (/секретарь встречи/i.test(_system)) return mockAgenda(user);
+    // #5198: «в базе знаний не нашлось» при упавших поставщиках вводило в заблуждение —
+    // искали ошибку в базе знаний, а не работал ИИ
+    if (failed) return AI_UNAVAILABLE_TEXT;
     const hasCtx = /\[\d+\]/.test(user);
     return hasCtx
       ? 'На основе найденных материалов из архива компании (см. источники ниже). [1]\n\n(Демо-ответ: подключите ключ Kimi, OpenAI или Anthropic в «Настройки → Интеграции → ИИ».)'
@@ -701,7 +708,7 @@ export class RealAiProvider implements AiProvider {
       }
     }
     this.lastModel = 'mock-llm'; // ни один бэкенд не ответил — работает заглушка
-    return new MockAiProvider().generate(system, user, opts);
+    return new MockAiProvider().generate(system, user, opts, attempts.length > 0);
   }
 
   /**

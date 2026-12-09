@@ -3,7 +3,7 @@ import { fmtDate, pc, PcError } from './api';
 
 interface Partner {
   code: string; name: string; active: boolean; test: boolean; createdAt: string;
-  signups: number; paidCompanies: number; tenthPaidAt: string | null;
+  signups: number; paidCompanies: number; firstPaidAt: string | null;
 }
 
 /** Сохранить CSV из ответа сервера файлом (выгрузки идут JSON-ом: { name, csv }). */
@@ -54,10 +54,10 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       {err && <p className="pc-err" role="alert">{err}</p>}
 
       <h3>Партнёрские коды</h3>
-      <p className="dim">Код приходит при регистрации: поле «Промокод» → ?ref= в адресе → cookie qevo_partner сайта. Клиенту партнёра — скидка 5 % на подписку 12 месяцев с первой оплаты. С 10-й оплатившей компании ставка партнёра — 25 %.</p>
+      <p className="dim">Код приходит при регистрации: поле «Промокод» → ?ref= в адресе → cookie qevo_partner сайта. Клиенту партнёра — скидка 5 % на подписку 12 месяцев с первой оплаты. Партнёру — 20 % с оплат приведённых компаний в течение года; 30 % — только блогеру или каналу, который бесплатно размещает рекламу QEVO.</p>
       {!rows ? <p className="dim">Загрузка…</p> : (
         <div className="pc-table-wrap"><table className="pc-table">
-          <thead><tr><th>Код</th><th>Партнёр</th><th>Регистраций</th><th>Оплатили</th><th>10-я компания оплатила</th><th>Выдан</th><th /></tr></thead>
+          <thead><tr><th>Код</th><th>Партнёр</th><th>Регистраций</th><th>Оплатили</th><th>Первая оплата</th><th>Выдан</th><th /></tr></thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.code} className={p.active ? '' : 'dim'}>
@@ -65,7 +65,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                 <td>{p.name}</td>
                 <td>{p.signups}</td>
                 <td>{p.paidCompanies}</td>
-                <td>{p.tenthPaidAt ? fmtDate(p.tenthPaidAt) : '—'}</td>
+                <td>{p.firstPaidAt ? fmtDate(p.firstPaidAt) : '—'}</td>
                 <td>{fmtDate(p.createdAt)}</td>
                 <td>{canManage && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void toggle(p)}>{p.active ? 'Отключить' : 'Включить'}</button>}</td>
               </tr>

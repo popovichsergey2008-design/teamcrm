@@ -1,4 +1,5 @@
 import type { Board, Task, User } from '../types';
+import { plainClick, taskHref } from '../lib/task-link';
 import { Icon } from './Icon';
 import { MONETIZATION_ENABLED } from '../config';
 import { deadlineBadge, labelTextColor, priorityBadge } from '../lib/labels';
@@ -50,7 +51,9 @@ export function TaskListView({ board, users, activeTimerTask, onOpenTask, sprint
                   {t.risk_level && !paused && col.stage_type !== 'done' && <span className={`risk-dot risk-${t.risk_level}`} title={`Риск срока: ${t.risk_level}`} />}
                   {/* Номер — как в реестре: задачу называют цифрой, а не заголовком */}
                   <span className="registry-id" title="Номер задачи">#{t.id}</span>
-                  <span className="list-title">{t.title}</span>
+                  {/* #5202: название — ссылка (Ctrl/Cmd/колесо — новая вкладка), обычный клик — карточка здесь */}
+                  <a className="list-title task-link" href={taskHref(t.project_id, t.id)} draggable={false} style={{ color: 'inherit', textDecoration: 'none' }}
+                    onClick={(e) => { if (plainClick(e)) e.preventDefault(); else e.stopPropagation(); }}>{t.title}</a>
                   {!!t.unread && (
                     <span className="task-unread" title={`${t.unread} новых изменений с вашего последнего просмотра`}>
                       {t.unread > 99 ? '99+' : t.unread}

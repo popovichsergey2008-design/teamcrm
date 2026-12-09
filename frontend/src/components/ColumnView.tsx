@@ -1,4 +1,5 @@
 import { DragEvent, useMemo, useState } from 'react';
+import { plainClick, taskHref } from '../lib/task-link';
 import { Icon } from './Icon';
 import { BottomSheet, SheetAction } from './BottomSheet';
 import { useIsPhone } from '../hooks/useMediaQuery';
@@ -428,6 +429,8 @@ function TaskCard({
     task.agent_assigned ? 'Исполнитель — ИИ-агент' : '',
     task.merged_into_id ? `Объединена с #${task.merged_into_id}` : '',
   ].filter(Boolean).join('\n');
+  // #5202: название — ссылка: Ctrl/Cmd/колесо открывают задачу в новой вкладке, обычный клик — карточку здесь
+  const linkClick = (e: React.MouseEvent) => { if (plainClick(e)) e.preventDefault(); else e.stopPropagation(); };
   return (
     <div
       className={`task-card ${timerActive ? 'task-tracking' : ''}${task.unread ? ' task-card-new' : ''}${detail ? '' : ' kc-compact'}${!detail && stale >= 7 ? ' is-stale' : ''}`}
@@ -511,7 +514,7 @@ function TaskCard({
             </span>
           )}
         </div>
-        <div className="task-title kc-title"><Marked text={task.title} q={search} /></div>
+        <div className="task-title kc-title"><a className="task-link" href={taskHref(task.project_id, task.id)} draggable={false} style={{ color: 'inherit', textDecoration: 'none' }} onClick={linkClick}><Marked text={task.title} q={search} /></a></div>
         <SearchWhy task={task} q={search} />
         <div className="kc-line3">
           <span className="kc-ava" style={{ background: avatarColor(task.assignee_id) }} aria-label={assigneeName ? `Исполнитель: ${assigneeName}` : 'Исполнитель не назначен'}>{assigneeName ? initials(assigneeName) : '—'}</span>
@@ -546,7 +549,7 @@ function TaskCard({
       </div>
       <div className="task-title">
         {task.risk_level && !paused && <span className={`risk-dot risk-${task.risk_level}`} title={`Риск срока: ${task.risk_level}`} />}
-        <Marked text={task.title} q={search} />
+        <a className="task-link" href={taskHref(task.project_id, task.id)} draggable={false} style={{ color: 'inherit', textDecoration: 'none' }} onClick={linkClick}><Marked text={task.title} q={search} /></a>
         {!!task.unread && (
           <span className="task-unread" title={`Новое для вас: ${task.unread} изменений с вашего последнего просмотра (не просрочка)`}>
             {task.unread > 99 ? '99+' : task.unread}

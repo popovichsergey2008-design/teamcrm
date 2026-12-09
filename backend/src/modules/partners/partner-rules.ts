@@ -8,8 +8,13 @@
  */
 export const PARTNER_DISCOUNT_PCT = 5;
 export const PARTNER_DISCOUNT_MONTHS = 12;
-/** С десятой оплатившей компании ставка партнёра — 25 % (для выгрузки). */
-export const PARTNER_TIER_COMPANIES = 10;
+/**
+ * #5201 (решение владельца 09.12): ступеней нет — партнёру 20 % с оплат приведённых компаний
+ * в течение года; 30 % — только блогеру или каналу, который бесплатно размещает рекламу QEVO
+ * (решается договором, не кодом). Прежней ступени «25 % с 10-й компании» больше нет.
+ */
+export const PARTNER_RATE_PCT = 20;
+export const PARTNER_RATE_BLOGGER_PCT = 30;
 
 export function partnerCodeOf(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
