@@ -13,11 +13,14 @@
   var view = document.getElementById('task-view');
   if (!view) return;
 
+  /*
+    #5187: цель — только через очередь сайта window.qevoGoal (cookie.js темы): она шлёт в
+    Метрику после «Принять» в cookie-баннере, до выбора копит, после «Только необходимые»
+    молчит. Напрямую в ym и dataLayer больше ничего не пишем.
+  */
   function goal(name) {
     try {
-      var id = (window.QEVO_CONFIG && window.QEVO_CONFIG.metrikaId) || window.YM_COUNTER_ID;
-      if (id && typeof window.ym === 'function') window.ym(id, 'reachGoal', name);
-      (window.dataLayer = window.dataLayer || []).push({ event: name });
+      if (typeof window.qevoGoal === 'function') window.qevoGoal(name, { page: location.pathname });
     } catch (e) { /* без Метрики */ }
   }
   function text(el) { return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
