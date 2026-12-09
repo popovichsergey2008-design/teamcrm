@@ -1,3 +1,5 @@
+import { startDueText } from './sprints.scheduler';
+import { isRetroTask } from './sprints.service';
 import { burndown, daysLeft, dow, forecastLeft, isoWeek, loadTone, overlaps, readiness, sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed } from './sprint-rules';
 
 describe('#5079 спринты: правила', () => {
@@ -54,10 +56,6 @@ describe('#5079 спринты: правила', () => {
 });
 
 describe('#5197: уведомление о старте и подсказка по рискам', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { startDueText } = require('./sprints.scheduler');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { isRetroTask } = require('./sprints.service');
   const NOW = Date.UTC(2026, 11, 9, 6, 0);
   it('срок в прошлом — «просрочена», будущий — день и дата без часов', () => {
     expect(startDueText('2026-12-03T13:42:00Z', 'Europe/Moscow', NOW)).toBe(', просрочена с 3 дек.');
