@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { navigate } from '../../lib/router';
-import { Chart, dowOf, dowShort, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
+import { Chart, dowOf, dueShort, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
 
 const STAGES: { key: string; name: string; match: (t: SprintTask) => boolean }[] = [
   { key: 'new', name: 'Новые', match: (t) => !t.done && (t.stage === 'backlog' || t.stage === 'todo' || t.stage === 'new' || !t.stage) },
@@ -127,7 +127,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
                   </div>
                   <div className="spr-tcard-m">
                     {team && <span className="spr-proj" style={{ marginRight: 6 }}>{t.projectName}</span>}
-                    {[t.assigneeName ?? 'без исполнителя', !t.done && dowShort(t.deadlineAt), t.waitingSince && waitDays(t.waitingSince) >= 1 ? `ждёт ${waitDays(t.waitingSince)} ${plural(waitDays(t.waitingSince), 'день', 'дня', 'дней')}` : null].filter(Boolean).join(' · ')}
+                    {[t.assigneeName ?? 'без исполнителя', !t.done && dueShort(t.deadlineAt), t.waitingSince && waitDays(t.waitingSince) >= 1 ? `ждёт ${waitDays(t.waitingSince)} ${plural(waitDays(t.waitingSince), 'день', 'дня', 'дней')}` : null].filter(Boolean).join(' · ')}
                   </div>
                 </div>
               ))}

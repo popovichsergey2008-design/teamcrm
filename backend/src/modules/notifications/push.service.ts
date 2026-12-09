@@ -27,6 +27,8 @@ export interface ChatPushInput {
 
 /** Виды писем о задачах: их строку в ящике заводит центр уведомлений, письмо к ней пристёгивается (#4655). */
 const TASK_MAIL_KEYS = new Set(['task.created', 'task.commented', 'task.status']);
+/** Виды писем, у которых строку в ящике и push уже отдал personal() — письмо ящик не трогает (#5197). */
+const PERSONAL_MAIL_KEYS = new Set(['sprint']);
 
 /** Не чаще одного push по одному чату одному человеку за это время — иначе оживлённая группа шлёт очередь. */
 const CHAT_PUSH_THROTTLE_S = 120;
@@ -353,6 +355,12 @@ export class PushService {
 
   async deliver(row: MailRow): Promise<void> {
     if (!row.user_id) return;
+    /*
+      #5197 п. 1: события спринтов строку в ящике и push уже отдали сами (personal() с
+      текстом и кнопками); письмо — только письмо. Раньше рядом вставала вторая строка с
+      заголовком вместо текста: «Спринт 50 начался» дважды, «Через 30 минут» дважды.
+    */
+    if (PERSONAL_MAIL_KEYS.has(row.event_key)) return;
     let item: InboxRow | null = null;
     /*
       Письма о задачах (#4655): строку в ящик уже положил центр уведомлений — с автором,

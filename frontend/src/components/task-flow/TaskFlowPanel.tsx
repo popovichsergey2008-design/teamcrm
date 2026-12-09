@@ -96,7 +96,8 @@ export function FlowNotices({ task, flow, onRefresh, onOpenChat }: { task: Task;
       )}
       {showStale && (
         <div className="tf-row tv2-note">
-          <span>По задаче давно нет обновления ({daysWord(stale)}). Уточнить состояние?</span>
+          {/* #5197 п. 5: здесь рабочие дни с последней активности — подписываем, чтобы не путать с «ждёт N дней» на доске */}
+          <span>По задаче давно нет обновления ({daysWord(stale).replace(/(день|дня|дней)$/, (w) => (w === 'день' ? 'рабочий день' : `рабочих ${w}`))}). Уточнить состояние?</span>
           {String(task.assignee_id ?? '') !== flow.me && task.assignee_id && (
             <Button size="sm" variant="outline" onClick={() => void run(async () => { const r = await flowApi.requestUpdate(task.id); if (r.already) toastSaved('Обновление уже запрашивали сегодня'); }, 'Попросили обновление')}>Запросить обновление</Button>
           )}

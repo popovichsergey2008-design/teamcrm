@@ -103,8 +103,10 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
           `SELECT title, deadline_at FROM tasks WHERE sprint_id = $1 AND assignee_id = $2 AND deleted_at IS NULL AND closed_at IS NULL ORDER BY deadline_at NULLS LAST`, [cur.id, u.id]);
         const first = mine[0];
         const tz = (await this.db.one<{ timezone: string | null }>(`SELECT timezone FROM users WHERE id = $1`, [u.id]))?.timezone || 'Europe/Moscow';
-        const dueTxt = first?.deadline_at ? ` до ${new Date(first.deadline_at).toLocaleString('ru-RU', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}` : '';
-        const list = mine.slice(0, 5).map((x) => `— ${x.title}`).join('\n');
+        // #5197 п. 2–5: срок — днём без часов (часы в письме и в карточке расходились поясами),
+        // прошедший — «просрочена»; в списке все задачи, а не первые пять при «У вас 6 задач»
+        const dueTxt = first ? startDueText(first.deadline_at, tz) : '';
+        const list = [...mine.slice(0, 8).map((x) => `— ${x.title}${x.deadline_at && new Date(x.deadline_at).getTime() < Date.now() ? ' (просрочена)' : ''}`), ...(mine.length > 8 ? [`и ещё ${mine.length - 8}`] : [])].join('\n');
         await this.report.notify(v.tenantId, cur.id, u, 'started', {
           title: `🚀 ${cur.name} начался`,
           body: [cur.goal ? `Цель: ${cur.goal}` : 'Цель спринта не задана', mine.length ? `У вас ${mine.length} ${plural(mine.length, 'задача', 'задачи', 'задач')}, первая: «${first.title}»${dueTxt}` : 'Ваших задач в спринте пока нет.', list || null].filter(Boolean).join('\n'),
@@ -152,6 +154,14 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
       }
     }
   }
+}
+
+/** « до чт, 10 дек.» — в поясе профиля; срок прошёл — «, просрочена с 3 дек.». */
+export function startDueText(deadline: Date | string | null, tz: string, nowMs = Date.now()): string {
+  if (!deadline) return '';
+  const d = new Date(deadline);
+  if (d.getTime() < nowMs) return `, просрочена с ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: tz })}`;
+  return ` до ${d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz })}`;
 }
 
 function addMin(hm: string, min: number) { const [h, m] = hm.split(':').map(Number); const t = h * 60 + m + min; return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; }

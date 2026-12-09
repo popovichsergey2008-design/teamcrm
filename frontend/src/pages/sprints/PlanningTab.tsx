@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { confirmAction } from '../../components/ui/dialog';
 import { Select } from '../../components/ui/select';
-import { dowShort, plural, Proposal, SprintDetail, SprintTask, sprintsApi } from './sprints-api';
+import { dowShort, dueShort, plural, Proposal, SprintDetail, SprintTask, sprintLabel, sprintsApi, statusTag } from './sprints-api';
 
 const READY = { ready: ['готово к спринту', 'ok'], need_estimate: ['нужна оценка', 'warn'], need_description: ['нужно описание', 'warn'] } as const;
 const PRIO: Record<string, string> = { urgent: 'срочный', high: 'высокий', low: 'низкий' };
@@ -68,9 +68,10 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
     try { setBot(await sprintsApi.propose(d.sprint.id, d.sprint.goal ?? undefined)); } catch (e) { setBot(null); setErr(e instanceof ApiError ? e.message : 'QEVO Bot не ответил'); }
   };
   const total = byPoints ? d.tasks.reduce((n, t) => n + (t.points ?? 0), 0) : d.tasks.length;
+  const noEstimate = d.tasks.filter((t) => t.points == null && !t.done).length;
   const meta = (t: SprintTask, inSprint: boolean) => {
     if (team && !inSprint) return [t.projectName, t.assigneeName ?? 'без исполнителя'].join(' · ');
-    if (inSprint) return [t.assigneeName ?? 'без исполнителя', dowShort(t.deadlineAt)].filter(Boolean).join(' · ');
+    if (inSprint) return [t.assigneeName ?? 'без исполнителя', dueShort(t.deadlineAt, t.done)].filter(Boolean).join(' · ');
     return [t.assigneeName ?? 'без исполнителя', t.priority && PRIO[t.priority]].filter(Boolean).join(' · ');
   };
   const row = (t: SprintTask, inSprint: boolean, i: number) => {
@@ -176,13 +177,16 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
         <section className={`spr-card${over === 'sprint' ? ' is-over' : ''}`} style={{ borderColor: 'var(--accent)' }}
           onDragOver={(e) => { if (drag?.from === 'backlog') { e.preventDefault(); setOver('sprint'); } }} onDragLeave={() => setOver(null)} onDrop={() => drop('sprint')}>
           <div className="spr-card-h">
-            <span>{d.sprint.name} · {d.sprint.startsOn.slice(8)}-{d.sprint.endsOn.slice(8)}</span>
+            <span>{sprintLabel(d.sprint)}{statusTag(d.sprint.status)}</span>
             <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity != null ? `velocity команды ${d.velocity}` : 'velocity команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
           </div>
           <div className="spr-list">
             {tasks.map((t, i) => row(t, true, i))}
             <div className={`spr-drop${over === 'sprint' ? ' is-over' : ''}`}>
-              {scrum && byPoints ? 'Задачи без оценки в спринт не добавляются' : d.tasks.length ? 'Перетащите задачи из бэклога сюда' : 'Перетащите задачи из бэклога или попросите QEVO Bot'}
+              {/* #5197 п. 7: в спринте уже есть задачи с «?» (добавлены до режима очков) — говорим о них, а не правило */}
+              {scrum && byPoints
+                ? (noEstimate ? `Без оценки в спринте: ${noEstimate} — оцените их, новые без оценки не добавляются` : 'Задачи без оценки в спринт не добавляются')
+                : d.tasks.length ? 'Перетащите задачи из бэклога сюда' : 'Перетащите задачи из бэклога или попросите QEVO Bot'}
             </div>
             {/* баг 5: кнопка — только у пустого спринта; пока бот думает, бэклог остаётся на месте */}
             {!bot && !d.tasks.length && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void propose()}>✨ Предложить состав</button>}

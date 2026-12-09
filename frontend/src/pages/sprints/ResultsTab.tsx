@@ -58,7 +58,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
             <span>{r.last ? (pts ? `сделано в ${r.last.name} из ${r.last.total}` : `${r.last.name} · ${r.last.total ? Math.round((r.last.done / r.last.total) * 100) : 0}%`) : 'завершённых спринтов пока нет'}</span></div>
           <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? `velocity, среднее ${over}` : `средний темп ${over}`}</span></div>
           {pts
-            ? <div className="spr-kpi"><b>{r.goals.total ? `${r.goals.reached} из ${r.goals.total}` : '—'}</b><span>{r.goals.total ? 'целей спринта достигнуто' : 'цели у спринтов не ставились'}</span></div>
+            ? <div className="spr-kpi"><b>{r.goals.total ? `${r.goals.reached} из ${r.goals.total}` : '—'}</b><span>{r.goals.total ? 'целей спринта достигнуто' : 'в завершённых спринтах целей не было'}</span></div>
             : <div className="spr-kpi"><b>{r.onTime ? `${r.onTime.ok} из ${r.onTime.all}` : '—'}</b><span>в срок</span></div>}
           {pts
             ? <div className="spr-kpi"><b>{impDone} из {imp}</b><span>{imp ? `${plural(imp, 'препятствие', 'препятствия', 'препятствий')} со стендапов снято` : 'препятствий со стендапов не было'}</span></div>

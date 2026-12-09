@@ -685,7 +685,7 @@ export class SprintsService implements OnModuleInit {
           AND ${stageSql('t')} IN ('testing', 'review', 'approval')
           AND COALESCE((SELECT max(tr.changed_at) FROM task_status_transitions tr WHERE tr.task_id = t.id), t.updated_at) < now() - interval '1 day'`, [sprint.id]);
     const stuck = await this.db.one<{ title: string; name: string | null; days: number }>(
-      `SELECT t.title, u.full_name AS name, (extract(epoch FROM now() - COALESCE((SELECT max(tr.changed_at) FROM task_status_transitions tr WHERE tr.task_id = t.id), t.updated_at)) / 86400)::int AS days
+      `SELECT t.title, u.full_name AS name, floor(extract(epoch FROM now() - COALESCE((SELECT max(tr.changed_at) FROM task_status_transitions tr WHERE tr.task_id = t.id), t.updated_at)) / 86400)::int AS days
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
         WHERE t.sprint_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL
         ORDER BY COALESCE((SELECT max(tr.changed_at) FROM task_status_transitions tr WHERE tr.task_id = t.id), t.updated_at) LIMIT 1`, [sprint.id]);
@@ -699,16 +699,21 @@ export class SprintsService implements OnModuleInit {
     */
     const d = sprint.status === 'closed' ? null : await this.detail(v, id);
     const over = (d?.load ?? []).filter((l) => l.tone === 'over');
-    const noOne = (d?.tasks ?? []).filter((x) => !x.done && !x.assigneeId).length;
-    const tooMuch = d && !byPoints && d.tasks.length > Math.ceil(d.teamTempo * 1.2) ? d.tasks.length : 0;
+    // #5197 п. 5: системная задача «Ретро Спринт N» — не работа без исполнителя
+    const noOne = (d?.tasks ?? []).filter((x) => !x.done && !x.assigneeId && !isRetroTask(x.title)).length;
+    // #5197 п. 10: риск объёма — по числу задач и в режиме «очки» (темп команды — в задачах)
+    const work = (d?.tasks ?? []).filter((x) => !isRetroTask(x.title)).length;
+    const tooMuch = d && work > Math.ceil(d.teamTempo * 1.2) ? work : 0;
     const risks = [
       over.length ? `Перегруз: ${over.map((l) => `${l.name} (+${l.over})`).join(', ')} — часть задач лучше передать или перенести.` : null,
       noOne ? `Без исполнителя: ${noOne} ${plural(noOne, 'задача', 'задачи', 'задач')} — такие обычно остаются в спринте.` : null,
       tooMuch ? `В спринте ${tooMuch} ${plural(tooMuch, 'задача', 'задачи', 'задач')} при темпе команды ${d!.teamTempo} в неделю — риск не успеть.` : null,
-      stuck && stuck.days >= 2 ? `«${stuck.title}»${stuck.name ? ` у ${stuck.name}` : ''} не двигалась ${stuck.days} ${plural(stuck.days, 'день', 'дня', 'дней')}.` : null,
+      // #5197 п. 5: дни простоя считаются как на доске спринта — полные сутки с последнего перехода
+      stuck && stuck.days >= 2 ? `«${stuck.title}»${stuck.name ? ` у ${stuck.name}` : ''} ждёт ${stuck.days} ${plural(stuck.days, 'день', 'дня', 'дней')} без движения.` : null,
     ].filter(Boolean) as string[];
     const hint = [
-      left !== null ? (left > 0 ? `По текущему темпу к ${dowName[endDow]} останется ${left} ${plural(left, 'задача', 'задачи', 'задач')}.` : 'По текущему темпу спринт закроется вовремя.') : null,
+      // #5197 п. 10: в режиме «очки» график и прогноз в очках — так и пишем
+      left !== null ? (left > 0 ? `По текущему темпу к ${dowName[endDow]} останется ${left} ${byPoints ? plural(left, 'очко', 'очка', 'очков') : plural(left, 'задача', 'задачи', 'задач')}.` : 'По текущему темпу спринт закроется вовремя.') : null,
       risks.length ? `Риски: ${risks.join(' ')}` : (d ? 'Рисков пока не видно: нагрузка в норме, у всех задач есть исполнитель.' : null),
       left === null && sprint.status !== 'closed' ? 'Прогноз по темпу — со второго дня спринта.' : null,
     ].filter(Boolean).join(' ');
@@ -833,4 +838,9 @@ export class SprintsService implements OnModuleInit {
       sprints: rows.length,
     };
   }
+}
+
+/** «Ретро Спринт 49: …» — системная задача из ретро, не рабочая (#5197 п. 5, 6). */
+export function isRetroTask(title: string | null | undefined): boolean {
+  return /^Ретро\s+Спринт/i.test(String(title ?? ''));
 }

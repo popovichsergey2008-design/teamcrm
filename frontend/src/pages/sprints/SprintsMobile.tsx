@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { useAuth } from '../../state/auth';
-import { dowShort, Space, SprintDetail, sprintsApi, sprintWhen } from './sprints-api';
+import { dowShort, dueShort, Space, SprintDetail, sprintsApi, sprintWhen } from './sprints-api';
 import './sprints.css';
 
 const KEY = 'qevo.sprints.mobile';
@@ -62,7 +62,7 @@ export function SprintsMobile() {
             <button key={t.id} type="button" className="spr-card" style={{ textAlign: 'left', padding: '10px 14px', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
               onClick={() => navigate({ section: 'projects', projectId: t.projectId, taskId: t.id })}>
               <div>{t.title}</div>
-              <div className="dim" style={{ fontSize: 13 }}>{[t.deadlineAt ? `${dowShort(t.deadlineAt)} ${new Date(t.deadlineAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : null, t.done ? 'Готово' : STAGE[String(t.stage)] ?? t.columnName].filter(Boolean).join(' · ')}</div>
+              <div className="dim" style={{ fontSize: 13 }}>{[t.deadlineAt ? (dueShort(t.deadlineAt, t.done) === 'просрочена' ? 'просрочена' : `${dowShort(t.deadlineAt)} ${new Date(t.deadlineAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`) : null, t.done ? 'Готово' : STAGE[String(t.stage)] ?? t.columnName].filter(Boolean).join(' · ')}</div>
             </button>
           ))}
           {!mine.length && <div className="dim">Ваших задач в этом спринте нет.</div>}

@@ -118,6 +118,10 @@ export function longRange(startsOn: string, endsOn: string): string {
 }
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 export const dowShort = (iso: string | null) => (iso ? DOW[new Date(iso).getDay()] : '');
+/** #5197 п. 8: срок прошёл — «просрочена», а не день недели (на доске проекта у этих задач «Просрочено»). */
+export const dueShort = (iso: string | null, done = false) => (!iso ? '' : !done && new Date(iso).getTime() < Date.now() ? 'просрочена' : DOW[new Date(iso).getDay()]);
+/** #5197 п. 9, 11: тег по статусу — «текущий» у идущего, «завершён» у закрытого (как в шапке). */
+export const statusTag = (status: string | undefined, label?: SprintTag | null, sep = ' · '): string => (status === 'closed' ? `${sep}завершён` : label ? sprintTag(label, sep) : status === 'active' ? `${sep}текущий` : '');
 export const dowOf = (day: string) => DOW[d(day).getUTCDay()];
 export function plural(n: number, one: string, few: string, many: string): string {
   const a = Math.abs(n) % 100; const b = a % 10;

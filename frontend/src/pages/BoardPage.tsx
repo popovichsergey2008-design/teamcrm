@@ -250,11 +250,11 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   */
   const [query, setQueryState] = useState<BoardQuery>(() => loadQuery(user?.tenantId, user?.id, selected));
   /** #5079: спринты проекта — фильтр «Спринт» в «Фильтрах» и колонка в «Списке». Шапка доски не меняется. */
-  const [projectSprints, setProjectSprints] = useState<{ id: string; name: string; current: boolean; label?: 'current' | 'next' | null }[]>([]);
+  const [projectSprints, setProjectSprints] = useState<{ id: string; name: string; current: boolean; label?: 'current' | 'next' | null; startsOn?: string; endsOn?: string; status?: string }[]>([]);
   useEffect(() => {
     setProjectSprints([]);
     if (!selected) return;
-    void request<{ enabled: boolean; sprints: { id: string; name: string; current: boolean; label?: 'current' | 'next' | null }[] }>('GET', `/sprints/project/${selected}`)
+    void request<{ enabled: boolean; sprints: { id: string; name: string; current: boolean; label?: 'current' | 'next' | null; startsOn?: string; endsOn?: string; status?: string }[] }>('GET', `/sprints/project/${selected}`)
       .then((r) => setProjectSprints(r.enabled ? r.sprints : [])).catch(() => undefined);
   }, [selected]);
   /** Открытый сохранённый вид — его имя на кнопке «Виды», пока условия не меняли. */

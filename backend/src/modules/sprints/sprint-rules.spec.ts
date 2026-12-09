@@ -52,3 +52,20 @@ describe('#5079 спринты: правила', () => {
     expect(readiness({ description: '', points: 3 }, 'points')).toBe('need_description');
   });
 });
+
+describe('#5197: уведомление о старте и подсказка по рискам', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { startDueText } = require('./sprints.scheduler');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { isRetroTask } = require('./sprints.service');
+  const NOW = Date.UTC(2026, 11, 9, 6, 0);
+  it('срок в прошлом — «просрочена», будущий — день и дата без часов', () => {
+    expect(startDueText('2026-12-03T13:42:00Z', 'Europe/Moscow', NOW)).toBe(', просрочена с 3 дек.');
+    expect(startDueText('2026-12-10T13:42:00Z', 'Europe/Moscow', NOW)).toMatch(/^ до чт, 10 дек\.$/);
+    expect(startDueText(null, 'Europe/Moscow', NOW)).toBe('');
+  });
+  it('«Ретро Спринт 49: …» — системная задача', () => {
+    expect(isRetroTask('Ретро Спринт 49: меньше задач')).toBe(true);
+    expect(isRetroTask('ТЕСТ 03 Написать текст')).toBe(false);
+  });
+});
