@@ -57,3 +57,13 @@ export function placePopover(
   const fitted = Math.max(EDGE, Math.min(top, viewportHeight - height - EDGE));
   return { x, y: up ? fitted + height : fitted, up };
 }
+
+/**
+ * Сдвиг по горизонтали, чтобы окошко целиком осталось в видимой области (#5206).
+ * Плюс — вправо, минус — влево. Не помещается по ширине — важнее левый край: с него читают.
+ */
+export function shiftInside(left: number, right: number, minLeft: number, maxRight: number): number {
+  if (left < minLeft) return minLeft - left;
+  if (right > maxRight) return Math.max(maxRight - right, minLeft - left);
+  return 0;
+}

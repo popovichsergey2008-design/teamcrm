@@ -436,6 +436,14 @@ test('напоминания: подписи, своё время и защит�
   assert.equal(rows.find((x) => x.minutes === 15).custom, false);
 });
 
+test('#5206: окно «Фильтры» не уходит под боковое меню и за правый край', async () => {
+  const { shiftInside } = await load('lib/popover.ts');
+  assert.equal(shiftInside(60, 400, 268, 1272), 208, 'кнопка у левого края — сдвигаем вправо');
+  assert.equal(shiftInside(700, 1040, 268, 1272), 0, 'помещается — не трогаем');
+  assert.equal(shiftInside(1000, 1340, 268, 1272), -68, 'вылезло вправо — сдвигаем влево');
+  assert.equal(shiftInside(20, 420, 8, 352), -12, 'шире области — левый край остаётся виден');
+});
+
 test('меню сообщения раскрывается вниз, когда сверху места нет, и не уезжает за край', async () => {
   const { placePopover } = await load('lib/popover.ts');
 

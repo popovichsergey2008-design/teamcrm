@@ -4,6 +4,7 @@ import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Select } from '../ui/select';
 import { useDismiss } from '../../hooks/useDismiss';
+import { useFitPopover } from '../../hooks/useFitPopover';
 import { TASK_VIEWS, type TaskView } from '../../lib/task-views';
 import type { QuickKey } from '../../lib/board-filter';
 import {
@@ -86,6 +87,7 @@ export function BoardBar({
   const closeFilters = useCallback(() => setFiltersOpen(false), []);
   useDismiss(rolesOpen, closeRoles, '.bb-roles-btn');
   useDismiss(filtersOpen, closeFilters, '.bb-filters-btn');
+  const filtersRef = useFitPopover<HTMLDivElement>(filtersOpen);
 
   const set = (patch: Partial<BoardQuery>) => onChange({ ...query, ...patch });
   const toggleQuick = (k: QuickKey) => set({ quick: query.quick.includes(k) ? query.quick.filter((x) => x !== k) : [...query.quick, k] });
@@ -154,7 +156,7 @@ export function BoardBar({
             <Icon name="filter" size={15} /> <span className="bb-lbl">Фильтры</span>{filtersCount ? <span className="bb-fcount">{filtersCount}</span> : null}
           </Button>
           {filtersOpen && (
-            <div className="bb-pop bb-pop-right" data-pop role="dialog" aria-label="Фильтры доски">
+            <div className="bb-pop bb-pop-right" data-pop role="dialog" aria-label="Фильтры доски" ref={filtersRef}>
               <div className="bb-pop-head">Подборки</div>
               {QUICK.filter((q) => !QUICK_ON_BAR.includes(q.key)).map((q) => (
                 <Checkbox key={q.key} checked={query.quick.includes(q.key)} onCheckedChange={() => toggleQuick(q.key)} label={`${q.label} · ${counts.quick[q.key]}`} />
