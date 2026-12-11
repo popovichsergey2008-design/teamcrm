@@ -77,6 +77,13 @@ export default function SidebarLists({ onGo, part = 'fav' }: { onGo: () => void;
   // по умолчанию свёрнуто (заказчик, 02.11; #4733 — и после перезагрузки тоже)
   const isOpen = (k: string) => open[k] === true;
   const flip = (k: string) => setOpen((prev) => ({ ...prev, [k]: !prev[k] }));
+  // #5118: «открой черновики» из бота — блок раскрывается сам
+  useEffect(() => {
+    if (part !== 'drafts') return undefined;
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === 'drafts') setOpen((prev) => ({ ...prev, drafts: true })); };
+    window.addEventListener('qevo:open-menu-block', on);
+    return () => window.removeEventListener('qevo:open-menu-block', on);
+  }, [part]);
 
   const goFav = (f: Favorite) => {
     onGo();

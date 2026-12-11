@@ -206,7 +206,10 @@ export function PulsePage() {
       <LoadCard rows={d.load} canBalance={d.can.rebalance} onBalance={(id) => setBalance({ userId: id })} />
 
       {/* 6. Прогноз */}
-      <section className="pulse-card" aria-label="Прогноз сроков">
+      <section className="pulse-card" aria-label="Прогноз сроков" id="pulse-forecast" ref={(el) => {
+        // #5118: «открой пульс, прогноз сроков» из бота — /radar?show=forecast
+        if (el && new URLSearchParams(window.location.search).get('show') === 'forecast' && !el.dataset.shown) { el.dataset.shown = '1'; el.scrollIntoView({ block: 'start' }); }
+      }}>
         <div className="pulse-card-head">
           <h3>Прогноз сроков <span className="dim pulse-sub">· сейчас</span></h3>
           <span className="dim">по темпу последних 4 недель · это прогноз, а не план</span>

@@ -22,6 +22,18 @@ export class NavRepository {
    * @param endOfDay конец сегодняшнего дня в часовом поясе пользователя (UTC-метка)
    * @param withRisks считать ли общий по организации счётчик просрочки (только руководителям)
    */
+  /** #5118 п. 8: черновики задач со созвонов, которые ждут разбора человеком (как «Итоги после звонка»). */
+  async meetingDrafts(tenantId: string, userId: string): Promise<number> {
+    const r = await this.db.one<{ n: number }>(
+      `SELECT COALESCE(SUM((SELECT count(*) FROM meeting_task_drafts d WHERE d.meeting_id = r.meeting_id AND d.status = 'pending')), 0)::int AS n
+         FROM meeting_postcall_reviews r
+        WHERE r.tenant_id = $1 AND r.owner_id = $2 AND r.status IN ('processing', 'review_required')
+          AND r.created_at > now() - interval '14 days'`,
+      [tenantId, userId],
+    );
+    return r?.n ?? 0;
+  }
+
   counts(tenantId: string, userId: string, endOfDay: Date, withRisks: boolean): Promise<NavCountsRow | null> {
     return this.db.one<NavCountsRow>(
       `SELECT

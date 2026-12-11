@@ -84,6 +84,8 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
     || /^сколько (у меня |мне )?(задач|дел)\S*( у меня)? (со сроком |на )?сегодня$/.test(t)) return { kind: 'tool', tool: 'tasks_today', params: {} };
   if (/^(мои задачи на неделю|задачи на неделю|что на этой неделе)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'week' } };
   if (/^(что я поручил|мои поручения|что я делегировал|поставленные мной)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'delegated' } };
+  // #5222: «найди задачю про шапку сайта» — поиск задач по словам, без модели
+  if ((m = /^(?:найди|найти|поищи|ищи)\s+задач\S*\s+(?:про|о|об|по)\s+(.+)$/.exec(t))) return { kind: 'tool', tool: 'search_tasks', params: { q: m[1].trim(), scope: 'all' } };
   if (/^(мои просрочки|что (у меня )?просрочено|что горит у меня|просроченные)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } };
   if ((m = /^(?:что горит|просрочки|что просрочено)(?: (?:в|по) проекте? (.+))?$/.exec(t))) {
     return m[1] ? { kind: 'tool', tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: m[1] } } : { kind: 'tool', tool: 'search_tasks', params: { scope: boss ? 'all' : 'mine', due: 'overdue' } };

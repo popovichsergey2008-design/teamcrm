@@ -35,6 +35,12 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Мой тариф')?.tool).toBe('my_plan');
     expect(tool('Моя реферальная ссылка')?.tool).toBe('referral');
     expect(tool('Сколько я заработал')?.tool).toBe('referral');
+    // #5118 п. 9: просьбы новых услуг «Что умеет бот» узнаются правилами — без модели
+    for (const [q, name] of [['Пульс команды', 'team_pulse'], ['Что зависло', 'secretary_inbox'], ['Кто что обещал', 'secretary_inbox'],
+      ['Что нового', 'news_today'], ['Пригласи сотрудника', 'invite_link'], ['Тихие часы', 'quiet_hours'], ['Мой тариф', 'my_plan'],
+      ['Моя реферальная ссылка', 'referral'], ['Партнёрская программа', 'partner_program']] as const) {
+      expect([q, tool(q)?.tool]).toEqual([q, name]);
+    }
     // #5129: задачи на сегодня — как счётчик меню
     expect(tool('Сколько у меня задач со сроком сегодня?')?.tool).toBe('tasks_today');
     expect(tool('Задачи на сегодня')?.tool).toBe('tasks_today');

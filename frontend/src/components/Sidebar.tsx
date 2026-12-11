@@ -315,6 +315,10 @@ export function Sidebar({
   const { session: focusSession, receivedAt: focusAt } = useFocusSession();
   const inSession = !!focusSession && !focusSession.finished;
   const statusLine = inSession ? focusSessionLine(focusSession, focusAt) : focusLine(focus);
+  const botHold = useRef(0);
+  const botHeld = useRef(false);
+  const botN = counters.bot?.n ?? 0;
+  const botUrgent = counters.bot?.urgent ?? null;
   const menuRef = useRef<HTMLDivElement>(null);
   /** #4831: окно глубокого фокуса — вне меню аккаунта, иначе оно закрывалось вместе с меню. */
   const [deepOpen, setDeepOpen] = useState(false);
@@ -630,7 +634,11 @@ export function Sidebar({
     // «Ещё» в нижних вкладках телефона: выдвинуть панель поверх экрана (ТЗ-9)
     const openDrawer = () => setOpen(true);
     window.addEventListener('teamcrm:open-sidebar', openDrawer);
+    // #5118: «открой черновики», «покажи ещё разделы» — раскрыть «Ещё» (черновики живут там)
+    const openMore = () => setMoreOpen(true);
+    window.addEventListener('qevo:open-menu-block', openMore);
     return () => {
+      window.removeEventListener('qevo:open-menu-block', openMore);
       window.removeEventListener('teamcrm:toggle-sidebar', toggle);
       window.removeEventListener('teamcrm:open-sidebar', openDrawer);
     };
@@ -800,8 +808,31 @@ export function Sidebar({
               ими пользуются по десять раз в день. Бот открывается справа, поверх страницы.
             */}
             <div className="nav-quick" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, flexBasis: '100%', width: '100%' }}>
-              <button className="ui-btn ui-btn-primary ui-btn-sm nav-quick-bot" style={{ flex: 1 }} onClick={() => { setOpen(false); openBotPanel(); }} title="QEVO-бот — справа, поверх страницы" aria-label="QEVO-бот">
+              {/*
+                #5118 п. 8: на кнопке — сколько дел ждёт человека (решения и черновики со созвонов);
+                прошёл срок — красный «!», нажатие ведёт прямо к этому делу. Удержание — сказать
+                задачу голосом, как на телефоне. Ctrl+K или пробел вне поля — тоже бот.
+              */}
+              <button className="ui-btn ui-btn-primary ui-btn-sm nav-quick-bot" style={{ flex: 1, position: 'relative' }}
+                onPointerDown={() => { botHeld.current = false; window.clearTimeout(botHold.current); botHold.current = window.setTimeout(() => { botHeld.current = true; setOpen(false); window.dispatchEvent(new Event('qevo:voice-task')); }, 600); }}
+                onPointerUp={() => window.clearTimeout(botHold.current)}
+                onPointerLeave={() => window.clearTimeout(botHold.current)}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (botHeld.current) { botHeld.current = false; return; }
+                  setOpen(false);
+                  if (botUrgent) navigate(botUrgent.href); else openBotPanel();
+                }}
+                title={botUrgent ? `Прошёл срок: «${botUrgent.title}» — открыть` : botN ? `QEVO-бот · ждут вас: ${botN} · удерживайте, чтобы сказать задачу` : 'QEVO-бот — справа, поверх страницы · Ctrl+K · удерживайте, чтобы сказать задачу'}
+                aria-label={botUrgent ? `QEVO-бот: прошёл срок «${botUrgent.title}»` : botN ? `QEVO-бот, ждут вас: ${botN}` : 'QEVO-бот'}>
                 <QevoBotMark size={20} /> <span className="nav-label">QEVO-бот</span>
+                {(botUrgent || botN > 0) && (
+                  <span aria-hidden="true" style={{
+                    position: 'absolute', top: -6, right: -6, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9,
+                    display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, lineHeight: 1, color: '#fff',
+                    background: botUrgent ? 'var(--danger, #d92d20)' : 'var(--text-dim)', border: '2px solid var(--bg-elev)',
+                  }}>{botUrgent ? '!' : botN > 99 ? '99+' : botN}</span>
+                )}
               </button>
               <button className="ui-btn ui-btn-outline ui-btn-sm nav-quick-sticker" onClick={() => { setOpen(false); openQuickSticker(); }} title="Новый стикер (Alt+N)" aria-label="Новый стикер">
                 <Icon name="plus" size={15} /> <span className="nav-label">Стикер</span>

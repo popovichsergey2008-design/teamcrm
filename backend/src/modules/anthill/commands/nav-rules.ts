@@ -31,8 +31,29 @@ export const stem = (w: string): string => {
   return s.length >= 3 ? s : w;
 };
 
+/** Расстояние правки не больше одного: «вхадящ» ~ «входящ», «пулс» ~ «пульс». */
+function oneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    diff += 1;
+    if (diff > 1) return false;
+    if (a.length > b.length) i += 1; else if (b.length > a.length) j += 1; else { i += 1; j += 1; }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+
+/**
+ * #5222 (набор 120 фраз): опечатки — «вхадящие», «каледарь», «пулс каманды», «новасти».
+ * Только для основ от 5 букв: начало слова той же длины (±1) отличается одной буквой.
+ */
+const near = (word: string, base: string): boolean => base.length >= 5 && word.length >= 4
+  && [base.length - 1, base.length, base.length + 1].some((n) => n <= word.length && oneEdit(word.slice(0, n), base));
+
 /** Слово фразы подходит к основе словаря: «календаре» → «календар», «чаты» начинается с «чат». */
-const fits = (word: string, base: string): boolean => word.startsWith(base) || stem(word).startsWith(base) || base.startsWith(stem(word)) && stem(word).length >= 4;
+const fits = (word: string, base: string): boolean => word.startsWith(base) || stem(word).startsWith(base) || base.startsWith(stem(word)) && stem(word).length >= 4
+  || near(word, base);
 
 /** Обращение к боту и глаголы перехода — убираем; остаётся «что открыть». */
 const LEAD = /^(?:(?:qevo\s*bot|кево\s*бот|кевабот|бот)[\s,.!]*)?(?:пожалуйста\s+)?(?:(?:открой(?:те)?|открыть|покажи(?:те)?|показать|перейди(?:те)?|перейти|зайди|зайти|отправь\s+меня|переключи(?:сь)?|включи|хочу|мне\s+нужн[аоы]?)(?:\s+(?:мне|пожалуйста|быстро|сейчас))*\s+)?(?:(?:в|на|во|к|ко)\s+)?/i;
@@ -71,7 +92,13 @@ const PAGES: Page[] = [
   { words: [['фокус', 'дн'], ['фокус'], ['главн'], ['домой'], ['план', 'дн'], ['мой', 'ден']], path: '/focus', title: 'Фокус дня' },
   // Входящие и вкладки
   { words: [['входящ', 'проверк'], ['проверк'], ['входящ', 'ждут']], path: '/inbox', title: 'Входящие · на проверке' },
-  { words: [['входящ', 'ии'], ['входящ', 'агент'], ['журнал', 'агент'], ['ии', 'предлага'], ['ai', 'агент'], ['агент']], path: '/inbox/ai', title: 'Входящие · ИИ предлагает' },
+  { words: [['входящ', 'ии'], ['входящ', 'агент'], ['ии', 'предлага']], path: '/inbox/ai', title: 'Входящие · ИИ предлагает' },
+  // #5222: AI-агент — панель меню; вкладки — по ссылке /secretary/…
+  { words: [['журнал', 'агент'], ['журнал', 'ai', 'агент'], ['журнал', 'ии', 'агент']], path: '/secretary/journal', title: 'AI-агент · Журнал' },
+  { words: [['обещан', 'агент'], ['обещан', 'ai', 'агент'], ['обещан', 'ии', 'агент']], path: '/secretary/commitments', title: 'AI-агент · Обещания' },
+  { words: [['ai', 'агент'], ['ии', 'агент'], ['агент'], ['секретар']], path: '/secretary', title: 'AI-агент' },
+  { words: [['черновик'], ['черновик', 'задач']], path: '/drafts', title: 'Черновики' },
+  { words: [['ещ'], ['ещ', 'раздел'], ['все', 'раздел']], path: '/more', title: 'Ещё — все разделы' },
   { words: [['входящ', 'все']], path: '/inbox/all', title: 'Входящие · все' },
   { words: [['входящ', 'отложен'], ['отложен']], path: '/inbox/snoozed', title: 'Входящие · отложенные' },
   { words: [['входящ', 'готов']], path: '/inbox/done', title: 'Входящие · готово' },
@@ -90,6 +117,7 @@ const PAGES: Page[] = [
   { words: [['заметк'], ['мои', 'заметк']], path: '/chat/notes', title: 'Заметки' },
   { words: [['чат'], ['чаты'], ['сообщен'], ['переписк'], ['мессендж'], ['диалог']], path: '/chat', title: 'Чаты' },
   // Календарь и виды
+  { words: [['календар', 'завтр'], ['расписан', 'завтр']], path: '/calendar?view=day&date=tomorrow', title: 'Календарь · завтра' },
   { words: [['календар', 'ден'], ['календар', 'сегодня'], ['расписан', 'ден'], ['расписан', 'сегодня']], path: '/calendar?view=day', title: 'Календарь · день' },
   { words: [['календар', 'недел'], ['расписан', 'недел'], ['недел']], path: '/calendar?view=week', title: 'Календарь · неделя' },
   { words: [['календар', 'месяц'], ['расписан', 'месяц'], ['месяц']], path: '/calendar?view=month', title: 'Календарь · месяц' },
@@ -97,13 +125,18 @@ const PAGES: Page[] = [
   { words: [['календар'], ['расписан']], path: '/calendar', title: 'Календарь' },
   // Остальные разделы
   { words: [['стикер'], ['напоминалк'], ['стикеры']], path: '/stickers', title: 'Стикеры' },
-  { words: [['новост'], ['лент'], ['лента']], path: '/news', title: 'Новости' },
+  { words: [['новост', 'опрос'], ['опрос']], path: '/news?filter=polls', title: 'Новости · Опросы' },
+  { words: [['новост', 'спасиб'], ['благодарност']], path: '/news?filter=kudos', title: 'Новости · Спасибо' },
+  { words: [['новост', 'объявлен'], ['объявлен']], path: '/news?filter=announcements', title: 'Новости · Объявления' },
+  { words: [['новост'], ['лент'], ['лента'], ['новост', 'компани']], path: '/news', title: 'Новости' },
+  { words: [['пульс', 'прогноз'], ['пульс', 'прогноз', 'срок'], ['прогноз', 'срок']], path: '/radar?show=forecast', title: 'Пульс команды · Прогноз сроков', roles: ['owner', 'manager'] },
   { words: [['пульс'], ['радар'], ['пульс', 'команд']], path: '/radar', title: 'Пульс команды', roles: ['owner', 'manager'] },
   { words: [['клиент'], ['сделк']], path: '/clients', title: 'Клиенты' },
   { words: [['поиск']], path: '/search', title: 'Поиск' },
   // Личный кабинет и вкладки
   { words: [['отчет'], ['отчеты']], path: '/settings/reports', title: 'Отчёты' },
-  { words: [['тариф'], ['оплат'], ['подписк'], ['счет'], ['биллинг']], path: '/settings/billing', title: 'Тариф и оплата' },
+  { words: [['тариф'], ['оплат'], ['подписк'], ['счет'], ['биллинг'], ['тариф', 'оплат']], path: '/settings/billing', title: 'Тариф и оплата' },
+  { words: [['услов', 'акци'], ['акци', 'месяц', 'команд'], ['услов', 'акци', 'месяц', 'команд'], ['услов', 'акци', 'плюс', 'месяц', 'команд'], ['акци', 'плюс', 'месяц', 'команд'], ['акци']], path: 'https://qevo.one/akcii/plus-mesyac-za-komandu/', title: 'Условия акции «+1 месяц за команду»' },
   { words: [['интеграц']], path: '/settings/integrations', title: 'Интеграции' },
   { words: [['команд'], ['сотрудник'], ['пространств'], ['команд', 'пространств']], path: '/settings/team', title: 'Команда и пространство' },
   { words: [['безопасн'], ['парол'], ['двухфактор']], path: '/settings/security', title: 'Безопасность' },
@@ -119,7 +152,8 @@ const PAGES: Page[] = [
 
 /** Слова фразы без «пустых»; для совпадения со словарём каждое должно подойти. */
 export function words(target: string): string[] {
-  return norm(target).split(' ').filter((w) => w && !FILLER.has(w) && !FILLER.has(stem(w)));
+  // «ai-агента» — два слова: дефис внутри названия раздела ничего не значит
+  return norm(target).replace(/(\S)-(\S)/g, '$1 $2').split(' ').filter((w) => w && !FILLER.has(w) && !FILLER.has(stem(w)));
 }
 
 /**

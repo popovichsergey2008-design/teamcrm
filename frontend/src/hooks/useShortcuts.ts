@@ -28,11 +28,20 @@ const isTyping = (el: EventTarget | null) => {
   return !!node && (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.isContentEditable);
 };
 
+/** Фокус не на элементе управления и нет открытого окна — пробел свободен. */
+const onBlank = (el: EventTarget | null) => {
+  const node = el as HTMLElement | null;
+  if (node && node.closest?.('button, a, select, summary, [role="button"], [role="option"], [role="menuitem"], [role="tab"], [tabindex]:not([tabindex="-1"])')) return false;
+  return !document.querySelector('[aria-modal="true"], [role="dialog"], .drawer-overlay');
+};
+
 export function useShortcuts(enabled: boolean, actions: {
   newTask: () => void;
   /** #4807 §2: V — поставить задачу голосом. */
   voice?: () => void;
   palette: () => void;
+  /** #5118 п. 8: Ctrl+K и пробел вне поля ввода — QEVO-бот поверх любой страницы. */
+  bot?: () => void;
   help: () => void;
   toggleSidebar: () => void;
   go: (section: Section) => void;
@@ -52,10 +61,19 @@ export function useShortcuts(enabled: boolean, actions: {
       // Ctrl/Cmd+K работает даже из поля ввода: это выход из любого места
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
-        a.palette();
+        if (a.bot) a.bot(); else a.palette();
         return;
       }
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      /*
+        Пробел — только «в пустоте»: не на кнопке, ссылке или поле (там он нажимает их) и не
+        поверх открытого окна. Прокрутку пробелом на такой странице заменяет бот — так в ТЗ.
+      */
+      if (e.key === ' ' && a.bot && !e.shiftKey && onBlank(e.target)) {
+        e.preventDefault();
+        a.bot();
+        return;
+      }
 
       // вторая клавиша аккорда
       if (chordAt && Date.now() - chordAt < CHORD_MS) {

@@ -505,6 +505,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     if (b.kind === 'connect_mail') { setMailCard({ resume: b.resume }); return; }
     // #5118 п. 1: переход — только по кнопке; «рядом с ботом» — страница открывается, бот остаётся окном поверх
     if (b.kind === 'nav') {
+      // #5222: условия акции и другие страницы сайта — новой вкладкой, а не внутри приложения
+      if (/^https?:\/\//.test(b.href)) { window.open(b.href, '_blank', 'noopener'); return; }
       navigate(b.href);
       if (b.side) window.setTimeout(() => window.dispatchEvent(new Event('teamcrm:open-bot')), 0);
       else if (!fullscreen) onClose?.();

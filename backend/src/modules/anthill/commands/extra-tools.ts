@@ -252,7 +252,8 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
           `По ней зарегистрировалось ${r.joined} ${plural(r.joined, 'команда', 'команды', 'команд')}.`,
         ];
         if (v?.teamBonus) lines.push(`Бонус «Пригласить команду»: приглашено ${v.teamBonus.invited} из ${v.teamBonus.need}; за полный состав — +${v.teamBonus.months} мес. бесплатно${v.teamBonus.grantedAt ? ' (начислено)' : ''}.`);
-        lines.push('За приглашения коллег по этой ссылке начисляются месяцы подписки, а не деньги.');
+        // #5219: «Что даёт приглашение коллег?» — сама акция словами, а не только «месяцы»
+        lines.push('Акция «+1 месяц за команду»: пригласите в пространство 6 коллег — и QEVO добавит месяц подписки бесплатно. Деньгами за приглашения не платят.');
         lines.push(PARTNER_NOTE);
         return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'referral', title: 'Пригласить команду', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Пригласить команду»', href: '/settings/billing' }] };
       },

@@ -572,6 +572,18 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     сообщения из группы ехала в личный чат и уходила туда вместе с новым сообщением.
   */
   useEffect(() => { setReplyTo(null); setMentioned([]); }, [activeId]);
+  // #5118 п. 7: «Ответить» на панели выделенного текста — цитата именно выделенного куска
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ messageId: string; text: string }>).detail;
+      const m = messagesRef.current.find((x) => String(x.id) === String(d?.messageId));
+      if (!m) return;
+      setReplyTo({ id: String(m.id), author: m.is_ai ? 'QEVO Bot' : (m.author_name ?? m.guest_name ?? 'Собеседник'), excerpt: d.text.slice(0, 600) });
+      focusComposer();
+    };
+    window.addEventListener('qevo:reply-selection', on);
+    return () => window.removeEventListener('qevo:reply-selection', on);
+  });
   /** Клип ушёл на сервер: там его ещё расшифровывают, и это занимает секунды. */
   /** Витрина «Все каналы»: публичные каналы компании. */
   const [channelList, setChannelList] = useState<{

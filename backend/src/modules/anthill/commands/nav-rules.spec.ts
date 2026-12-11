@@ -10,7 +10,7 @@ const PHRASES: [string, string][] = [
   ['входящие на проверку', '/inbox'],
   ['открой входящие', '/inbox'],
   ['входящие ИИ', '/inbox/ai'],
-  ['журнал агента', '/inbox/ai'],
+  ['журнал агента', '/secretary/journal'],
   ['отложенные', '/inbox/snoozed'],
   ['мои задачи', '/tasks'],
   ['что я поручил', '/tasks/delegated'],

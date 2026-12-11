@@ -39,7 +39,11 @@ const NO_CAN: NewsCan = { post: false, announce: false, poll: false, pin: false,
 export function FeedPage({ postId }: { postId?: string }) {
   const { user } = useAuth();
   const meId = String(user?.id ?? '');
-  const [filter, setFilter] = useState<NewsFilter>('all');
+  // #5118: «новости, вкладка опросы» из бота — /news?filter=polls
+  const [filter, setFilter] = useState<NewsFilter>(() => {
+    const f = new URLSearchParams(window.location.search).get('filter');
+    return FILTERS.some((x) => x.value === f) ? f as NewsFilter : 'all';
+  });
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [top, setTop] = useState<NewsPost[]>([]);

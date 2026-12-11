@@ -260,7 +260,13 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
     if (fromUrl && ['day', 'week', 'month', 'list'].includes(fromUrl)) return fromUrl as View;
     return (localStorage.getItem('teamcrm.calendarView') as View) || (isPhone() ? 'day' : 'week');
   });
-  const [anchor, setAnchor] = useState<Date>(() => new Date());
+  // #5118: «открой календарь на завтра» — /calendar?view=day&date=tomorrow (или ГГГГ-ММ-ДД)
+  const [anchor, setAnchor] = useState<Date>(() => {
+    const d = new URLSearchParams(window.location.search).get('date');
+    if (d === 'tomorrow') return addDays(new Date(), 1);
+    const m = d ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(d) : null;
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+  });
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [tasks, setTasks] = useState<CalTask[]>([]);
   /** #4787: просроченные — отдельным списком; блоки — время на задачи и фокус. */

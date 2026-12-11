@@ -141,6 +141,8 @@ const InboxPanel = lazyComponent(() => import('./components/InboxPanel').then((m
 // центр уведомлений (#4655): в первом экране — только значок со счётчиком
 const NotificationCenter = lazyComponent(() => import('./components/notifications/NotificationCenter').then((m) => m.NotificationCenter));
 const ShortcutsHelp = lazyComponent(() => import('./components/ShortcutsHelp').then((m) => m.ShortcutsHelp));
+// #5118 п. 7: панель действий над выделенным текстом — отдельным куском, не в первом экране
+const SelectionBar = lazyComponent(() => import('./components/SelectionBar').then((m) => m.SelectionBar));
 
 /** Заглушка на время загрузки раздела: место под ним уже занято, экран не прыгает. */
 const pageFallback = <div className="center-screen"><div className="spinner" /></div>;
@@ -335,13 +337,16 @@ export function App() {
   useEffect(() => {
     const on = (e: Event) => setSticker((e as CustomEvent).detail ?? {});
     const bot = () => setBotPanel(true);
+    // #5118 п. 8: удержание кнопки бота в меню — сказать задачу голосом, как на телефоне
+    const voiceTask = () => setNl({ voice: true });
+    window.addEventListener('qevo:voice-task', voiceTask);
     const key = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); setSticker({}); }
     };
     window.addEventListener(STICKER_NEW, on);
     window.addEventListener(BOT_PANEL_OPEN, bot);
     window.addEventListener('keydown', key);
-    return () => { window.removeEventListener(STICKER_NEW, on); window.removeEventListener(BOT_PANEL_OPEN, bot); window.removeEventListener('keydown', key); };
+    return () => { window.removeEventListener(STICKER_NEW, on); window.removeEventListener(BOT_PANEL_OPEN, bot); window.removeEventListener('keydown', key); window.removeEventListener('qevo:voice-task', voiceTask); };
   }, []);
   // «Создать задачу» из любого места с готовым текстом (ТЗ-20 §50: комментарий новости → задача)
   useEffect(() => {
@@ -359,16 +364,27 @@ export function App() {
   const taskInRoute = route.taskId;
   useEffect(() => { if (taskInRoute) setNl(null); }, [taskInRoute]);
   const [paletteOpen, setPaletteOpen] = useState<{ voice?: boolean } | null>(null);
-  const [secretaryOpen, setSecretaryOpen] = useState<false | true | 'journal' | 'docs'>(false);
+  const [secretaryOpen, setSecretaryOpen] = useState<false | true | 'journal' | 'docs' | 'commitments'>(false);
   /** Предложение секретаря из push или ссылки `/secretary/:id` (ТЗ-21). */
   const [secretaryFocus, setSecretaryFocus] = useState<string | null>(null);
   useEffect(() => {
     if (!user) return; // до входа адрес не трогаем — после входа ссылка сработает
     // #1476: /secretary/docs — сразу вкладка «Документы» (ссылка из карточки о сроке документа)
-    const m = window.location.pathname.match(/^\/secretary(?:\/(\d+|docs))?\/?$/);
+    /*
+      #5118: ссылки бота на места, у которых нет своей страницы, — «Черновики» и «Ещё» в меню,
+      вкладки AI-агента («журнал агента», «обещания агента»).
+    */
+    const nav = window.location.pathname.match(/^\/(drafts|more)\/?$/);
+    if (nav) {
+      window.dispatchEvent(new Event('teamcrm:open-sidebar'));
+      window.dispatchEvent(new CustomEvent('qevo:open-menu-block', { detail: nav[1] }));
+      navigate('/focus', { replace: true });
+      return;
+    }
+    const m = window.location.pathname.match(/^\/secretary(?:\/(\d+|docs|journal|commitments))?\/?$/);
     if (!m) return;
-    setSecretaryFocus(m[1] && m[1] !== 'docs' ? m[1] : null);
-    setSecretaryOpen(m[1] === 'docs' ? 'docs' : true);
+    setSecretaryFocus(m[1] && /^\d+$/.test(m[1]) ? m[1] : null);
+    setSecretaryOpen(m[1] === 'docs' || m[1] === 'journal' || m[1] === 'commitments' ? m[1] : true);
     navigate('/focus', { replace: true });
   }, [route, user]);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -599,6 +615,7 @@ export function App() {
     newTask: () => setNl({}),
     voice: () => setNl({ voice: true }),
     palette: () => setPaletteOpen({}),
+    bot: () => setBotPanel(true),
     help: () => setHelpOpen((v) => !v),
     toggleSidebar: () => window.dispatchEvent(new Event('teamcrm:toggle-sidebar')),
     go: (section) => navigate({ section }),
@@ -1162,6 +1179,7 @@ export function App() {
         onMore={() => window.dispatchEvent(new Event('teamcrm:open-sidebar'))}
       />
 
+      <SelectionBar />
       {paletteOpen && (
         <CommandPalette
           role={user.role}
@@ -1174,7 +1192,7 @@ export function App() {
         <SecretaryPanel
           canManage={user.role === 'owner' || user.role === 'manager'}
           focusId={secretaryFocus}
-          initialTab={secretaryOpen === 'journal' || secretaryOpen === 'docs' ? secretaryOpen : undefined}
+          initialTab={secretaryOpen === 'journal' || secretaryOpen === 'docs' || secretaryOpen === 'commitments' ? secretaryOpen : undefined}
           onClose={() => { setSecretaryOpen(false); setSecretaryFocus(null); }}
         />
       )}

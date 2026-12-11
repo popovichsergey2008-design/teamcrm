@@ -347,7 +347,7 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
   };
 
   return (
-    <div ref={boxRef} className={`invite-box${busyStatus ? ' ai-working' : ''}`} style={{ marginBottom: 10 }}>
+    <div ref={boxRef} data-meeting-id={id} className={`invite-box${busyStatus ? ' ai-working' : ''}`} style={{ marginBottom: 10 }}>
       {meeting.status === 'error' && (
         <div className="error-text" style={{ fontSize: 12 }}>
           {meeting.error}

@@ -11,11 +11,13 @@ export type NavCounters = {
   tasks?: { unread: number };
   /** Непрочитанные объявления компании. */
   news?: { unread: number };
+  /** #5118 п. 8: дела для кнопки бота; urgent — решение с прошедшим сроком («!»). */
+  bot?: { n: number; urgent: { title: string; href: string } | null };
 };
 
 const EMPTY: NavCounters = {
   focus: { decide: 0, today: 0 }, calendar: { pending: 0 }, radar: null,
-  tasks: { unread: 0 }, news: { unread: 0 },
+  tasks: { unread: 0 }, news: { unread: 0 }, bot: { n: 0, urgent: null },
 };
 /** Чаще этого за счётчиками не ходим: перещёлкивание разделов не должно долбить сервер. */
 const MIN_INTERVAL_MS = 10_000;

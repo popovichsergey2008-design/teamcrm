@@ -48,7 +48,7 @@ function when(iso: string): string {
   return sameDay ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
 }
 
-export function SecretaryPanel({ canManage = false, focusId = null, onClose, initialTab }: { canManage?: boolean; focusId?: string | null; onClose: () => void; initialTab?: 'journal' | 'docs' }) {
+export function SecretaryPanel({ canManage = false, focusId = null, onClose, initialTab }: { canManage?: boolean; focusId?: string | null; onClose: () => void; initialTab?: 'journal' | 'docs' | 'commitments' }) {
   useEscape(onClose); // закрытие с клавиатуры, а не только крестиком
   /*
     Первая вкладка — «Ждут решения» (ТЗ-21): секретарь не только отчитывается о
