@@ -10,6 +10,7 @@ import { htmlToText, safeFetch } from '../../common/net/safe-fetch';
 import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
 import { AnthillRepository, Source } from './anthill.repository';
+import { personMatches } from './commands/nav-rules';
 import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
@@ -261,14 +262,27 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     {
       name: 'search_tasks', kind: 'read',
       description: 'Найти задачи по словам, номеру, проекту, исполнителю или сроку. scope: mine — я исполнитель, delegated — я поставил, all — все задачи компании. due: overdue — просроченные, today — срок сегодня, week — срок на неделе, none — без срока.',
-      params: { q: 'слова или номер (необязательно)', scope: 'mine|delegated|all', due: 'overdue|today|week|none (необязательно)', project: 'название проекта (необязательно)', closed: 'true — включая завершённые' },
+      params: { q: 'слова или номер (необязательно)', scope: 'mine|delegated|all', due: 'overdue|today|week|none (необязательно)', project: 'название проекта (необязательно)', assignee: 'имя исполнителя, в любой форме: «у Алины», «Глебу» (необязательно)', closed: 'true — включая завершённые' },
       async run(ctx, p) {
         let projectId: string | null = null;
         if (p.project) projectId = (await repo.projectByName(ctx.tenantId, str(p.project)))?.id ?? null;
+        /*
+          #5222: «Сколько просрочек у Алины?» — модель искала имя в названиях задач. Исполнитель —
+          по имени в любой форме; не нашёлся или нашлось несколько — так и говорим, а не «задач нет».
+        */
+        let assigneeId: string | undefined;
+        if (p.assignee) {
+          const who = str(p.assignee, 80);
+          const hits = ((await repo.users(ctx.tenantId)) as { id: string; full_name: string }[]).filter((u) => personMatches(who, u.full_name));
+          if (!hits.length) return { text: `Сотрудника «${who}» в пространстве не нашёл — уточните имя.`, sources: [] };
+          if (hits.length > 1) return { text: `«${who}» — несколько сотрудников: ${hits.map((u) => u.full_name).join(', ')}. Уточните, кого.`, sources: [] };
+          assigneeId = String(hits[0].id);
+        }
         const dayEnd = new Date(ctx.now); dayEnd.setHours(23, 59, 59, 999);
         const r = await tasks.registry(ctx.tenantId, ctx.user.userId, {
           q: str(p.q, 120) || null, scope: (str(p.scope) || 'all') as string, due: str(p.due) || null,
           projectId, closed: p.closed === true || p.closed === 'true', dayEnd: dayEnd.toISOString(), page: 1,
+          ...(assigneeId ? { assigneeId } : {}),
         } as any);
         const items = (r.items ?? []).slice(0, 25) as any[];
         if (!items.length) return { text: 'Задач по этому условию не найдено.', sources: [] };

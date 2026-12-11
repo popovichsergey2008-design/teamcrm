@@ -101,6 +101,16 @@ const SORTS: RegistrySort[] = [
 ];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 
+/** Основы слов для поиска: окончания срезаем, короткие и служебные слова отбрасываем. */
+const SEARCH_ENDINGS = /(иями|ями|ами|ого|его|ому|ему|ыми|ими|ой|ей|ою|ею|ую|юю|ая|яя|ое|ее|ые|ие|ий|ый|ах|ях|ам|ям|ом|ем|ов|ев|у|ю|а|я|е|и|ы|ь|й)$/;
+const SEARCH_SKIP = new Set(['про', 'для', 'это', 'как', 'что', 'все', 'всё', 'мои', 'мой', 'моя', 'над', 'под', 'или']);
+export function searchStems(q: string): string[] {
+  return q.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i)
+    .filter((w) => w.length >= 3 && !SEARCH_SKIP.has(w))
+    .map((w) => { if (w.length <= 4) return w; const s = w.replace(SEARCH_ENDINGS, ''); return s.length >= 3 ? s : w; })
+    .slice(0, 6);
+}
+
 export function normalizeScope(value?: string | null): RegistryScope {
   return SCOPES.includes(value as RegistryScope) ? (value as RegistryScope) : 'doing';
 }
@@ -283,6 +293,13 @@ export function buildRegistry(tenantId: string, userId: string, f: RegistryFilte
     // текста в шаблон открыла бы инъекцию.
     const like = add(`%${q}%`);
     const parts = [`t.title ILIKE ${like}`];
+    /*
+      #5222 (набор фраз бота): «найди задачу про шапку сайта» не находил «Шапка сайта: новый
+      логотип» — искалась фраза целиком. Теперь ещё и по основам: каждое слово запроса в любой
+      форме есть в названии («шапку» → «шапк», «сайта» → «сайт»).
+    */
+    const stems = searchStems(q);
+    if (stems.length > 0 && !byNumber) parts.push(`(${stems.map((x) => `t.title ILIKE ${add(`%${x}%`)}`).join(' AND ')})`);
     if (byNumber) parts.push(byNumber);
     where.push(`(${parts.join(' OR ')})`);
   }

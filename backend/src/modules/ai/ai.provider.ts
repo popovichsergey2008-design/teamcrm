@@ -421,13 +421,13 @@ export class RealAiProvider implements AiProvider {
     return json?.choices?.[0]?.message?.content ?? '';
   }
 
-  private async kimiStream(model: string, system: string, user: string, maxTokens: number, onDelta: (t: string) => void): Promise<string> {
+  private async kimiStream(model: string, system: string, user: string, maxTokens: number, onDelta: (t: string) => void, signal?: AbortSignal): Promise<string> {
     if (kimiPaused(this.kimiKey)) throw new Error('Kimi на паузе: счёт не пополнен — отвечает запасная модель');
     const res = await fetchNet(`${KIMI_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.kimiKey}`, 'content-type': 'application/json' },
       body: this.kimiBody(model, system, user, maxTokens, true),
-      signal: AbortSignal.timeout(Number(process.env.KIMI_TIMEOUT_MS ?? 180_000)),
+      signal: withSignal(AbortSignal.timeout(Number(process.env.KIMI_TIMEOUT_MS ?? 180_000)), signal),
     });
     if (!res.ok) {
       const msg = `HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`;
@@ -772,11 +772,17 @@ export class RealAiProvider implements AiProvider {
   }
 
   /** Потоковый chat/completions (OpenAI/OpenRouter). */
-  private async openaiStream(url: string, key: string, model: string, system: string, user: string, maxTokens: number, onDelta: (t: string) => void, extraHeaders: Record<string, string> = {}): Promise<string> {
+  private async openaiStream(url: string, key: string, model: string, system: string, user: string, maxTokens: number, onDelta: (t: string) => void, extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<string> {
     const res = await fetch(url, {
       method: 'POST',
+      ...(signal ? { signal } : {}),
       headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json', ...extraHeaders },
-      body: JSON.stringify({ model, max_tokens: maxTokens, stream: true, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      // #5222: модели с рассуждением (gpt-5.x) не принимают max_tokens — как в chatCompletion
+      body: JSON.stringify({
+        model, stream: true,
+        ...(isReasoningModel(model) ? { max_completion_tokens: Math.max(maxTokens * 4, 2000), reasoning_effort: 'low' } : { max_tokens: maxTokens }),
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+      }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     let full = '';
@@ -813,14 +819,29 @@ export class RealAiProvider implements AiProvider {
     */
     if (opts?.fast && !sent) {
       const kimiFast = process.env.KIMI_FAST_MODEL || 'kimi-k2.6';
+      /*
+        #5222 (прогон набора): K2.6 изредка молчит по две минуты — ответ шёл 120 с. Нет первых
+        слов за FAST_FIRST_MS — бросаем и идём обычным путём; весь быстрый поток — не дольше 40 с.
+      */
+      const ctl = new AbortController();
+      const firstWait = setTimeout(() => ctl.abort(new Error('быстрая модель молчит')), Number(process.env.AI_FAST_FIRST_MS ?? 8000));
+      const sig = AbortSignal.any([ctl.signal, AbortSignal.timeout(40_000)]);
+      const tapFast = (t: string) => { clearTimeout(firstWait); tap(t); };
       try {
         let full = '';
-        if (this.kimiKey && !kimiPaused(this.kimiKey)) { full = await this.kimiStream(kimiFast, system, user, maxTokens, tap); this.lastModel = kimiFast; }
-        else if (this.openaiKey) { full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, 'gpt-4o-mini', system, user, maxTokens, tap); this.lastModel = 'gpt-4o-mini'; }
+        /*
+          #5222: прогон набора — K2.6 ошибался в арифметике цен («на 10 человек 44 900 ₽/мес»).
+          Первой — та же быстрая модель OpenAI, что и у плана (AI_FAST_OPENAI_MODEL), K2.6 — запасной.
+        */
+        const openaiFast = process.env.AI_FAST_OPENAI_MODEL || 'gpt-5.4-mini';
+        if (this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi') { full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, openaiFast, system, user, maxTokens, tapFast, {}, sig); this.lastModel = openaiFast; }
+        else if (this.kimiKey && !kimiPaused(this.kimiKey)) { full = await this.kimiStream(kimiFast, system, user, maxTokens, tapFast, sig); this.lastModel = kimiFast; }
         if (full && full.trim()) return full;
       } catch (e) {
         providerLog.warn(`быстрый поток: ${(e as Error).message} — обычный путь`);
         if (sent) { const full = await this.generate(system, user, { ...opts, fast: false }); if (full) onDelta(full, { replace: true }); return full; }
+      } finally {
+        clearTimeout(firstWait);
       }
     }
     try {

@@ -211,3 +211,12 @@ describe('buildRegistry: предпросмотр созданных', () => {
     expect(q.where).not.toContain('t.id = ANY');
   });
 });
+
+describe('#5222: поиск задач по основам слов', () => {
+  it('«шапку сайта» — основы «шапк» и «сайт»; служебные слова выпадают', () => {
+    const { searchStems } = jest.requireActual('./task-registry');
+    expect(searchStems('шапку сайта')).toEqual(['шапк', 'сайт']);
+    expect(searchStems('задача про лендинг')).toEqual(['задач', 'лендинг']);
+    expect(searchStems('42')).toEqual([]);
+  });
+});

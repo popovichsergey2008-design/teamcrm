@@ -4,7 +4,7 @@ import { SearchService } from '../../search/search.service';
 import { ChatsService } from '../../chats/chats.service';
 import { AuthService } from '../../auth/auth.service';
 import { NextButton } from '../next-steps';
-import { entityQuery, matchPages, nameMatches, navTarget, navText, personMatches, splitCombined } from './nav-rules';
+import { entityQuery, matchPages, nameMatches, navTarget, navText, personMatches, splitCombined, stem, words } from './nav-rules';
 
 export interface NavViewer { tenantId: string; userId: string; role: string }
 export interface NavAnswer { text: string; buttons: NextButton[]; rest?: string }
@@ -73,15 +73,26 @@ export class NavService {
     return out;
   }
 
+  /**
+   * #5222: поиск — по подстроке, а «сайта» не подстрока «Сайт». Ищем по самой длинной основе
+   * слова (с теми же правами, что у поиска), а точное совпадение проверяет nameMatches.
+   */
+  private probe(q: string): string {
+    const ws = words(q).map((w) => (w === 'кево' || w === 'киво' ? 'qevo' : stem(w)));
+    return ws.sort((a, b) => b.length - a.length)[0] ?? q;
+  }
+
   private async projects(v: NavViewer, q: string) {
-    const r = await this.search.all(v.tenantId, v.userId, v.role, q, { type: 'projects' }).catch(() => null);
+    const r = await this.search.all(v.tenantId, v.userId, v.role, this.probe(q), { type: 'projects' }).catch(() => null);
     const list = (r?.projects as { id: string; name: string; status: string }[] | undefined) ?? [];
     return list.filter((p) => p.status !== 'archived' && nameMatches(q, p.name)).slice(0, 3)
       .map((p) => ({ path: `/projects/${p.id}`, title: `Доска «${p.name}»` }));
   }
 
-  private async chatsByName(v: NavViewer, q: string) {
-    const r = await this.search.all(v.tenantId, v.userId, v.role, q, { type: 'chats' }).catch(() => null);
+  private async chatsByName(v: NavViewer, q0: string) {
+    // «чат проекта QEVO» — чат называется как проект, слово «проекта» в названии не ищем
+    const q = q0.replace(/^проект\S*\s+/i, '').trim() || q0;
+    const r = await this.search.all(v.tenantId, v.userId, v.role, this.probe(q), { type: 'chats' }).catch(() => null);
     const list = (r?.chats as { id: string; title: string | null; kind: string }[] | undefined) ?? [];
     return list.filter((c) => c.title && nameMatches(q, c.title)).slice(0, 3)
       .map((c) => ({ path: `/chat/${c.id}`, title: `Чат «${c.title}»` }));
