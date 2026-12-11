@@ -16,6 +16,7 @@ import { Source } from '../anthill.repository';
 import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 import { assigneeOwesSql, personalDeadlineSql } from '../../tasks/responsibility';
+import { personMatches } from './nav-rules';
 
 /** #5219: партнёрская программа — отдельно от акции для коллег; условия из 13_partnerskaya_programma.md. */
 export const PARTNER_NOTE = 'Партнёрская программа — отдельно: партнёру 20 % с оплат приведённых компаний в течение года, 30 % — блогеру или каналу, который бесплатно размещает рекламу QEVO. Отдельной ставки за 10 компаний нет. Условия — qevo.one/partners/.';
@@ -292,6 +293,40 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
           text: lines.join('\n'),
           sources: [...today, ...late].slice(0, 8).map((r) => ({ kind: 'task' as const, id: r.id, title: r.title, url: `${ctx.base}/projects/${r.project_id}/task/${r.id}` })),
           buttons: [{ kind: 'nav', label: 'Открыть «Фокус дня»', href: '/focus' }],
+        };
+      },
+    },
+    {
+      /*
+        #5222 (прогон набора): «Кто у нас в команде?», «Какой у меня статус?», «Какой статус у
+        Глеба?» — модель отвечала «не нашёл»: состава и статусов не было ни в одном инструменте.
+        Те же данные, что «Команда и пространство» и меню аккаунта: роль, в сети ли, свой статус.
+      */
+      name: 'team_people', kind: 'read', direct: true,
+      description: 'Кто в команде: сотрудники с ролями и текущим статусом (в сети, занят, отошёл). who — чей статус нужен (имя в любой форме, «я» — свой).',
+      params: { who: 'имя сотрудника или «я» (необязательно)' },
+      async run(ctx, p) {
+        const rows = await d.db.many<{ id: string; full_name: string; role: string | null }>(
+          `SELECT u.id::text, u.full_name, r.code AS role FROM users u LEFT JOIN roles r ON r.id = u.role_id
+            WHERE u.tenant_id = $1 AND u.is_active AND NOT u.is_service AND COALESCE(r.code, '') <> 'client' ORDER BY u.full_name`, [ctx.tenantId]);
+        const snap = d.presence ? await d.presence.snapshot(ctx.tenantId).catch(() => []) : [];
+        const st = (id: string) => {
+          const s = snap.find((x) => String(x.userId) === id);
+          const manual = s?.status === 'busy' ? 'занят, в фокусе' : s?.status === 'away' ? 'отошёл' : null;
+          return manual ?? (s?.online ? 'в сети, свободен' : s?.lastSeenAt ? `не в сети, был(а) ${dateRu(s.lastSeenAt, ctx.timezone || 'Europe/Moscow')}` : 'ещё не заходил(а)');
+        };
+        const ROLE: Record<string, string> = { owner: 'владелец', manager: 'руководитель', member: 'сотрудник' };
+        const who = typeof p.who === 'string' ? p.who.trim() : '';
+        if (who) {
+          const me = /^(я|мой|меня|мне|у меня)$/i.test(who);
+          const hits = me ? rows.filter((u) => u.id === String(ctx.user.userId)) : rows.filter((u) => personMatches(who, u.full_name));
+          if (!hits.length) return { text: `Сотрудника «${who}» в команде не нашёл — уточните имя.`, sources: [] };
+          return { text: hits.map((u) => `${me ? 'Ваш статус' : u.full_name}: ${st(u.id)}.`).join('\n'), sources: [], buttons: me ? [{ kind: 'nav', label: 'Поменять статус', href: '/profile' }] : [] };
+        }
+        return {
+          text: [`В команде ${rows.length} ${plural(rows.length, 'человек', 'человека', 'человек')}:`, ...rows.map((u) => `— ${u.full_name}${u.role ? `, ${ROLE[u.role] ?? u.role}` : ''} · ${st(u.id)}`)].join('\n'),
+          sources: [{ kind: 'project' as const, id: 'team', title: 'Команда и пространство', url: `${ctx.base}/settings/team` }],
+          buttons: [{ kind: 'nav', label: 'Открыть «Команда и пространство»', href: '/settings/team' }],
         };
       },
     },

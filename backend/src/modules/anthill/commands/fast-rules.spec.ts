@@ -41,6 +41,10 @@ describe('команды разделов без планировщика (#5118
       ['Моя реферальная ссылка', 'referral'], ['Партнёрская программа', 'partner_program']] as const) {
       expect([q, tool(q)?.tool]).toEqual([q, name]);
     }
+    // #5222: состав команды и статусы
+    expect(tool('Кто у нас в команде?')?.tool).toBe('team_people');
+    expect(tool('Какой у меня сейчас статус?')).toEqual({ tool: 'team_people', params: { who: 'я' } });
+    expect(tool('Какой статус у Глеба?')).toEqual({ tool: 'team_people', params: { who: 'глеба' } });
     // #5129: задачи на сегодня — как счётчик меню
     expect(tool('Сколько у меня задач со сроком сегодня?')?.tool).toBe('tasks_today');
     expect(tool('Задачи на сегодня')?.tool).toBe('tasks_today');
