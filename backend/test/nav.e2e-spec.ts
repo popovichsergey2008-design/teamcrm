@@ -54,6 +54,8 @@ describe('ТЗ-2 — счётчики навигации (e2e)', () => {
       tasks: { unread: 0 },
       // ...и непрочитанные объявления компании: у «Новостей» свой раздел и свой счётчик
       news: { unread: 0 },
+      // #5118 п. 8: кнопка бота — решения и черновики со созвонов; без дел — ноль и без «!»
+      bot: { n: 0, urgent: null },
     });
 
     const proj = (await http.post('/api/projects').set(H(tok)).send({ name: 'Счётчики' }).expect(201)).body.data;
@@ -104,6 +106,7 @@ describe('ТЗ-2 — счётчики навигации (e2e)', () => {
 
     c = await counters(tok);
     expect(c.focus.decide).toBe(1);
+    expect(c.bot.n).toBe(1); // то же решение видно на кнопке бота
     // календарь стал разделом панели: неотвеченное приглашение видно бейджем
     expect(c.calendar.pending).toBe(0);
 

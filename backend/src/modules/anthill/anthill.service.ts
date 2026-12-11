@@ -434,6 +434,14 @@ export class AnthillService {
       одного эмбеддинга и почти всегда уместнее отказа.
     */
     if (!calls.length && !plan.actions.length) calls = [{ tool: 'how_to', params: { q: text } }];
+    /*
+      #5223: быстрая модель плана на «Сколько длится пробный период?» звала только «мой тариф»,
+      на «Сколько стоит QEVO на 10 человек?» — интернет, и бот отвечал «не нашёл», хотя ответ
+      лежит в справочнике. Вопрос без действий — справочник всегда рядом: один поиск, доли секунды.
+    */
+    else if (!fastDef && !plan.actions.length && !calls.some((c: { tool: string }) => c.tool === 'how_to') && allowed.some((t) => t.name === 'how_to')) {
+      calls = [{ tool: 'how_to', params: { q: text } }, ...calls];
+    }
     for (let wave = 0; wave < waves; wave += 1) {
       if (!calls.length) break;
       for (const call of calls.slice(0, perWave)) {
@@ -528,7 +536,7 @@ export class AnthillService {
         не сводка отчётов и не чтение документа) — быстрая модель: первые слова через 1–2 с.
         Сильная модель — для глубокого анализа, документов и сводок.
       */
-      const heavy = deep || !!skill || attachments.length > 0 || findings.join('').length > 8000
+      const heavy = deep || !!skill || attachments.length > 0 || findings.join('').length > 16000
         || used.some((u) => HEAVY_TOOLS.has(u.tool)) || process.env.ANTHILL_FAST_ANSWER === 'off';
       trace.answerFast = !heavy;
       answer = await this.ai.generateStream(tenantId, system, payload, (d, meta) => { if (aborted()) return; if (meta?.replace) { answer = d; emit({ type: 'delta', text: d, replace: true }); } else { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { params: { max_tokens: deep ? 4000 : 2500 }, promptVersionId: answerPrompt.versionId, ...(heavy ? {} : { fast: true }) });
