@@ -95,8 +95,14 @@ export class ChatMeetingService implements OnModuleInit {
     const city = cityZone(text);
     const namedMs = day && at ? zonedToUtc(day.getFullYear(), day.getMonth() + 1, day.getDate(), at.hour, at.minute, city?.zone ?? tz) : null;
     // #5191 п. 11: пояс, в котором назван час, — в слоте: карточка покажет оба времени каждому
+    /*
+      #5226: пояс — у КАЖДОГО варианта, а не только у названного: «завтра в 9-30 по мск» —
+      и запасные «Завтра 12:00», «Пн 12:30» тоже с временем по Москве. Пояс не назван — пояс
+      автора: у читающего в другом поясе в скобках встанет время автора, у самого автора — ничего.
+    */
+    const zone = city?.zone ?? tz;
     const named = namedMs && namedMs > now
-      ? { startsAt: new Date(namedMs).toISOString(), endsAt: new Date(namedMs + minutes * 60_000).toISOString(), reasons: ['время из сообщения'], ...(city ? { zone: city.zone } : {}) }
+      ? { startsAt: new Date(namedMs).toISOString(), endsAt: new Date(namedMs + minutes * 60_000).toISOString(), reasons: ['время из сообщения'], zone }
       : null;
     const cityNote = named ? namedZoneNote(Date.parse(named.startsAt), tz, city?.zone) : '';
     if (solo && !named) throw AppException.validation('В чате один человек — встречаться не с кем. Назовите день и время, и я поставлю событие в календарь.');
@@ -107,20 +113,21 @@ export class ChatMeetingService implements OnModuleInit {
     if (!res.slots.length && !named) throw AppException.conflict(res.message ?? 'Нет общего свободного времени');
     const free = [...res.slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
       .filter((s) => !named || s.startsAt !== named.startsAt)
-      .map((s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, reasons: s.reasons }));
+      .map((s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, reasons: s.reasons, zone }));
     const slots = named ? [named, ...free].slice(0, 3) : free;
     const topic = pickTopic(isMeetingCommand(text) ? text.replace(/^\s*\/\S+\s*/, '') : text) ?? null;
     const id = await this.repo.createProposal({
       tenantId, chatId, authorId, sourceMessageId, topic, minutes, memberIds: members.map((x) => x.id), slots,
     });
     const who = members.length === 2 ? 'оба' : members.length === 3 ? 'все трое' : `все ${members.length}`;
-    const labels = slots.map((s) => this.label(s.startsAt, tz)).join(', ');
+    const withZone = (iso: string) => `${this.label(iso, tz)}${namedZoneNote(Date.parse(iso), tz, zone)}`;
+    const labels = slots.map((s) => withZone(s.startsAt)).join(', ');
     const msg = await this.chats.addMessage({
       tenantId, chatId, authorId, fileId: null, isAi: true,
       body: solo && named
         ? `Добавить в календарь: ${topic ? `созвон «${topic}»` : 'созвон'} ${this.label(named.startsAt, tz).toLowerCase()}${cityNote}, ${minutes} мин? Нажмите «Да» — событие встанет в календарь; без этого ничего не создаётся.`
         : named
-          ? `Похоже на встречу: ${this.label(named.startsAt, tz)}${cityNote}, как в сообщении. Нажмите «Назначить» — событие встанет в календарь${slots.length > 1 ? `; или другое время: ${slots.slice(1).map((s) => this.label(s.startsAt, tz)).join(', ')}` : ''}.`
+          ? `Похоже на встречу: ${this.label(named.startsAt, tz)}${cityNote}, как в сообщении. Нажмите «Назначить» — событие встанет в календарь${slots.length > 1 ? `; или другое время: ${slots.slice(1).map((s) => withZone(s.startsAt)).join(', ')}` : ''}.`
           : `Похоже на встречу. Свободны ${who}: ${labels}. Голосуйте — встреча назначится, когда ответят все.`,
     });
     await this.repo.attachProposalMessage(id, String(msg.id));
@@ -151,13 +158,15 @@ export class ChatMeetingService implements OnModuleInit {
       `SELECT starts_at, ends_at, title FROM calendar_events WHERE id = $1`, [p.event_id]) : null;
     const agenda = p.event_id ? await this.repo.agenda(tenantId, p.event_id) : null;
     const voted = new Set(Object.values(p.votes).flat().map(String));
+    const slotZone = (p.slots as { zone?: string }[]).find((x) => x.zone)?.zone;
     return {
       id: p.id, chatId: p.chat_id, status: p.status, topic: p.topic, minutes: p.minutes,
       isAuthor: String(p.author_id) === String(userId),
       members: names.map((n) => ({ id: n.id, name: n.full_name.split(' ')[0], voted: voted.has(n.id) })),
       slots: p.slots.map((s, i) => ({
         index: i, startsAt: s.startsAt, endsAt: s.endsAt,
-        label: `${this.label(s.startsAt, tz)}${namedZoneNote(Date.parse(s.startsAt), tz, (s as { zone?: string }).zone)}`,
+        // #5226: у предложений до правки пояс записан только у названного варианта — берём его для всех
+        label: `${this.label(s.startsAt, tz)}${namedZoneNote(Date.parse(s.startsAt), tz, (s as { zone?: string }).zone ?? slotZone)}`,
         votes: (p.votes[String(i)] ?? []).length, mine: (p.votes[String(i)] ?? []).map(String).includes(String(userId)),
       })),
       event: ev && p.event_id ? {

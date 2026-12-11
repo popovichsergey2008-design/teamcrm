@@ -35,6 +35,10 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Мой тариф')?.tool).toBe('my_plan');
     expect(tool('Моя реферальная ссылка')?.tool).toBe('referral');
     expect(tool('Сколько я заработал')?.tool).toBe('referral');
+    // #5219: партнёр — не рефералка
+    expect(tool('Какой процент получает партнёр по партнёрской программе QEVO?')?.tool).toBe('partner_program');
+    expect(tool('Сколько получает партнёр и что дают 10 приведённых компаний?')?.tool).toBe('partner_program');
+    expect(tool('Что даёт приглашение коллег?')?.tool).not.toBe('partner_program');
   });
 
   it('действия в приложении: инженер, звонок, почта, пространство, статус', () => {

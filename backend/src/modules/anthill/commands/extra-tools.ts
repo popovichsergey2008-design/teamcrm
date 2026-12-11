@@ -16,6 +16,9 @@ import { Source } from '../anthill.repository';
 import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 
+/** #5219: партнёрская программа — отдельно от акции для коллег; условия из 13_partnerskaya_programma.md. */
+export const PARTNER_NOTE = 'Партнёрская программа — отдельно: партнёру 20 % с оплат приведённых компаний в течение года, 30 % — блогеру или каналу, который бесплатно размещает рекламу QEVO. Отдельной ставки за 10 компаний нет. Условия — qevo.one/partners/.';
+
 export interface ExtraDeps {
   db: DbService;
   decisions: DecisionQueueService;
@@ -234,7 +237,9 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
     },
     {
       name: 'referral', kind: 'read', direct: true,
-      description: 'Реферальная ссылка пространства и что по ней начислено: сколько команд пришло, бонус «Пригласить команду». Для «моя реферальная ссылка», «сколько я заработал».',
+      // #5219: модель звала этот инструмент на «какой процент получает партнёр» и отвечала
+      // «денежных выплат нет» — путала акцию для коллег с партнёрской программой
+      description: 'Реферальная ссылка пространства и акция «+1 месяц за команду»: сколько команд пришло, сколько коллег приглашено. Для «моя реферальная ссылка», «сколько я заработал по приглашениям». НЕ для партнёрской программы (процент партнёра, выплаты, 20 % и 30 %, приведённые компании) — на такие вопросы отвечай по базе знаний.',
       params: {},
       async run(ctx) {
         if (!d.account) return { text: 'Реферальная ссылка недоступна.', sources: [] };
@@ -246,8 +251,23 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
           `По ней зарегистрировалось ${r.joined} ${plural(r.joined, 'команда', 'команды', 'команд')}.`,
         ];
         if (v?.teamBonus) lines.push(`Бонус «Пригласить команду»: приглашено ${v.teamBonus.invited} из ${v.teamBonus.need}; за полный состав — +${v.teamBonus.months} мес. бесплатно${v.teamBonus.grantedAt ? ' (начислено)' : ''}.`);
-        lines.push('Денежных начислений за приглашения нет — вознаграждение идёт месяцами подписки.');
+        lines.push('За приглашения коллег по этой ссылке начисляются месяцы подписки, а не деньги.');
+        lines.push(PARTNER_NOTE);
         return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'referral', title: 'Пригласить команду', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Пригласить команду»', href: '/settings/billing' }] };
+      },
+    },
+    {
+      name: 'partner_program', kind: 'read', direct: true,
+      description: 'Условия партнёрской программы QEVO: какой процент получает партнёр, выплаты, 20 % и 30 %, что дают приведённые компании, чем программа отличается от акции «+1 месяц за команду».',
+      params: {},
+      async run() {
+        return {
+          text: [
+            PARTNER_NOTE,
+            'Это не акция «+1 месяц за команду»: та — про коллег в вашем пространстве, за 6 приглашённых — месяц подписки бесплатно.',
+          ].join('\n'),
+          sources: [{ kind: 'project' as const, id: 'partners', title: 'Партнёрам', url: 'https://qevo.one/partners/' }],
+        };
       },
     },
     {

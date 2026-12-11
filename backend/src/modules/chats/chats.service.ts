@@ -1154,10 +1154,12 @@ export class ChatsService {
     let heard = '';
     let text = '';
     let tidyMs = 0;
+    let error: string | null = null;
     try {
       // #4902 п. 14: с метками времени — для «0:42 баг» и кратко; разбор клипа слушает хук
       const timed = await within(this.chatAi.transcribeTimed(tenantId, file.buffer, file.originalname), CLIP_TEXT_BUDGET_MS, { text: '', segments: [], durationSec: 0 });
       heard = timed.text.trim();
+      error = heard ? null : (timed.error ?? null);
       if (heard) {
         emitClipHeard({
           tenantId, chatId, messageId, kind: timing.kind === 'screen' ? 'screen' : 'voice', text: heard,
@@ -1187,6 +1189,7 @@ export class ChatsService {
     if (body === null) return; // сообщение успели удалить
     this.realtime.emitToUsers(tenantId, to, 'chat.message.transcript', {
       chatId, messageId, transcript: text || null, status: text ? 'ready' : 'failed', body,
+      ...(text ? {} : { error: error ?? 'Не удалось расшифровать — попробуйте позже' }),
     });
     if (hook && text) emitChatText({ tenantId, chatId: String(chatId), chatKind: hook.chatKind, chatTitle: hook.chatTitle, messageId: String(messageId), authorId: hook.authorId, text });
   }
@@ -1209,6 +1212,10 @@ export class ChatsService {
       && (!msg.transcribed_at || Date.now() - new Date(msg.transcribed_at).getTime() > 120_000);
     if ((msg.transcript_status === 'running' && !stale) || (msg.transcript_status === 'ready' && msg.transcript)) {
       return { status: msg.transcript_status, transcript: msg.transcript ?? null, body: msg.body };
+    }
+    // #5207: попытка, начатая меньше минуты назад, не вышла — опрос экрана не перезапускает её по кругу
+    if (msg.transcript_status === 'failed' && msg.transcribed_at && Date.now() - new Date(msg.transcribed_at).getTime() < 60_000) {
+      return { status: 'failed', transcript: null, body: msg.body };
     }
     if (!(await this.chatAi.canTranscribe(tenantId))) throw AppException.validation('Расшифровка недоступна: не подключён ИИ для речи');
     const { file, stream } = await this.files.getForDownload(tenantId, String(msg.file_id));

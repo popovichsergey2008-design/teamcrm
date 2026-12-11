@@ -130,6 +130,9 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   if (/^((включи|верни) уведомлени\S* (на ночь|ночью)|выключи тихие часы|убери тихие часы)$/.test(t)) return { kind: 'tool', tool: 'quiet_hours', params: { on: false } };
   if (/^(мой тариф|какой у меня тариф|тариф|подписка|моя подписка|сколько я плачу|до какого числа оплачено|когда оплата)$/.test(t)) return { kind: 'tool', tool: 'my_plan', params: {} };
 
+  // ── Партнёрская программа (#5219): раньше уходила в «рефералку» — «денежных выплат нет» ──
+  if (/партн[её]р|партн[её]рск/.test(t) && !/стать партн|заявк/.test(t)) return { kind: 'tool', tool: 'partner_program', params: {} };
+
   // ── Рефералка ──
   if (/^((моя |дай |скинь )?реферальн\S+ ссылк\S*|рефералка|реферал|ссылка для друзей|пригласи(ть)? (другую )?команду|пригласить команду)$/.test(t)) return { kind: 'tool', tool: 'referral', params: {} };
   if (/^(сколько я заработал|мои начисления|бонус за команду|сколько (мне )?начислено|мои бонусы)$/.test(t)) return { kind: 'tool', tool: 'referral', params: {} };
@@ -152,7 +155,7 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 
 /** Подпись этапа для новых инструментов (как STATUS_OF у остальных). */
 export const FAST_STATUS: Record<string, string> = {
-  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', my_day_card: 'Собираю ваш день…',
+  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', partner_program: 'Смотрю условия партнёров…', my_day_card: 'Собираю ваш день…',
   booking_link: 'Беру ссылку для записи…', my_events: 'Смотрю календарь…', secretary_inbox: 'Собираю обещания…', news_today: 'Собираю новости…',
   search_tasks: 'Ищу задачи…', get_project: 'Смотрю проект…',
 };

@@ -189,22 +189,29 @@ export class ChatsAiService {
    * параллельно: запись до 5 минут — один кусок, и текст готов за один запрос.
    * Сегментов нет (заглушка, сбой) — обычная расшифровка, без меток.
    */
-  async transcribeTimed(tenantId: string, buffer: Buffer, fileName: string): Promise<{ text: string; segments: { start: number; end: number; text: string }[]; durationSec: number }> {
+  async transcribeTimed(tenantId: string, buffer: Buffer, fileName: string): Promise<{ text: string; segments: { start: number; end: number; text: string }[]; durationSec: number; error?: string }> {
+    /*
+      #5207: причина отказа, которую можно сказать человеку (например, «закончился баланс
+      сервиса распознавания»). Раньше она терялась здесь, и экран просто возвращал «В текст».
+    */
+    let error: string | undefined;
+    const note = (e: unknown) => { if (e instanceof AppException && !error) error = e.message; };
     try {
       const { chunks, durationSec } = await extractAudioChunks(buffer, fileName);
       const parts = await Promise.all(chunks.map(async (chunk) => {
-        const segs = await this.ai.transcribeSegments(tenantId, chunk.buffer, chunk.name, Math.min(600, Math.max(0, durationSec - chunk.offsetSec))).catch(() => []);
+        const segs = await this.ai.transcribeSegments(tenantId, chunk.buffer, chunk.name, Math.min(600, Math.max(0, durationSec - chunk.offsetSec))).catch((e) => { note(e); return []; });
         if (segs.length) return { segs: segs.map((s) => ({ start: s.start + chunk.offsetSec, end: s.end + chunk.offsetSec, text: s.text })), text: '' };
         // без сегментов — хотя бы текст
-        const text = await this.ai.transcribeAudio(tenantId, chunk.buffer, chunk.name).catch(() => '');
+        const text = await this.ai.transcribeAudio(tenantId, chunk.buffer, chunk.name).catch((e) => { note(e); return ''; });
         return { segs: [], text: String(text ?? '').trim() };
       }));
       const segments = parts.flatMap((p) => p.segs);
       const text = parts.map((p) => (p.segs.length ? p.segs.map((s) => s.text).join(' ') : p.text)).filter(Boolean).join(' ').trim();
-      return { text: text.slice(0, 8000), segments, durationSec };
+      return { text: text.slice(0, 8000), segments, durationSec, ...(text ? {} : { error }) };
     } catch (e) {
       this.log.warn(`расшифровка клипа с метками: ${(e as Error).message}`);
-      return { text: '', segments: [], durationSec: 0 };
+      note(e);
+      return { text: '', segments: [], durationSec: 0, error };
     }
   }
 

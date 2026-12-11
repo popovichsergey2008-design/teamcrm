@@ -143,6 +143,8 @@ interface Message {
   /** Расшифровка голосового (ТЗ-26): «Текст» под плеером */
   transcript?: string | null;
   transcript_status?: string | null;
+  /** #5207: почему не расшифровалось — приходит событием вместе со статусом failed. */
+  transcript_error?: string | null;
   /** #4933: автор убрал карточку ссылки под сообщением. */
   cards_hidden?: boolean;
   /** Все вложения сообщения: несколько картинок — это одно сообщение. */
@@ -1152,10 +1154,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     // задачу по сообщению завёл кто-то другой — отметка должна появиться и у нас,
     // иначе по той же фразе заведут вторую
     // расшифровка голосового готова (палочка или фоном после отправки, #4643): текст встаёт вместо подписи
-    const onTranscript = (p: { chatId: string; messageId: string; transcript: string | null; status?: string; body?: string }) => {
+    const onTranscript = (p: { chatId: string; messageId: string; transcript: string | null; status?: string; body?: string; error?: string }) => {
       if (String(p.chatId) !== String(activeId)) return;
       setMessages((prev) => prev.map((m) => (String(m.id) === String(p.messageId)
-        ? { ...m, transcript: p.transcript ?? m.transcript, transcript_status: p.status ?? 'ready', body: p.body ?? m.body } : m)));
+        ? { ...m, transcript: p.transcript ?? m.transcript, transcript_status: p.status ?? 'ready', transcript_error: p.error ?? null, body: p.body ?? m.body } : m)));
     };
     const onTaskLinked = (p: { chatId: string; messageId: string; taskId: string; title: string; projectId?: string }) => {
       if (String(p.chatId) !== String(activeId)) return;
@@ -1492,6 +1494,9 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
    * только событием — пока оно шло, на экране висело «Расшифровываю…», и помогало лишь
    * второе нажатие. Теперь готовый текст встаёт сразу из ответа, а пока идёт — спрашиваем
    * статус раз в 3 секунды (до 2 минут), не надеясь на одно событие.
+   *
+   * #5207: расшифровка упала — останавливаемся и говорим почему. Раньше следующий опрос
+   * запускал её заново, и «Расшифровываю…» мигало, пока не кончались две минуты.
    */
   const transcribeVoice = async (chatId: string, messageId: string) => {
     const put = (r: { status: string | null; transcript: string | null; body?: string }) => setMessages((list) => list.map((x) => (String(x.id) === messageId
@@ -1499,13 +1504,23 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     put({ status: 'running', transcript: null });
     try {
       for (let i = 0; i < 40; i++) {
+        if (i > 0) {
+          await new Promise((res) => window.setTimeout(res, 3000));
+          if (activeIdRef.current !== chatId) return;
+          // событие могло прийти раньше ответа — тогда итог уже на экране
+          const shown = messagesRef.current.find((x) => String(x.id) === messageId);
+          if (shown?.transcript_status === 'ready' && shown.transcript) return;
+          if (shown?.transcript_status === 'failed') {
+            showToast({ kind: 'info', title: 'Не расшифровалось', body: shown.transcript_error || 'Попробуйте ещё раз' });
+            return;
+          }
+        }
         const r = await api.transcribeChatVoice(chatId, messageId);
-        if (r.status !== 'running') { put(r); return; }
-        if (activeIdRef.current !== chatId) return;
-        // событие могло прийти раньше ответа — тогда текст уже на экране
-        const shown = messagesRef.current.find((x) => String(x.id) === messageId);
-        if (shown?.transcript_status === 'ready' && shown.transcript) return;
-        await new Promise((res) => window.setTimeout(res, 3000));
+        if (r.status !== 'running') {
+          put(r);
+          if (r.status === 'failed') showToast({ kind: 'info', title: 'Не расшифровалось', body: 'Попробуйте ещё раз чуть позже' });
+          return;
+        }
       }
     } catch (e) {
       put({ status: null, transcript: null });
