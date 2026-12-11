@@ -1,3 +1,4 @@
+import { plural } from '../lib/chat-text';
 import { ReactElement, ReactNode, useEffect, useRef, useState } from 'react';
 import { Tooltip as BaseTip } from '@base-ui/react/tooltip';
 import { openSupport } from './support/SupportDock';
@@ -838,7 +839,8 @@ export function Sidebar({
               : 0;
             const badgeTitle = item.section === 'inbox' ? inbox.tip
               : item.section === 'chat' ? 'непрочитанных чатов'
-              : item.section === 'focus' ? 'задач на сегодня' : undefined;
+              // #5129: «4 задач на сегодня» — без склонения и непонятно что; считаются и просроченные
+              : item.section === 'focus' ? `${badge} ${plural(badge, 'задача', 'задачи', 'задач')} на сегодня, вместе с просроченными` : undefined;
             const badgeTone = item.section === 'inbox' ? (inbox.decisions ? ' nav-count-warn' : ' nav-count-info')
               : item.section === 'chat' ? ' nav-count-info' : ' nav-count-mute';
             // Разворачивать нечего, если у раздела нет ни проектов, ни подпунктов —
@@ -893,7 +895,7 @@ export function Sidebar({
                       <span
                         className={`nav-count${badgeTone}`}
                         title={badgeTitle}
-                        aria-label={badgeTitle ? `${badge} ${badgeTitle}` : `${badge} непрочитанных`}
+                        aria-label={item.section === 'focus' ? badgeTitle : badgeTitle ? `${badge} ${badgeTitle}` : `${badge} непрочитанных`}
                       >
                         {badge > 99 ? '99+' : badge}
                       </span>

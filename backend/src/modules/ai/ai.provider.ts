@@ -806,6 +806,23 @@ export class RealAiProvider implements AiProvider {
     const isYandex = isYandexModel(model);
     const isOpenRouter = model.includes('/') && !isYandex;
     const ORH = { 'HTTP-Referer': 'https://qevo.one', 'X-Title': 'QEVO' };
+    /*
+      #5223: простой вопрос — быстрая модель без рассуждения, первые слова через 1–2 с.
+      Основная модель с рассуждением (K3.1 Pro) молчала по 10–20 с, прежде чем начать.
+      Не вышло — обычный путь ниже; показанное уже начало ответа учитывается так же.
+    */
+    if (opts?.fast && !sent) {
+      const kimiFast = process.env.KIMI_FAST_MODEL || 'kimi-k2.6';
+      try {
+        let full = '';
+        if (this.kimiKey && !kimiPaused(this.kimiKey)) { full = await this.kimiStream(kimiFast, system, user, maxTokens, tap); this.lastModel = kimiFast; }
+        else if (this.openaiKey) { full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, 'gpt-4o-mini', system, user, maxTokens, tap); this.lastModel = 'gpt-4o-mini'; }
+        if (full && full.trim()) return full;
+      } catch (e) {
+        providerLog.warn(`быстрый поток: ${(e as Error).message} — обычный путь`);
+        if (sent) { const full = await this.generate(system, user, { ...opts, fast: false }); if (full) onDelta(full, { replace: true }); return full; }
+      }
+    }
     try {
       let full = '';
       if (isYandex && this.yandex) {

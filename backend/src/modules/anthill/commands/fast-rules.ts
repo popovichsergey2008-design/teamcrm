@@ -79,7 +79,9 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 
   // ── Проекты и задачи ──
   if (/^(мои задачи|что у меня по задачам|мои дела|список моих задач)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine' } };
-  if (/^(мои задачи на сегодня|задачи на сегодня|что у меня на сегодня по задачам|что сдавать сегодня)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'today' } };
+  // #5129: те же числа, что у «Фокуса дня» в меню, — без модели
+  if (/^(мои задачи на сегодня|задачи на сегодня|что у меня на сегодня по задачам|что сдавать сегодня)$/.test(t)
+    || /^сколько (у меня |мне )?(задач|дел)\S*( у меня)? (со сроком |на )?сегодня$/.test(t)) return { kind: 'tool', tool: 'tasks_today', params: {} };
   if (/^(мои задачи на неделю|задачи на неделю|что на этой неделе)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'week' } };
   if (/^(что я поручил|мои поручения|что я делегировал|поставленные мной)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'delegated' } };
   if (/^(мои просрочки|что (у меня )?просрочено|что горит у меня|просроченные)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } };
@@ -155,7 +157,7 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 
 /** Подпись этапа для новых инструментов (как STATUS_OF у остальных). */
 export const FAST_STATUS: Record<string, string> = {
-  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', partner_program: 'Смотрю условия партнёров…', my_day_card: 'Собираю ваш день…',
+  waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', partner_program: 'Смотрю условия партнёров…', tasks_today: 'Считаю задачи на сегодня…', my_day_card: 'Собираю ваш день…',
   booking_link: 'Беру ссылку для записи…', my_events: 'Смотрю календарь…', secretary_inbox: 'Собираю обещания…', news_today: 'Собираю новости…',
   search_tasks: 'Ищу задачи…', get_project: 'Смотрю проект…',
 };

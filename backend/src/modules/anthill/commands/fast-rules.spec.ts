@@ -14,7 +14,7 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Кто сейчас свободен')?.tool).toBe('team_status');
     expect(tool('Что ждёт меня')?.tool).toBe('waiting_for_me');
     expect(tool('Что на проверке')?.tool).toBe('waiting_for_me');
-    expect(tool('Мои задачи на сегодня')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'today' } });
+    expect(tool('Мои задачи на сегодня')).toEqual({ tool: 'tasks_today', params: {} });
     expect(tool('Что горит в проекте Сайт')).toEqual({ tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: 'сайт' } });
     expect(tool('что горит', 'member')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } });
     expect(tool('Что я пропустил')?.tool).toBe('whats_missed');
@@ -35,6 +35,9 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Мой тариф')?.tool).toBe('my_plan');
     expect(tool('Моя реферальная ссылка')?.tool).toBe('referral');
     expect(tool('Сколько я заработал')?.tool).toBe('referral');
+    // #5129: задачи на сегодня — как счётчик меню
+    expect(tool('Сколько у меня задач со сроком сегодня?')?.tool).toBe('tasks_today');
+    expect(tool('Задачи на сегодня')?.tool).toBe('tasks_today');
     // #5219: партнёр — не рефералка
     expect(tool('Какой процент получает партнёр по партнёрской программе QEVO?')?.tool).toBe('partner_program');
     expect(tool('Сколько получает партнёр и что дают 10 приведённых компаний?')?.tool).toBe('partner_program');

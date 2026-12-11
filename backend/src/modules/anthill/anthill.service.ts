@@ -113,6 +113,9 @@ export function meetingFast(text: string, tz: string, nowMs = Date.now()): FastC
   };
 }
 
+/** #5223: ответы, где нужна сильная модель: сводки отчётов, документы, созвоны, аналитика. */
+const HEAVY_TOOLS = new Set(['staff_reports', 'read_file', 'read_url', 'get_meeting', 'time_audit', 'team_pulse', 'chat_digest', 'mail_read', 'plan_sprint', 'my_day', 'client_overview']);
+
 @Injectable()
 export class AnthillService {
   private readonly log = new Logger('Anthill');
@@ -388,7 +391,9 @@ export class AnthillService {
       ? (fastDef.kind === 'write'
         ? { calls: [] as { tool: string; params: Record<string, unknown> }[], actions: [{ tool: fast.tool, params: fast.params }], skill: null as string | null }
         : { calls: [{ tool: fast.tool, params: fast.params }], actions: [] as { tool: string; params: Record<string, unknown> }[], skill: null as string | null })
-      : await this.plan(tenantId, text, history, pageText, skill ? [] : available, allowed, tctx.timezone ?? null, promptOverrides);
+      // #5223: выбрать инструменты — быстрая модель (глубокий анализ — основная): этот шаг шёл 8–12 с
+      : await this.plan(tenantId, text, deep ? history : history.slice(-3), pageText, skill ? [] : available, allowed, tctx.timezone ?? null, promptOverrides, !deep && !forcedSkillId);
+    trace.planMs = Date.now() - t0;
     if (aborted()) return;
     trace.plan = {
       calls: plan.calls.map((c: { tool: string; params: Record<string, unknown> }) => ({ tool: c.tool, params: trimParams(c.params) })),
@@ -496,8 +501,9 @@ export class AnthillService {
     const uniq = dedupeSources(sources);
     const numbered = uniq.map((s, i) => `[${i + 1}] ${s.title}`).join('\n');
     const memory = await this.memoryLines(tenantId, user.userId);
+    // #5223: короткая подсказка — последние 3 реплики; глубокому анализу и навыкам — весь контекст
     const payload = JSON.stringify({
-      question: text, history, page: pageText || null,
+      question: text, history: deep || skill ? history : history.slice(-3), page: pageText || null,
       memory: memory.length ? memory : null,
       skill: skill ? { name: skill.name, steps: skill.steps, output: skill.output } : null,
       findings: findings.length ? findings.join('\n\n') : 'Инструменты ничего не нашли.',
@@ -517,7 +523,15 @@ export class AnthillService {
       trace.prompts.push({ key: deepPrompt ? 'anthill.deep' : 'anthill.answer_rules', version: answerPrompt.version });
       const system = deepPrompt ? deepPrompt.text : `${who} ${rules.text}`;
       // #5171 п. 3: стрим оборвался — провайдер присылает ответ целиком с replace, иначе на экране был кусок + весь ответ
-      answer = await this.ai.generateStream(tenantId, system, payload, (d, meta) => { if (aborted()) return; if (meta?.replace) { answer = d; emit({ type: 'delta', text: d, replace: true }); } else { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { params: { max_tokens: deep ? 4000 : 2500 }, promptVersionId: answerPrompt.versionId });
+      /*
+        #5223: простой вопрос (не глубокий анализ, без навыка и вложений, найдено немного,
+        не сводка отчётов и не чтение документа) — быстрая модель: первые слова через 1–2 с.
+        Сильная модель — для глубокого анализа, документов и сводок.
+      */
+      const heavy = deep || !!skill || attachments.length > 0 || findings.join('').length > 8000
+        || used.some((u) => HEAVY_TOOLS.has(u.tool)) || process.env.ANTHILL_FAST_ANSWER === 'off';
+      trace.answerFast = !heavy;
+      answer = await this.ai.generateStream(tenantId, system, payload, (d, meta) => { if (aborted()) return; if (meta?.replace) { answer = d; emit({ type: 'delta', text: d, replace: true }); } else { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { params: { max_tokens: deep ? 4000 : 2500 }, promptVersionId: answerPrompt.versionId, ...(heavy ? {} : { fast: true }) });
     } catch (e) {
       this.log.warn(`answer: ${(e as Error).message}`);
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
@@ -853,11 +867,12 @@ export class AnthillService {
   private async plan(
     tenantId: string, question: string, history: { role: string; text: string }[], page: string,
     skills: SkillRow[] = [], allowed?: ToolDef[], tz: string | null = null, overrides: Record<string, string> | null = null,
+    fast = false,
   ) {
     const catalog = (allowed ?? this.tools).map((t) => ({ name: t.name, kind: t.kind, description: t.description, params: t.params }));
     const skillList = skills.map((x) => ({ id: String(x.id), name: x.name, when: x.when_to_use }));
     const prompt = await this.botPrompts.get(tenantId, 'anthill.plan', undefined, overrides);
-    const raw = await this.ai.generate(tenantId, prompt.text, JSON.stringify({ question, history, page: page || null, tools: catalog, skills: skillList, now: nowLocal(new Date(), tz) }), 'anthill_plan', { promptVersionId: prompt.versionId });
+    const raw = await this.ai.generate(tenantId, prompt.text, JSON.stringify({ question, history, page: page || null, tools: catalog, skills: skillList, now: nowLocal(new Date(), tz) }), 'anthill_plan', { promptVersionId: prompt.versionId, ...(fast ? { fast: true, maxTokens: 800 } : {}) });
     const json = extractJson(raw);
     const calls = Array.isArray(json?.calls) ? json.calls.filter((c: any) => c && typeof c.tool === 'string').map((c: any) => ({ tool: String(c.tool), params: (c.params && typeof c.params === 'object') ? c.params : {} })) : [];
     // «actions» — список шагов; старое «action» (один шаг) понимаем по-прежнему

@@ -328,7 +328,7 @@ export class AiService {
   /** Потоковая генерация (Brain «печатается»): маскирование + метеринг как в generate(); onDelta — фрагменты. */
   async generateStream(
     tenantId: string, system: string, user: string, onDelta: (t: string, meta?: { replace?: boolean }) => void, feature = 'brain',
-    opts?: { promptVersionId?: string | null; model?: string | null; params?: Record<string, unknown> },
+    opts?: { promptVersionId?: string | null; model?: string | null; params?: Record<string, unknown>; fast?: boolean },
   ): Promise<string> {
     const p = await this.providerFor(tenantId);
     const { brainModel } = p;
@@ -341,7 +341,7 @@ export class AiService {
       provider = prov;
       return this.gateway.run(
         this.priorityOf(feature),
-        () => prov.generateStream(system, masked, { model: opts?.model || undefined, maxTokens }, onDelta),
+        () => prov.generateStream(system, masked, { model: opts?.model || undefined, maxTokens, ...(opts?.fast ? { fast: true } : {}) }, onDelta),
       );
     }, (t, prov) => estimateCost(prov.lastModel || model, inTok, estimateTokens(t)));
     await this.recordUsage(

@@ -15,6 +15,7 @@ import { SearchService } from '../../search/search.service';
 import { Source } from '../anthill.repository';
 import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
+import { assigneeOwesSql, personalDeadlineSql } from '../../tasks/responsibility';
 
 /** #5219: партнёрская программа — отдельно от акции для коллег; условия из 13_partnerskaya_programma.md. */
 export const PARTNER_NOTE = 'Партнёрская программа — отдельно: партнёру 20 % с оплат приведённых компаний в течение года, 30 % — блогеру или каналу, который бесплатно размещает рекламу QEVO. Отдельной ставки за 10 компаний нет. Условия — qevo.one/partners/.';
@@ -254,6 +255,43 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         lines.push('За приглашения коллег по этой ссылке начисляются месяцы подписки, а не деньги.');
         lines.push(PARTNER_NOTE);
         return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'referral', title: 'Пригласить команду', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Пригласить команду»', href: '/settings/billing' }] };
+      },
+    },
+    {
+      /*
+        #5129 п. 1 и 3: «Сколько у меня задач со сроком сегодня?» шло через модель ~100 с, а число
+        расходилось с меню: меню считает срок сегодня ВМЕСТЕ с просроченными. Тот же запрос, что
+        у счётчика «Фокуса дня» (nav.repository), — без модели, и оба числа названы.
+      */
+      name: 'tasks_today', kind: 'read', direct: true,
+      description: 'Мои задачи на сегодня: сколько со сроком сегодня и сколько просроченных — те же числа, что у «Фокуса дня» в меню.',
+      params: {},
+      async run(ctx) {
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const { from, to } = dayBounds(ctx.now, tz);
+        const rows = await d.db.many<{ id: string; project_id: string; title: string; due: Date; overdue: boolean }>(
+          `SELECT t.id::text, t.project_id::text, t.title, ${personalDeadlineSql('t')} AS due, ${personalDeadlineSql('t')} < $3 AS overdue
+             FROM tasks t JOIN projects p ON p.id = t.project_id
+            WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.assignee_id = $2 AND t.closed_at IS NULL
+              AND p.status <> 'archived' AND ${assigneeOwesSql('t')}
+              AND ${personalDeadlineSql('t')} IS NOT NULL AND ${personalDeadlineSql('t')} <= $4
+            ORDER BY ${personalDeadlineSql('t')} LIMIT 200`,
+          [ctx.tenantId, ctx.user.userId, from, to],
+        );
+        const today = rows.filter((r) => !r.overdue);
+        const late = rows.filter((r) => r.overdue);
+        const n = (k: number) => `${k} ${plural(k, 'задача', 'задачи', 'задач')}`;
+        const lines = [
+          today.length ? `Со сроком сегодня — ${n(today.length)}.` : 'Задач со сроком сегодня нет.',
+          late.length ? `Ещё ${late.length} ${plural(late.length, 'просроченная', 'просроченные', 'просроченных')} — они тоже в плане дня.` : '',
+          rows.length ? `Всего на сегодня ${n(rows.length)}, как у «Фокуса дня» в меню.` : '',
+        ].filter(Boolean);
+        for (const r of [...today, ...late].slice(0, 8)) lines.push(`— ${clip(r.title, 90)}${r.overdue ? ` (срок был ${dateRu(r.due, tz)})` : ''}`);
+        return {
+          text: lines.join('\n'),
+          sources: [...today, ...late].slice(0, 8).map((r) => ({ kind: 'task' as const, id: r.id, title: r.title, url: `${ctx.base}/projects/${r.project_id}/task/${r.id}` })),
+          buttons: [{ kind: 'nav', label: 'Открыть «Фокус дня»', href: '/focus' }],
+        };
       },
     },
     {
