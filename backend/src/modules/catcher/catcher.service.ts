@@ -328,7 +328,8 @@ export class CatcherService implements OnModuleInit {
           projectId, title: (patch.title ?? f.title).slice(0, 200),
           description: `Создано из договорённости в чате: «${f.quote}» — ${author?.name ?? 'участник чата'}, ${when}.`,
           assigneeId: assigneeId ?? undefined,
-          deadline: patch.dueAt !== undefined ? patch.dueAt ?? undefined : f.due_at ? new Date(f.due_at).toISOString() : undefined,
+          // точный момент из фразы («к пятнице» — пятница 18:00): nl.apply ждёт его в deadlineAt
+          deadlineAt: patch.dueAt !== undefined ? patch.dueAt ?? undefined : f.due_at ? new Date(f.due_at).toISOString() : undefined,
         },
       }, { confirm: 'chat_message' });
       const taskId = String(res?.task?.id ?? '');
