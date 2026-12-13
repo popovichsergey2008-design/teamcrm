@@ -43,6 +43,7 @@ import { useDismiss } from '../hooks/useDismiss';
 import { selectionIn } from '../lib/selection';
 import { shrinkAll } from '../lib/image-shrink';
 import type { MessageTaskDraft } from '../components/MessageToTask';
+import { CatcherPlaque, catcherApi, type CatcherCard } from '../components/chat/CatcherPlaque';
 // окно «Задача из сообщения» (ТЗ-26) — по нажатию палочки, не в стартовой сборке
 const MessageToTask = lazy(() => import('../components/MessageToTask').then((m) => ({ default: m.MessageToTask })));
 // созданная из сообщения задача — сразу окном поверх чата (#1554)
@@ -648,6 +649,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   /** Из какого сообщения делаем задачу: окно с черновиком от ИИ. */
   const [cardTask, setCardTask] = useState<{ projectId: string; taskId: string } | null>(null);
   const [toTask, setToTask] = useState<Message | null>(null);
+  /** #5228: «Изменить» на плашке Ловца — окно задачи из сообщения с полями договорённости */
+  const [catcherEdit, setCatcherEdit] = useState<string | null>(null);
+  /** #5228: плашки Ловца договорённостей в открытом чате (только мои: автор или исполнитель) */
+  const [catcher, setCatcher] = useState<CatcherCard[]>([]);
   /*
     Черновики задач по сообщениям этого чата (ТЗ «задача из сообщения»).
 
@@ -1484,6 +1489,25 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     return () => window.removeEventListener('paste', onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, thread]);
+
+  // #5228: плашки Ловца — при открытии чата и по событиям (новая плашка, принята, скрыта, источник удалён)
+  const loadCatcher = useCallback((chatId: string | null) => {
+    if (!chatId) { setCatcher([]); return; }
+    catcherApi.list(chatId).then((r) => { if (activeIdRef.current === chatId) setCatcher(r.items); }).catch(() => setCatcher([]));
+  }, []);
+  useEffect(() => {
+    loadCatcher(activeId);
+    if (!activeId) return undefined;
+    const socket = getSocket();
+    const on = (p: { chatId?: string }) => { if (String(p?.chatId) === String(activeIdRef.current)) loadCatcher(String(activeIdRef.current)); };
+    for (const ev of ['catcher.card', 'catcher.done', 'catcher.gone']) socket.on(ev, on);
+    return () => { for (const ev of ['catcher.card', 'catcher.done', 'catcher.gone']) socket.off(ev, on); };
+  }, [activeId, loadCatcher]);
+  const catcherBy = useMemo(() => {
+    const m = new Map<string, CatcherCard[]>();
+    for (const c of catcher) m.set(c.messageId, [...(m.get(c.messageId) ?? []), c]);
+    return m;
+  }, [catcher]);
 
   // сменили чат — недоотправленное вложение к новому собеседнику отношения не имеет
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3710,6 +3734,16 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                             )}
                           </button>
                         )}
+                        {!m.task_id && catcherBy.get(String(m.id)) && (
+                          <CatcherPlaque
+                            cards={catcherBy.get(String(m.id))!}
+                            onChanged={() => loadCatcher(activeId)}
+                            onEdit={(c) => { setCatcherEdit(c.id); setToTask(m); }}
+                            onCreated={(taskId, c) => {
+                              setMessages((prev) => prev.map((x) => (String(x.id) === String(m.id) ? { ...x, task_id: taskId, task_title: c.title } : x)));
+                            }}
+                          />
+                        )}
                         {m.pinned_at && <span className="dim chat-under-mark"><Icon name="flag" size={11} /> закреплено</span>}
 
                         {/* Выбор времени напоминания разворачивается на месте: отдельное
@@ -4357,11 +4391,14 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
           messageId={String(toTask.id)}
           messageText={String(toTask.body || toTask.file_name || '')}
           draft={taskDrafts[String(toTask.id)] ?? null}
-          onClose={() => setToTask(null)}
+          catcherFactId={catcherEdit}
+          onClose={() => { setToTask(null); setCatcherEdit(null); }}
           onCreated={(taskId, title, projectId) => {
             setMessages((prev) => prev.map((m) => (String(m.id) === String(toTask.id)
               ? { ...m, task_id: taskId, task_title: title, task_project_id: projectId } : m)));
             setToTask(null);
+            setCatcherEdit(null);
+            loadCatcher(activeId);
             /*
               #1554: после «Создать задачу» — окно задачи, а не обратно в чат: туда
               дописывают правки, файлы, чек-лист. Закрыли — снова в переписке.

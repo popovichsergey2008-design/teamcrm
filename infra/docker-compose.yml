@@ -83,6 +83,8 @@ x-api-env: &api-env
   # ключу компании (Настройки → Интеграции → ИИ). Рассуждение K3: low | high | max.
   KIMI_API_KEY: ${KIMI_API_KEY:-}
   KIMI_REASONING_EFFORT: ${KIMI_REASONING_EFFORT:-low}
+  # #5228: Ловец договорённостей — пилот в этих пространствах («*» — во всех)
+  CATCHER_TENANTS: ${CATCHER_TENANTS:-2,148}
   MAIL_FROM: ${MAIL_FROM:-noreply@anthill.team}
   MAIL_FROM_NAME: ${MAIL_FROM_NAME:-QEVO}
   APP_BASE_URL: ${APP_BASE_URL:-https://app.qevo.one}

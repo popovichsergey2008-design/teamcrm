@@ -63,7 +63,7 @@ interface VoiceInfo { fileId: string; transcript: string | null; transcriptStatu
  * ИИ здесь не ставит задачи за человека: он готовит черновик. Разница принципиальная —
  * ответственность за формулировку остаётся на том, кто нажал «Создать».
  */
-export function MessageToTask({ chatId, messageId, messageText, draft: outside, onClose, onCreated }: {
+export function MessageToTask({ chatId, messageId, messageText, draft: outside, onClose, onCreated, catcherFactId }: {
   chatId: string;
   messageId: string;
   /** Исходная фраза: она же запасной вариант, если разбор не удался. */
@@ -72,6 +72,8 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
   draft?: MessageTaskDraft | null;
   onClose: () => void;
   onCreated: (taskId: string, title: string, projectId: string) => void;
+  /** #5228: «Изменить» на плашке Ловца — поля из договорённости, источник и похожая задача */
+  catcherFactId?: string | null;
 }) {
   useEscape(onClose);
   const [draft, setDraft] = useState<MessageTaskDraft | null>(null);
@@ -102,6 +104,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
     edits.current = { ...edits.current, ...fields };
     setDraft((cur) => (cur ? { ...cur, ...fields } : cur));
   };
+  const catcher = (draft?.analysis as { catcher?: { author?: string | null; at?: string; similar?: { id: string; title: string } | null } } | undefined)?.catcher ?? null;
   const [already, setAlready] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -114,7 +117,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
 
   useEffect(() => {
     let dead = false;
-    api.startMessageTaskDraft(chatId, messageId)
+    api.startMessageTaskDraft(chatId, messageId, catcherFactId)
       .then((r) => {
         if (dead) return;
         take(r); setAlready(r.already ?? null);
@@ -124,7 +127,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
       .catch((e) => { if (!dead) setErr(e instanceof ApiError ? e.message : 'Не удалось разобрать сообщение'); })
       .finally(() => { if (!dead) setLoading(false); });
     return () => { dead = true; };
-  }, [chatId, messageId]);
+  }, [chatId, messageId, catcherFactId]);
 
   /*
     Ответ автора о проекте приходит событием. Подхватываем его прямо в открытом окне:
@@ -277,7 +280,17 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
             о чём вообще была речь. */}
         {/* У голосового «исходная фраза» — его расшифровка */}
         {(voice ? voice.transcript : messageText.trim()) && (
-          <div className="msg-quote-src">«{(voice ? voice.transcript ?? '' : messageText).slice(0, 400)}»</div>
+          <div className="msg-quote-src">
+            {catcher && <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}><Icon name="sparkles" size={12} /> Источник — договорённость в чате{catcher.author ? ` · ${catcher.author}` : ''}{catcher.at ? ` · ${new Date(catcher.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>}
+            «{(voice ? voice.transcript ?? '' : messageText).slice(0, 400)}»
+          </div>
+        )}
+        {/* #5228, Б4: похожая открытая задача — «Создать» остаётся, но дубль видно сразу */}
+        {catcher?.similar && (
+          <div className="task-draft-ask">
+            Похожая открытая задача: #{catcher.similar.id} «{catcher.similar.title}».{' '}
+            <a className="link-btn" href={`/task/${catcher.similar.id}`} target="_blank" rel="noreferrer">Открыть</a>
+          </div>
         )}
 
         {/* Голосовое расшифровывается (§5): прогресс по шагам, а не пустое окно */}

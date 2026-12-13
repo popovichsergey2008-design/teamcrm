@@ -204,10 +204,11 @@ export class ChatTaskDraftService {
    * Если по этому сообщению уже идёт разбор — возвращаем его, а не заводим второй:
    * два черновика по одной фразе кончаются двумя одинаковыми задачами.
    */
-  async start(tenantId: string, chatId: string, user: { userId: string; role: string }, messageId: string) {
+  async start(tenantId: string, chatId: string, user: { userId: string; role: string }, messageId: string, catcherFactId?: string | null) {
     const chat = await this.access(tenantId, chatId, user);
     const msg = await this.chats.messageBody(tenantId, messageId);
     if (!msg || String(msg.chat_id) !== String(chatId)) throw AppException.notFound('Сообщение не найдено');
+    if (catcherFactId) return this.fromCatcher(tenantId, chatId, user, messageId, msg, catcherFactId);
 
     let open = await this.repo.openByMessage(tenantId, messageId);
     /*
@@ -250,6 +251,37 @@ export class ChatTaskDraftService {
     const filled = await trackBackground(this.analyze(tenantId, user, draft, { ...src, text: String(msg.body ?? '') }));
     void this.announce(tenantId, chatId, filled);
     return { draft: this.view(filled), context: await this.context(tenantId, user, filled), already, voice: null };
+  }
+
+  /**
+   * #5228, А2: «Изменить» на плашке Ловца — то же окно задачи из сообщения, поля уже заполнены
+   * плашкой (название, исполнитель, срок, проект), блок «Источник» и похожая задача. Модель
+   * второй раз не зовём: всё уже разобрано.
+   */
+  private async fromCatcher(tenantId: string, chatId: string, user: Viewer, messageId: string, msg: { author_id: string | null; body: string | null }, factId: string) {
+    const f = await this.db.one<{ id: string; title: string; quote: string; assignee_id: string | null; author_id: string | null; candidates: string[];
+      due_at: Date | null; project_id: string | null; similar_task_id: string | null; status: string; similar_title: string | null; author_name: string | null; created_at: Date }>(
+      `SELECT f.id::text, f.title, f.quote, f.assignee_id::text, f.author_id::text, f.candidates::text[], f.due_at, f.project_id::text,
+              f.similar_task_id::text, f.status, t.title AS similar_title, u.full_name AS author_name, f.created_at
+         FROM ai_facts f LEFT JOIN tasks t ON t.id = f.similar_task_id AND t.closed_at IS NULL AND t.deleted_at IS NULL
+         LEFT JOIN users u ON u.id = f.author_id
+        WHERE f.tenant_id=$1 AND f.id=$2 AND f.message_id=$3`, [tenantId, factId, messageId]);
+    const viewers = f ? [f.author_id, f.assignee_id, ...(f.candidates ?? [])].filter(Boolean).map(String) : [];
+    if (!f || !viewers.includes(String(user.userId))) throw AppException.notFound('Предложение не найдено');
+    if (f.status !== 'open') throw AppException.conflict('Предложение уже разобрано');
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, user.userId]))?.tz ?? 'Europe/Moscow';
+    const deadline = f.due_at ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(f.due_at)) : null;
+    let draft = await this.repo.openByMessage(tenantId, messageId);
+    if (!draft) draft = await this.repo.create({ tenantId, chatId, messageId, initiatorId: user.userId, authorId: msg.author_id ? String(msg.author_id) : null });
+    const filled = (await this.repo.patch(tenantId, String(draft.id), {
+      status: 'ready', title: f.title, projectId: f.project_id, assigneeId: f.assignee_id, deadline,
+      description: `Создано из договорённости в чате: «${f.quote}» — ${f.author_name ?? 'участник чата'}.`,
+      analysis: { ...(draft.analysis ?? {}), catcher: {
+        factId: f.id, quote: f.quote, author: f.author_name, at: f.created_at,
+        similar: f.similar_task_id && f.similar_title ? { id: f.similar_task_id, title: f.similar_title } : null,
+      } },
+    })) ?? draft;
+    return { draft: this.view(filled), context: await this.context(tenantId, user, filled), already: null, voice: null };
   }
 
   /** Заново разобрать застрявший черновик — тем же путём, что и при первом нажатии. */
@@ -931,6 +963,19 @@ export class ChatTaskDraftService {
     await this.attachVoiceProof(tenantId, user, draft, taskId, String(draft.project_id), tags?.audio)
       .catch((e) => this.log.warn(`фрагмент голосового для задачи ${taskId}: ${(e as Error).message}`));
 
+    // #5228: черновик пришёл с плашки Ловца — договорённость принята, плашка гаснет, в истории «по предложению QEVO»
+    const catcher = (draft.analysis as { catcher?: { factId?: string } } | null)?.catcher;
+    if (catcher?.factId) {
+      const f = await this.db.one<{ author_id: string | null; assignee_id: string | null; candidates: string[]; title: string }>(
+        `UPDATE ai_facts SET status='accepted', task_id=$3, decided_by=$4, decided_at=now() WHERE tenant_id=$1 AND id=$2 AND status='open'
+         RETURNING author_id::text, assignee_id::text, candidates::text[], title`, [tenantId, catcher.factId, taskId, user.userId]);
+      if (f) {
+        await this.db.query(`INSERT INTO task_activity (tenant_id, task_id, actor_id, kind, detail) VALUES ($1,$2,$3,'from_agreement',$4::jsonb)`,
+          [tenantId, taskId, user.userId, JSON.stringify({ chatId, messageId, factId: catcher.factId })]);
+        const to = [...new Set([f.author_id, f.assignee_id, ...(f.candidates ?? [])].filter(Boolean).map(String))];
+        this.realtime.emitToUsers(tenantId, to, 'catcher.done', { id: catcher.factId, chatId, messageId, taskId, title: created.title });
+      }
+    }
     const updated = (await this.repo.patch(tenantId, draftId, { status: 'created', taskId })) ?? draft;
     const chat = await this.chats.get(tenantId, chatId);
     if (chat) {

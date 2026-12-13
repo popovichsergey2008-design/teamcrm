@@ -140,6 +140,10 @@ class DescriptionDto {
 /** Мессенджер команды. Роль client сюда не допускается — у заказчика свой портал. */
 @ApiTags('chats')
 @ApiBearerAuth()
+class TaskDraftStartDto {
+  @IsOptional() @IsString() @MaxLength(20) catcherFactId?: string;
+}
+
 @Controller('chats')
 @Roles('owner', 'manager', 'member')
 export class ChatsController {
@@ -468,8 +472,9 @@ export class ChatsController {
 
   /** «Создать задачу» по сообщению: заводит черновик и сразу его разбирает. */
   @Post(':id/messages/:mid/task-draft')
-  startTaskDraft(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('mid') mid: string) {
-    return this.drafts.start(u.tenantId, id, u, mid);
+  startTaskDraft(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('mid') mid: string, @Body() dto: TaskDraftStartDto) {
+    // #5228: «Изменить» на плашке Ловца — поля из договорённости
+    return this.drafts.start(u.tenantId, id, u, mid, dto?.catcherFactId ?? null);
   }
 
   /** Незавершённые черновики чата: по ним рисуются строки состояния под сообщениями. */

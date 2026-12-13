@@ -83,6 +83,8 @@ const QUICK_ASKS: { label: string; ask: string }[] = [
 /** Событие истории по-русски: строка вида «participant_added» человеку ничего не говорит. */
 const ACTIVITY_LABEL: Record<string, string> = {
   from_meeting: 'создана из договорённости на встрече',
+  // #5228, Б5
+  from_agreement: 'создал(а) задачу по предложению QEVO из сообщения в чате',
   created: 'создал задачу',
   updated: 'изменил поля',
   moved: 'перенёс',

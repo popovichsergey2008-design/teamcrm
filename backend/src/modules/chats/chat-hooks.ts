@@ -57,3 +57,15 @@ export function onClipHeard(fn: ClipListener): void {
 export function emitClipHeard(c: ClipHeard): void {
   for (const fn of clipListeners) void fn(c).catch(() => undefined);
 }
+
+/**
+ * #5228, А1: сообщение отредактировали или удалили — факты из него (договорённости Ловца)
+ * пересчитываются или удаляются. `text: null` — сообщение удалено.
+ */
+export interface ChatMessageChanged { tenantId: string; chatId: string; messageId: string; authorId: string; text: string | null }
+type ChangedListener = (m: ChatMessageChanged) => Promise<void>;
+const changedListeners: ChangedListener[] = [];
+export function onChatMessageChanged(fn: ChangedListener): void { changedListeners.push(fn); }
+export function emitChatMessageChanged(m: ChatMessageChanged): void {
+  for (const fn of changedListeners) void fn(m).catch(() => undefined);
+}

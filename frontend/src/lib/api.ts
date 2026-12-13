@@ -2121,8 +2121,8 @@ export const api = {
     Живёт на сервере, а не в окне: между «Создать задачу» и «Создать» бот может спросить
     автора о проекте и ждать ответа, и всё это обязано пережить перезагрузку страницы.
   */
-  startMessageTaskDraft: (chatId: string, messageId: string) =>
-    request<any>('POST', `/chats/${chatId}/messages/${messageId}/task-draft`, {}),
+  startMessageTaskDraft: (chatId: string, messageId: string, catcherFactId?: string | null) =>
+    request<any>('POST', `/chats/${chatId}/messages/${messageId}/task-draft`, catcherFactId ? { catcherFactId } : {}),
   messageTaskDraftById: (draftId: string) => request<any>('GET', `/chats/task-drafts/${draftId}`),
   patchMessageTaskDraft: (draftId: string, body: Record<string, unknown>) =>
     request<any>('PATCH', `/chats/task-drafts/${draftId}`, body),

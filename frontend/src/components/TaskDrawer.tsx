@@ -338,6 +338,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   /** Встреча, из которой выросла задача: обратный переход в её Summary. */
   const [meeting, setMeeting] = useState<{ meeting_id: string; title: string | null; happened_at?: string | null; source_sec?: string | null } | null>(null);
   /** Из какого сообщения выросла задача: «а это вообще откуда?» — вопрос номер один. */
+  /** #5228, Б5: задача из договорённости (Ловец) — ответ исполнителя и кто подтвердил */
+  const [agreement, setAgreement] = useState<{ reply_body: string | null; reply_author: string | null; decided_by_name: string | null } | null>(null);
   const [fromMessage, setFromMessage] = useState<{
     message_id: string; chat_id: string; body: string; author_name: string | null;
     chat_title: string | null; project_name: string | null;
@@ -345,6 +347,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   useEffect(() => {
     api.meetingOfTask(task.id).then(setMeeting).catch(() => setMeeting(null));
     api.taskSourceMessage(task.id).then(setFromMessage).catch(() => setFromMessage(null));
+    request<{ reply_body: string | null; reply_author: string | null; decided_by_name: string | null } | null>('GET', `/catcher/of-task/${task.id}`)
+      .then(setAgreement).catch(() => setAgreement(null));
   }, [task.id]);
 
   /*
@@ -1297,7 +1301,9 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                   {fromMessage && (
                     // «а это вообще откуда?» — самый частый вопрос на разборе через неделю после постановки
                     <div className="tv2-origin">
-                      {task.created_by_ai
+                      {agreement
+                        ? <><Icon name="sparkles" size={13} /> Создано из договорённости{' '}</>
+                        : task.created_by_ai
                         ? <><Icon name="sparkles" size={13} /> Создано QEVO AI по итогам переписки{' '}</>
                         : <><Icon name="chat" size={13} /> Создано из сообщения{' '}</>}
                       {fromMessage.author_name ? `(${fromMessage.author_name})` : ''}:{' '}
@@ -1311,6 +1317,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       {fromMessage.body.length > 80 && (
                         <>{' '}<button className="link-btn" aria-expanded={sourceOpen} onClick={() => setSourceOpen((v) => !v)}>{sourceOpen ? 'Свернуть' : 'Ещё'}</button></>
                       )}
+                      {agreement?.reply_body && <div className="dim">Ответ{agreement.reply_author ? ` ${agreement.reply_author}` : ''}: «{agreement.reply_body.slice(0, 120)}»</div>}
+                      {agreement?.decided_by_name && <div className="dim">По предложению QEVO, подтвердил(а) {agreement.decided_by_name}</div>}
                       {/* Отзыв о задаче, которую завёл агент (ТЗ-12), и отмена его ошибки: окно — сутки. */}
                       {task.created_by_ai && <>{' · '}<AiFeedback send={(b) => api.aiTaskFeedback(task.id, b)} /></>}
                       {task.created_by_ai

@@ -5,7 +5,7 @@ import { AppException } from '../../common/http/app-exception';
 import { trackBackground } from '../../common/background-work';
 import { NlService } from '../nl/nl.service';
 import { ChatsAiService } from './chats-ai.service';
-import { emitChatText, emitClipHeard } from './chat-hooks';
+import { emitChatText, emitClipHeard, emitChatMessageChanged } from './chat-hooks';
 import { ChatTaskDraftService } from './chat-task-draft.service';
 import { CustomResponsesService } from './custom-responses.service';
 import { DiagService } from '../diagnostics/diag.service';
@@ -1758,6 +1758,7 @@ export class ChatsService {
     // #4902, п. 13: после правки отрезки секретов — заново, иначе лента закроет точками не то
     const secrets = { secret_spans: detectSecrets(next), secret_of: textFingerprint(next) };
     this.realtime.emitToUsers(tenantId, to, 'chat.message_edited', { chatId, messageId, body: next, ...secrets });
+    emitChatMessageChanged({ tenantId, chatId: String(chatId), messageId: String(messageId), authorId: String(user.userId), text: next });
     return { edited: true, body: next, ...secrets };
   }
 
@@ -1811,6 +1812,7 @@ export class ChatsService {
     await this.repo.softDelete(messageId);
     const to = await this.recipients(chat, tenantId);
     this.realtime.emitToUsers(tenantId, to, 'chat.message_deleted', { chatId, messageId });
+    emitChatMessageChanged({ tenantId, chatId: String(chatId), messageId: String(messageId), authorId: String(user.userId), text: null });
     return { deleted: true };
   }
 }

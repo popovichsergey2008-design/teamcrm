@@ -107,6 +107,7 @@ import { LinkCardsModule } from './modules/link-cards/link-cards.module';
 import { MigrationImportModule } from './modules/migration-import/migration-import.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { CalendarPlusModule } from './modules/calendar-plus/calendar-plus.module';
+import { CatcherModule } from './modules/catcher/catcher.module';
 import { StickersModule } from './modules/stickers/stickers.module';
 import { FocusPlusModule } from './modules/focus-plus/focus-plus.module';
 import { BookingModule } from './modules/booking/booking.module';
@@ -213,6 +214,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     MediaModule,
     CalendarModule,
     CalendarPlusModule,
+    CatcherModule, // #5228 Ловец договорённостей
     StickersModule, // #4997: стикеры-напоминалки
     FocusPlusModule,
     BookingModule,
