@@ -1,3 +1,4 @@
+import { PlatformKbService } from './platform-kb.service';
 import { Module } from '@nestjs/common';
 import { HelpImageController } from './help-image.controller';
 import { AiModule } from '../ai/ai.module';
@@ -12,7 +13,7 @@ import { MemoryIndexer } from './memory-indexer.service';
 @Module({
   imports: [AiModule, FilesModule],
   controllers: [KnowledgeController, HelpImageController],
-  providers: [KnowledgeService, KnowledgeRepository, RegulationsService, HandbookService, MemoryIndexer],
-  exports: [KnowledgeService, HandbookService, MemoryIndexer],
+  providers: [KnowledgeService, KnowledgeRepository, RegulationsService, HandbookService, MemoryIndexer, PlatformKbService],
+  exports: [KnowledgeService, HandbookService, MemoryIndexer, PlatformKbService],
 })
 export class KnowledgeModule {}

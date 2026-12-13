@@ -29,6 +29,7 @@ import { ChatsService } from '../chats/chats.service';
 import { SearchService } from '../search/search.service';
 import { NlService } from '../nl/nl.service';
 import { AskService } from '../assistant/ask.service';
+import { PlatformKbService } from '../knowledge/platform-kb.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
@@ -124,6 +125,8 @@ export interface ToolDeps {
   nl: NlService;
   ask: AskService;
   knowledge: KnowledgeService;
+  /** #5239 п. 5: «База знаний для всех» — общие файлы о QEVO для бота в любом пространстве */
+  platformKb?: PlatformKbService;
   clients: ClientsService;
   /** Сводки секретаря (ТЗ-18): «мой день» и «куда ушла неделя» тем же расчётом, что в уведомлениях. */
   briefs: BriefService;
@@ -154,7 +157,7 @@ const dateRu = (d: Date | string | null | undefined) => (d ? new Date(d).toLocal
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function buildTools(deps: ToolDeps): ToolDef[] {
-  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers, sprints, sprintsAi } = deps;
+  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers, sprints, sprintsAi, platformKb } = deps;
   /** Спринт по названию проекта (или первый доступный) — для «спланируй спринт». */
   const sprintOf = async (ctx: ToolContext, projectHint: string) => {
     if (!sprints) throw new Error('Спринты недоступны');
@@ -500,8 +503,12 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           организаций нет ключа эмбеддингов, и «поиск по смыслу» на заглушке отдавал
           случайные разделы. По словам справочник находится и без ключа.
         */
-        const docs = (await knowledge.memory(ctx.tenantId, q, ctx.user, { types: ['regulation'] }, 8))
+        const own = (await knowledge.memory(ctx.tenantId, q, ctx.user, { types: ['regulation'] }, 8))
           .filter((h) => h.sourceType === 'regulation');
+        // #5239 п. 5: общая база знаний о QEVO — в каждом пространстве, рядом со своим справочником
+        const shared = platformKb ? await platformKb.search(q, 4).catch(() => []) : [];
+        const seen = new Set(own.map((d) => d.content.slice(0, 120)));
+        const docs = [...own.slice(0, 6), ...shared.filter((d) => !seen.has(d.content.slice(0, 120))), ...own.slice(6)].slice(0, 10);
         if (!docs.length) {
           return { text: `В справочнике и регламентах про «${q}» ничего не нашлось.`, sources: [] };
         }

@@ -52,8 +52,9 @@ done
 say "перевод системных данных базы"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" --network qevo-en_en-net   -e DATABASE_URL="postgres://$(envv POSTGRES_USER):$(envv POSTGRES_PASSWORD)@en-postgres:5432/$(envv POSTGRES_DB)"   -e NODE_PATH=/tools/node_modules -v "$I18N:/w" -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim   node i18n-db.cjs en.json || say "база: перевод с ошибкой"
 rm -f "$KEYF"
-docker compose up -d en-edge
-docker exec qevo-en-en-edge-1 nginx -s reload >/dev/null 2>&1 || true
+# rsync кладёт nginx.conf новым файлом, а смонтированный файл в контейнере остаётся старым —
+# reload его не видит (13.12: my.qevo.app не уводил на web). Пересоздаём edge.
+docker compose up -d --force-recreate --no-deps en-edge
 code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve web.qevo.app:8446:127.0.0.1 https://web.qevo.app:8446/api/health || true)
 say "проверка https://web.qevo.app/api/health → $code"
 [ "$code" = 200 ] || exit 1

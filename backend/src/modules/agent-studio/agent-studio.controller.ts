@@ -28,6 +28,12 @@ class LoopsModeDto {
   @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
   @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
 }
+class KbDto {
+  @IsString() @MinLength(2) @MaxLength(200) fileName!: string;
+  @IsString() @MinLength(20) @MaxLength(1_200_000) text!: string;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+class KbVersionDto { @IsInt() @Min(1) version!: number }
 class LoopsCloseDto { @IsString() @MaxLength(80) reason!: string }
 
 /**
@@ -90,6 +96,16 @@ export class AgentStudioController {
   loopsClose(@Param('id') id: string, @Body() dto: LoopsCloseDto) { return this.studio.loopsClose(id, dto.reason); }
   @Get('stats') stats(@Query('days') days?: string) { return this.studio.stats(Number(days) || 7); }
   @Get('tools') tools() { return this.studio.tools(); }
+  // #5239 п. 5: «База знаний для всех». Менять — только человек с кодом из приложения: файл сразу читают все компании
+  @Get('kb') kbList() { return this.studio.kbList(); }
+  @Get('kb/:slug') kbVersions(@Param('slug') slug: string) { return this.studio.kbVersions(slug); }
+  @Get('kb/:slug/file') kbFile(@Param('slug') slug: string, @Query('version') v?: string) { return this.studio.kbFile(slug, v ? Number(v) : undefined); }
+  @Post('kb') @PcStepUp() @HttpCode(200)
+  kbPublish(@CurrentPc() pc: PcAuth, @Body() dto: KbDto, @Req() req: Request) { return this.studio.kbPublish(pc, dto, req.ip); }
+  @Post('kb/:slug/rollback') @PcStepUp() @HttpCode(200)
+  kbRollback(@CurrentPc() pc: PcAuth, @Param('slug') slug: string, @Body() dto: KbVersionDto, @Req() req: Request) { return this.studio.kbRollback(pc, slug, dto.version, req.ip); }
+  @Delete('kb/:slug') @PcStepUp()
+  kbRemove(@CurrentPc() pc: PcAuth, @Param('slug') slug: string, @Req() req: Request) { return this.studio.kbRemove(pc, slug, req.ip); }
   @Get('handbook') handbook() { return this.studio.handbook(); }
   @Get('handbook/:name') handbookFile(@Param('name') name: string) { return this.studio.handbookFile(name); }
   @Get('qa') qa(@Query('q') q?: string) { return this.studio.qa(String(q ?? '')); }

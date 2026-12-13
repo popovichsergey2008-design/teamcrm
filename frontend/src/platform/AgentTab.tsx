@@ -6,9 +6,9 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
  * Промпты здесь глобальные (для всех компаний); проверка — в песочнице (пространство
  * платформы); включить для всех и откатить — только человек, с кодом из приложения.
  */
-type Pane = 'overview' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
+type Pane = 'overview' | 'kb' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
 const PANES: [Pane, string][] = [
-  ['overview', 'Обзор'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
+  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
@@ -30,6 +30,7 @@ export default function AgentTab() {
         {PANES.map(([k, l]) => <button key={k} type="button" className="pc-tab" aria-pressed={pane === k} onClick={() => setPane(k)}>{l}</button>)}
       </nav>
       {pane === 'overview' && <OverviewPane />}
+      {pane === 'kb' && <KbPane />}
       {pane === 'prompts' && <PromptsPane onTry={(key, body) => { setSandboxSeed({ key, body }); setPane('sandbox'); }} />}
       {pane === 'sandbox' && <SandboxPane seed={sandboxSeed} />}
       {pane === 'log' && <LogPane />}
@@ -547,6 +548,101 @@ function KeysPane() {
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+// ── #5239 п. 5: «База знаний для всех» ──
+interface KbRow { slug: string; version: number; title: string; file_name: string; status: string; note: string | null; created_by_name: string | null; created_at: string; chars: number }
+function KbPane() {
+  const [rows, setRows] = useState<KbRow[]>([]);
+  const [open, setOpen] = useState<{ slug: string; versions: KbRow[] } | null>(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState('');
+  const load = useCallback(() => pc<KbRow[]>('GET', '/pc/agent/kb').then(setRows).catch((e) => setErr(errText(e, 'Не загрузилось'))), []);
+  useEffect(() => { void load(); }, [load]);
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setErr(''); setDone('');
+    const names: string[] = [];
+    for (const f of Array.from(files)) {
+      setBusy(`Загружаю ${f.name}…`);
+      try {
+        const r = await pc<{ version: number; unchanged: boolean }>('POST', '/pc/agent/kb', { fileName: f.name, text: await f.text() });
+        names.push(r.unchanged ? `${f.name} — без изменений` : `${f.name} — версия ${r.version}`);
+      } catch (e) { setErr(`${f.name}: ${errText(e, 'не загрузился')}`); break; }
+    }
+    setBusy(''); if (names.length) setDone(`Загружено: ${names.join(', ')}. Бот читает их во всех пространствах через пару минут, когда закончится индексация.`);
+    await load();
+  };
+  const versions = async (slug: string) => {
+    try { setOpen({ slug, versions: await pc<KbRow[]>('GET', `/pc/agent/kb/${encodeURIComponent(slug)}`) }); } catch (e) { setErr(errText(e, 'Не загрузилось')); }
+  };
+  const rollback = async (slug: string, version: number) => {
+    if (!window.confirm(`Вернуть версию ${version}? Бот во всех пространствах будет читать её.`)) return;
+    try { await pc('POST', `/pc/agent/kb/${encodeURIComponent(slug)}/rollback`, { version }); await load(); await versions(slug); } catch (e) { setErr(errText(e, 'Не вернулось')); }
+  };
+  const remove = async (slug: string) => {
+    if (!window.confirm('Убрать файл? Бот перестанет его читать во всех пространствах. Вернуть можно из истории версий.')) return;
+    try { await pc('DELETE', `/pc/agent/kb/${encodeURIComponent(slug)}`); setOpen(null); await load(); } catch (e) { setErr(errText(e, 'Не убрано')); }
+  };
+  const download = async (slug: string, version?: number) => {
+    try {
+      const f = await pc<{ file_name: string; body: string }>('GET', `/pc/agent/kb/${encodeURIComponent(slug)}/file${version ? `?version=${version}` : ''}`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([f.body], { type: 'text/markdown' }));
+      a.download = f.file_name; a.click(); URL.revokeObjectURL(a.href);
+    } catch (e) { setErr(errText(e, 'Не скачалось')); }
+  };
+  return (
+    <>
+      <p className="dim">Файлы о QEVO (.md или .txt), которые QEVO-бот читает во всех пространствах вместе со своим справочником. Хранятся на нашем сервере, в публичный репозиторий не попадают. Файл с тем же именем заменяет прежний, прежний остаётся в истории — его можно вернуть. Менять может только человек, с кодом из приложения.</p>
+      <label className="pc-btn">
+        Загрузить файлы
+        <input type="file" accept=".md,.txt,.markdown,text/markdown,text/plain" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
+      </label>
+      {busy && <p className="dim">{busy}</p>}
+      {done && <p>{done}</p>}
+      {err && <p className="pc-err">{err}</p>}
+      <div className="pc-table-wrap pc-gap">
+        <table className="pc-table">
+          <thead><tr><th>Файл</th><th>Заголовок</th><th>Знаков</th><th>Версия</th><th>Загрузил</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.slug}>
+                <td className="pc-mono">{r.file_name}</td><td>{r.title}</td><td>{fmtNum(r.chars)}</td>
+                <td>{r.version} · {fmtDate(r.created_at)}</td><td>{r.created_by_name ?? '—'}</td>
+                <td className="pc-actions">
+                  <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void download(r.slug)}>Скачать</button>
+                  <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void versions(r.slug)}>История</button>
+                  <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void remove(r.slug)}>Убрать</button>
+                </td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={6} className="dim">Файлов пока нет.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {open && (
+        <div className="pc-card pc-gap">
+          <b>История: {open.slug}</b>
+          <table className="pc-table">
+            <tbody>
+              {open.versions.map((v) => (
+                <tr key={v.version}>
+                  <td>Версия {v.version}</td><td>{v.status === 'active' ? 'действует' : v.status === 'removed' ? 'убрана' : 'прежняя'}</td>
+                  <td>{fmtNum(v.chars)} зн.</td><td>{fmtDate(v.created_at)}</td><td>{v.created_by_name ?? '—'}</td>
+                  <td className="pc-actions">
+                    <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void download(open.slug, v.version)}>Скачать</button>
+                    {v.status !== 'active' && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void rollback(open.slug, v.version)}>Вернуть</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }

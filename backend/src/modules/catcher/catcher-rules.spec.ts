@@ -1,0 +1,105 @@
+import { addWorkdays, parseDue } from './catcher-dates';
+import { detectAgreements, isAck } from './catcher-rules';
+
+const tz = 'Europe/Moscow';
+// среда, 9 декабря 2026, 12:00 по Москве
+const wed = new Date('2026-12-09T09:00:00Z');
+const local = (d: Date | undefined) => d && new Intl.DateTimeFormat('sv-SE', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d);
+const due = (text: string, now = wed) => local(parseDue(text, now, tz)?.at);
+
+describe('#5228 Б2: сроки по таблице ТЗ', () => {
+  it('сегодня, до конца дня, после обеда', () => {
+    expect(due('сделаю сегодня')).toBe('2026-12-09 18:00');
+    expect(due('до конца дня')).toBe('2026-12-09 18:00');
+    expect(due('подготовлю КП после обеда')).toBe('2026-12-09 15:00');
+  });
+  it('завтра и завтра утром', () => {
+    expect(due('сделаю отчёт завтра')).toBe('2026-12-10 18:00');
+    expect(due('завтра утром')).toBe('2026-12-10 10:00');
+  });
+  it('к пятнице: ближайшая; пятница после 18:00 — следующая', () => {
+    expect(due('скинь макет к пятнице')).toBe('2026-12-11 18:00');
+    expect(due('до пятницы', new Date('2026-12-11T10:00:00Z'))).toBe('2026-12-11 18:00');
+    expect(due('к пятнице', new Date('2026-12-11T16:00:00Z'))).toBe('2026-12-18 18:00');
+  });
+  it('до конца недели и на следующей неделе (не уверен)', () => {
+    expect(due('до конца недели')).toBe('2026-12-11 18:00');
+    const next = parseDue('на следующей неделе', wed, tz);
+    expect(local(next?.at)).toBe('2026-12-18 18:00');
+    expect(next?.uncertain).toBe(true);
+  });
+  it('через 2 дня, через неделю — через границу месяца', () => {
+    expect(due('через 2 дня')).toBe('2026-12-11 18:00');
+    expect(due('через неделю')).toBe('2026-12-16 18:00');
+    expect(due('через неделю', new Date('2026-12-28T09:00:00Z'))).toBe('2027-01-04 18:00');
+  });
+  it('к 15-му и до 15 декабря: прошло — следующий месяц', () => {
+    expect(due('к 15-му')).toBe('2026-12-15 18:00');
+    expect(due('к 5-му')).toBe('2027-01-05 18:00');
+    expect(due('до 15 декабря')).toBe('2026-12-15 18:00');
+  });
+  it('в течение 10 рабочих дней — по производственному календарю, через выходные и праздники', () => {
+    expect(due('в течение 10 рабочих дней')).toBe('2026-12-23 18:00');
+    // с 28.12: 29, 30 декабря; 31.12 и 1–8 января нерабочие → 11, 12…
+    expect(due('в течение 3 рабочих дней', new Date('2026-12-28T09:00:00Z'))).toBe('2027-01-11 18:00');
+    expect(addWorkdays(2026, 12, 11, 1)).toMatchObject({ y: 2026, m: 12, d: 14 });
+  });
+  it('срока нет', () => {
+    expect(parseDue('скинь макет', wed, tz)).toBeNull();
+  });
+});
+
+const members = [
+  { id: '1', name: 'Евгения Петрова' },
+  { id: '2', name: 'Василий Иванов' },
+  { id: '3', name: 'Сергей Попов' },
+  { id: '4', name: 'Сергей Смирнов' },
+];
+const ctx = { authorId: '1', members, dm: false, now: wed, tz };
+
+describe('#5228 Б1, Б3: договорённость, исполнитель, название', () => {
+  it('примеры договорённостей из ТЗ', () => {
+    const a = detectAgreements('Вась, скинь макет к пятнице', ctx);
+    expect(a).toHaveLength(1);
+    expect(a[0].assigneeId).toBe('2');
+    expect(a[0].title).toBe('Скинуть макет');
+    expect(local(a[0].due?.at)).toBe('2026-12-11 18:00');
+
+    const self = detectAgreements('сделаю отчёт завтра', ctx);
+    expect(self[0]).toMatchObject({ assigneeId: '1', self: true, title: 'Сделать отчёт' });
+
+    expect(detectAgreements('смету тогда до четверга, ок?', ctx)[0]?.title).toBe('Смета');
+    expect(detectAgreements('подготовлю КП после обеда', ctx)[0]?.title).toBe('Подготовить КП');
+  });
+  it('не договорённость: вопрос, прошлое, условное, реакция', () => {
+    expect(detectAgreements('а кто делал макет?', ctx)).toEqual([]);
+    expect(detectAgreements('сделал, отправил вчера', ctx)).toEqual([]);
+    expect(detectAgreements('может, сделаем к пятнице', ctx)).toEqual([]);
+    expect(detectAgreements('если будет время, скину завтра', ctx)).toEqual([]);
+    expect(detectAgreements('посмотрим', ctx)).toEqual([]);
+    expect(detectAgreements('ахах', ctx)).toEqual([]);
+  });
+  it('два Сергея — выбор, никого по умолчанию', () => {
+    const a = detectAgreements('Серёжа, проверь сайт до конца дня', ctx);
+    expect(a[0].assigneeId).toBeNull();
+    expect(a[0].candidates.sort()).toEqual(['3', '4']);
+    expect(a[0].uncertain).toBe(true);
+  });
+  it('поручение без имени и срока — не плашка; в личке — собеседнику', () => {
+    expect(detectAgreements('скинь макет', ctx)).toEqual([]);
+    const dm = detectAgreements('скинь макет', { ...ctx, members: members.slice(0, 2), dm: true });
+    expect(dm[0].assigneeId).toBe('2');
+  });
+  it('строгий режим: нужен и человек, и срок', () => {
+    expect(detectAgreements('сделаю отчёт', { ...ctx, strict: true })).toEqual([]);
+    expect(detectAgreements('Вась, скинь макет к пятнице', { ...ctx, strict: true })).toHaveLength(1);
+  });
+  it('две договорённости в одном сообщении', () => {
+    expect(detectAgreements('Вась, скинь макет к пятнице. А я подготовлю КП завтра.', ctx)).toHaveLength(2);
+  });
+  it('«Ок, сделаю» — ответ исполнителя', () => {
+    expect(isAck('Ок, сделаю')).toBe(true);
+    expect(isAck('принял')).toBe(true);
+    expect(isAck('сделаю отчёт и пришлю вечером всем в чат')).toBe(false);
+  });
+});

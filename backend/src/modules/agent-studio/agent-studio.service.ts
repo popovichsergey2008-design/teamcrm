@@ -1,3 +1,4 @@
+import { PlatformKbService } from '../knowledge/platform-kb.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -35,6 +36,7 @@ export class AgentStudioService {
     private readonly anthill: AnthillService,
     private readonly pcRepo: PcRepository,
     private readonly loopsSvc: AgentLoopsService,
+    private readonly kb: PlatformKbService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -53,6 +55,7 @@ export class AgentStudioService {
         { what: 'Переходы и быстрые команды без нейросети', where: 'код: backend/src/modules/anthill/commands/nav-rules.ts, fast-rules.ts' },
         { what: 'Что требует подтверждения человека', where: 'код: tool-policy.ts — потолок, который настройкой не снимается' },
         { what: 'Справка о QEVO, которую бот читает (how_to)', where: 'backend/handbook/*.md — через PR; здесь чтение (GET /handbook)' },
+        { what: 'База знаний для всех (#5239): файлы о QEVO для бота во всех пространствах', where: 'раздел «База знаний для всех» — загрузка и откат человеком; ключу — чтение (GET /kb, /kb/:slug/file)' },
         { what: 'База вопросов-ответов о продукте', where: 'backend/src/modules/support/qa-base.data.json — через PR; здесь поиск (GET /qa?q=)' },
         { what: 'Навыки, память, быстрые ответы, автопилоты', where: 'у каждой компании свои: «Настройки бота»; у песочницы — в QEVO TEAM' },
       ],
@@ -302,6 +305,26 @@ export class AgentStudioService {
   private async sandbox() {
     const tenantId = await this.repo.platformTenantId();
     return tenantId ? { tenantId } : null;
+  }
+
+  // ── #5239 п. 5: «База знаний для всех» — файлы о QEVO, которые бот читает во всех пространствах ──
+  kbList() { return this.kb.list(); }
+  kbVersions(slug: string) { return this.kb.versions(slug); }
+  kbFile(slug: string, version?: number) { return this.kb.file(slug, version); }
+  async kbPublish(pc: PcAuth, dto: { fileName: string; text: string; note?: string }, ip?: string | null) {
+    const r = await this.kb.publish({ fileName: dto.fileName, text: dto.text, note: dto.note ?? null, by: { pcId: pc.accountId, name: pc.name || pc.email } });
+    await this.audit(pc, 'agent.kb.publish', r.slug, { version: r.version, unchanged: r.unchanged }, ip);
+    return r;
+  }
+  async kbRollback(pc: PcAuth, slug: string, version: number, ip?: string | null) {
+    const r = await this.kb.rollback(slug, version);
+    await this.audit(pc, 'agent.kb.rollback', slug, { version }, ip);
+    return r;
+  }
+  async kbRemove(pc: PcAuth, slug: string, ip?: string | null) {
+    const r = await this.kb.remove(slug);
+    await this.audit(pc, 'agent.kb.remove', slug, {}, ip);
+    return r;
   }
 
   private audit(pc: PcAuth, action: string, target: string, meta: Record<string, unknown>, ip?: string | null) {
