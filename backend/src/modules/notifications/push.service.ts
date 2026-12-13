@@ -344,9 +344,12 @@ export class PushService {
   }
 
   /** Первый абзац письма без ссылок — то, что уместно показать на экране блокировки. */
-  static previewOf(text: string): string {
-    return String(text ?? '')
-      .split(/\n\s*\n/)[0]
+  static previewOf(text: string, subject?: string): string {
+    // #5195: письмо начинается с заголовка — во «Входящих» выходило «+1 месяц начислен» дважды, без новой даты
+    const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    const parts = String(text ?? '').split(/\n\s*\n/);
+    const first = parts.find((x) => norm(x) && (!subject || norm(x) !== norm(subject))) ?? parts[0] ?? '';
+    return first
       .replace(/https?:\/\/\S+/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -374,7 +377,7 @@ export class PushService {
         ? await this.inbox.attachMail(row.user_id, row.dedup_key, String(row.id))
         : await this.inbox.record({
           tenantId: row.tenant_id, userId: row.user_id, mailId: String(row.id), eventKey: row.event_key,
-          title: row.subject, body: PushService.previewOf(row.body_text), path: PushService.pathOf(row.body_text),
+          title: row.subject, body: PushService.previewOf(row.body_text, row.subject), path: PushService.pathOf(row.body_text),
         });
     } catch (e) {
       this.log.warn(`ящик для письма #${row.id}: ${(e as Error).message}`);
