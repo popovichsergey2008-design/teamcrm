@@ -55,7 +55,13 @@ rm -f "$KEYF"
 # rsync кладёт nginx.conf новым файлом, а смонтированный файл в контейнере остаётся старым —
 # reload его не видит (13.12: my.qevo.app не уводил на web). Пересоздаём edge.
 docker compose up -d --force-recreate --no-deps en-edge
-code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve web.qevo.app:8446:127.0.0.1 https://web.qevo.app:8446/api/health || true)
+# edge только что пересоздан — даём ему подняться (13.12: проверка через секунду дала 000 при живом сайте)
+code=000
+for i in $(seq 1 12); do
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve web.qevo.app:8446:127.0.0.1 https://web.qevo.app:8446/api/health || true)
+  [ "$code" = 200 ] && break
+  sleep 5
+done
 say "проверка https://web.qevo.app/api/health → $code"
 [ "$code" = 200 ] || exit 1
 docker image prune -f >/dev/null 2>&1 || true
