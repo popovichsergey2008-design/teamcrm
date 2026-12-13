@@ -821,9 +821,10 @@ export function Sidebar({
                 onClick={() => {
                   if (botHeld.current) { botHeld.current = false; return; }
                   setOpen(false);
-                  if (botUrgent) navigate(botUrgent.href); else openBotPanel();
+                  // кнопка бота всегда открывает бота: «!» — только сигнал, просрочку бот покажет сам
+                  openBotPanel();
                 }}
-                title={botUrgent ? `Прошёл срок: «${botUrgent.title}» — открыть` : botN ? `QEVO-бот · ждут вас: ${botN} · удерживайте, чтобы сказать задачу` : 'QEVO-бот — справа, поверх страницы · Ctrl+K · удерживайте, чтобы сказать задачу'}
+                title={botUrgent ? `QEVO-бот · прошёл срок: «${botUrgent.title}»` : botN ? `QEVO-бот · ждут вас: ${botN} · удерживайте, чтобы сказать задачу` : 'QEVO-бот — справа, поверх страницы · Ctrl+K · удерживайте, чтобы сказать задачу'}
                 aria-label={botUrgent ? `QEVO-бот: прошёл срок «${botUrgent.title}»` : botN ? `QEVO-бот, ждут вас: ${botN}` : 'QEVO-бот'}>
                 <QevoBotMark size={20} /> <span className="nav-label">QEVO-бот</span>
                 {(botUrgent || botN > 0) && (
