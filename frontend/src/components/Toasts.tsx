@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { notifyChatsChanged, SEEN_EVENT, TOAST_EVENT, ToastPayload } from '../lib/notifications';
 import { api } from '../lib/api';
+import { subscribeChats } from '../lib/chats-feed';
 
 interface Toast extends ToastPayload { id: number }
 // #4710: на секунду дольше — заказчик не успевал прочитать
@@ -134,7 +135,15 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
       setMissed((prev) => prev.filter((t) => !hit(t)));
     };
     window.addEventListener(SEEN_EVENT, onSeen);
-    return () => window.removeEventListener(SEEN_EVENT, onSeen);
+    // страховка (#4832, 10.12): сокет моргнул, и «прочитано» с другого устройства не дошло —
+    // общий список чатов говорит, что непрочитанного в чате нет, значит и в «Пропущенных» ему не место
+    const unsub = subscribeChats((list) => {
+      const read = new Set(list.filter((c) => !Number(c.unread) && !c.markedUnread).map((c) => String(c.id)));
+      setMissed((prev) => (prev.some((t) => t.chatId && !t.threadId && (!t.section || t.section === 'chat') && read.has(t.chatId))
+        ? prev.filter((t) => !(t.chatId && !t.threadId && (!t.section || t.section === 'chat') && read.has(t.chatId)))
+        : prev));
+    });
+    return () => { window.removeEventListener(SEEN_EVENT, onSeen); unsub(); };
   }, []);
 
   /** Сообщение прочитано: чат отмечаем на сервере, его всплывашки убираем отовсюду. */

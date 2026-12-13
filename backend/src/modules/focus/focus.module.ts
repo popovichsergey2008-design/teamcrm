@@ -15,6 +15,6 @@ import { FocusSessionService } from './focus-session.service';
   // FocusDayController объявлен ПЕРВЫМ: его путь `focus/today` не должен уйти в чужие маршруты
   controllers: [FocusDayController, FocusSessionController, FocusController],
   providers: [FocusService, FocusDayService, FocusDayRepository, FocusSessionService, FocusScheduler],
-  exports: [FocusService, FocusDayService], // таймер ставит фокус сам, когда задачу берут в работу
+  exports: [FocusService, FocusDayService, FocusSessionService], // #5239: бот запускает фокус-таймер // таймер ставит фокус сам, когда задачу берут в работу
 })
 export class FocusModule {}

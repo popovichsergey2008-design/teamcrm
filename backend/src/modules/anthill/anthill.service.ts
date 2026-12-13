@@ -33,6 +33,8 @@ import { decide, maxRisk, permissionFor, policyOf, wantsPreview } from './tool-p
 import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
+import { FocusSessionService } from '../focus/focus-session.service';
+import { AiSettingsService } from '../ai/ai-settings.service';
 import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel, tzLabel } from './schedule-ru';
 import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
 import { xlsxFrom } from './xlsx';
@@ -145,12 +147,14 @@ export class AnthillService {
     @Optional() booking?: BookingService,
     @Optional() guests?: GuestLinksService,
     @Optional() focus?: FocusDayService,
+    @Optional() focusSessions?: FocusSessionService,
+    @Optional() aiSettings?: AiSettingsService,
   ) {
     this.tools = [
       ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi }),
       // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
       // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
-      ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search }),
+      ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search, focusSessions, pulse, aiSettings }),
     ];
   }
 

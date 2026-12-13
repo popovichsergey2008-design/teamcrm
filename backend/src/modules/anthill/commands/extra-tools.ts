@@ -5,7 +5,10 @@ import { BillingService } from '../../billing/billing.service';
 import { BookingService } from '../../booking/booking.service';
 import { CalendarService } from '../../calendar/calendar.service';
 import { DecisionQueueService } from '../../decision-queue/decision-queue.service';
+import { AiSettingsService } from '../../ai/ai-settings.service';
 import { FocusDayService } from '../../focus/focus-day.service';
+import { FocusSessionService } from '../../focus/focus-session.service';
+import { PulseService } from '../../radar/pulse.service';
 import { GuestLinksService } from '../../media/guest-links.service';
 import { PresenceService } from '../../presence/presence.service';
 import { ProactiveService } from '../../proactive/proactive.service';
@@ -35,6 +38,10 @@ export interface ExtraDeps {
   presence?: PresenceService;
   knowledge?: KnowledgeService;
   search?: SearchService;
+  /** #5239: фокус-таймер, плановая дата проекта, расход ИИ */
+  focusSessions?: FocusSessionService;
+  pulse?: PulseService;
+  aiSettings?: AiSettingsService;
 }
 
 const plural = (n: number, one: string, few: string, many: string) => {
@@ -71,6 +78,43 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
     const r = await d.search.all(ctx.tenantId, ctx.user.userId, ctx.user.role, name.trim(), { type: 'projects' }).catch(() => null);
     const p = (r?.projects as { id: string; name: string }[] | undefined)?.[0];
     return p ? { id: String(p.id), name: p.name } : null;
+  };
+
+
+  /** #5239: задача по «#123», номеру или словам — для фокуса по просьбе. */
+  const taskByText = async (ctx: { tenantId: string; user: { userId: string; role: string } }, text: string): Promise<{ id: string; title: string } | null> => {
+    const q = text.trim();
+    if (!q) return null;
+    const num = /^#?(\d{1,9})$/.exec(q);
+    if (num) {
+      const t = await d.db.one<{ id: string; title: string }>(`SELECT id::text, title FROM tasks WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL`, [ctx.tenantId, num[1]]);
+      return t ?? null;
+    }
+    if (!d.search) return null;
+    const r = await d.search.all(ctx.tenantId, ctx.user.userId, ctx.user.role, q, { type: 'tasks' }).catch(() => null);
+    const t = (r?.tasks as { id: string; title: string }[] | undefined)?.[0];
+    return t ? { id: String(t.id), title: t.title } : null;
+  };
+  /** «20 декабря», «20.12», «2026-12-20» → ГГГГ-ММ-ДД (прошедшая дата этого года — на следующий). */
+  const MONTHS = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+  const isoDate = (raw: unknown, tz: string): string | null => {
+    const v = String(raw ?? '').trim().toLowerCase();
+    if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    const [y] = today.split('-').map(Number);
+    let dd = 0; let mm = 0; let yy = 0;
+    const num = /^(\d{1,2})[./ ](\d{1,2})(?:[./ ](\d{2,4}))?$/.exec(v);
+    const word = /^(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?/.exec(v);
+    if (num) { dd = +num[1]; mm = +num[2]; yy = num[3] ? (+num[3] < 100 ? 2000 + +num[3] : +num[3]) : 0; }
+    else if (word) {
+      const i = MONTHS.findIndex((m) => word[2].startsWith(m) && (m !== 'ма' || /^ма[йяе]/.test(word[2])));
+      if (i < 0) return null;
+      dd = +word[1]; mm = i + 1; yy = word[3] ? +word[3] : 0;
+    } else return null;
+    if (!dd || !mm || mm > 12 || dd > 31) return null;
+    let iso = `${yy || y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+    if (!yy && iso < today) iso = `${y + 1}${iso.slice(4)}`;
+    return iso;
   };
 
   const tools: ToolDef[] = [
@@ -413,6 +457,126 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         if (!d.guests) throw AppException.conflict('Гостевые ссылки недоступны.');
         const r = await d.guests.create(ctx.tenantId, ctx.user.userId, { label: (p.label as string | null) ?? 'Гостевая ссылка от QEVO-бота', ttlHours: Number(p.hours) || 24 });
         return { text: `Гостевая ссылка на созвон: ${r.url}${r.expiresAt ? ` (до ${dateRu(r.expiresAt, ctx.timezone || 'Europe/Moscow')})` : ''}`, output: { url: r.url, id: String(r.id) }, sources: [] };
+      },
+    },
+
+    {
+      /*
+        #5239, п. 1: «запусти фокус на 25 минут по задаче …» — тот же фокус, что кнопка «Начать
+        фокус» в карточке: таймер, уведомления придерживаются, статус «в фокусе».
+      */
+      name: 'focus_start', kind: 'write',
+      description: 'Запустить фокус-таймер (глубокая работа без уведомлений) на N минут, можно по задаче. Для «запусти фокус», «фокус на 25 минут по задаче X», «помидор на полчаса».',
+      params: { minutes: 'сколько минут, 5–120 (по умолчанию 25)', task: 'задача: номер (#123) или слова из названия (необязательно)' },
+      async preview(ctx, p) {
+        if (!d.focusSessions) throw AppException.conflict('Фокус сейчас недоступен.');
+        if (ctx.user.role === 'client') throw AppException.forbidden('Фокус доступен сотрудникам.');
+        const minutes = Math.max(5, Math.min(120, Math.round(Number(p.minutes) || 25)));
+        const task = typeof p.task === 'string' && p.task.trim() ? await taskByText(ctx, p.task) : null;
+        if (typeof p.task === 'string' && p.task.trim() && !task) throw AppException.notFound(`Задачу «${p.task.trim()}» не нашёл — уточните номер или название.`);
+        return {
+          text: `Запущу фокус на ${minutes} мин${task ? ` по задаче #${task.id} «${clip(task.title, 80)}»` : ''}. Уведомления придержу до конца, коллеги увидят статус «в фокусе».`,
+          params: { minutes, taskId: task?.id ?? null, taskTitle: task?.title ?? null },
+        };
+      },
+      async execute(ctx, p) {
+        if (!d.focusSessions) throw AppException.conflict('Фокус сейчас недоступен.');
+        const me = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
+        const s = await d.focusSessions.start(me, { minutes: Number(p.minutes) || 25, taskId: (p.taskId as string | null) ?? null }) as { id?: string | number } | null;
+        return {
+          text: `Фокус запущен на ${p.minutes} мин${p.taskId ? ` по задаче #${p.taskId}` : ''}. Таймер — вверху экрана, там же пауза и «Завершить».`,
+          output: { sessionId: s?.id != null ? String(s.id) : null },
+          sources: p.taskId ? [{ kind: 'task' as const, id: String(p.taskId), title: String(p.taskTitle ?? `#${p.taskId}`), url: `${ctx.base}/task/${p.taskId}` }] : [],
+        };
+      },
+      async undo(ctx, output) {
+        if (d.focusSessions && output.sessionId) await d.focusSessions.finish({ tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role }, String(output.sessionId), 'cancelled').catch(() => undefined);
+        return 'Фокус остановлен.';
+      },
+    },
+    {
+      /* #5239, п. 2: «позвони команде проекта Сайт» — кнопка созвона с участниками этого проекта. */
+      name: 'call_project_team', kind: 'read', direct: true,
+      description: 'Позвать в созвон команду проекта: участников проекта по его названию. Для «позвони команде проекта X», «созвон с командой X», «собери проект X на созвон».',
+      params: { project: 'название проекта' },
+      async run(ctx, p) {
+        const name = typeof p.project === 'string' ? p.project.trim() : '';
+        const proj = name ? await projectByName(ctx, name) : null;
+        if (!proj) return { text: name ? `Проект «${name}» не нашёл — уточните название.` : 'Какому проекту позвонить? Напишите название.', sources: [] };
+        const rows = await d.db.many<{ id: string; full_name: string }>(
+          `SELECT DISTINCT u.id::text, u.full_name FROM users u JOIN projects p ON p.tenant_id = u.tenant_id AND p.id = $2
+            LEFT JOIN roles r ON r.id = u.role_id
+            WHERE u.tenant_id = $1 AND u.is_active AND NOT u.is_service AND COALESCE(r.code, '') <> 'client' AND u.id <> $3::bigint
+              AND (u.id = p.owner_user_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = u.id))
+            ORDER BY u.full_name LIMIT 30`, [ctx.tenantId, proj.id, ctx.user.userId]);
+        const link = { kind: 'project' as const, id: proj.id, title: proj.name, url: `${ctx.base}/projects/${proj.id}` };
+        if (!rows.length) return { text: `В проекте «${proj.name}» кроме вас никого нет — звонить некому. Добавьте участников в настройках проекта.`, sources: [link] };
+        return {
+          text: `Команда проекта «${proj.name}»: ${rows.map((r) => r.full_name).join(', ')}. Нажмите «Позвонить» — звонок придёт всем сразу.`,
+          sources: [link],
+          buttons: [{ kind: 'ui', action: 'call', label: `Позвонить (${rows.length})`, arg: rows.map((r) => r.id).join(',') }],
+        };
+      },
+    },
+    {
+      /* #5239, п. 3: «поставь плановую дату проекта Сайт на 20 декабря» — тот же план, что в «Пульсе» → «Прогноз». */
+      name: 'project_target_date', kind: 'write',
+      description: 'Задать или снять плановую дату (срок) проекта. Для «поставь плановую дату проекта X на 20 декабря», «срок проекта X — конец месяца», «убери плановую дату проекта X».',
+      params: { project: 'название проекта', date: 'дата ГГГГ-ММ-ДД или «20 декабря»; пусто или «нет» — снять дату' },
+      async preview(ctx, p) {
+        if (!d.pulse) throw AppException.conflict('Плановая дата сейчас недоступна.');
+        const name = typeof p.project === 'string' ? p.project.trim() : '';
+        const proj = name ? await projectByName(ctx, name) : null;
+        if (!proj) throw AppException.notFound(name ? `Проект «${name}» не нашёл — уточните название.` : 'Напишите название проекта.');
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const clear = p.date == null || /^(|нет|снять|убрать|null)$/i.test(String(p.date).trim());
+        const date = clear ? null : isoDate(p.date, tz);
+        if (!clear && !date) throw AppException.validation('Не понял дату — напишите, например, «20 декабря» или 20.12.2026.');
+        const cur = await d.db.one<{ d: string | null }>(`SELECT to_char(target_date, 'YYYY-MM-DD') AS d FROM projects WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, proj.id]);
+        const show = (x: string | null) => (x ? dateRu(`${x}T12:00:00Z`, 'UTC') : 'не задана');
+        return {
+          text: date ? `Поставлю плановую дату проекта «${proj.name}»: ${show(date)} (сейчас ${show(cur?.d ?? null)}). Её видно в «Пульсе» → «Прогноз» и в паспорте проекта.` : `Сниму плановую дату проекта «${proj.name}» (сейчас ${show(cur?.d ?? null)}).`,
+          params: { projectId: proj.id, projectName: proj.name, date, before: cur?.d ?? null },
+        };
+      },
+      async execute(ctx, p) {
+        if (!d.pulse) throw AppException.conflict('Плановая дата сейчас недоступна.');
+        await d.pulse.setTargetDate({ tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role }, String(p.projectId), (p.date as string | null) ?? null);
+        const show = (x: unknown) => (x ? dateRu(`${x}T12:00:00Z`, 'UTC') : '');
+        return {
+          text: p.date ? `Плановая дата проекта «${p.projectName}» — ${show(p.date)}.` : `Плановая дата проекта «${p.projectName}» снята.`,
+          output: { projectId: p.projectId, before: p.before ?? null },
+          sources: [{ kind: 'project' as const, id: String(p.projectId), title: String(p.projectName), url: `${ctx.base}/radar?show=forecast` }],
+        };
+      },
+      async undo(ctx, output) {
+        if (d.pulse) await d.pulse.setTargetDate({ tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role }, String(output.projectId), (output.before as string | null) ?? null);
+        return 'Вернул прежнюю плановую дату.';
+      },
+    },
+    {
+      /* #5239, п. 4: «сколько ИИ израсходовано» — та же шкала, что «Настройки → Тариф и ИИ». */
+      name: 'ai_usage', kind: 'read', direct: true,
+      description: 'Расход ИИ пространства в этом месяце: сколько токенов использовано из лимита 1 000 000, когда лимит обновится, прогноз до конца месяца, свой ключ. Для «сколько ИИ израсходовано», «сколько токенов осталось», «расход ИИ».',
+      params: {},
+      async run(ctx) {
+        if (!d.aiSettings) return { text: 'Расход ИИ сейчас не посчитать — откройте «Настройки → Тариф и ИИ».', sources: [] };
+        const l = await d.aiSettings.limit(ctx.tenantId);
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const n = (x: number) => Math.round(x).toLocaleString('ru-RU');
+        const buttons = [{ kind: 'nav' as const, label: 'Открыть «Тариф и ИИ»', href: '/settings/ai-plan' }];
+        const src = [{ kind: 'project' as const, id: 'ai-plan', title: 'Тариф и ИИ', url: `${ctx.base}/settings/ai-plan` }];
+        if (l.own) return { text: `ИИ работает на вашем ключе — лимита QEVO нет, оплата идёт нейросети напрямую. Через QEVO в этом месяце ушло ${n(l.tokensUsed)} токенов.`, sources: src, buttons };
+        if (l.platform || l.tokensLimit == null) return { text: `Лимита ИИ у этого пространства нет. В этом месяце использовано ${n(l.tokensUsed)} токенов.`, sources: src, buttons };
+        const pct = Math.min(100, Math.round((l.tokensUsed / l.tokensLimit) * 100));
+        const left = Math.max(0, l.tokensLimit - l.tokensUsed);
+        const lines = [
+          `ИИ в этом месяце: использовано ${n(l.tokensUsed)} из ${n(l.tokensLimit)} токенов (${pct} %), осталось ${n(left)}.`,
+          l.resetsAt ? `Лимит обновится ${dateRu(l.resetsAt, tz)}.` : '',
+          !l.allowed ? 'Лимит закончился: ИИ-функции встали до обновления. Чтобы продолжить сейчас — подключите свой ключ Kimi в «Интеграциях», остальной QEVO работает как обычно.'
+            : l.forecast && l.forecast > l.tokensLimit ? `При таком темпе лимита не хватит до конца месяца (прогноз ${n(l.forecast)}). Можно заранее подключить свой ключ Kimi в «Интеграциях».` : '',
+        ].filter(Boolean);
+        return { text: lines.join('\n'), sources: src, buttons: l.allowed ? buttons : [...buttons, { kind: 'nav' as const, label: 'Подключить ключ', href: '/settings/integrations' }] };
       },
     },
   ];

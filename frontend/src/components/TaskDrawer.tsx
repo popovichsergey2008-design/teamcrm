@@ -147,6 +147,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
     пока готовый отчёт не открыт (что открыто — помним в браузере по номеру отчёта).
   */
   const [baId, setBaId] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLElement | null>(null);
   const baKey = `teamcrm.baSeen.${task.id}`;
   const [baSeen, setBaSeen] = useState<string | null>(() => { try { return localStorage.getItem(baKey); } catch { return null; } });
   useEffect(() => {
@@ -156,7 +157,11 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ taskId?: string; tab?: string }>).detail;
       if (!d?.tab || (d.taskId && String(d.taskId) !== String(task.id))) return;
-      if (d.tab === 'check') openAgent('ba');
+      if (d.tab === 'check') {
+        openAgent('ba');
+        // #4896 (10.12): вкладка открывалась ниже экрана — докручиваем карточку до отчёта
+        window.setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
       else if (d.tab === 'chat') setChatOpen(true);
       else if (d.tab === 'agent') openAgent('agent');
       else if (PANES.includes(d.tab as PaneTab)) setPane(d.tab as PaneTab);
@@ -1319,7 +1324,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
             </section>
 
             {/* a-6. Одна полоса табов; содержимое — прямо под ней (ТЗ п. 6) */}
-            <section className="ts-card ts-tabs-card">
+            <section className="ts-card ts-tabs-card" ref={tabsRef} style={{ scrollMarginTop: 72 }}>
               <TaskTabBar items={tabItems} value={pane} onChange={pickTab} />
               <div className="ts-pane" role="tabpanel">
                 {pane === 'checklist' && (

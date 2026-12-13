@@ -82,3 +82,29 @@ describe('команды разделов без планировщика (#5118
     expect(localDay(new Date('2026-12-02T22:30:00Z'), 'Europe/Moscow', 1)).toBe('2026-12-04');
   });
 });
+
+describe('#5239: четыре действия словами', () => {
+  it('фокус-таймер: минуты и задача из фразы, по умолчанию 25 минут', () => {
+    expect(tool('Запусти фокус')).toEqual({ tool: 'focus_start', params: { minutes: 25 } });
+    expect(tool('запусти фокус на 40 минут по задаче шапка сайта')).toEqual({ tool: 'focus_start', params: { minutes: 40, task: 'шапка сайта' } });
+    expect(tool('включи помидор на полчаса')).toEqual({ tool: 'focus_start', params: { minutes: 30 } });
+    expect(tool('начни фокус на час по задаче #5230')).toEqual({ tool: 'focus_start', params: { minutes: 60, task: '#5230' } });
+    // свой статус «фокус» — по-прежнему статус, а не таймер
+    expect(fastCommand('поставь статус фокус', 'member', when)?.kind).toBe('status');
+  });
+  it('команда проекта — участники проекта, «позвони команде» без проекта — вся команда', () => {
+    expect(tool('Позвони команде проекта Сайт')).toEqual({ tool: 'call_project_team', params: { project: 'сайт' } });
+    expect(tool('созвон с командой проекта QEVO демо')).toEqual({ tool: 'call_project_team', params: { project: 'qevo демо' } });
+    expect(fastCommand('позвони команде', 'member', when)?.kind).toBe('ui');
+  });
+  it('плановая дата проекта: поставить и снять', () => {
+    expect(tool('Поставь плановую дату проекта Сайт на 20 декабря')).toEqual({ tool: 'project_target_date', params: { project: 'сайт', date: '20 декабря' } });
+    expect(tool('убери плановую дату проекта Сайт')).toEqual({ tool: 'project_target_date', params: { project: 'сайт', date: null } });
+  });
+  it('расход ИИ — свой инструмент; «что будет, если закончатся токены» — справочник', () => {
+    expect(tool('Сколько ИИ израсходовано')).toEqual({ tool: 'ai_usage', params: {} });
+    expect(tool('сколько осталось токенов')).toEqual({ tool: 'ai_usage', params: {} });
+    expect(tool('расход ИИ')).toEqual({ tool: 'ai_usage', params: {} });
+    expect(tool('Что будет, если закончатся токены ИИ?')).toBeNull();
+  });
+});

@@ -9,6 +9,8 @@ import './billing.css';
 
 /** Условия акции на сайте (#5194). */
 const TERMS = 'https://qevo.one/akcii/plus-mesyac-za-komandu/';
+/** #5195 (11.12): что засчитывается — прямо, без «начал работать». */
+const RULE = 'Засчитываются коллеги, которые приняли приглашение и сами написали сообщение, комментарий или создали задачу. Владелец и клиенты не в счёт, бонус один раз на пространство.';
 const peopleWord = (n: number) => { const a = n % 100; const b = n % 10; return a > 10 && a < 20 ? 'человек' : b >= 2 && b <= 4 ? 'человека' : 'человек'; };
 
 /**
@@ -46,6 +48,12 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
   const left = Math.max(0, bonus.need - bonus.invited);
   const invite = () => (onInvite ? onInvite() : setInviteOpen(true));
   const dialog = inviteOpen && <InviteTeamDialog onClose={() => setInviteOpen(false)} onDone={() => { setInviteOpen(false); onChanged(); }} />;
+  // #5195 (11.12): кто принял приглашение, но ещё не засчитан — иначе «осталось пригласить» сбивало с толку
+  const pend = bonus.pending ?? [];
+  const more = Math.max(0, (bonus.pendingTotal ?? pend.length) - pend.length);
+  const pendingLine = pend.length
+    ? `Ещё не засчитаны: ${pend.join(', ')}${more ? ` и ещё ${more}` : ''}. Они приняли приглашение, но пока ничего не написали и не создали задач.`
+    : '';
   const granted = bonus.grantedAt ? new Date(bonus.grantedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) : '';
 
   if (view === 'team') {
@@ -62,9 +70,11 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
         <div className="team-bonus-bar" role="progressbar" aria-valuemin={0} aria-valuemax={bonus.need} aria-valuenow={invited} aria-label="Коллег в команде по акции">
           <span style={{ width: `${Math.min(100, Math.round((invited / bonus.need) * 100))}%` }} />
         </div>
-        <p style={{ margin: '6px 0 8px' }}>
-          <b>В команде {invited} из {bonus.need}.</b>{left ? ` Осталось пригласить ещё ${left} ${peopleWord(left)}.` : ''} Считаются только те, кто принял приглашение, вошёл и начал работать в QEVO.
+        <p style={{ margin: '6px 0 4px' }}>
+          <b>В команде {invited} из {bonus.need}.</b>{left ? ` До бонуса осталось ${left} ${peopleWord(left)}.` : ''}
         </p>
+        {pendingLine && <p className="dim" style={{ margin: '0 0 4px', fontSize: 13 }}>{pendingLine}</p>}
+        <p className="dim" style={{ margin: '0 0 8px', fontSize: 13 }}>{RULE}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {canInvite && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={invite}>Пригласить коллег</button>}
           {canInvite && onCopyLink && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={onCopyLink}>Скопировать ссылку</button>}
@@ -85,8 +95,10 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
       ) : (
         <>
           <p style={{ margin: '0 0 6px' }}>
-            Бонус за команду: осталось пригласить {left} {peopleWord(left)} (в команде {invited} из {bonus.need}). Месяц добавится к пробному периоду или к оплаченному сроку сам.
+            Бонус за команду: до бонуса осталось {left} {peopleWord(left)} (в команде {invited} из {bonus.need}). Месяц добавится к пробному периоду или к оплаченному сроку сам.
           </p>
+          {pendingLine && <p className="dim" style={{ margin: '0 0 6px', fontSize: 13 }}>{pendingLine}</p>}
+          <p className="dim" style={{ margin: '0 0 6px', fontSize: 13 }}>{RULE}</p>
           {canInvite && (
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={invite}>
               <Icon name="users" size={14} /> Пригласить коллег

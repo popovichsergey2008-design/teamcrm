@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Выкладка английской версии (my.qevo.app) на 109.199.99.13: /opt/qevo-en.
+# Выкладка английской версии (web.qevo.app) на 109.199.99.13: /opt/qevo-en.
 # Стенд — без сине-зелёной схемы: собрать образы, пересоздать API и веб, дождаться здоровья.
 # Миграции API накатывает сам при старте. Запуск: bash /opt/qevo-en/en/release.sh
 set -euo pipefail
@@ -13,7 +13,7 @@ cp -f en/docker-compose.yml docker-compose.yml
 
 # ── Перевод (scripts/i18n*.cjs). Словарь живёт на сервере (i18n/en.json) и только
 #    дополняется: переводятся лишь строки, которых в нём нет, — новые правки кода доезжают
-#    до my.qevo.app уже английскими. Первый словарь — из репозитория (en/i18n/en.json).
+#    до web.qevo.app уже английскими. Первый словарь — из репозитория (en/i18n/en.json).
 #    Справка бота (backend/handbook) переводится целиком, неизменённые файлы — из кэша.
 I18N=/opt/qevo-en/i18n
 mkdir -p "$I18N/tools"
@@ -54,8 +54,8 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" --net
 rm -f "$KEYF"
 docker compose up -d en-edge
 docker exec qevo-en-en-edge-1 nginx -s reload >/dev/null 2>&1 || true
-code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve my.qevo.app:8446:127.0.0.1 https://my.qevo.app:8446/api/health || true)
-say "проверка https://my.qevo.app/api/health → $code"
+code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve web.qevo.app:8446:127.0.0.1 https://web.qevo.app:8446/api/health || true)
+say "проверка https://web.qevo.app/api/health → $code"
 [ "$code" = 200 ] || exit 1
 docker image prune -f >/dev/null 2>&1 || true
 say "готово"

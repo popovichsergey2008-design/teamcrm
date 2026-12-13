@@ -46,7 +46,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const tax = Number(config.get('YOOKASSA_TAX_SYSTEM') ?? 0);
     this.taxSystem = tax > 0 ? tax : null;
     /*
-      Оплата выключена целиком (07.12, английская версия my.qevo.app до подключения Stripe):
+      Оплата выключена целиком (07.12, английская версия web.qevo.app до подключения Stripe):
       все пространства бесплатны без срока — ни пробного периода, ни «только чтения»,
       ни писем об оплате, ни лимитов пробного периода. ЮKassa при этом не создаётся.
     */
@@ -142,9 +142,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
   private async teamBonusOut(tenantId: string) {
     const [invited, mark] = await Promise.all([this.repo.invitedCount(tenantId), this.repo.teamBonusOf(tenantId)]);
+    // #5195: «Ещё не засчитаны» — только пока бонус не получен
+    const pending = mark?.team_bonus_at ? { names: [], total: 0 } : await this.repo.teamBonusPending(tenantId);
     return {
       need: TEAM_BONUS_INVITES, months: TEAM_BONUS_MONTHS, invited,
       grantedAt: mark?.team_bonus_at ?? null, until: mark?.team_bonus_until ?? null,
+      pending: pending.names, pendingTotal: pending.total,
     };
   }
 

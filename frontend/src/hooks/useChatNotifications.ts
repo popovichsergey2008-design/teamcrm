@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dmPushOn } from '../lib/device-prefs';
 import { isNativeShell } from '../platform';
 import { quietFor } from '../lib/quiet';
-import { loadChats, setChatsViewer, subscribeChats, type FeedChat } from '../lib/chats-feed';
+import { loadChats, markChatReadLocal, setChatsViewer, subscribeChats, type FeedChat } from '../lib/chats-feed';
 import { getSocket } from '../lib/socket';
-import { CHATS_CHANGED, setTitleUnread, showNotification, showToast } from '../lib/notifications';
+import { CHATS_CHANGED, notifySeen, setTitleUnread, showNotification, showToast } from '../lib/notifications';
 import { playMessageChime } from '../lib/sound';
 
 /**
@@ -93,12 +93,16 @@ export function useChatNotifications(enabled: boolean, meId: string | null, open
     // новый/удалённый чат и своё «прочитано» (#1531) общий список перечитывает сам
     const unsub = subscribeChats(recount);
     socket.on('chat.message', onMessage);
+    // #4832: чат прочитан где угодно (телефон, другая вкладка, «Прочитать все») — всплывашки о нём гаснут и здесь
+    const onSeenElsewhere = (p: { chatId?: string }) => { if (p?.chatId) { markChatReadLocal(String(p.chatId)); notifySeen({ chatId: String(p.chatId) }); } };
+    socket.on('chat.seen', onSeenElsewhere);
     window.addEventListener(CHATS_CHANGED, refresh);
     // страховка на случай пропущенного события: раз в минуту сверяемся с сервером
     const timer = setInterval(refresh, 60_000);
 
     return () => {
       socket.off('chat.message', onMessage);
+      socket.off('chat.seen', onSeenElsewhere);
       unsub();
       window.removeEventListener(CHATS_CHANGED, refresh);
       clearInterval(timer);

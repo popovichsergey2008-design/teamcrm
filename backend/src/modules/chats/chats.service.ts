@@ -309,6 +309,11 @@ export class ChatsService {
 
   /** Кому сказать «я прочитал»: всем участникам, кроме себя. */
   private async announceRead(tenantId: string, chat: ChatRow, userId: string): Promise<void> {
+    /*
+      #4832 (10.12): себе тоже — прочитал на телефоне или в другой вкладке, а в этой
+      висела всплывашка и строка «Пропущенных» о сообщении, на которое уже ответил.
+    */
+    this.realtime.emitToUsers(tenantId, [String(userId)], 'chat.seen', { chatId: String(chat.id) });
     const to = (await this.recipients(chat, tenantId)).filter((id) => String(id) !== String(userId));
     if (!to.length) return;
     this.realtime.emitToUsers(tenantId, to, 'chat.read', {

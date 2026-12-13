@@ -29,7 +29,11 @@ export interface BillingView {
   /** #4778: пробный период — 14 дней сразу, без условий. */
   trial: { baseDays: number; until: string | null } | null;
   /** «Пригласить команду · +1 мес»: сколько пришло (без владельца), сколько нужно, начислен ли месяц. */
-  teamBonus: { need: number; months: number; invited: number; grantedAt: string | null; until: string | null } | null;
+  teamBonus: {
+    need: number; months: number; invited: number; grantedAt: string | null; until: string | null;
+    /** #5195: приняли приглашение, но ещё не засчитаны (первые 5) и сколько их всего */
+    pending?: string[]; pendingTotal?: number;
+  } | null;
 }
 
 export const billingApi = {

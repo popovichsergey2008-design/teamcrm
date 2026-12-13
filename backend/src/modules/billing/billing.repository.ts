@@ -338,6 +338,25 @@ export class BillingRepository {
   }
 
   /** Отметка бонуса за команду: когда начислен и до какого числа продлил. */
+  /**
+   * #5195 (11.12): кто принял приглашение, но в акцию ещё не засчитан — сам ничего не написал
+   * и не создал задач (или ни разу не вошёл). Те же правила, что teamBonusCountSql, наоборот.
+   */
+  async teamBonusPending(tenantId: string): Promise<{ names: string[]; total: number }> {
+    const rows = await this.db.many<{ name: string; total: string }>(
+      `SELECT u.full_name AS name, count(*) OVER ()::text AS total
+         FROM users u JOIN roles r ON r.id = u.role_id
+        WHERE u.tenant_id = $1 AND u.is_active AND r.code <> 'client'
+          AND u.id <> COALESCE((SELECT min(x.id) FROM users x JOIN roles rx ON rx.id = x.role_id WHERE x.tenant_id = $1 AND rx.code = 'owner'), 0)
+          AND NOT (u.last_seen_at IS NOT NULL
+            AND (EXISTS (SELECT 1 FROM chat_messages m WHERE m.author_id = u.id AND NOT m.is_ai)
+              OR EXISTS (SELECT 1 FROM task_comments c WHERE c.author_id = u.id AND NOT c.is_ai)
+              OR EXISTS (SELECT 1 FROM tasks k WHERE k.created_by = u.id AND k.tenant_id = $1)))
+        ORDER BY u.created_at, u.id
+        LIMIT 5`, [tenantId]);
+    return { names: rows.map((r) => r.name), total: Number(rows[0]?.total ?? 0) };
+  }
+
   teamBonusOf(tenantId: string) {
     return this.db.one<{ team_bonus_at: Date | null; team_bonus_until: Date | null }>(
       `SELECT team_bonus_at, team_bonus_until FROM tenants WHERE id = $1`, [tenantId],

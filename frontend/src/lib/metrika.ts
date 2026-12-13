@@ -129,9 +129,10 @@ export function clientId(): Promise<string | undefined> {
   });
 }
 
-export function goal(name: Goal): void {
-  if (!ensureMetrika() || !window.ym) return;
-  try { window.ym(METRIKA_ID, 'reachGoal', name); } catch { /* статистика не важнее работы */ }
+/** Отправлена ли цель: счётчик мог не подняться (нет согласия, адрес с токеном) — тогда false. */
+export function goal(name: Goal): boolean {
+  if (!ensureMetrika() || !window.ym) return false;
+  try { window.ym(METRIKA_ID, 'reachGoal', name); return true; } catch { return false; /* статистика не важнее работы */ }
 }
 
 /**
@@ -170,7 +171,8 @@ export function funnelGoal(name: Exclude<Goal, 'registration_complete'>, tenantI
     const key = `${tenantId}:${name}`;
     if (sent[key]) return;
     if (consent() !== 'all') return; // без согласия не шлём и не помечаем — вдруг согласятся позже
-    goal(name);
+    // #5175 (11.12): счётчик не поднялся — цель не помечаем отправленной, иначе она терялась насовсем
+    if (!goal(name)) return;
     sent[key] = true;
     localStorage.setItem(SENT, JSON.stringify(sent));
   } catch { /* ничего */ }

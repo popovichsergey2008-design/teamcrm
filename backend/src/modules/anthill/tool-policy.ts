@@ -105,6 +105,12 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   // #5171 п. 1: настройки уведомлений — карточкой: «включи тихие часы, сначала покажи» включались сразу
   quiet_hours: { risk: 'low_write', group: 'self', affectsOthers: false, alwaysConfirm: true },
   guest_link: { risk: 'low_write', group: 'self', affectsOthers: false },
+  // #5239: фокус — своё время, сразу и с «Отменить»; команда проекта и расход ИИ — чтение;
+  // плановую дату проекта видят все — карточкой, с правом менять проект
+  focus_start: { risk: 'low_write', group: 'self', affectsOthers: false },
+  call_project_team: { ...READ, permission: 'project.view' },
+  ai_usage: READ,
+  project_target_date: { risk: 'high_write', group: 'tasks', permission: 'project.edit', affectsOthers: true, alwaysConfirm: true },
 
   create_reminder: { risk: 'low_write', group: 'self', affectsOthers: false },
   create_scheduled_task: { risk: 'low_write', group: 'self', affectsOthers: false, alwaysConfirm: true },

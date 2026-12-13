@@ -795,6 +795,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(true);
   const [missed, setMissed] = useState(0);
+  /** #4681: лента только что открыта или подменена свежей — низ без счёта «пропущенного». */
+  const freshFeed = useRef(false);
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     // Стоим в окне вокруг старого сообщения — «вниз» значит «к сегодняшним», а не
     // «к нижнему краю окна»: за ним в ленте ничего нет, и упираться в него бессмысленно.
@@ -874,6 +876,18 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) feed.addEventListener(ev, stop, { passive: true });
     window.setTimeout(stop, 2500);
   };
+
+  /*
+    #4681: стоим внизу — догрузившаяся картинка не должна поднимать ленту: раньше низ
+    «уезжал» на высоту снимков, и казалось, что чат прокрутило вверх.
+  */
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return undefined;
+    const stick = () => { if (atBottomRef.current && !jumping.current) feed.scrollTop = feed.scrollHeight; };
+    feed.addEventListener('load', stick, true); // load у картинок не всплывает — ловим на погружении
+    return () => feed.removeEventListener('load', stick, true);
+  }, [activeId, msgLoading]);
 
   /** Есть ли это сообщение в загруженной ленте прямо сейчас. */
   const inFeed = (id: string) => !!feedRef.current?.querySelector(`[data-msg="${id}"]`);
@@ -1361,7 +1375,15 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     const keepFeed = !!opts.keepFeed;
     if (jumpingTo.current && jumpingTo.current.chatId !== id) jumpingTo.current = null; // ушли в другой чат
     setActiveId(id); setErr(''); setView('chat');
-    if (!keepFeed) { setMessages(seen ?? []); setMsgLoading(!seen); markWindow(false); }
+    /*
+      #4681 (10.12, 11.12): вернулся в чат — лента стояла высоко, а на стрелке «вниз» горело
+      28 или 45 «новых». Память ленты подменялась свежей, разница считалась пропущенным, а
+      признак «внизу» оставался от прежнего чата. Открытие чата — всегда низ и ноль на стрелке.
+    */
+    if (!keepFeed) {
+      atBottomRef.current = true; setAtBottom(true); setMissed(0); freshFeed.current = true;
+      setMessages(seen ?? []); setMsgLoading(!seen); markWindow(false);
+    }
     const unreadBefore = chatsRef.current.find((c) => String(c.id) === String(id))?.unread ?? 0;
     try {
       const list = await api.chatMessages(id); // чтение помечается на сервере этим же запросом
@@ -1369,6 +1391,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       if (activeIdRef.current !== id) return;
       const j = jumpingTo.current;
       if (!keepFeed && !(j && j.chatId === id && Date.now() < j.until)) {
+        // свежая лента вместо памяти — не «новые сообщения»: стоим внизу, если человек ещё не отмотал
+        if (atBottomRef.current) freshFeed.current = true;
         setMessages(list);
         setHasOlder(list.length >= 50); // страница полная — значит, выше ещё есть
         markWindow(false);              // это хвост переписки: ниже ничего нет
@@ -1475,6 +1499,14 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const lastCount = useRef(0);
   useEffect(() => {
     if (keepScroll.current) { keepScroll.current = false; lastCount.current = messages.length; return; }
+    if (freshFeed.current) {
+      freshFeed.current = false;
+      lastCount.current = messages.length;
+      const f = feedRef.current;
+      if (f) f.scrollTop = f.scrollHeight;
+      atBottomRef.current = true;
+      return;
+    }
     const el = feedRef.current;
     const grew = messages.length - lastCount.current;
     lastCount.current = messages.length;

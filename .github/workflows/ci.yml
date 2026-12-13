@@ -190,11 +190,11 @@ jobs:
             bash /opt/teamcrm/deploy/release.sh
           '
 
-  # Английская версия — my.qevo.app (07.12.2026): тот же коммит, своя база и ключи на
+  # Английская версия — web.qevo.app (07.12.2026 my.qevo.app, с 13.12 web): тот же коммит, своя база и ключи на
   # 109.199.99.13 в /opt/qevo-en (см. infra/en/docker-compose.yml). После выкладки прода:
   # стенд не должен получить код раньше основной версии. Его сбой прод не задевает.
   deploy-en:
-    name: Deploy EN → my.qevo.app
+    name: Deploy EN → web.qevo.app
     needs: [deploy]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest

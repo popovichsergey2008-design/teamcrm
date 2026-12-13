@@ -3,14 +3,15 @@ import { navigate } from '../lib/router';
 import { Icon, type IconName } from './Icon';
 import { ApiError, request } from '../lib/api';
 import { awaitsMyReply, type FeedMessage } from '../lib/task-ai-reply';
+import { checkReportText, type CheckReportLike } from '../lib/task-ai-check';
 import './task-ai-reply.css';
 
-type Kind = 'reply' | 'status' | 'thanks';
+type Kind = 'reply' | 'check' | 'thanks';
 
 const CHIPS: { kind: Kind; label: string; icon: IconName; hint: string }[] = [
   { kind: 'reply', label: 'Предложить ответ', icon: 'reply', hint: 'ИИ напишет ответ на последний вопрос или сообщение вам' },
-  // #4754: «Обновление статуса» было непонятно — заказчик назвал «Проверка от AI»
-  { kind: 'status', label: 'Проверка от AI', icon: 'flag', hint: 'ИИ напишет, что сделано, что дальше и когда' },
+  // #4754 → #1281 (11.12): «Проверка от AI» — настоящая проверка: условие, снимки, файлы, страницы → шаги и итог
+  { kind: 'check', label: 'Проверка от AI', icon: 'flag', hint: 'ИИ прочитает условие, откроет снимки и файлы, проверит выполнение и напишет, что сделано, а что посмотреть самому' },
   { kind: 'thanks', label: 'Спасибо', icon: 'heart', hint: 'Короткая благодарность автору последнего сообщения' },
 ];
 
@@ -59,6 +60,20 @@ export function TaskAiReplyBar({
     const prev = draft ? draft.prev : body;
     setLoading(kind); onError('');
     try {
+      if (kind === 'check') {
+        // проверка идёт фоном (снимки страниц, модель) — ждём готовый отчёт, не дольше трёх минут
+        type Rep = CheckReportLike & { id: string };
+        let { report } = await request<{ report: Rep; unchanged: boolean }>('POST', `/tasks/${taskId}/before-after`);
+        for (let i = 0; report.status === 'running' && i < 90; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          report = await request<Rep>('GET', `/tasks/${taskId}/before-after/${report.id}`);
+        }
+        if (report.status === 'running') throw new Error('Проверка ещё идёт — результат появится во вкладке «Было/стало»');
+        setBody(checkReportText(report));
+        setDraft({ kind, prev, variant });
+        onFilled();
+        return;
+      }
       // Вызов здесь, а не в api.ts: компонент ленивый, первый экран не тяжелеет.
       const res = await request<{ text: string; ai: boolean }>('POST', `/tasks/${taskId}/ai-reply`, { kind, variant });
       setBody(res.text);
@@ -67,7 +82,7 @@ export function TaskAiReplyBar({
     } catch (e) {
       const limit = e instanceof ApiError && (e.details as { reason?: string } | undefined)?.reason === 'ai_limit';
       setLimitHit(limit);
-      onError(limit ? '' : e instanceof ApiError ? e.message : 'ИИ не ответил — попробуйте ещё раз');
+      onError(limit ? '' : e instanceof ApiError || (kind === 'check' && e instanceof Error) ? (e as Error).message : 'ИИ не ответил — попробуйте ещё раз');
     } finally { setLoading(null); }
   };
 

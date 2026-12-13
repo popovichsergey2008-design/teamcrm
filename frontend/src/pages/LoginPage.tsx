@@ -10,7 +10,7 @@ import { clientId, goal, markFreshEmail, vkRegistration } from '../lib/metrika';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
 import { EN_LEGAL, isRuBuild } from '../lib/region';
 
-/** #5190: за рубежом (my.qevo.app) без галочек — согласие строкой под кнопкой, как на образце. */
+/** #5190: за рубежом (web.qevo.app) без галочек — согласие строкой под кнопкой, как на образце. */
 const RU = isRuBuild();
 const enDoc = (path: string, text: string) => <a href={`${EN_LEGAL}/${path}/`} target="_blank" rel="noopener">{text}</a>;
 
