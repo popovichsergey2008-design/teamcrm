@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
 import { ApiError } from '../../lib/api';
+import { openChatMessage } from '../../lib/chat-jump';
 import { navigate } from '../../lib/router';
 import {
   addDays, dayLabel, dayMonth, nextWeekday, openQuickSticker, parseYmd, STICKER_COLORS, stickersApi, stickersChanged, STICKERS_CHANGED,
@@ -258,7 +259,11 @@ export function StickerNote({ s, showDate, today, selected, onDone, onRemove, on
         {showDate && s.date && <span>{dayLabel(s.date)}</span>}
         {s.time && <span>{s.time}</span>}
         {s.body && <button className="st-link" onClick={() => setOpen((v) => !v)}>{open ? 'свернуть' : 'развернуть'}</button>}
-        {s.sourceRef?.chatId && <button className="st-link" onClick={() => navigate({ section: 'chat', chatId: String(s.sourceRef!.chatId) })}>открыть сообщение</button>}
+        {/* #5228, Б7: стикер из обещания в чате — сразу на исходное сообщение, подсвеченным */}
+        {s.sourceRef?.chatId && <button className="st-link" onClick={() => (s.sourceRef!.messageId
+          ? openChatMessage(String(s.sourceRef!.chatId), String(s.sourceRef!.messageId))
+          : navigate({ section: 'chat', chatId: String(s.sourceRef!.chatId) }))}>{s.source === 'chat' ? 'из чата · ' : ''}открыть сообщение</button>}
+        {s.sourceRef?.meetingId && <button className="st-link" onClick={() => navigate({ section: 'chat', view: 'meetings', meetingId: String(s.sourceRef!.meetingId) })}>открыть протокол созвона</button>}
         {s.taskId && <span title="Сделана задача">→ #{s.taskId}</span>}
       </div>
       <div className="st-note-acts">

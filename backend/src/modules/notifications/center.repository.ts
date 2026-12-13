@@ -79,6 +79,9 @@ const boss = (v: CenterViewer) => v.role === 'owner' || v.role === 'manager';
 export class CenterRepository {
   constructor(private readonly db: DbService) {}
 
+  /** #5228: счётчик «От QEVO» считается общей функцией ai-help тем же подключением. */
+  dbOf(): DbService { return this.db; }
+
   taskWithPeople(tenantId: string, taskId: string): Promise<CenterTaskRow | null> {
     return this.db.one<CenterTaskRow>(
       `SELECT t.id::text, t.title, t.project_id::text, t.assignee_id::text, t.created_by::text,

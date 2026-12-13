@@ -9,6 +9,8 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { WorkCalendar } from './catcher-dates';
 import { Person } from './catcher-names';
 import { Agreement, detectAgreements, isAck } from './catcher-rules';
+import { AiHelpPrefs, AiHelpSpace, prefsOf, qevoInbox, spaceOf } from './ai-help';
+import { StickersService } from '../stickers/stickers.service';
 
 /** Сколько ждём модель, причёсывающую название: плашка — не позже 3 секунд (Б1). */
 const MODEL_BUDGET_MS = 2000;
@@ -33,6 +35,7 @@ interface FactRow {
   author_id: string | null; assignee_id: string | null; candidates: string[]; due_at: Date | null; due_label: string | null;
   uncertain: boolean; project_id: string | null; project_guess: boolean; mode: string; similar_task_id: string | null;
   status: string; task_id: string | null; dismiss_reason: string | null; created_at: Date;
+  watchers?: string[];
 }
 type Viewer = { userId: string; role: string };
 
@@ -60,6 +63,7 @@ export class CatcherService implements OnModuleInit {
     private readonly nl: NlService,
     private readonly realtime: RealtimeService,
     private readonly ai: AiService,
+    private readonly stickers: StickersService,
   ) {}
 
   onModuleInit(): void {
@@ -70,10 +74,18 @@ export class CatcherService implements OnModuleInit {
 
   // ───────────── разбор нового сообщения ─────────────
 
-  /** Этап 1: текстовые чаты, без клиентских; каналы-объявления и чат с собой — тоже нет. */
-  private eligible(chat: ChatRow | null): chat is ChatRow {
-    return !!chat && !chat.is_external && !chat.client_id && !['external', 'channel', 'self', 'support'].includes(chat.kind);
+  /**
+   * Текстовые чаты; клиентские — только если пространство включило (А4), каналы-объявления
+   * и чат с собой — нет. Чаты и проекты из исключений ИИ не читает вовсе.
+   */
+  private eligible(chat: ChatRow | null, space: AiHelpSpace): chat is ChatRow {
+    if (!chat || space.allOff || ['channel', 'self', 'support'].includes(chat.kind)) return false;
+    if ((chat.is_external || chat.client_id || chat.kind === 'external') && !space.clientChats) return false;
+    if (space.excludedChats.includes(String(chat.id))) return false;
+    const pid = chat.project_id ?? chat.linked_project_id ?? null;
+    return !(pid && space.excludedProjects.includes(String(pid)));
   }
+  private isClientChat(chat: ChatRow): boolean { return !!(chat.is_external || chat.client_id || chat.kind === 'external'); }
 
   /**
    * Пилот (раздел «Как проверяем качество»): команда QEVO и 3–5 дружественных команд, 2 недели —
@@ -87,10 +99,15 @@ export class CatcherService implements OnModuleInit {
   private async onText(m: ChatText): Promise<void> {
     if (!this.pilot(m.tenantId)) return;
     const chat = await this.chats.get(m.tenantId, m.chatId);
-    if (!this.eligible(chat)) return;
+    if (!this.eligible(chat, await spaceOf(this.db, m.tenantId))) return;
     const author = await this.db.one<{ role: string; tz: string | null }>(
       `SELECT r.code AS role, u.timezone AS tz FROM users u JOIN roles r ON r.id = u.role_id WHERE u.tenant_id=$1 AND u.id=$2`, [m.tenantId, m.authorId]);
-    if (!author || author.role === 'client') return;
+    if (!author) return;
+    // клиент пишет в клиентском чате: его обещание — напоминание команде, плашек он не видит (А4)
+    if (author.role === 'client') {
+      if (this.isClientChat(chat)) await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, author.tz ?? 'Europe/Moscow', true);
+      return;
+    }
     if (isAck(m.text)) { await this.noticeAck(m); return; }
     await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, author.tz ?? m.authorTz ?? 'Europe/Moscow');
   }
@@ -104,7 +121,7 @@ export class CatcherService implements OnModuleInit {
     for (const g of gone) this.emit(m.tenantId, this.viewersOf(g), 'catcher.gone', { id: g.id, chatId: m.chatId, messageId: m.messageId });
     if (m.text === null) return;
     const chat = await this.chats.get(m.tenantId, m.chatId);
-    if (!this.eligible(chat)) return;
+    if (!this.eligible(chat, await spaceOf(this.db, m.tenantId))) return;
     const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [m.tenantId, m.authorId]))?.tz ?? 'Europe/Moscow';
     await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, tz);
   }
@@ -128,10 +145,11 @@ export class CatcherService implements OnModuleInit {
 
   /** Строже для человека: выключил Ловца, «реже в этом чате» или много «Не то» за неделю (А5). */
   private async mood(tenantId: string, userId: string, chatId: string): Promise<'off' | 'strict' | 'normal'> {
-    const p = await this.db.one<{ catcher_on: boolean; rare: boolean }>(
-      `SELECT catcher_on, $3::bigint = ANY(rare_chats) AS rare FROM ai_help_prefs WHERE tenant_id=$1 AND user_id=$2`, [tenantId, userId, chatId]);
-    if (p && !p.catcher_on) return 'off';
-    if (p?.rare) return 'strict';
+    const p = await prefsOf(this.db, tenantId, userId);
+    if (!p.catcherOn) return 'off';
+    // «Как часто предлагать»: реже — только с исполнителем и сроком; чаще — порог сам не поднимается
+    if (p.frequency === 'rare' || p.rareChats.includes(String(chatId))) return 'strict';
+    if (p.frequency === 'often') return 'normal';
     const w = await this.db.one<{ yes: number; no: number }>(
       `SELECT count(*) FILTER (WHERE status='accepted')::int AS yes, count(*) FILTER (WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model')::int AS no
          FROM ai_facts WHERE tenant_id=$1 AND author_id=$2 AND decided_at > now() - interval '7 days'`, [tenantId, userId]);
@@ -139,30 +157,37 @@ export class CatcherService implements OnModuleInit {
     return total >= DISMISS_MIN && (w?.no ?? 0) / total >= DISMISS_SHARE ? 'strict' : 'normal';
   }
 
-  private async detect(tenantId: string, chat: ChatRow, messageId: string, authorId: string, text: string, tz: string): Promise<void> {
-    const mood = await this.mood(tenantId, authorId, chat.id);
+  private async detect(tenantId: string, chat: ChatRow, messageId: string, authorId: string, text: string, tz: string, fromClient = false): Promise<void> {
+    const mood = fromClient ? 'normal' : await this.mood(tenantId, authorId, chat.id);
     if (mood === 'off') return;
+    const prefs = fromClient ? null : await prefsOf(this.db, tenantId, authorId);
     // уже задача из этого сообщения — плашка не нужна (Б4)
     const linked = await this.db.one<{ task_id: string | null }>(`SELECT task_id::text FROM chat_messages WHERE tenant_id=$1 AND id=$2`, [tenantId, messageId]);
     if (linked?.task_id) return;
     const members = await this.members(tenantId, chat);
+    const cal = await this.calendar(tenantId);
+    if (prefs?.workEnd) cal.workEnd = prefs.workEnd; // А4: конец рабочего дня человека
     const found = detectAgreements(text, {
-      authorId, members, dm: chat.kind === 'dm', now: new Date(), tz, cal: await this.calendar(tenantId), strict: mood === 'strict',
-    });
+      authorId, members, dm: chat.kind === 'dm', now: new Date(), tz, cal, strict: mood === 'strict',
+    }).filter((a) => !fromClient || a.self);
     if (!found.length) return;
     const refined = await this.refine(tenantId, chat.id, messageId, text, found);
     const project = await this.projectFor(tenantId, chat, authorId);
     const roles = new Map(members.map((p) => [p.id, p.role]));
     for (const [seq, a] of refined.entries()) {
-      // исполнитель — клиент: задачу ему не ставим, предлагаем автору напоминание (Б3)
-      const mode = a.assigneeId && roles.get(a.assigneeId) === 'client' ? 'remind' : 'task';
+      // исполнитель — клиент: задачу ему не ставим, предлагаем автору напоминание (Б3);
+      // обещание себе без другого исполнителя — «Себе»: стикер или задача (Б7)
+      const mode = fromClient || (a.assigneeId && roles.get(a.assigneeId) === 'client') ? 'remind' : a.self ? 'self' : 'task';
+      if (mode === 'self' && prefs && !prefs.selfOn) continue;
+      // клиент обещал сам: напоминание видят сотрудники клиентского чата (клиент — никогда)
+      const watchers = fromClient ? members.filter((p) => p.role !== 'client').map((p) => p.id).slice(0, 20) : [];
       const similar = mode === 'task' ? await this.similarTask(tenantId, project?.id ?? null, a.assigneeId, a.title) : null;
       const row = await this.db.one<{ id: string }>(
         `INSERT INTO ai_facts (tenant_id, kind, feature, title, quote, author_id, assignee_id, candidates, due_at, due_label, uncertain,
-                               project_id, project_guess, mode, source_kind, chat_id, message_id, seq, similar_task_id)
-         VALUES ($1,'agreement','catcher',$2,$3,$4,$5,$6::bigint[],$7,$8,$9,$10,$11,$12,'message',$13,$14,$15,$16) RETURNING id::text`,
-        [tenantId, a.title, a.quote, authorId, a.assigneeId, a.candidates, a.due?.at ?? null, a.due?.phrase ?? null, a.uncertain,
-          project?.id ?? null, project?.guess ?? false, mode, chat.id, messageId, seq, similar?.id ?? null]);
+                               project_id, project_guess, mode, source_kind, chat_id, message_id, seq, similar_task_id, watchers)
+         VALUES ($1,'agreement','catcher',$2,$3,$4,$5,$6::bigint[],$7,$8,$9,$10,$11,$12,'message',$13,$14,$15,$16,$17::bigint[]) RETURNING id::text`,
+        [tenantId, a.title, a.quote, authorId, fromClient ? authorId : a.assigneeId, a.candidates, a.due?.at ?? null, a.due?.phrase ?? null, a.uncertain,
+          project?.id ?? null, project?.guess ?? false, mode, chat.id, messageId, seq, similar?.id ?? null, watchers]);
       if (!row) continue;
       const fact = await this.fact(tenantId, row.id);
       if (fact) this.emit(tenantId, this.viewersOf(fact), 'catcher.card', { chatId: chat.id, messageId });
@@ -226,8 +251,8 @@ export class CatcherService implements OnModuleInit {
 
   // ───────────── плашки и решения ─────────────
 
-  private viewersOf(f: { author_id: string | null; assignee_id: string | null; candidates?: string[] | null }): string[] {
-    return [...new Set([f.author_id, f.assignee_id, ...(f.candidates ?? [])].filter(Boolean).map(String))];
+  private viewersOf(f: { author_id: string | null; assignee_id: string | null; candidates?: string[] | null; watchers?: string[] | null }): string[] {
+    return [...new Set([f.author_id, f.assignee_id, ...(f.candidates ?? []), ...(f.watchers ?? [])].filter(Boolean).map(String))];
   }
   private emit(tenantId: string, to: string[], event: string, payload: Record<string, unknown>) {
     if (to.length) this.realtime.emitToUsers(tenantId, to, event, payload);
@@ -236,7 +261,7 @@ export class CatcherService implements OnModuleInit {
   private fact(tenantId: string, id: string) {
     return this.db.one<FactRow>(
       `SELECT id::text, chat_id::text, message_id::text, seq, title, quote, author_id::text, assignee_id::text, candidates::text[],
-              due_at, due_label, uncertain, project_id::text, project_guess, mode, similar_task_id::text, status, task_id::text, dismiss_reason, created_at
+              due_at, due_label, uncertain, project_id::text, project_guess, mode, similar_task_id::text, status, task_id::text, dismiss_reason, created_at, watchers::text[]
          FROM ai_facts WHERE tenant_id=$1 AND id=$2`, [tenantId, id]);
   }
 
@@ -253,10 +278,10 @@ export class CatcherService implements OnModuleInit {
     if (!(await this.canOpen(tenantId, chatId, viewer))) throw AppException.forbidden('Вы не участник этого чата');
     const rows = await this.db.many<FactRow>(
       `SELECT id::text, chat_id::text, message_id::text, seq, title, quote, author_id::text, assignee_id::text, candidates::text[],
-              due_at, due_label, uncertain, project_id::text, project_guess, mode, similar_task_id::text, status, task_id::text, dismiss_reason, created_at
+              due_at, due_label, uncertain, project_id::text, project_guess, mode, similar_task_id::text, status, task_id::text, dismiss_reason, created_at, watchers::text[]
          FROM ai_facts
         WHERE tenant_id=$1 AND chat_id=$2 AND status IN ('open','dismissed') AND created_at > now() - interval '14 days'
-          AND (author_id=$3 OR assignee_id=$3 OR $3 = ANY(candidates))
+          AND (author_id=$3 OR assignee_id=$3 OR $3 = ANY(candidates) OR $3 = ANY(watchers))
         ORDER BY message_id, seq`, [tenantId, chatId, viewer.userId]);
     return { items: await this.views(tenantId, rows.filter((r) => r.dismiss_reason !== 'model'), viewer) };
   }
@@ -411,6 +436,159 @@ export class CatcherService implements OnModuleInit {
     // ответ из чата — только тем, кто этот чат может открыть (А1)
     const open = await this.canOpen(tenantId, r.chat_id, viewer);
     return { fact_id: r.fact_id, reply_body: open ? r.reply_body : null, reply_author: open ? r.reply_author : null, decided_by_name: r.decided_by_name };
+  }
+
+  // ───────────── этап 2 ─────────────
+
+  /**
+   * Б7: «Стикер на …» — обещание себе в «Стикеры» на нужный день и время, с подписью
+   * «из чата» и ссылкой на сообщение. Плашку «Себе» видит только автор.
+   */
+  async sticker(tenantId: string, id: string, viewer: Viewer) {
+    const f = await this.mine(tenantId, id, viewer);
+    if (f.status !== 'open') throw AppException.conflict('Предложение уже разобрано');
+    if (String(f.author_id) !== String(viewer.userId)) throw AppException.forbidden('Стикер ставит себе автор обещания');
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, viewer.userId]))?.tz ?? 'Europe/Moscow';
+    const parts = f.due_at ? new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f.due_at)).split(' ') : null;
+    const st = await this.stickers.create(tenantId, String(viewer.userId), {
+      text: `${f.title} (из чата)`, date: parts?.[0] ?? null, time: parts?.[1] ?? null,
+      source: 'chat', sourceRef: { chatId: f.chat_id, messageId: f.message_id, factId: f.id }, fallbackDate: 'today',
+    });
+    const stickerId = String((st as { id?: string | number }).id ?? '');
+    await this.db.query(`UPDATE ai_facts SET status='accepted', sticker_id=$3, decided_by=$4, decided_at=now() WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, id, stickerId || null, viewer.userId]);
+    this.emit(tenantId, this.viewersOf(f), 'catcher.gone', { id, chatId: f.chat_id, messageId: f.message_id });
+    return { stickerId };
+  }
+
+  /** А3: вкладка «От QEVO» — до 5 новых карточек в день, неразобранные через 3 дня — в архив. */
+  async inbox(tenantId: string, viewer: Viewer) {
+    if (viewer.role === 'client') return { items: [], archive: [] };
+    const { active, archive } = await qevoInbox(this.db, tenantId, String(viewer.userId));
+    const build = async (refs: typeof active) => {
+      const factIds = refs.filter((r) => r.kind === 'fact').map((r) => r.id);
+      const draftIds = refs.filter((r) => r.kind === 'mdraft').map((r) => r.id);
+      const facts = factIds.length ? await this.db.many<FactRow>(
+        `SELECT id::text, chat_id::text, message_id::text, seq, title, quote, author_id::text, assignee_id::text, candidates::text[],
+                due_at, due_label, uncertain, project_id::text, project_guess, mode, similar_task_id::text, status, task_id::text, dismiss_reason, created_at, watchers::text[]
+           FROM ai_facts WHERE tenant_id=$1 AND id = ANY($2::bigint[])`, [tenantId, factIds]) : [];
+      // источник должен открываться: чат, где человека больше нет, во вкладку не попадает (А1)
+      const visible: FactRow[] = [];
+      for (const f of facts) if (await this.canOpen(tenantId, f.chat_id, viewer)) visible.push(f);
+      const views = await this.views(tenantId, visible, viewer);
+      const drafts = draftIds.length ? await this.db.many<{ id: string; title: string; quote: string | null; deadline_at: Date | null; source_sec: number | null;
+        meeting_id: string; meeting_title: string | null; happened_at: Date | null; assignee_name: string | null; assignee_hint: string | null; project_id: string | null; created_at: Date }>(
+        `SELECT d.id::text, d.title, d.quote, d.deadline_at, d.source_sec, d.meeting_id::text, coalesce(m.title, m.title_ai) AS meeting_title,
+                m.happened_at, u.full_name AS assignee_name, d.assignee_hint, d.project_id::text, d.created_at
+           FROM meeting_task_drafts d JOIN meetings m ON m.id=d.meeting_id LEFT JOIN users u ON u.id=d.assignee_id
+          WHERE d.tenant_id=$1 AND d.id = ANY($2::bigint[])`, [tenantId, draftIds]) : [];
+      return refs.map((r) => {
+        if (r.kind === 'fact') {
+          const v = views.find((x) => x.id === r.id);
+          return v ? { type: 'fact' as const, shownAt: r.shownAt, sourceAt: visible.find((x) => x.id === r.id)?.created_at ?? null, card: v } : null;
+        }
+        const d = drafts.find((x) => x.id === r.id);
+        return d ? { type: 'meeting' as const, shownAt: r.shownAt, sourceAt: d.happened_at ?? d.created_at, card: {
+          id: d.id, title: d.title, quote: d.quote, dueAt: d.deadline_at, sec: d.source_sec, meetingId: d.meeting_id, meetingTitle: d.meeting_title,
+          assignee: d.assignee_name ?? d.assignee_hint, projectId: d.project_id,
+        } } : null;
+      }).filter(Boolean);
+    };
+    return { items: await build(active), archive: await build(archive) };
+  }
+
+  /** Б6: протокол созвона открыли — его договорённости не уходят организатору во «От QEVO». */
+  async meetingOpened(tenantId: string, meetingId: string, viewer: Viewer) {
+    if (viewer.role === 'client') return { ok: true };
+    await this.db.query(`UPDATE meetings SET protocol_opened_at=now() WHERE tenant_id=$1 AND id=$2 AND protocol_opened_at IS NULL`, [tenantId, meetingId]);
+    return { ok: true };
+  }
+
+  /**
+   * Б6: договорённость клиента на созвоне («Андрей пришлёт доступы») — не задача клиенту,
+   * а напоминание организатору: стикер на срок со ссылкой на протокол.
+   */
+  async remindMeetingDraft(tenantId: string, draftId: string, viewer: Viewer) {
+    if (viewer.role === 'client') throw AppException.forbidden('Недоступно');
+    const d = await this.db.one<{ id: string; title: string; deadline_at: Date | null; meeting_id: string; organizer: string | null; status: string; source_sec: number | null }>(
+      `SELECT d.id::text, d.title, d.deadline_at, d.meeting_id::text, m.created_by::text AS organizer, d.status, d.source_sec
+         FROM meeting_task_drafts d JOIN meetings m ON m.id=d.meeting_id WHERE d.tenant_id=$1 AND d.id=$2`, [tenantId, draftId]);
+    if (!d) throw AppException.notFound('Договорённость не найдена');
+    if (d.status !== 'pending' && d.status !== 'failed') throw AppException.conflict('Договорённость уже разобрана');
+    const who = d.organizer ?? String(viewer.userId);
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, who]))?.tz ?? 'Europe/Moscow';
+    const parts = d.deadline_at ? new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(d.deadline_at)).split(' ') : null;
+    await this.stickers.create(tenantId, who, {
+      text: `Проверить: ${d.title} (обещал клиент на созвоне)`, date: parts?.[0] ?? null, time: parts?.[1] ?? null,
+      source: 'meeting', sourceRef: { meetingId: d.meeting_id, sec: d.source_sec ?? null }, fallbackDate: 'today',
+    });
+    await this.db.query(`UPDATE meeting_task_drafts SET status='rejected' WHERE tenant_id=$1 AND id=$2`, [tenantId, draftId]);
+    return { ok: true, to: who };
+  }
+
+  /** А4, «Мои настройки». */
+  async settings(tenantId: string, viewer: Viewer) {
+    const p = await prefsOf(this.db, tenantId, String(viewer.userId));
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, viewer.userId]))?.tz ?? 'Europe/Moscow';
+    const space = await spaceOf(this.db, tenantId);
+    return { ...p, timezone: tz, spaceOff: space.allOff };
+  }
+
+  async saveSettings(tenantId: string, viewer: Viewer, patch: Partial<Pick<AiHelpPrefs, 'catcherOn' | 'meetingOn' | 'selfOn' | 'frequency' | 'workEnd'>>) {
+    const cur = await prefsOf(this.db, tenantId, String(viewer.userId));
+    const n = { ...cur, ...patch };
+    if (n.workEnd && !/^([01]\d|2[0-3]):[0-5]\d$/.test(n.workEnd)) throw AppException.validation('Конец рабочего дня — в виде ЧЧ:ММ, например 18:00');
+    await this.db.query(
+      `INSERT INTO ai_help_prefs (tenant_id, user_id, catcher_on, meeting_on, self_on, frequency, work_end) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (tenant_id, user_id) DO UPDATE SET catcher_on=$3, meeting_on=$4, self_on=$5, frequency=$6, work_end=$7, updated_at=now()`,
+      [tenantId, viewer.userId, n.catcherOn, n.meetingOn, n.selfOn, n.frequency, n.workEnd || null]);
+    return this.settings(tenantId, viewer);
+  }
+
+  private boss(viewer: Viewer) {
+    if (viewer.role !== 'owner' && viewer.role !== 'manager') throw AppException.forbidden('Настройки пространства меняют владелец и руководители');
+  }
+
+  /** А4, «Пространство»: видят только владелец и руководители. */
+  async space(tenantId: string, viewer: Viewer) {
+    this.boss(viewer);
+    const s = await spaceOf(this.db, tenantId);
+    const names = async (table: 'chats' | 'projects', ids: string[]) => (ids.length
+      ? this.db.many<{ id: string; name: string }>(`SELECT id::text, ${table === 'chats' ? "coalesce(title, 'Чат')" : 'name'} AS name FROM ${table} WHERE tenant_id=$1 AND id = ANY($2::bigint[])`, [tenantId, ids])
+      : []);
+    return { ...s, chats: await names('chats', s.excludedChats), projects: await names('projects', s.excludedProjects), quality: await this.quality(tenantId) };
+  }
+
+  async saveSpace(tenantId: string, viewer: Viewer, patch: Partial<{ allOff: boolean; clientChats: boolean; excludedChats: string[]; excludedProjects: string[] }>) {
+    this.boss(viewer);
+    const n = { ...(await spaceOf(this.db, tenantId)), ...patch };
+    const ids = (a: string[]) => [...new Set(a.map(String).filter((x) => /^\d{1,18}$/.test(x)))].slice(0, 200);
+    await this.db.query(
+      `INSERT INTO ai_help_space (tenant_id, all_off, client_chats, excluded_chats, excluded_projects, updated_by) VALUES ($1,$2,$3,$4::bigint[],$5::bigint[],$6)
+       ON CONFLICT (tenant_id) DO UPDATE SET all_off=$2, client_chats=$3, excluded_chats=$4::bigint[], excluded_projects=$5::bigint[], updated_by=$6, updated_at=now()`,
+      [tenantId, n.allOff, n.clientChats, ids(n.excludedChats), ids(n.excludedProjects), viewer.userId]);
+    return this.space(tenantId, viewer);
+  }
+
+  /** Качество за 30 дней — по пространству и функции, без разбивки по людям (А4, А5). */
+  private async quality(tenantId: string) {
+    const chat = await this.db.one<{ yes: number; no: number; open: number }>(
+      `SELECT count(*) FILTER (WHERE status='accepted')::int AS yes,
+              count(*) FILTER (WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model')::int AS no,
+              count(*) FILTER (WHERE status='open')::int AS open
+         FROM ai_facts WHERE tenant_id=$1 AND created_at > now() - interval '30 days'`, [tenantId]);
+    const meet = await this.db.one<{ yes: number; no: number; open: number }>(
+      `SELECT count(*) FILTER (WHERE task_id IS NOT NULL)::int AS yes, count(*) FILTER (WHERE status='rejected')::int AS no,
+              count(*) FILTER (WHERE status='pending')::int AS open
+         FROM meeting_task_drafts WHERE tenant_id=$1 AND created_at > now() - interval '30 days'`, [tenantId]);
+    const share = (x: { yes: number; no: number } | null) => {
+      const t = (x?.yes ?? 0) + (x?.no ?? 0);
+      return t ? { yes: Math.round(((x?.yes ?? 0) / t) * 100), no: Math.round(((x?.no ?? 0) / t) * 100), decided: t } : null;
+    };
+    return [
+      { feature: 'Ловец договорённостей в чатах', ...{ open: chat?.open ?? 0 }, share: share(chat) },
+      { feature: 'Договорённости из созвонов', ...{ open: meet?.open ?? 0 }, share: share(meet) },
+    ];
   }
 
   /** Данные для окна «Изменить»: поля плашки → черновик задачи из сообщения. */

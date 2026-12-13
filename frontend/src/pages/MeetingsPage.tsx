@@ -8,7 +8,7 @@ import { CallStarter } from '../components/CallStarter';
 import { Icon } from '../components/Icon';
 import { SkeletonList } from '../components/Skeleton';
 import { feedback } from '../lib/feedback';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, request } from '../lib/api';
 import { navigate } from '../lib/router';
 import type { Project, User } from '../types';
 import { DraftRow, type DraftChoice } from '../components/meetings/DraftRow';
@@ -254,6 +254,11 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
 
   const load = useCallback(() => api.meetingDetails(id).then(setData).catch(() => undefined), [id]);
   useEffect(() => { load(); }, [load]);
+  // #5228, Б6: протокол открыли — договорённости не уйдут организатору во «От QEVO»
+  useEffect(() => { void request('POST', `/catcher/meetings/${id}/opened`, {}).catch(() => undefined); }, [id]);
+  /** Б6: какие договорённости создать — галочки; по умолчанию там, где есть исполнитель и срок */
+  const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
+  const [checkedExtra, setCheckedExtra] = useState<Set<string>>(new Set());
   // идёт разбор (в том числе «Разобрать заново») — подтягиваем результат сам
   // вернулись на вкладку — свежие черновики: пока её не было, встречу могли разобрать заново
   useEffect(() => {
@@ -298,8 +303,22 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
   const activeIdx = now == null ? -1 : segments.reduce((acc: number, s: any, i: number) => (Number(s.start_sec) <= now + 0.5 ? i : acc), -1);
   // упавший при создании черновик тоже ждёт решения — с причиной и «Повторить»
   const pending = drafts.filter((d: any) => d.status === 'pending' || d.status === 'failed');
-  // Готовы к созданию только те, у кого есть проект: без него задаче некуда лечь.
-  const readyCount = pending.filter((d: any) => d.project_id).length;
+  // Б6: договорённость клиента — человек не из команды назван исполнителем: напоминание организатору, а не задача
+  const isClient = (d: any) => !d.assignee_id && !!d.assignee_hint
+    && !users.some((u: any) => String(u.full_name ?? u.fullName ?? u.name ?? '').toLowerCase().split(' ').some((w: string) => w.length > 2 && String(d.assignee_hint).toLowerCase().includes(w)));
+  const isChecked = (d: any) => !isClient(d) && (checkedExtra.has(String(d.id)) || (!!d.assignee_id && !!d.deadline_at && !unchecked.has(String(d.id))));
+  const setCheck = (d: any, on: boolean) => {
+    const k = String(d.id);
+    setUnchecked((x) => { const n = new Set(x); if (on) n.delete(k); else n.add(k); return n; });
+    setCheckedExtra((x) => { const n = new Set(x); if (on) n.add(k); else n.delete(k); return n; });
+  };
+  // Готовы к созданию только отмеченные и с проектом: без проекта задаче некуда лечь.
+  const readyCount = pending.filter((d: any) => d.project_id && isChecked(d)).length;
+  const remindClient = async (d: any) => {
+    setErr('');
+    try { await request('POST', `/catcher/mdrafts/${d.id}/remind`, {}); await load(); onChanged(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Не удалось поставить напоминание'); }
+  };
 
   /*
     Черновика уже нет (14.10): встречу разобрали заново, и неподтверждённые черновики
@@ -333,7 +352,7 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
    * созданное. Что не прошло — остаётся в списке с объяснением.
    */
   const applyAll = async () => {
-    const ready = pending.filter((d: any) => d.project_id);
+    const ready = pending.filter((d: any) => d.project_id && isChecked(d));
     if (!ready.length) return;
     setBulk(true); setErr('');
     let failed = 0;
@@ -408,26 +427,45 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
 
       {pending.length > 0 && (
         <>
-          <div className="drawer-section-title" style={{ marginTop: 10 }}>Предложенные задачи ({pending.length})</div>
+          {/* #5228, Б6: вместо «ИИ-протокол предлагает ответственных» — один список договорённостей */}
+          <div className="drawer-section-title" style={{ marginTop: 10 }}>Договорённости из созвона ({pending.length})</div>
           <div className="dim" style={{ fontSize: 12 }}>
-            Это черновики: ИИ услышал поручение так, а не иначе. Поправьте формулировку
-            и исполнителя — на доске появится уже ваша версия.
+            Отмечены те, где есть исполнитель и срок. «▶ фрагмент» — запись на этой секунде.
+            Договорённость клиента — напоминание организатору, а не задача клиенту.
           </div>
           {err && <div className="error-text" style={{ fontSize: 12 }}>{err}</div>}
           {pending.map((d: any) => (
-            <DraftRow key={d.id} draft={d} projects={projects} users={users}
-                      onApply={apply} onReject={reject} onSaved={load} />
+            <div key={d.id} style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+              <input type="checkbox" aria-label={`Создать задачу «${d.title}»`} style={{ marginTop: 12 }}
+                     checked={isChecked(d)} disabled={isClient(d)} onChange={(e) => setCheck(d, e.target.checked)} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="dim" style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  {d.source_sec != null && <span>[{stamp(Number(d.source_sec))}]</span>}
+                  {d.source_sec != null && playable && (
+                    <button type="button" className="link-btn" onClick={() => jump(Number(d.source_sec), playable)}>▶ фрагмент</button>
+                  )}
+                  {isClient(d) && (
+                    <>
+                      <span>Обещал клиент: {d.assignee_hint}</span>
+                      <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => void remindClient(d)}>Напомнить организатору</button>
+                    </>
+                  )}
+                </div>
+                <DraftRow draft={d} projects={projects} users={users}
+                          onApply={apply} onReject={reject} onSaved={load} />
+              </div>
+            </div>
           ))}
           {/* «Создать все» — только для готовых строк: без проекта задачу создать нельзя,
               и молча пропустить половину списка хуже, чем сказать об этом заранее. */}
           {pending.length > 1 && (
             <div className="team-rate" style={{ marginTop: 8 }}>
               <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={applyAll} disabled={bulk || readyCount === 0}>
-                {bulk ? 'Создаю…' : `Создать все (${readyCount})`}
+                {bulk ? 'Создаю…' : `Создать ${readyCount} ${readyCount % 10 === 1 && readyCount % 100 !== 11 ? 'задачу' : readyCount % 10 >= 2 && readyCount % 10 <= 4 && (readyCount % 100 < 12 || readyCount % 100 > 14) ? 'задачи' : 'задач'}`}
               </button>
               {readyCount < pending.length && (
                 <span className="dim" style={{ fontSize: 12 }}>
-                  {pending.length - readyCount} без проекта — их пропущу
+                  остальные не отмечены или без проекта — их не трогаю
                 </span>
               )}
             </div>

@@ -6,7 +6,7 @@ export const STICKER_COLORS: StickerColor[] = ['yellow', 'pink', 'green', 'blue'
 
 export interface Sticker {
   id: string; text: string; body: string | null; date: string | null; time: string | null; color: StickerColor;
-  source: string; sourceRef: { chatId?: string; messageId?: string; title?: string } | null;
+  source: string; sourceRef: { chatId?: string; messageId?: string; title?: string; meetingId?: string } | null;
   doneAt: string | null; deletedAt: string | null; taskId: string | null; eventId: string | null;
   position: number; createdAt: string;
   /** Напоминание ушло, а стикер не закрыт — красная точка (шаг 6.1). */

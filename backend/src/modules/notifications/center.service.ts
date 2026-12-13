@@ -1,3 +1,4 @@
+import { qevoInboxCount } from '../catcher/ai-help';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DecisionQueueService } from '../decision-queue/decision-queue.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -212,7 +213,10 @@ export class NotificationCenter {
    * уведомления о решениях. Раньше меню показывало 127 при 121 в Пульсе.
    */
   async inboxCounters(v: CenterViewer) {
-    const c = await this.repo.inboxCounts(v, await this.offKinds(v));
+    const base = await this.repo.inboxCounts(v, await this.offKinds(v));
+    // #5228, А3: карточки «От QEVO» (договорённости из чатов и созвонов) — на вкладке и в меню «Входящие»
+    const qevo = v.role === 'client' ? 0 : await qevoInboxCount(this.repo.dbOf(), v.tenantId, v.userId);
+    const c = { ...base, ai: base.ai + qevo, qevo, important: base.important + qevo };
     if (!this.queue) return c;
     const decisions = await this.queue.count({ tenantId: v.tenantId, userId: v.userId }).catch(() => c.decisions);
     return { ...c, important: c.important - c.decisions + decisions, decisions };

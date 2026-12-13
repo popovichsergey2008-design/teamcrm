@@ -28,6 +28,8 @@ export interface InboxItem {
 
 export interface InboxCounters {
   important: number; mentions: number; assigned: number; decisions: number; meetings: number; ai: number;
+  /** #5228: из них карточки «От QEVO» (договорённости из чатов и созвонов) */
+  qevo?: number;
 }
 
 /** Событие окна: «Входящие» поменялись — счётчик в меню перечитывается. */

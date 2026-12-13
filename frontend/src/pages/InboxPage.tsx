@@ -13,10 +13,12 @@ import { toastSaved } from '../lib/notifications';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import './inbox.css';
 import { DateInput } from '../components/DateInput';
+import { QevoInbox } from '../components/inbox/QevoInbox';
 
 const TABS: { key: InboxTab; label: string }[] = [
   { key: 'important', label: 'Важное' },
-  { key: 'ai', label: 'ИИ предлагает' },
+  // #5228, А3: «От QEVO» — все черновики ИИ, которые ждут решения
+  { key: 'ai', label: 'От QEVO' },
   { key: 'all', label: 'Все' },
   { key: 'snoozed', label: 'Отложенные' },
   { key: 'done', label: 'Готово' },
@@ -249,7 +251,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
   }, [items]);
 
   const importantN = (counters?.important ?? 0) + decisions.length;
-  const empty = items !== null && !rows.length;
+  const empty = items !== null && !rows.length && !(tab === 'ai' && (counters?.qevo ?? 0) > 0);
   const checkedIds = (items ?? []).filter((x) => checked.has(x.id)).flatMap((x) => x.ids);
 
   return (
@@ -282,6 +284,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
         )}
         {err && <div className="tv2-callout tv2-callout-danger" role="alert"><Icon name="alert" size={15} /> {err}</div>}
         <div className="ib-scroll">
+          {tab === 'ai' && <QevoInbox />}
           {items === null && <p className="dim ib-pad">Загружаю…</p>}
           {tab === 'important' && decisions.length > 0 && (
             <>

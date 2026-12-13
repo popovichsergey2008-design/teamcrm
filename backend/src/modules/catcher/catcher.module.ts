@@ -3,6 +3,7 @@ import { AiModule } from '../ai/ai.module';
 import { ChatsModule } from '../chats/chats.module';
 import { NlModule } from '../nl/nl.module';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { StickersModule } from '../stickers/stickers.module';
 import { CatcherController } from './catcher.controller';
 import { CatcherService } from './catcher.service';
 
@@ -11,7 +12,7 @@ import { CatcherService } from './catcher.service';
  * чатам не нужно знать о Ловце — связь через хуки (chat-hooks).
  */
 @Module({
-  imports: [ChatsModule, NlModule, RealtimeModule, AiModule],
+  imports: [ChatsModule, NlModule, RealtimeModule, AiModule, StickersModule],
   controllers: [CatcherController],
   providers: [CatcherService],
   exports: [CatcherService],

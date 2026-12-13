@@ -10,6 +10,7 @@ import { ChatAnalysisPanel } from '../components/ChatAnalysisPanel';
 import { WorkSettingsPanel } from '../components/WorkSettingsPanel';
 import { AiUsagePanel } from '../components/AiUsagePanel';
 import { AiPlanPanel } from '../components/AiPlanPanel';
+const AiHelpPanel = lazy(() => import('../components/AiHelpPanel').then((m) => ({ default: m.AiHelpPanel })));
 import { KnowledgePanel } from '../components/KnowledgePanel';
 import { TeamPanel } from '../components/TeamPanel';
 import { FocusSettingsPanel } from '../components/FocusSettingsPanel';
@@ -22,7 +23,7 @@ const BillingPanel = lazyComponent(() => import('../components/billing/BillingPa
 // #4799 NAV01: личные настройки меню и начального экрана
 const NavSettingsPanel = lazyComponent(() => import('../components/NavSettingsPanel').then((m) => m.NavSettingsPanel));
 import { navigate, Route } from '../lib/router';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useAuth } from '../state/auth';
 import { confirmAction } from '../components/ui/dialog';
 import { enterQa } from '../lib/qa-switch';
@@ -104,6 +105,14 @@ const CARDS: Card[] = [
     hint: 'Сколько ИИ входит в тариф, пробный период и его лимиты',
     icon: 'sparkles',
     roles: ['owner', 'manager'],
+  },
+  {
+    // #5228, А4: ИИ-функции — Ловец договорённостей, созвоны, обещания себе; исключения пространства
+    tab: 'ai-help',
+    title: 'ИИ-помощь',
+    hint: 'Какие подсказки ИИ показывать, как часто, конец рабочего дня; исключения и качество',
+    icon: 'sparkles',
+    roles: ['owner', 'manager', 'member'],
   },
   {
     tab: 'ai-usage',
@@ -240,6 +249,7 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
       {route.tab === 'team' && canManage && <TeamPanel onClose={close} />}
       {route.tab === 'integrations' && role === 'owner' && <IntegrationsPanel onClose={close} />}
       {route.tab === 'ai-usage' && canManage && <AiUsagePanel onClose={close} />}
+      {route.tab === 'ai-help' && role !== 'client' && <Suspense fallback={null}><AiHelpPanel canManage={canManage} onClose={close} /></Suspense>}
       {route.tab === 'billing' && role !== 'client' && <BillingPanel canPay={role === 'owner'} onClose={close} />}
       {route.tab === 'ai-plan' && canManage && <AiPlanPanel canManage={role === 'owner'} onClose={close} />}
       {/* Личный ящик — у каждого свой (ТЗ-18): письма не видит никто, кроме хозяина. */}

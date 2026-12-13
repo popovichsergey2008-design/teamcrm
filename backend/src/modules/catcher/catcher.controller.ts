@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { CatcherService } from './catcher.service';
@@ -19,6 +19,20 @@ class RareDto {
   @IsBoolean() yes!: boolean;
 }
 
+class SettingsDto {
+  @IsOptional() @IsBoolean() catcherOn?: boolean;
+  @IsOptional() @IsBoolean() meetingOn?: boolean;
+  @IsOptional() @IsBoolean() selfOn?: boolean;
+  @IsOptional() @IsIn(['rare', 'normal', 'often']) frequency?: 'rare' | 'normal' | 'often';
+  @IsOptional() @IsString() @Matches(/^(|([01]\d|2[0-3]):[0-5]\d)$/) workEnd?: string;
+}
+class SpaceDto {
+  @IsOptional() @IsBoolean() allOff?: boolean;
+  @IsOptional() @IsBoolean() clientChats?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) excludedChats?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) excludedProjects?: string[];
+}
+
 /** #5228: «Ловец договорённостей» — плашки под сообщениями (видят автор и исполнитель). */
 @ApiTags('catcher')
 @ApiBearerAuth()
@@ -28,6 +42,35 @@ export class CatcherController {
   constructor(private readonly svc: CatcherService) {}
 
   private me(u: AuthUser) { return { userId: u.userId, role: u.role }; }
+
+  // ── этап 2 ── (статичные маршруты — выше «:id»)
+  @Get('inbox')
+  inbox(@CurrentUser() u: AuthUser) { return this.svc.inbox(u.tenantId, this.me(u)); }
+
+  @Get('settings')
+  settings(@CurrentUser() u: AuthUser) { return this.svc.settings(u.tenantId, this.me(u)); }
+
+  @Put('settings')
+  saveSettings(@CurrentUser() u: AuthUser, @Body() dto: SettingsDto) {
+    return this.svc.saveSettings(u.tenantId, this.me(u), { ...dto, ...(dto.workEnd !== undefined ? { workEnd: dto.workEnd || null } : {}) });
+  }
+
+  @Get('space')
+  @Roles('owner', 'manager')
+  space(@CurrentUser() u: AuthUser) { return this.svc.space(u.tenantId, this.me(u)); }
+
+  @Put('space')
+  @Roles('owner', 'manager')
+  saveSpace(@CurrentUser() u: AuthUser, @Body() dto: SpaceDto) { return this.svc.saveSpace(u.tenantId, this.me(u), dto); }
+
+  @Post('meetings/:meetingId/opened') @HttpCode(200)
+  meetingOpened(@CurrentUser() u: AuthUser, @Param('meetingId') id: string) { return this.svc.meetingOpened(u.tenantId, id, this.me(u)); }
+
+  @Post('mdrafts/:draftId/remind') @HttpCode(200)
+  remindMeeting(@CurrentUser() u: AuthUser, @Param('draftId') id: string) { return this.svc.remindMeetingDraft(u.tenantId, id, this.me(u)); }
+
+  @Post(':id/sticker') @HttpCode(200)
+  sticker(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.sticker(u.tenantId, id, this.me(u)); }
 
   @Get('chats/:chatId')
   forChat(@CurrentUser() u: AuthUser, @Param('chatId') chatId: string) { return this.svc.forChat(u.tenantId, chatId, this.me(u)); }
