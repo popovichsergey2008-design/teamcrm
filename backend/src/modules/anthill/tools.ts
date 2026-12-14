@@ -503,10 +503,12 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           организаций нет ключа эмбеддингов, и «поиск по смыслу» на заглушке отдавал
           случайные разделы. По словам справочник находится и без ключа.
         */
-        const own = (await knowledge.memory(ctx.tenantId, q, ctx.user, { types: ['regulation'] }, 8))
-          .filter((h) => h.sourceType === 'regulation');
-        // #5239 п. 5: общая база знаний о QEVO — в каждом пространстве, рядом со своим справочником
-        const shared = platformKb ? await platformKb.search(q, 4).catch(() => []) : [];
+        // #5239 п. 5: общая база знаний о QEVO — в каждом пространстве; #5242 — оба поиска разом, а не по очереди
+        const [ownAll, shared] = await Promise.all([
+          knowledge.memory(ctx.tenantId, q, ctx.user, { types: ['regulation'] }, 8),
+          platformKb ? platformKb.search(q, 4).catch(() => []) : Promise.resolve([]),
+        ]);
+        const own = ownAll.filter((h) => h.sourceType === 'regulation');
         const seen = new Set(own.map((d) => d.content.slice(0, 120)));
         const docs = [...own.slice(0, 6), ...shared.filter((d) => !seen.has(d.content.slice(0, 120))), ...own.slice(6)].slice(0, 10);
         if (!docs.length) {

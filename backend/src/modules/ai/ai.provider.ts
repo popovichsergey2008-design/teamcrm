@@ -828,15 +828,53 @@ export class RealAiProvider implements AiProvider {
       const sig = AbortSignal.any([ctl.signal, AbortSignal.timeout(40_000)]);
       const tapFast = (t: string) => { clearTimeout(firstWait); tap(t); };
       try {
-        let full = '';
         /*
-          #5222: прогон набора — K2.6 ошибался в арифметике цен («на 10 человек 44 900 ₽/мес»).
-          Первой — та же быстрая модель OpenAI, что и у плана (AI_FAST_OPENAI_MODEL), K2.6 — запасной.
+          #5222: прогон набора — K2.6 ошибался в арифметике цен; первой — быстрая модель OpenAI.
+          #5242 (14.12): канал до OpenAI подвисал — первые слова не шли 8 с, и ответ уходил основной
+          модели ещё на 40+ с (74 с вместо 2,5). Теперь страховка: нет первых слов за AI_FAST_HEDGE_MS
+          (2,5 с) — параллельно запускаем K2.6; отвечает та, что заговорила первой, вторая отменяется.
         */
         const openaiFast = process.env.AI_FAST_OPENAI_MODEL || 'gpt-5.4-mini';
-        if (this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi') { full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, openaiFast, system, user, maxTokens, tapFast, {}, sig); this.lastModel = openaiFast; }
-        else if (this.kimiKey && !kimiPaused(this.kimiKey)) { full = await this.kimiStream(kimiFast, system, user, maxTokens, tapFast, sig); this.lastModel = kimiFast; }
-        if (full && full.trim()) return full;
+        const canOpenai = !!this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi';
+        const canKimi = !!this.kimiKey && !kimiPaused(this.kimiKey);
+        type Lane = { id: string; model: string; ctl: AbortController; run: Promise<string> | null; failed: boolean };
+        const lanes: Lane[] = [];
+        let winner: Lane | null = null;
+        let decide!: (l: Lane | null) => void;
+        const decided = new Promise<Lane | null>((r) => { decide = r; });
+        const settle = () => { if (!winner && lanes.length && lanes.every((l) => l.failed) && !pendingHedge) decide(null); };
+        let pendingHedge = false;
+        const launch = (id: string, model: string, go: (tapL: (t: string) => void, signal: AbortSignal) => Promise<string>) => {
+          const lane: Lane = { id, model, ctl: new AbortController(), run: null, failed: false };
+          const tapL = (t: string) => {
+            if (!winner) { winner = lane; clearTimeout(firstWait); clearTimeout(hedge); for (const o of lanes) if (o !== lane) o.ctl.abort(new Error('другая модель ответила быстрее')); decide(lane); }
+            if (winner === lane) tapFast(t);
+          };
+          lane.run = go(tapL, AbortSignal.any([lane.ctl.signal, sig]));
+          lane.run.then((full) => {
+            if (!winner && full?.trim()) { winner = lane; for (const o of lanes) if (o !== lane) o.ctl.abort(new Error('другая модель ответила быстрее')); decide(lane); } else if (!winner) { lane.failed = true; settle(); }
+          })
+            .catch(() => {
+              lane.failed = true;
+              // OpenAI упал сразу (ошибка, а не молчание) — K2.6 запускаем, не дожидаясь страховочной паузы
+              if (lane.id === 'openai' && pendingHedge) { clearTimeout(hedge); startKimi(); }
+              settle();
+            });
+          lanes.push(lane);
+        };
+        const startKimi = () => { pendingHedge = false; if (canKimi && !winner && !lanes.some((l) => l.id === 'kimi')) launch('kimi', kimiFast, (t, sg) => this.kimiStream(kimiFast, system, user, maxTokens, t, sg)); settle(); };
+        if (canOpenai) launch('openai', openaiFast, (t, sg) => this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey!, openaiFast, system, user, maxTokens, t, {}, sg));
+        pendingHedge = canOpenai && canKimi;
+        const hedge = setTimeout(startKimi, canOpenai ? Number(process.env.AI_FAST_HEDGE_MS ?? 2500) : 0);
+        sig.addEventListener('abort', () => { if (!winner) decide(null); }, { once: true });
+        if (!canOpenai && !canKimi) decide(null);
+        const lane = await decided;
+        clearTimeout(hedge);
+        if (lane?.run) {
+          const full = await lane.run;
+          this.lastModel = lane.model;
+          if (full && full.trim()) return full;
+        }
       } catch (e) {
         providerLog.warn(`быстрый поток: ${(e as Error).message} — обычный путь`);
         if (sent) { const full = await this.generate(system, user, { ...opts, fast: false }); if (full) onDelta(full, { replace: true }); return full; }

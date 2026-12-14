@@ -449,7 +449,15 @@ ${extracted.text}`,
    */
   async memory(tenantId: string, q: string, viewer: ProjectViewer, f: MemoryFilters = {}, k = 10) {
     const real = (await this.ai.embedModelFor(tenantId).catch(() => 'mock-embed')) !== 'mock-embed';
-    const vec = real ? await this.ai.embed(tenantId, q, 'embedding').catch(() => null) : null;
+    /*
+      #5242 (14.12): канал до OpenAI подвис — вектор вопроса шёл 20 с, и вопрос «где хранятся данные»
+      ждал справочник 21 с. Не пришёл вектор за EMBED_WAIT_MS — ищем по словам: справочник так и находится.
+    */
+    const wait = Number(process.env.EMBED_WAIT_MS ?? 2500);
+    const vec = real ? await Promise.race([
+      this.ai.embed(tenantId, q, 'embedding').catch(() => null),
+      new Promise<null>((r) => { const t = setTimeout(() => r(null), wait); t.unref?.(); }),
+    ]) : null;
     const hits = await this.repo.hybrid(tenantId, vec, ftsQuery(q), k, f, viewer);
     return this.decorate(tenantId, hits);
   }
