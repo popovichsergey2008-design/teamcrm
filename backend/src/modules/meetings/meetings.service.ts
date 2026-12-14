@@ -1,3 +1,4 @@
+import { buildProtocolDocx } from '../../common/files/docx.util';
 import { dropEcho } from './meeting-echo';
 import { TRIAL_TEXT } from '../billing/trial-limits.service';
 import { NpsStateService } from '../feedback/nps-state.service';
@@ -171,6 +172,37 @@ export class MeetingsService implements OnModuleInit {
     // старые черновики (до #4604) получают теги при первом открытии — фоном
     if (drafts.some((d) => d.tag_ids == null && d.status === 'pending')) void this.suggestDraftTags(tenantId, id);
     return { meeting, segments, summary, drafts, tasks };
+  }
+
+  /**
+   * #5080 п. 2a: протокол совещания в Word — в обычной форме: название, дата и время,
+   * участники, повестка, решения, таблица поручений (№, поручение, исполнитель, срок, фрагмент).
+   */
+  async protocolDocx(tenantId: string, id: string, viewer: ProjectViewer & { userId: string }, tz = 'Europe/Moscow'): Promise<{ buffer: Buffer; fileName: string }> {
+    const { meeting, summary } = await this.details(tenantId, id, viewer);
+    const data = await this.repo.protocolData(tenantId, id);
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    const m = meeting as unknown as { title?: string | null; title_ai?: string | null; happened_at?: Date | null; created_at: Date; duration_sec?: number | null };
+    const title = m.title || m.title_ai || 'Совещание';
+    const at = new Date(m.happened_at ?? m.created_at);
+    const when = at.toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const dur = m.duration_sec ? `, ${Math.max(1, Math.round(Number(m.duration_sec) / 60))} мин` : '';
+    const decisions = Array.isArray((summary as { decisions?: unknown } | null)?.decisions) ? ((summary as { decisions: string[] }).decisions) : [];
+    const stamp = (sec: number | null) => (sec == null ? '' : `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`);
+    const buffer = await buildProtocolDocx({
+      title, when: `${when}${dur}`, people: data.people,
+      agenda: (data.agenda ?? '').split('\n').map((x) => x.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean),
+      summary: (summary as { summary?: string } | null)?.summary ?? null,
+      decisions,
+      items: data.items.map((x, i) => ({
+        n: i + 1, title: x.title, assignee: x.assignee ?? '—',
+        due: x.deadline_at ? new Date(x.deadline_at).toLocaleString('ru-RU', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
+        link: x.source_sec != null ? { text: stamp(Number(x.source_sec)), url: `${base}/meetings/${id}?t=${Math.floor(Number(x.source_sec))}` } : null,
+        task: x.task_id ? `#${x.task_id}` : '',
+      })),
+    });
+    const day = at.toISOString().slice(0, 10);
+    return { buffer, fileName: `Протокол ${title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)} ${day}.docx` };
   }
 
   /**

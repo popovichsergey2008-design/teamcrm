@@ -314,6 +314,20 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
   };
   // Готовы к созданию только отмеченные и с проектом: без проекта задаче некуда лечь.
   const readyCount = pending.filter((d: any) => d.project_id && isChecked(d)).length;
+  const downloadProtocol = async () => {
+    setErr('');
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const blob = await api.authedBlob(`/api/meetings/${id}/protocol.docx?tz=${encodeURIComponent(tz)}`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Протокол ${String(meeting.title ?? meeting.title_ai ?? 'совещания').slice(0, 60)}.docx`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Протокол не скачался'); }
+  };
+  /** #5080 п. 2b: отмечено, но исполнитель или срок не прозвучали — выбрать до создания */
+  const missing = (d: any) => isChecked(d) || checkedExtra.has(String(d.id)) ? [!d.assignee_id && 'исполнителя', !d.deadline_at && 'срок'].filter(Boolean) as string[] : [];
   const remindClient = async (d: any) => {
     setErr('');
     try { await request('POST', `/catcher/mdrafts/${d.id}/remind`, {}); await load(); onChanged(); }
@@ -353,6 +367,8 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
    */
   const applyAll = async () => {
     const ready = pending.filter((d: any) => d.project_id && isChecked(d));
+    const gaps = ready.filter((d: any) => missing(d).length);
+    if (gaps.length) { setErr(`Выберите исполнителя и срок у отмеченных поручений: ${gaps.map((d: any) => `«${d.title}»`).join(', ')}`); return; }
     if (!ready.length) return;
     setBulk(true); setErr('');
     let failed = 0;
@@ -397,6 +413,12 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
           >
             <Icon name="sparkles" size={13} /> Разобрать заново
           </button>
+          {/* #5080 п. 2a: протокол совещания в обычной форме — Word */}
+          {meeting.status === 'done' && (
+            <button className="ui-btn ui-btn-outline ui-btn-sm" style={{ marginLeft: 6 }} onClick={() => void downloadProtocol()}>
+              <Icon name="download" size={13} /> Скачать в Word
+            </button>
+          )}
         </div>
       )}
 
@@ -451,8 +473,13 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
                     </>
                   )}
                 </div>
-                <DraftRow draft={d} projects={projects} users={users}
-                          onApply={apply} onReject={reject} onSaved={load} />
+                {missing(d).length > 0 && (
+                  <div className="error-text" style={{ fontSize: 12 }}>Не прозвучало — выберите {missing(d).join(' и ')}</div>
+                )}
+                <div style={missing(d).length ? { outline: '2px solid var(--warning, #d97706)', borderRadius: 'var(--radius)' } : undefined}>
+                  <DraftRow draft={d} projects={projects} users={users}
+                            onApply={apply} onReject={reject} onSaved={load} />
+                </div>
               </div>
             </div>
           ))}

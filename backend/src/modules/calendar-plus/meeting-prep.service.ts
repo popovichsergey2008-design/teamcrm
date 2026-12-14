@@ -6,6 +6,7 @@ import { AiService } from '../ai/ai.service';
 import { CalendarMailService } from '../calendar/calendar-mail.service';
 import { CalendarService } from '../calendar/calendar.service';
 import { InboxRepository } from '../notifications/inbox.repository';
+import { protocolReport, reminderKind } from './protocol-rules';
 import { RealtimeService } from '../realtime/realtime.service';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { TelegramService } from '../telegram/telegram.service';
@@ -40,6 +41,8 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('MeetingPrep');
   private timer?: NodeJS.Timeout;
   private busy = false;
+  /** счётчик минут: напоминания по протоколу — раз в 15 минут */
+  private minute = 0;
 
   constructor(
     private readonly db: DbService,
@@ -55,7 +58,7 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (!runsBackground()) return;
-    this.timer = setInterval(() => void this.tick(), 60_000);
+    this.timer = setInterval(() => { void this.tick(); if (++this.minute % 15 === 0) void this.protocolReminders(); }, 60_000);
     this.timer.unref?.();
   }
 
@@ -209,7 +212,13 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
           // #4920: часы — в поясе получателя, а не всегда по Москве
           const tz = r.tz || 'Europe/Moscow';
           const time = `${r.starts_at.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz })}–${r.ends_at.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz })}`;
-          const prep = lines.length ? lines.join(' · ') : prev?.n ? `связанных задач: ${prev.n}` : 'повестки нет — откройте карточку встречи';
+          const prep0 = lines.length ? lines.join(' · ') : prev?.n ? `связанных задач: ${prev.n}` : 'повестки нет — откройте карточку встречи';
+          // #5080 п. 2c-2: перед следующей встречей той же команды — как исполнены пункты прошлого протокола
+          const people = (await this.db.many<{ u: string }>(
+            `SELECT user_id::text AS u FROM calendar_participants WHERE event_id = $1 AND status <> 'declined'`, [r.event_id])).map((x) => x.u);
+          const pm = await this.repo.previousMeeting(r.tenant_id, String(r.event_id), r.title, people).catch(() => null);
+          const report = pm ? protocolReport(await this.repo.meetingAgreements(r.tenant_id, pm.meeting_id), new Date(), pm.happened_at) : null;
+          const prep = report ? `${report.line}. ${prep0}` : prep0;
           this.realtime.emitToUsers(r.tenant_id, [r.user_id], 'calendar.reminder', {
             eventId: r.event_id, title: r.title, startsAt: r.starts_at, minutesBefore: r.prep_min, location: null,
             publicId: r.public_id ?? null, prep,
@@ -217,9 +226,11 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
           await this.inbox.record({
             tenantId: r.tenant_id, userId: r.user_id, mailId: null, eventKey: 'calendar.prep',
             title: `Через ${r.prep_min} мин: ${r.title}`.slice(0, 255), body: prep.slice(0, 500),
-            path: r.public_id ? `/meet/${r.public_id}` : `/calendar?event=${r.event_id}`, details: { eventId: r.event_id },
+            path: r.public_id ? `/meet/${r.public_id}` : `/calendar?event=${r.event_id}`,
+            details: { eventId: r.event_id, ...(report ? { fields: [['Прошлый протокол', report.line], ...report.rows.map((x, i) => [`${i + 1}`, x])] } : {}) },
           }).catch(() => undefined);
-          const text = [`Через ${r.prep_min} минут: ${r.title} · ${time}`, ...(lines.length ? ['', 'Повестка:', ...lines] : [])].join('\n');
+          const text = [`Через ${r.prep_min} минут: ${r.title} · ${time}`, ...(lines.length ? ['', 'Повестка:', ...lines] : []),
+            ...(report ? ['', `${report.line}:`, ...report.rows] : [])].join('\n');
           await this.telegram(r.tenant_id, r.user_id, text, r.public_id).catch(() => false);
           n++;
         } catch (e) {
@@ -231,6 +242,66 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
     }
     return n;
   }
+
+  /**
+   * #5080 п. 2c-1: напоминание исполнителю о поручении со встречи — накануне и в день срока,
+   * со ссылкой на задачу и на фрагмент записи, где поручение прозвучало.
+   */
+  private remindBusy = false;
+  async protocolReminders(): Promise<number> {
+    if (this.remindBusy) return 0;
+    this.remindBusy = true;
+    let n = 0;
+    try {
+      const rows = await this.db.many<{ tenant_id: string; task_id: string; title: string; project_id: string; deadline_at: Date; user_id: string; tz: string | null; meeting_id: string; source_sec: number | null; meeting_title: string | null }>(
+        `SELECT t.tenant_id::text, t.id::text AS task_id, t.title, t.project_id::text, t.deadline_at, t.assignee_id::text AS user_id, u.timezone AS tz,
+                d.meeting_id::text, d.source_sec, coalesce(m.title, m.title_ai) AS meeting_title
+           FROM meeting_task_drafts d
+           JOIN tasks t ON t.id = d.task_id AND t.deleted_at IS NULL AND t.closed_at IS NULL AND t.deadline_at IS NOT NULL AND t.assignee_id IS NOT NULL
+           JOIN users u ON u.id = t.assignee_id AND u.is_active
+           JOIN meetings m ON m.id = d.meeting_id
+          WHERE t.deadline_at BETWEEN now() AND now() + interval '48 hours'`);
+      const now = new Date();
+      for (const r of rows) {
+        const tz = r.tz || 'Europe/Moscow';
+        const kind = reminderKind(new Date(r.deadline_at), now, tz);
+        if (!kind) continue;
+        const ins = await this.db.one<{ ok: boolean }>(
+          `INSERT INTO meeting_task_reminders (task_id, kind, deadline) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING TRUE AS ok`,
+          [r.task_id, kind, r.deadline_at]);
+        if (!ins) continue;
+        const at = new Date(r.deadline_at).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+        const sec = r.source_sec != null ? Math.max(0, Math.floor(Number(r.source_sec))) : null;
+        const stamp = sec != null ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : '';
+        const title = `${kind === 'due_day' ? 'Сегодня срок' : 'Завтра срок'}: ${r.title}`.slice(0, 255);
+        const body = `Поручение со встречи «${r.meeting_title ?? 'созвон'}»${stamp ? `, прозвучало на ${stamp}` : ''}. Срок — ${at}.`;
+        const taskPath = `/projects/${r.project_id}/task/${r.task_id}`;
+        const fragPath = `/meetings/${r.meeting_id}${sec != null ? `?t=${sec}` : ''}`;
+        await this.inbox.record({
+          tenantId: r.tenant_id, userId: r.user_id, mailId: null, eventKey: 'meeting.task_due', title, body, path: taskPath,
+          details: { taskId: r.task_id, fields: [['Фрагмент записи', `${this.base()}${fragPath}`]] },
+        }).catch(() => undefined);
+        this.realtime.emitToUsers(r.tenant_id, [r.user_id], 'inbox.item', { eventKey: 'meeting.task_due' });
+        if (this.sender.enabled) {
+          const chatId = await this.tg.chatIdOf(r.tenant_id, r.user_id).catch(() => null);
+          if (chatId) {
+            await this.sender.sendMessage(chatId, `${title}\n${body}`, { inline_keyboard: [[
+              { text: 'Открыть задачу', url: `${this.base()}${taskPath}` },
+              ...(sec != null ? [{ text: '▶ Фрагмент записи', url: `${this.base()}${fragPath}` }] : []),
+            ]] }).catch(() => undefined);
+          }
+        }
+        n++;
+      }
+    } catch (e) {
+      this.log.warn(`напоминания по протоколу: ${(e as Error).message}`);
+    } finally {
+      this.remindBusy = false;
+    }
+    return n;
+  }
+
+  private base(): string { return (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, ''); }
 
   /** Повестка правилами из задач темы — для встреч, созданных фразой и «Найти время». */
   agendaFromTasks = CalendarPlusService.agendaFromTasks;

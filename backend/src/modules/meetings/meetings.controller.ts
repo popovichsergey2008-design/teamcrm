@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -140,6 +141,16 @@ export class MeetingsController {
   async completePostcall(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: CompletePostcallDto) {
     await this.meetings.assertVisible(u.tenantId, id, { userId: u.userId, role: u.role });
     return this.postcall.complete(u.tenantId, id, u.userId, dto.followupSent === true);
+  }
+
+  /** #5080 п. 2a: «Скачать в Word» — протокол совещания .docx (мимо общего конверта: это файл). */
+  @Get(':id/protocol.docx')
+  async protocol(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('tz') tz: string | undefined, @Res() res: Response) {
+    const zone = tz && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(tz) ? tz : 'Europe/Moscow';
+    const { buffer, fileName } = await this.meetings.protocolDocx(u.tenantId, id, { userId: u.userId, role: u.role }, zone);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', `attachment; filename="protocol-${id}.docx"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.send(buffer);
   }
 
   @Get(':id')

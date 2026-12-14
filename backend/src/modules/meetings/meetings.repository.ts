@@ -414,6 +414,34 @@ export class MeetingsRepository {
     );
   }
 
+  /**
+   * #5080 п. 2a: всё для протокола совещания одним заходом — участники (кто говорил и кто
+   * приглашён), повестка события, поручения с исполнителем, сроком и секундой записи.
+   */
+  async protocolData(tenantId: string, meetingId: string) {
+    const [people, agenda, items] = await Promise.all([
+      this.db.many<{ name: string }>(
+        `SELECT DISTINCT name FROM (
+           SELECT coalesce(u.full_name, s.speaker) AS name FROM meeting_segments s LEFT JOIN users u ON u.id = s.speaker_user_id
+            WHERE s.tenant_id = $1 AND s.meeting_id = $2
+           UNION
+           SELECT u.full_name FROM meetings m JOIN calendar_participants p ON p.event_id = m.event_id JOIN users u ON u.id = p.user_id
+            WHERE m.tenant_id = $1 AND m.id = $2 AND p.status <> 'declined'
+         ) x WHERE name IS NOT NULL AND name <> '' ORDER BY name`, [tenantId, meetingId]),
+      this.db.one<{ body: string }>(
+        `SELECT a.body FROM meetings m JOIN meeting_agendas a ON a.event_id = m.event_id AND a.tenant_id = m.tenant_id WHERE m.tenant_id = $1 AND m.id = $2`,
+        [tenantId, meetingId]),
+      this.db.many<{ title: string; assignee: string | null; deadline_at: Date | null; source_sec: number | null; task_id: string | null }>(
+        `SELECT d.title, coalesce(u.full_name, d.assignee_hint) AS assignee, coalesce(t.deadline_at, d.deadline_at) AS deadline_at,
+                d.source_sec, d.task_id::text
+           FROM meeting_task_drafts d
+           LEFT JOIN tasks t ON t.id = d.task_id AND t.deleted_at IS NULL
+           LEFT JOIN users u ON u.id = coalesce(t.assignee_id, d.assignee_id)
+          WHERE d.tenant_id = $1 AND d.meeting_id = $2 AND d.status <> 'rejected' ORDER BY coalesce(d.source_sec, 0), d.id`, [tenantId, meetingId]),
+    ]);
+    return { people: people.map((p) => p.name), agenda: agenda?.body ?? null, items };
+  }
+
   drafts(tenantId: string, meetingId: string) {
     return this.db.many<DraftRow>(
       `SELECT * FROM meeting_task_drafts WHERE tenant_id=$1 AND meeting_id=$2 ORDER BY id`,
