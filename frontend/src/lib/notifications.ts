@@ -57,7 +57,12 @@ export const TOAST_EVENT = 'teamcrm:toast';
  * не нужны: открыл уведомления и видит то, на что уже ответил.
  */
 export const SEEN_EVENT = 'qevo:seen';
-export function notifySeen(d: { chatId?: string; threadId?: string; taskId?: string }): void {
+export interface SeenDetail {
+  chatId?: string; threadId?: string; taskId?: string;
+  /** Прочитанные записи «Входящих» (#4832, 14.12): их всплывашки и «Пропущенные» тоже прочь. */
+  inboxIds?: string[]; inboxPath?: string; inboxAll?: boolean;
+}
+export function notifySeen(d: SeenDetail): void {
   window.dispatchEvent(new CustomEvent(SEEN_EVENT, { detail: d }));
 }
 export interface ToastPayload {

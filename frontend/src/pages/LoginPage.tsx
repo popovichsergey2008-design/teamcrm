@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { authNotice, useAuth } from '../state/auth';
 import { Logo } from '../components/Logo';
 import { ApiError } from '../lib/api';
@@ -6,7 +6,8 @@ import { SocialButtons } from '../components/SocialButtons';
 import { lazyComponent } from '../lib/lazy';
 import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupInviteCode, signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
-import { goal, markFreshEmail, vkRegistration } from '../lib/metrika';
+import { markFreshEmail, registrationGoal, vkRegistration } from '../lib/metrika';
+import { dropPreRegister, takePreRegister } from '../lib/pre-register';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
 import { EN_LEGAL, isRuBuild } from '../lib/region';
 
@@ -37,12 +38,15 @@ export function LoginPage() {
   const { login, register, mfaPending } = useAuth();
   // #4779: кнопка «Регистрация» на сайте ведёт сразу в регистрацию, «Войти» — во вход
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(signupMode ?? 'login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // #5247: что успели ввести в лёгкой форме из index.html, пока грузилось приложение
+  const [pre] = useState(() => (signupMode === 'register' ? takePreRegister() : (dropPreRegister(), null)));
+  const [email, setEmail] = useState(pre?.email ?? '');
+  const [password, setPassword] = useState(pre?.password ?? '');
+  const formRef = useRef<HTMLFormElement>(null);
   /** Поле-ловушка для ботов: скрыто от людей, бот заполняет его вместе со всеми. */
   const [website, setWebsite] = useState('');
   /** #4675: согласие с Политикой конфиденциальности — только для регистрации. */
-  const [agreed, setAgreed] = useState(!RU);
+  const [agreed, setAgreed] = useState(!RU || (!!pre?.terms && !!pre?.pd));
   const [error, setError] = useState(authNotice);
   const [busy, setBusy] = useState(false);
   /** #4949: адрес, на который ушло письмо подтверждения; пока не подтвердят — внутрь не пускаем. */
@@ -51,6 +55,13 @@ export function LoginPage() {
   /** #5039: «Есть промокод партнёра?» — необязательное поле, раскрывается по ссылке. */
   const [promoOpen, setPromoOpen] = useState(false);
   const [promo, setPromo] = useState('');
+  /** #5247: код партнёра из ссылки (?ref=) или cookie сайта — подставлен сам, искать его не нужно. */
+  const [autoPromo] = useState(() => pickPartner(''));
+  // нажали «Начать бесплатно» ещё в лёгкой форме — отправляем, как только страница готова
+  useEffect(() => {
+    if (pre?.submit && mode === 'register') formRef.current?.requestSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // #5039, п. 2-c: у регистрации свой заголовок вкладки, а не «Фокус дня»
   useEffect(() => {
     const prev = document.title;
@@ -70,7 +81,7 @@ export function LoginPage() {
           email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupInviteCode(),
           partnerCode: pickPartner(promo),
         });
-      if (mode === 'register') { goal('registration_complete'); vkRegistration(); markFreshEmail(email); }
+      if (mode === 'register') { registrationGoal(email); vkRegistration(); markFreshEmail(email); }
       if (need) { setVerifyFor(need); setVerifyNote(''); setMode('login'); }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Что-то пошло не так');
@@ -138,9 +149,10 @@ export function LoginPage() {
 
   return (
     <div className="center-screen">
-      <form className="card auth-card" onSubmit={submit}>
+      <form ref={formRef} className="card auth-card" onSubmit={submit}>
         {RU
-          ? head(mode === 'login' ? 'Вход в систему' : 'Регистрация и создание пространства')
+          // #5247: под логотипом — зачем регистрироваться, а не что это за форма
+          ? head(mode === 'login' ? 'Вход в систему' : '14 дней бесплатно, без карты. ИИ-агенты начнут работать сразу после входа')
           : head(mode === 'login' ? 'Log in to your workspace' : 'Sign up and create your workspace')}
 
         {mode === 'register' && (
@@ -177,7 +189,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} />}
+        {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} initial={pre ?? undefined} />}
 
         <div className="error-text">{error}</div>
 
@@ -185,7 +197,7 @@ export function LoginPage() {
         {mode === 'register' && <p className="dim" style={{ fontSize: 13, margin: '0 0 8px' }}>14 дней бесплатно</p>}
 
         <button className="ui-btn ui-btn-primary ui-btn-md auth-submit" disabled={busy || (mode === 'register' && !agreed)} type="submit">
-          {busy ? '...' : RU ? (mode === 'login' ? 'Войти' : 'Создать') : (mode === 'login' ? 'Log in' : 'Create account')}
+          {busy ? '...' : RU ? (mode === 'login' ? 'Войти' : 'Начать бесплатно') : (mode === 'login' ? 'Log in' : 'Create account')}
         </button>
 
         {/* Кнопки провайдеров появятся, только когда на сервере будут ключи. */}
@@ -219,11 +231,17 @@ export function LoginPage() {
         </button>
 
         {/* #5039, п. 1-a: под «У меня уже есть аккаунт» — необязательный промокод партнёра */}
-        {mode === 'register' && (!promoOpen ? (
-          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle" onClick={() => setPromoOpen(true)}>
+        {/* #5247: код из ссылки партнёра подставлен сам; без него ссылка мелкая — не уводить человека искать промокод */}
+        {mode === 'register' && (!promoOpen ? (autoPromo ? (
+          <p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '10px 0 0' }}>
+            Промокод партнёра {autoPromo} применён.{' '}
+            <button type="button" className="link-btn" style={{ fontSize: 12 }} onClick={() => { setPromo(autoPromo); setPromoOpen(true); }}>Изменить</button>
+          </p>
+        ) : (
+          <button type="button" className="link-btn dim" style={{ display: 'block', margin: '10px auto 0', fontSize: 12 }} onClick={() => setPromoOpen(true)}>
             Есть промокод партнёра?
           </button>
-        ) : (
+        )) : (
           <div className="field" style={{ marginTop: 8 }}>
             <label htmlFor="partner-promo">Промокод</label>
             <input id="partner-promo" className="input" value={promo} maxLength={80} autoComplete="off"

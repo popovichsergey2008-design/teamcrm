@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { api } from '../lib/api';
 import { getSocket } from '../lib/socket';
-import { showNotification, showToast } from '../lib/notifications';
+import { notifySeen, showNotification, showToast } from '../lib/notifications';
 import { playMessageChime } from '../lib/sound';
 import { openInboxItem } from './useMobileInbox';
 import { setCenterUnread } from '../lib/notification-center';
@@ -68,13 +68,20 @@ export function useNotificationCenter(signedIn: boolean): void {
       }
     };
     socket.on('inbox.item', onItem);
-    socket.on('inbox.read', load);
+    // прочтение на любом устройстве гасит и всплывашки этих записей (#4832, 14.12)
+    const onRead = (p?: { ids?: string[]; taskId?: string; path?: string; all?: boolean }) => {
+      load();
+      if (p && (p.ids?.length || p.taskId || p.path || p.all)) {
+        notifySeen({ inboxIds: p.ids?.map(String), taskId: p.taskId ? String(p.taskId) : undefined, inboxPath: p.path, inboxAll: p.all });
+      }
+    };
+    socket.on('inbox.read', onRead);
     socket.on('connect', load);
     return () => {
       alive = false;
       window.clearTimeout(timer);
       socket.off('inbox.item', onItem);
-      socket.off('inbox.read', load);
+      socket.off('inbox.read', onRead);
       socket.off('connect', load);
     };
   }, [signedIn]);

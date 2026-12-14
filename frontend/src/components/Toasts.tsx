@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { notifyChatsChanged, SEEN_EVENT, TOAST_EVENT, ToastPayload } from '../lib/notifications';
+import { notifyChatsChanged, SEEN_EVENT, SeenDetail, TOAST_EVENT, ToastPayload } from '../lib/notifications';
 import { api } from '../lib/api';
 import { subscribeChats } from '../lib/chats-feed';
+import { loadMissed, missedKey, saveMissed, toastKey } from '../lib/missed-store';
 
-interface Toast extends ToastPayload { id: number }
+interface Toast extends ToastPayload { id: number; /** Когда ушла в «Пропущенные». */ at?: number }
 // #4710: на секунду дольше — заказчик не успевал прочитать
 const LIFETIME_MS = 7000;
 const SAVED_LIFETIME_MS = 2500;
@@ -55,7 +56,14 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   onOpenInbox?: (id?: string, path?: string) => void;
 }) {
   const [items, setItems] = useState<Toast[]>([]);
-  const [missed, setMissed] = useState<Toast[]>([]);
+  const [missed, setMissed] = useState<Toast[]>(() => loadMissed<Toast>());
+  // #4832 (14.12): «Пропущенные» общие для всех вкладок — пишем в хранилище, соседи подхватывают
+  useEffect(() => { saveMissed(missed); }, [missed]);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === missedKey()) setMissed(loadMissed<Toast>()); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const [missedOpen, setMissedOpen] = useState(false);
   /*
     #4830: пока человек пишет сообщение или комментарий, всплывашки уходят с глаз —
@@ -77,7 +85,7 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   const expire = (t: Toast) => {
     timers.current.delete(t.id);
     setItems((prev) => prev.filter((x) => x.id !== t.id));
-    if (t.kind !== 'saved') setMissed((prev) => [t, ...prev.filter((x) => x.id !== t.id)].slice(0, MAX_MISSED));
+    if (t.kind !== 'saved') setMissed((prev) => [{ ...t, at: Date.now() }, ...prev.filter((x) => x.id !== t.id && toastKey(x) !== toastKey(t))].slice(0, MAX_MISSED));
   };
   const arm = (t: Toast, ms: number) => {
     clearTimeout(timers.current.get(t.id));
@@ -96,7 +104,8 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
     const onToast = (e: Event) => {
       const detail = (e as CustomEvent<ToastPayload>).detail;
       if (!detail) return;
-      const item: Toast = { ...detail, id: ++seq };
+      // номер уникален и между вкладками: список «Пропущенных» у них общий
+      const item: Toast = { ...detail, id: Date.now() * 1000 + (++seq % 1000) };
       // копить бесконечно нельзя: при активной переписке экран заполнится целиком;
       // вытесненная — тоже не прочитана, ей место в «Пропущенных»
       setItems((prev) => {
@@ -126,11 +135,14 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   */
   useEffect(() => {
     const onSeen = (e: Event) => {
-      const d = (e as CustomEvent<{ chatId?: string; threadId?: string; taskId?: string }>).detail ?? {};
+      const d = (e as CustomEvent<SeenDetail>).detail ?? {};
       const task = d.taskId ? `/task/${d.taskId}` : '';
+      const ids = new Set(d.inboxIds ?? []);
       const hit = (t: Toast) => (!!d.chatId && t.chatId === d.chatId && !t.threadId && (!t.section || t.section === 'chat'))
         || (!!d.threadId && t.threadId === d.threadId)
-        || (!!task && !!t.inboxPath && (t.inboxPath + '/').startsWith(task + '/'));
+        || (!!task && !!t.inboxPath && (t.inboxPath + '/').startsWith(task + '/'))
+        // прочитано во «Входящих» — здесь, в другой вкладке или на телефоне
+        || (t.section === 'inbox' && (!!d.inboxAll || (!!t.inboxId && ids.has(t.inboxId)) || (!!d.inboxPath && t.inboxPath === d.inboxPath)));
       setItems((prev) => prev.filter((t) => !hit(t) || (clearTimeout(timers.current.get(t.id)), false)));
       setMissed((prev) => prev.filter((t) => !hit(t)));
     };
@@ -158,7 +170,8 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   const hideAll = () => {
     for (const t of items) clearTimeout(timers.current.get(t.id));
     const news = items.filter((t) => t.kind !== 'saved');
-    setMissed((prev) => [...news.reverse(), ...prev.filter((x) => !news.some((n) => n.id === x.id))].slice(0, MAX_MISSED));
+    const now = Date.now();
+    setMissed((prev) => [...news.reverse().map((t) => ({ ...t, at: now })), ...prev.filter((x) => !news.some((n) => n.id === x.id || toastKey(n) === toastKey(x)))].slice(0, MAX_MISSED));
     setItems([]);
     setMissedOpen(false);
   };

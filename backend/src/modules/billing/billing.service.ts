@@ -146,7 +146,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const pending = mark?.team_bonus_at ? { names: [], total: 0 } : await this.repo.teamBonusPending(tenantId);
     return {
       need: TEAM_BONUS_INVITES, months: TEAM_BONUS_MONTHS, invited,
-      grantedAt: mark?.team_bonus_at ?? null, until: mark?.team_bonus_until ?? null,
+      grantedAt: mark?.team_bonus_at ?? null, until: mark?.team_bonus_until ?? null, paid: !!mark?.paid,
       pending: pending.names, pendingTotal: pending.total,
     };
   }
@@ -156,12 +156,13 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     if ((await this.repo.invitedCount(tenantId)) < TEAM_BONUS_INVITES) return false;
     // #5194 п. 5: «было до» — срок до начисления
     const before = (await this.state(tenantId, true).catch(() => null))?.until ?? null;
-    const until = await this.repo.grantTeamBonus(tenantId, TEAM_BONUS_MONTHS, TRIAL_DAYS);
-    if (!until) return false;
+    const grant = await this.repo.grantTeamBonus(tenantId, TEAM_BONUS_MONTHS, TRIAL_DAYS);
+    if (!grant) return false;
+    const { until } = grant;
     this.forget(tenantId);
     this.log.log(`бонус за команду: пространство ${tenantId}, до ${until.toISOString().slice(0, 10)}`);
     // письмо, а из него — строка во «Входящих» с переходом в «Тариф и оплата»; владельцу и руководителю
-    const letter = teamBonusLetter(until, before, `${this.base()}/settings/billing`);
+    const letter = teamBonusLetter(until, before, `${this.base()}/settings/billing`, grant.paid);
     for (const o of await this.repo.ownersAndManagers(tenantId)) {
       await this.repo.enqueueMail({
         tenantId, userId: o.id, to: o.email, ...letter, eventKey: 'billing.team_bonus', dedupKey: `billing:${tenantId}:${o.id}:team_bonus:${tenantId}`,

@@ -13,11 +13,15 @@ const TEXTS: Record<string, (until: Date | null) => { subject: string; lead: str
   autopay_failed: () => ({ subject: 'Не удалось продлить QEVO', lead: 'Автоматическое продление не прошло: банк отклонил списание. Оплатите вручную, чтобы работа не прервалась.', button: 'Оплатить' }),
 };
 
-/** #5194 п. 5: «+1 месяц начислен. QEVO бесплатно до ДД.ММ (было до ДД.ММ)» — владельцу и руководителю. */
-export function teamBonusLetter(until: Date, before: Date | null, url: string): { subject: string; text: string; html: string } {
+/**
+ * #5194 п. 5: «+1 месяц начислен. QEVO бесплатно до ДД.ММ (было до ДД.ММ)» — владельцу и руководителю.
+ * #5195 (14.12): к оплаченному сроку месяц не «бесплатный» — там «Срок продлён до …».
+ */
+export function teamBonusLetter(until: Date, before: Date | null, url: string, paid = false): { subject: string; text: string; html: string } {
+  const was = before ? ` (было до ${day(before)})` : '';
   return wrap({
     subject: '+1 месяц начислен',
-    lead: `В вашей команде 6 коллег. QEVO бесплатно до ${day(until)}${before ? ` (было до ${day(before)})` : ''}. Ничего делать не нужно.`,
+    lead: `В вашей команде 6 коллег. ${paid ? 'Срок продлён' : 'QEVO бесплатно'} до ${day(until)}${was}. Ничего делать не нужно.`,
     button: 'Открыть «Тариф и оплата»',
   }, url);
 }

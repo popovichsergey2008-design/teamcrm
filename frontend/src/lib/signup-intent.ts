@@ -16,8 +16,8 @@ export const isTeamCode = (v: string | null | undefined): v is string => /^[A-Za
 function read(): Intent | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Intent | null;
-    // неделя: человек мог вернуться к регистрации не сразу
-    return v && Date.now() - v.at < 7 * 86_400_000 ? v : null;
+    // #5247: 30 дней — человек мог уйти с рекламы и вернуться к регистрации не сразу
+    return v && Date.now() - v.at < 30 * 86_400_000 ? v : null;
   } catch { return null; }
 }
 

@@ -33,6 +33,8 @@ export interface BillingView {
     need: number; months: number; invited: number; grantedAt: string | null; until: string | null;
     /** #5195: приняли приглашение, но ещё не засчитаны (первые 5) и сколько их всего */
     pending?: string[]; pendingTotal?: number;
+    /** #5195 (14.12): срок оплачен — месяц «продлевает срок», а не «бесплатно» */
+    paid?: boolean;
   } | null;
 }
 

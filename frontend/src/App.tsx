@@ -6,6 +6,7 @@ import { useAuth } from './state/auth';
 import { api } from './lib/api';
 import { getSocket } from './lib/socket';
 import { isAuthPath } from './lib/signup-intent';
+import { dropPreRegister } from './lib/pre-register';
 import { precheckCall } from './lib/call-precheck';
 import { legalKindOf } from './legal';
 import { BoardPage } from './pages/BoardPage';
@@ -238,6 +239,8 @@ function useDeepLinks(signedIn: boolean): void {
 
 export function App() {
   const { user, organizations, loading, logout, switchOrg, createOrg } = useAuth();
+  // #5247: лёгкая форма регистрации из index.html не нужна, если человек уже внутри
+  useEffect(() => { if (user) dropPreRegister(); }, [user]);
   const route = useRoute();
   /*
     Заголовок вкладки по странице (#1516): ссылка, скопированная из браузера, несёт имя

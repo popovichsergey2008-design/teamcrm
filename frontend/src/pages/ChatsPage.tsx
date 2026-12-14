@@ -17,6 +17,7 @@ import { useClipRecorder } from '../hooks/useClipRecorder';
 import { clearDraft, readDraft, writeDraft } from '../lib/chat-drafts';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { useHoldToTalk } from '../hooks/useHoldToTalk';
+import { paintSearch } from '../lib/search-highlight';
 import { notificationPermission, notifyChatsChanged, notifySeen, requestNotificationPermission } from '../lib/notifications';
 import { useAuth } from '../state/auth';
 import { EmptyState } from '../components/EmptyState';
@@ -939,6 +940,13 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (inChatPos < 0 || inChatHits[inChatPos]) return;
     setInChatPos(inChatHits.length ? inChatHits.length - 1 : -1);
   }, [inChatHits, inChatPos]);
+  // #1466 (14.12): в найденных сообщениях красим само искомое, текущее — ярче
+  useEffect(() => {
+    const q = inChatSearch ? inChatQuery.trim() : '';
+    const raf = window.requestAnimationFrame(() => paintSearch(q.length >= 2 ? document.body : null, q));
+    return () => window.cancelAnimationFrame(raf);
+  }, [inChatSearch, inChatQuery, hitsKey, inChatPos, messages]);
+  useEffect(() => () => paintSearch(null, ''), []);
 
   /*
     Список чатов — общий на приложение (lib/chats-feed, нагрузка 05.11): одновременные

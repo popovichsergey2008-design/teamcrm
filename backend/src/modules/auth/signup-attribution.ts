@@ -74,6 +74,16 @@ export function signupAttribution(utm: Record<string, unknown> | null | undefine
   };
 }
 
+/**
+ * #5247: тестовая регистрация по меткам — значение test_reg или test1 в любой метке
+ * (и в первом касании). Такое пространство сразу помечается тестовым: в отчёты по
+ * рекламе и в офлайн-конверсии Метрики оно не попадает.
+ */
+export function isTestSignup(utm: Record<string, unknown> | null | undefined): boolean {
+  if (!utm) return false;
+  return Object.entries(utm).some(([k, v]) => /^(ft_)?(utm_[a-z_]{1,20}|yclid|qv_go)$/.test(k) && typeof v === 'string' && /^(test_reg|test1)$/i.test(v.trim()));
+}
+
 /** Запись при первой регистрации: повтор для того же аккаунта ничего не меняет. */
 export const SIGNUP_ATTRIBUTION_SQL = `
   INSERT INTO signup_attribution (account_id, tenant_id, user_id, signup_utm_source, signup_utm_medium,

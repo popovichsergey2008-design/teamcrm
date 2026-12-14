@@ -1,5 +1,5 @@
 import { PartnersService } from '../partners/partners.service';
-import { attributionParams, SIGNUP_ATTRIBUTION_SQL, signupAttribution } from './signup-attribution';
+import { attributionParams, isTestSignup, SIGNUP_ATTRIBUTION_SQL, signupAttribution } from './signup-attribution';
 import { Injectable, Optional } from '@nestjs/common';
 import { OrgService } from '../org/org.service';
 import { ConfigService } from '@nestjs/config';
@@ -134,6 +134,8 @@ export class AuthService {
       );
       // #4804: источник первой регистрации — для недельного отчёта по площадкам
       await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(dto.utm, dto.referrerHost, dto.referralCode)));
+      // #5247: метки test_reg / test1 — тестовая регистрация, в рекламные отчёты не идёт
+      if (isTestSignup(dto.utm)) await client.query(`UPDATE tenants SET is_test = TRUE WHERE id = $1`, [tenant.id]);
       /*
         #5039: код партнёра — один раз, у первого пространства (следующие пространства и
         повторный вход его не трогают): даёт скидку 5 % на 12 месяцев с первой оплаты.

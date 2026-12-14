@@ -25,6 +25,8 @@ const CONSENT_V = 'qevo_consent_v';
 const VK_PIXEL = '3826972';
 const FRESH = 'qevo.metrika.fresh';
 const SENT = 'qevo.metrika.sent';
+/** #5247: регистрация была, а согласия на Метрику ещё нет — цель уйдёт, когда согласятся. */
+const REG_PENDING = 'qevo.metrika.reg';
 
 type Ym = ((id: number, method: string, ...args: unknown[]) => void) & { a?: unknown[]; l?: number };
 declare global { interface Window { ym?: Ym; _tmr?: Record<string, unknown>[] } }
@@ -45,7 +47,7 @@ export function setConsent(v: 'all' | 'necessary'): void {
   const tail = `; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}${domain}`;
   document.cookie = `${CONSENT}=${v}${tail}`;
   if (v === 'all') document.cookie = `${CONSENT_V}=2${tail}`;
-  if (v === 'all') ensureMetrika();
+  if (v === 'all' && ensureMetrika()) flushRegistration();
 }
 
 /** Только боевое приложение: dev, консоли, локальная разработка и APK статистику не портят. */
@@ -94,7 +96,7 @@ export function ensureMetrika(): boolean {
 
 /** При загрузке приложения, до первой смены адреса; дальше — просмотр на каждую смену. */
 export function startMetrika(): void {
-  ensureMetrika();
+  if (ensureMetrika()) flushRegistration();
   const onMove = () => {
     if (!loaded) { ensureMetrika(); return; } // первый просмотр отправит сама загрузка
     const url = metrikaUrl(location.href);
@@ -133,6 +135,42 @@ export function clientId(): Promise<string | undefined> {
 export function goal(name: Goal): boolean {
   if (!ensureMetrika() || !window.ym) return false;
   try { window.ym(METRIKA_ID, 'reachGoal', name); return true; } catch { return false; /* статистика не важнее работы */ }
+}
+
+/** Короткий отпечаток почты: в хранилище браузера саму почту для отметки «цель ушла» не кладём. */
+function mailKey(email: string): string {
+  let h = 5381;
+  for (const ch of email.trim().toLowerCase()) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return `reg:${h.toString(36)}`;
+}
+
+/**
+ * #5247: цель 697413502 «Приложение: регистрация завершена» (registration_complete) — один раз
+ * на аккаунт. Нет согласия на Метрику — запоминаем и отправляем, как только его дадут
+ * (баннер внизу страницы); до этого Директ узнает о регистрации из офлайн-конверсий по yclid.
+ */
+export function registrationGoal(email: string): void {
+  try {
+    const key = mailKey(email);
+    const sent = JSON.parse(localStorage.getItem(SENT) ?? '{}') as Record<string, true>;
+    if (sent[key]) return;
+    if (consent() !== 'all' || !goal('registration_complete')) { localStorage.setItem(REG_PENDING, key); return; }
+    sent[key] = true;
+    localStorage.setItem(SENT, JSON.stringify(sent));
+    localStorage.removeItem(REG_PENDING);
+  } catch { /* статистика не важнее работы */ }
+}
+
+function flushRegistration(): void {
+  try {
+    const key = localStorage.getItem(REG_PENDING);
+    if (!key) return;
+    const sent = JSON.parse(localStorage.getItem(SENT) ?? '{}') as Record<string, true>;
+    if (!sent[key] && !goal('registration_complete')) return;
+    sent[key] = true;
+    localStorage.setItem(SENT, JSON.stringify(sent));
+    localStorage.removeItem(REG_PENDING);
+  } catch { /* ничего */ }
 }
 
 /**

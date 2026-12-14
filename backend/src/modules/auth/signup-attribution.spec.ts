@@ -1,4 +1,4 @@
-import { firstTouchOf, referralCodeOf, referrerHostOf, signupAttribution } from './signup-attribution';
+import { firstTouchOf, isTestSignup, referralCodeOf, referrerHostOf, signupAttribution } from './signup-attribution';
 
 describe('источник регистрации (#4804)', () => {
   it('метки — в нижнем регистре, без меток — direct', () => {
@@ -32,5 +32,18 @@ describe('источник регистрации (#4804)', () => {
     expect(a).toMatchObject({ source: 'yandex', medium: 'cpc', yclid: '777', qvGo: 'tg-01', firstTouch: { utm_source: 'dzen', qv_go: 'dzen-1' } });
     expect(firstTouchOf({ utm_source: 'x' })).toBeNull();
     expect(signupAttribution({ yclid: 'a b', qv_go: '../x' })).toMatchObject({ yclid: null, qvGo: null });
+  });
+});
+
+describe('тестовая регистрация по меткам (#5247)', () => {
+  it('test_reg и test1 в любой метке — тест', () => {
+    expect(isTestSignup({ utm_source: 'yandex', utm_campaign: 'test_reg' })).toBe(true);
+    expect(isTestSignup({ ft_utm_content: 'TEST1' })).toBe(true);
+    expect(isTestSignup({ yclid: 'test1' })).toBe(true);
+  });
+  it('обычные метки и чужие поля — не тест', () => {
+    expect(isTestSignup({ utm_source: 'yandex', yclid: 'TEST_14' })).toBe(false);
+    expect(isTestSignup({ note: 'test1' })).toBe(false);
+    expect(isTestSignup(null)).toBe(false);
   });
 });

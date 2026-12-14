@@ -2,6 +2,39 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      /*
+        #5247: на /register без входа показываем лёгкую форму из <body> сразу. Стили
+        приложения подключаются ниже и держали бы первую отрисовку до своей загрузки —
+        здесь, до них, подменяем их копией, которая отрисовку не держит.
+      */
+      (function () {
+        try {
+          var t = localStorage.getItem('teamcrm.theme');
+          if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+          var path = location.pathname.replace(/\/+$/, '');
+          if ((path !== '/register' && path !== '/signup') || /qevo\.app$/.test(location.hostname)) return;
+          if (localStorage.getItem('teamcrm.access') || /[?&](invite|join|token)=/.test(location.search)) return;
+          document.documentElement.setAttribute('data-pre-reg', '1');
+          var mo = new MutationObserver(function (list) {
+            for (var i = 0; i < list.length; i++) {
+              var added = list[i].addedNodes;
+              for (var j = 0; j < added.length; j++) {
+                var l = added[j];
+                if (l.tagName !== 'LINK' || l.rel !== 'stylesheet' || l.getAttribute('data-pre')) continue;
+                var c = l.cloneNode();
+                c.setAttribute('data-pre', '1');
+                c.media = 'print';
+                c.onload = function () { this.media = 'all'; };
+                l.parentNode.replaceChild(c, l);
+              }
+            }
+          });
+          mo.observe(document.documentElement, { childList: true, subtree: true });
+          document.addEventListener('DOMContentLoaded', function () { mo.disconnect(); });
+        } catch (e) { /* без хранилища — обычная загрузка */ }
+      })();
+    </script>
     <!-- #4827: приложение (app.qevo.one и консоли) поисковикам не показываем — индексируется только сайт qevo.one -->
     <meta name="robots" content="noindex, nofollow" />
     <!-- viewport-fit=cover: рисуем под «чёлку» и полосу жестов и сами отступаем на
@@ -26,6 +59,76 @@
   </head>
   <body>
     <div id="root"></div>
+    <!--
+      #5247: форма регистрации видна сразу, до загрузки приложения (с рекламы уходили,
+      глядя на пустой экран 2–3 с). Это обычный HTML без скриптов сборки: показывается
+      только на /register и /signup без входа. Когда приложение загрузится, страница
+      регистрации заберёт введённое (lib/pre-register.ts) и уберёт этот слой.
+    -->
+    <style>
+      #pre-reg { position: fixed; inset: 0; z-index: 2; overflow: auto; display: flex; padding: 24px 12px; background: #f5f1ea; color: #211d18;
+        font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      #pre-reg[hidden] { display: none; }
+      #pre-reg form { margin: auto; width: 380px; max-width: 100%; box-sizing: border-box; padding: 24px 20px; background: #fcfaf6; border: 1px solid #e3dcd0;
+        border-radius: 12px; box-shadow: 0 8px 28px rgba(33, 29, 24, .08); border-top: 4px solid #0a6bb0; }
+      #pre-reg .pr-logo { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 6px; }
+      #pre-reg .pr-logo img { width: 64px; height: 64px; }
+      #pre-reg .pr-logo b { font-size: 26px; font-weight: 800; letter-spacing: .02em; color: #1e3a8a; line-height: 1; }
+      #pre-reg .pr-sub { margin: 0 0 14px; color: #544c41; }
+      #pre-reg label.pr-f { display: block; font-weight: 500; margin: 0 0 4px; }
+      #pre-reg input.pr-i { display: block; width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; margin: 0 0 12px; font: inherit; color: inherit;
+        background: #fff; border: 1px solid #cfc6b8; border-radius: 8px; }
+      #pre-reg .pr-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 2px 0 8px; }
+      #pre-reg .pr-check input { margin-top: 2px; width: 16px; height: 16px; flex: none; accent-color: #0b5e9e; }
+      #pre-reg a { color: #0b5e9e; }
+      #pre-reg .pr-note { font-size: 13px; color: #544c41; margin: 8px 0; }
+      #pre-reg button { width: 100%; height: 44px; border: 0; border-radius: 8px; font: 600 15px/1 inherit; font-family: inherit; color: #fff; cursor: pointer;
+        background: linear-gradient(135deg, #193b91 0%, #0a6bb0 100%); }
+      #pre-reg button:disabled { opacity: .55; cursor: default; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme="light"]) #pre-reg { background: #172033; color: #e6edf7; }
+        html:not([data-theme="light"]) #pre-reg form { background: #1e2840; border-color: #2e3a55; }
+        html:not([data-theme="light"]) #pre-reg .pr-sub, html:not([data-theme="light"]) #pre-reg .pr-note { color: #a9b5ca; }
+        html:not([data-theme="light"]) #pre-reg input.pr-i { background: #172033; border-color: #2e3a55; }
+        html:not([data-theme="light"]) #pre-reg .pr-logo b { color: #e6edf7; }
+        html:not([data-theme="light"]) #pre-reg a { color: #5fc8e6; }
+      }
+      html[data-theme="dark"] #pre-reg { background: #172033; color: #e6edf7; }
+      html[data-theme="dark"] #pre-reg form { background: #1e2840; border-color: #2e3a55; }
+      html[data-theme="dark"] #pre-reg .pr-sub, html[data-theme="dark"] #pre-reg .pr-note { color: #a9b5ca; }
+      html[data-theme="dark"] #pre-reg input.pr-i { background: #172033; border-color: #2e3a55; }
+      html[data-theme="dark"] #pre-reg .pr-logo b { color: #e6edf7; }
+      html[data-theme="dark"] #pre-reg a { color: #5fc8e6; }
+    </style>
+    <div id="pre-reg" hidden>
+      <form id="pre-reg-form">
+        <div class="pr-logo"><img src="/logo-mark.png?v=3" alt="" width="64" height="64" /><b>QEVO</b></div>
+        <p class="pr-sub">14 дней бесплатно, без карты. ИИ-агенты начнут работать сразу после входа</p>
+        <label class="pr-f" for="pre-email">Email</label>
+        <input class="pr-i" id="pre-email" type="email" autocomplete="email" required />
+        <label class="pr-f" for="pre-pass">Пароль</label>
+        <input class="pr-i" id="pre-pass" type="password" autocomplete="new-password" required minlength="8" />
+        <label class="pr-check"><input id="pre-terms" type="checkbox" required /><span>Принимаю условия <a href="https://qevo.one/legal/offer/" target="_blank" rel="noopener">Публичной оферты</a>, <a href="https://qevo.one/legal/terms/" target="_blank" rel="noopener">Пользовательского соглашения</a>, <a href="https://qevo.one/legal/license/" target="_blank" rel="noopener">Лицензионного соглашения</a> и <a href="/legal/privacy" target="_blank" rel="noopener">Политики конфиденциальности</a></span></label>
+        <label class="pr-check"><input id="pre-pd" type="checkbox" required /><span>Даю <a href="https://qevo.one/legal/consent/" target="_blank" rel="noopener">согласие на обработку моих персональных данных</a></span></label>
+        <p class="pr-note">14 дней бесплатно</p>
+        <button id="pre-go" type="submit">Начать бесплатно</button>
+      </form>
+    </div>
+    <script>
+      (function () {
+        try {
+          if (document.documentElement.getAttribute('data-pre-reg') !== '1') return;
+          var box = document.getElementById('pre-reg');
+          box.hidden = false;
+          document.getElementById('pre-reg-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            // нажали до загрузки приложения: страница регистрации отправит форму сама
+            box.setAttribute('data-submit', '1');
+            var b = document.getElementById('pre-go'); b.disabled = true; b.textContent = 'Создаём…';
+          });
+        } catch (e) { /* без хранилища — обычная загрузка */ }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

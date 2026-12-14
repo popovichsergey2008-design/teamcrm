@@ -14,9 +14,13 @@ const SITE = 'https://qevo.one/legal';
  * Политика конфиденциальности — своя страница `/legal/privacy`: щелчок открывает её окном
  * поверх формы, заполненное не теряется. Остальное — на сайте, в новой вкладке.
  */
-export function PolicyCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  const [terms, setTerms] = useState(checked);
-  const [pd, setPd] = useState(checked);
+export function PolicyCheck({ checked, onChange, initial }: {
+  checked: boolean; onChange: (v: boolean) => void;
+  /** #5247: галочки, отмеченные в лёгкой форме до загрузки приложения */
+  initial?: { terms: boolean; pd: boolean };
+}) {
+  const [terms, setTerms] = useState(checked || !!initial?.terms);
+  const [pd, setPd] = useState(checked || !!initial?.pd);
   const set = (t: boolean, p: boolean) => { setTerms(t); setPd(p); onChange(t && p); };
   const show = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;

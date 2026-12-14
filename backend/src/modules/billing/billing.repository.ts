@@ -358,8 +358,11 @@ export class BillingRepository {
   }
 
   teamBonusOf(tenantId: string) {
-    return this.db.one<{ team_bonus_at: Date | null; team_bonus_until: Date | null }>(
-      `SELECT team_bonus_at, team_bonus_until FROM tenants WHERE id = $1`, [tenantId],
+    // paid: срок оплачен — тогда «срок продлён», а не «бесплатно» (#5195, 14.12)
+    return this.db.one<{ team_bonus_at: Date | null; team_bonus_until: Date | null; paid: boolean }>(
+      `SELECT t.team_bonus_at, t.team_bonus_until,
+              EXISTS (SELECT 1 FROM tenant_subscriptions s WHERE s.tenant_id = t.id AND s.current_period_end IS NOT NULL) AS paid
+         FROM tenants t WHERE t.id = $1`, [tenantId],
     );
   }
 
@@ -381,7 +384,7 @@ export class BillingRepository {
    * месяц считается от сегодня. Отметка и продление — одной транзакцией.
    * Начислили — новый конец; уже было (или «вечное») — null.
    */
-  async grantTeamBonus(tenantId: string, months: number, trialDays: number): Promise<Date | null> {
+  async grantTeamBonus(tenantId: string, months: number, trialDays: number): Promise<{ until: Date; paid: boolean } | null> {
     return this.db.withTransaction(async (c) => {
       const mark = await c.query(
         `UPDATE tenants t SET team_bonus_at = now(), updated_at = now()
@@ -396,7 +399,8 @@ export class BillingRepository {
       );
       const s = sub.rows[0];
       let until: Date;
-      if (s?.current_period_end) {
+      const paid = !!s?.current_period_end;
+      if (paid) {
         until = (await c.query<{ v: Date }>(
           `UPDATE tenant_subscriptions SET current_period_end = GREATEST(current_period_end, now()) + ${step}, updated_at = now()
             WHERE tenant_id = $1 RETURNING current_period_end AS v`, [tenantId])).rows[0].v;
@@ -410,7 +414,7 @@ export class BillingRepository {
             WHERE id = $1 RETURNING trial_ends_at AS v`, [tenantId, trialDays])).rows[0].v;
       }
       await c.query(`UPDATE tenants SET team_bonus_until = $2 WHERE id = $1`, [tenantId, until]);
-      return until;
+      return { until, paid };
     });
   }
 

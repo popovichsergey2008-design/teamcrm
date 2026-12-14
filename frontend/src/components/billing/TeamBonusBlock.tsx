@@ -12,6 +12,8 @@ const TERMS = 'https://qevo.one/akcii/plus-mesyac-za-komandu/';
 /** #5195 (11.12): что засчитывается — прямо, без «начал работать». */
 const RULE = 'Засчитываются коллеги, которые приняли приглашение и сами написали сообщение, комментарий или создали задачу. Владелец и клиенты не в счёт, бонус один раз на пространство.';
 const peopleWord = (n: number) => { const a = n % 100; const b = n % 10; return a > 10 && a < 20 ? 'человек' : b >= 2 && b <= 4 ? 'человека' : 'человек'; };
+/** #5195 (14.12): «остался 1 человек», «осталось 2 человека», «осталось 5 человек» (21 — «остался»). */
+export const leftPhrase = (n: number) => `${n % 10 === 1 && n % 100 !== 11 ? 'остался' : 'осталось'} ${n} ${peopleWord(n)}`;
 
 /**
  * Акция «+1 месяц за команду» (Борис, чат 10.11; #5194): 6 коллег, не считая владельца, — и
@@ -60,7 +62,7 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
     if (bonus.grantedAt) {
       return (
         <div className="drawer-section team-bonus team-bonus-done">
-          <Icon name="check-circle" size={14} /> Бонус «+1 месяц за команду» получен {granted}{bonus.until ? `, QEVO бесплатно до ${dayMonth(bonus.until)}` : ''}. Акция действует один раз на пространство.
+          <Icon name="check-circle" size={14} /> Бонус «+1 месяц за команду» получен {granted}{bonus.until ? `, ${bonus.paid ? 'срок продлён' : 'QEVO бесплатно'} до ${dayMonth(bonus.until)}` : ''}. Акция действует один раз на пространство.
         </div>
       );
     }
@@ -71,7 +73,7 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
           <span style={{ width: `${Math.min(100, Math.round((invited / bonus.need) * 100))}%` }} />
         </div>
         <p style={{ margin: '6px 0 4px' }}>
-          <b>В команде {invited} из {bonus.need}.</b>{left ? ` До бонуса осталось ${left} ${peopleWord(left)}.` : ''}
+          <b>В команде {invited} из {bonus.need}.</b>{left ? ` До бонуса ${leftPhrase(left)}.` : ''}
         </p>
         {pendingLine && <p className="dim" style={{ margin: '0 0 4px', fontSize: 13 }}>{pendingLine}</p>}
         <p className="dim" style={{ margin: '0 0 8px', fontSize: 13 }}>{RULE}</p>
@@ -87,15 +89,16 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
 
   return (
     <div className="drawer-section">
-      <div className="drawer-section-title">Бонус за команду · +1 месяц</div>
+      <div className="drawer-section-title">Бонус «+1 месяц за команду»</div>
       {bonus.grantedAt ? (
         <p style={{ margin: 0 }}>
-          <Icon name="check-circle" size={14} /> Бонус за команду: начислен {granted}{bonus.until ? `. QEVO работает до ${dayMonth(bonus.until)}` : ''}.
+          <Icon name="check-circle" size={14} /> Бонус «+1 месяц за команду» начислен {granted}{bonus.until ? `: срок продлён до ${dayMonth(bonus.until)}` : ''}.
         </p>
       ) : (
         <>
           <p style={{ margin: '0 0 6px' }}>
-            Бонус за команду: до бонуса осталось {left} {peopleWord(left)} (в команде {invited} из {bonus.need}). Месяц добавится к пробному периоду или к оплаченному сроку сам.
+            Бонус «+1 месяц за команду»: в команде {invited} из {bonus.need}{left ? `, до бонуса ${leftPhrase(left)}` : ''}. Месяц добавится сам к пробному периоду или к оплаченному сроку.{' '}
+            <a href={TERMS} target="_blank" rel="noreferrer">Условия акции</a>
           </p>
           {pendingLine && <p className="dim" style={{ margin: '0 0 6px', fontSize: 13 }}>{pendingLine}</p>}
           <p className="dim" style={{ margin: '0 0 6px', fontSize: 13 }}>{RULE}</p>
