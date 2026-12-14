@@ -555,6 +555,35 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
       },
     },
     {
+      /*
+        #5242: «Сколько стоит QEVO на 10 человек?» шёл 32 с — справочник и поиск по базе вместе
+        переросли порог быстрой модели, и отвечала сильная. Цена — арифметика по действующему
+        тарифу: считаем сами, мгновенно и без ошибок в умножении.
+      */
+      name: 'price_quote', kind: 'read', direct: true,
+      description: 'Стоимость QEVO: цена за человека в месяц и за год, сумма на N человек. Для «сколько стоит QEVO», «цена на 10 человек», «стоимость для команды из 5».',
+      params: { people: 'сколько человек в команде (необязательно)' },
+      async run(ctx, p) {
+        const plan = await d.db.one<{ title: string; price_rub: string; price_year_rub: string | null }>(
+          `SELECT title, price_rub::text, price_year_rub::text FROM billing_plans WHERE is_active AND per_member ORDER BY sort_order, price_rub LIMIT 1`);
+        if (!plan) return { text: 'Цены сейчас не нашёл — откройте «Тариф и оплата».', sources: [] };
+        const month = Number(plan.price_rub); const year = plan.price_year_rub ? Number(plan.price_year_rub) : null;
+        const rub = (x: number) => `${Math.round(x).toLocaleString('ru-RU')} ₽`;
+        const n = Math.max(0, Math.min(10_000, Math.round(Number(p.people) || 0)));
+        const yearMonth = year ? year / 12 : null;
+        const lines = [`Тариф ${plan.title}: ${yearMonth ? `${rub(yearMonth)} за пользователя в месяц при оплате за год, ` : ''}${rub(month)} при помесячной оплате. Всё включено: задачи, мессенджер, созвоны, ИИ (1 000 000 токенов в месяц на пространство) и служба заботы.`];
+        if (n > 0) {
+          lines.push(`На ${n} ${plural(n, 'человека', 'человек', 'человек')}: ${rub(month * n)} в месяц при помесячной оплате${year ? ` или ${rub(year * n)} за год (выходит ${rub((year * n) / 12)} в месяц)` : ''}.`);
+        }
+        lines.push('Первые 14 дней бесплатно, карта не нужна, автосписаний нет. Сумма считается по числу пользователей в пространстве.');
+        return {
+          text: lines.join('\n'),
+          sources: [{ kind: 'project' as const, id: 'billing', title: 'Тариф и оплата', url: `${ctx.base}/settings/billing` }],
+          buttons: [{ kind: 'nav', label: 'Открыть «Тариф и оплата»', href: '/settings/billing' }],
+        };
+      },
+    },
+    {
       /* #5239, п. 4: «сколько ИИ израсходовано» — та же шкала, что «Настройки → Тариф и ИИ». */
       name: 'ai_usage', kind: 'read', direct: true,
       description: 'Расход ИИ пространства в этом месяце: сколько токенов использовано из лимита 1 000 000, когда лимит обновится, прогноз до конца месяца, свой ключ. Для «сколько ИИ израсходовано», «сколько токенов осталось», «расход ИИ».',

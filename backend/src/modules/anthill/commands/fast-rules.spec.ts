@@ -105,6 +105,29 @@ describe('#5239: четыре действия словами', () => {
     expect(tool('Сколько ИИ израсходовано')).toEqual({ tool: 'ai_usage', params: {} });
     expect(tool('сколько осталось токенов')).toEqual({ tool: 'ai_usage', params: {} });
     expect(tool('расход ИИ')).toEqual({ tool: 'ai_usage', params: {} });
-    expect(tool('Что будет, если закончатся токены ИИ?')).toBeNull();
+    expect(tool('Что будет, если закончатся токены ИИ?')?.tool).toBe('how_to'); // #5242: прямо в справочник
+  });
+});
+
+describe('#5242: цена — расчётом, без модели', () => {
+  it('сколько стоит на N человек', () => {
+    expect(tool('Сколько стоит QEVO на 10 человек?')).toEqual({ tool: 'price_quote', params: { people: 10 } });
+    expect(tool('сколько стоит на десять человек')).toEqual({ tool: 'price_quote', params: { people: 10 } });
+    expect(tool('Сколько стоит QEVO?')).toEqual({ tool: 'price_quote', params: {} });
+    expect(tool('какая цена для 5 пользователей')).toEqual({ tool: 'price_quote', params: { people: 5 } });
+    expect(tool('сколько стоит подписка в год')).toEqual({ tool: 'price_quote', params: {} });
+  });
+});
+
+describe('#5242: вопрос о продукте — сразу в справочник', () => {
+  it('продукт — how_to; свои данные — планировщику', () => {
+    expect(tool('Где хранятся данные QEVO?')?.tool).toBe('how_to');
+    expect(tool('Как поставить задачу?')?.tool).toBe('how_to');
+    expect(tool('Можно ли подключить почту Яндекс?')?.tool).toBe('how_to');
+    expect(tool('Что будет, если закончатся токены ИИ?')?.tool).toBe('how_to');
+    expect(tool('где задача про шапку сайта')).toBeNull();
+    expect(tool('как дела у Глеба')).toBeNull();
+    expect(tool('что у меня сегодня')?.tool).not.toBe('how_to');
+    expect(tool('где мои просрочки')).toBeNull();
   });
 });
