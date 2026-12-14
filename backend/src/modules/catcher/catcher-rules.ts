@@ -158,6 +158,8 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
   for (const sentRaw of sentences(raw).slice(0, 8)) {
     // договорённость — короткая фраза: длинный абзац — отчёт или рассуждение (тестовый набор 14.12)
     if (sentRaw.length > 220) continue;
+    // цитата — чужие слова, а не поручение: «в ответе стоит "напиши сам"» (тестовый набор 14.12)
+    if (/[«"„][^»"“]{3,}[»"“]/.test(sentRaw) && !/^[«"„]/.test(sentRaw.trim())) continue;
     const plain = clean(sentRaw).replace(/https?:\/\/\S+/g, ' ').replace(/[^а-яa-z0-9@?:\- ]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!plain || JOKE.test(plain) || plain.split(' ').length < 2) continue;
     if (PERSONAL.test(` ${plain} `)) continue;

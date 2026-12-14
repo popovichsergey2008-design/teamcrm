@@ -139,6 +139,12 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
     const toMon = ((8 - p.weekday) % 7) || 7;
     return withTime(shift(p.y, p.m, p.d, toMon + 4), 'на следующей неделе', true);
   }
+  // «через час», «через полчаса» — от сейчас
+  // до перевода числительных: «час» там превращается в «1»
+  if ((m = /через\s+(час|полчаса|полтора часа)(?:[\s.,!?]|$)/.exec(raw.toLowerCase()))) {
+    const min = m[1] === 'полчаса' ? 30 : m[1] === 'полтора часа' ? 90 : 60;
+    return { at: new Date(now.getTime() + min * 60_000), phrase: m[0].trim(), uncertain: false };
+  }
   if ((m = /через\s+(\d{1,2}|пару|неделю|месяц|день)\s*(дн\S*|недел\S*|час\S*)?/.exec(t))) {
     const nRaw = m[1];
     if (/час/.test(m[2] ?? '')) {
