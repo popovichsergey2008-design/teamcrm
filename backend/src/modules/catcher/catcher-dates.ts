@@ -93,13 +93,18 @@ export function addWorkdays(y: number, m: number, d: number, n: number, cal: Wor
 /** Срок из фразы. Нет срока — null («срок?» в плашке). */
 export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar = {}): Due | null {
   const t = numeralsToDigits(` ${raw.toLowerCase().replace(/ё/g, 'е').replace(/[«»"!?.,;:()]/g, ' ').replace(/\s+/g, ' ')} `);
+  // #5244: «в 10 по мск», «утром по Москве» — по Москве, а не по поясу автора
+  if (/ по (мск|москве|московскому)( |$)| мск( |$)/.test(t)) tz = 'Europe/Moscow';
   const p = zonedParts(now.getTime(), tz);
   const [endH, endM] = hm(cal.workEnd, [18, 0]);
   const at = (day: { y: number; m: number; d: number }, h = endH, mi = endM) => new Date(zonedToUtc(day.y, day.m, day.d, h, mi, tz));
   const today = { y: p.y, m: p.m, d: p.d };
   const nowMin = p.hh * 60 + p.mm;
   // время, названное явно: «к 15:00», «до 12», «в 16 30»
-  const clock = /(?:^|\s)(?:к|до|в|на)\s+(\d{1,2})(?::|\s)(\d{2})(?:\s|$)/.exec(t) ?? /(?:^|\s)(?:к|до)\s+(\d{1,2})\s+(?:час\S*|утра|дня|вечера)(?:\s|$)/.exec(t);
+  // #5244: «в 10 утра», «завтра в 10» в конце фразы и «в 10 по мск» — тоже время
+  const clock = /(?:^|\s)(?:к|до|в|на)\s+(\d{1,2})(?::|\s)(\d{2})(?:\s|$)/.exec(t)
+    ?? /(?:^|\s)(?:к|до|в)\s+(\d{1,2})\s+(?:час\S*|утра|дня|вечера)(?:\s|$)/.exec(t)
+    ?? /(?:^|\s)(?:к|до|в)\s+(\d{1,2})(?:\s+по\s+(?:мск|москве|московскому))?\s*$/.exec(t);
   const named = (): [number, number] | null => {
     if (!clock) return null;
     let h = +clock[1]; const mi = clock[2] ? +clock[2] : 0;
@@ -187,7 +192,7 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
   if (/(?:^|\s)утром(?:\s|$)/.test(t)) return withTime(nowMin < 10 * 60 ? today : shift(p.y, p.m, p.d, 1), 'утром', false, [10, 0]);
   // только время: «к 15:00» — сегодня (прошло — завтра)
   const c = named();
-  if (c && /(?::|\s)\d{2}(?:\s|$)|час/.test(clock![0])) {
+  if (c && /(?::|\s)\d{2}(?:\s|$)|час|утра|дня|вечера|\d\s*$|мск|москв/.test(clock![0])) {
     const day = c[0] * 60 + c[1] > nowMin ? today : shift(p.y, p.m, p.d, 1);
     return { at: at(day, c[0], c[1]), phrase: clock![0].trim(), uncertain: false };
   }

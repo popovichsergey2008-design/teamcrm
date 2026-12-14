@@ -54,11 +54,17 @@ export function SelectionBar() {
   const timer = useRef(0);
 
   useEffect(() => {
-    const check = () => {
+    /*
+      #5251: правая кнопка открывает меню сообщения — панель над выделением наезжала на него
+      и закрывала текст. Пока открыто меню (правой кнопкой или «⋯»), панели нет.
+    */
+    const menuOpen = () => !!document.querySelector('[role="menu"]');
+    const check = (e?: Event) => {
+      if (e instanceof MouseEvent && e.button !== 0) return;
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setP(pick()), 120);
+      timer.current = window.setTimeout(() => setP(menuOpen() ? null : pick()), 120);
     };
-    const hide = () => setP(null);
+    const hide = () => { window.clearTimeout(timer.current); setP(null); };
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
         const cur = pick();
@@ -72,8 +78,10 @@ export function SelectionBar() {
     document.addEventListener('mouseup', check);
     document.addEventListener('keyup', check);
     document.addEventListener('scroll', hide, true);
+    document.addEventListener('contextmenu', hide, true);
     window.addEventListener('keydown', key);
     return () => {
+      document.removeEventListener('contextmenu', hide, true);
       window.clearTimeout(timer.current);
       document.removeEventListener('mouseup', check);
       document.removeEventListener('keyup', check);

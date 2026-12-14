@@ -127,3 +127,15 @@ describe('#5228: тестовый набор 14.12, второй проход', 
     expect(due('скину через полчаса')).toBe('2026-12-09 12:30');
   });
 });
+
+describe('#5244: время по поясу автора', () => {
+  const omsk = 'Asia/Omsk'; // МСК+3
+  const inOmsk = (d: Date | undefined) => d && new Intl.DateTimeFormat('sv-SE', { timeZone: omsk, dateStyle: 'short', timeStyle: 'short' }).format(d);
+  it('«завтра утром» у человека на МСК+3 — 10:00 по его часам', () => {
+    expect(inOmsk(parseDue('Завтра утром подготовлю КП', wed, omsk)?.at)).toBe('2026-12-10 10:00');
+  });
+  it('«по мск» — по Москве, в каком бы поясе ни был автор', () => {
+    expect(local(parseDue('завтра в 10 по мск', wed, omsk)?.at)).toBe('2026-12-10 10:00');
+    expect(local(parseDue('завтра утром по Москве', wed, omsk)?.at)).toBe('2026-12-10 10:00');
+  });
+});

@@ -15,6 +15,9 @@ const TICK_MS = 5 * 60_000;
 /** Совсем запасной пояс: не задан ни у исполнителя, ни у компании. */
 const FALLBACK_TZ = 'Europe/Moscow';
 
+/** Просрочка старше суток — уже не новость: строку в обсуждение не пишем. */
+const STALE_OVERDUE_MS = 24 * 3600_000;
+
 /**
  * Предупреждение о сроке прямо в обсуждении задачи (просьба заказчика, как в Битриксе).
  *
@@ -96,6 +99,12 @@ export class DeadlineNoticesScheduler implements OnModuleInit, OnModuleDestroy {
     */
     const first = await this.repo.remember(row.tenant_id, row.task_id, kind, row.deadline_at);
     if (!first) return false;
+    /*
+      #1376 (14.12): с 12.10 по 14.12 планировщик молчал (срок приходил без имени столбца).
+      Просрочку больше суток задним числом не объявляем: отметили — и тихо дальше, иначе
+      в обсуждения разом упали бы десятки «просрочена» о давно известном.
+    */
+    if (kind === 'overdue' && now.getTime() - deadline.getTime() > STALE_OVERDUE_MS) return false;
 
     /*
       Пояс: сначала исполнителя, потом компании. У задачи без исполнителя своего пояса

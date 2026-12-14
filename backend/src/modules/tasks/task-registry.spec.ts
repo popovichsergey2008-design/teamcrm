@@ -76,6 +76,8 @@ describe('buildRegistry: фильтры', () => {
     const q = buildRegistry('1', '7', { ...base, projectId: '12', assigneeId: '9', priority: 'high' });
     expect(q.where).toContain('t.project_id = $4');
     expect(q.where).toContain('t.assignee_id = $5');
+    // #5253: соисполнитель тоже находится
+    expect(q.where).toContain("tpa.user_id = $5 AND tpa.role = 'co_assignee'");
     expect(q.where).toContain('t.priority = $6');
     expect(q.params).toEqual(['1', '7', DAY_END, '12', '9', 'high']);
   });

@@ -260,7 +260,15 @@ export function buildRegistry(tenantId: string, userId: string, f: RegistryFilte
   else if (projectIds.length > 1) where.push(`t.project_id = ANY(${add(projectIds)}::bigint[])`);
 
   if (f.assigneeId === 'none') where.push('t.assignee_id IS NULL');
-  else if (f.assigneeId) where.push(`t.assignee_id = ${add(f.assigneeId)}`);
+  /*
+    #5253: сотрудник в фильтре — и исполнитель, и соисполнитель, как в «Работают вместе» на
+    доске проекта. Раньше задача, где человек соисполнитель, в общем списке не находилась.
+  */
+  else if (f.assigneeId) {
+    const who = add(f.assigneeId);
+    where.push(`(t.assignee_id = ${who} OR EXISTS (SELECT 1 FROM task_participants tpa
+                  WHERE tpa.tenant_id = t.tenant_id AND tpa.task_id = t.id AND tpa.user_id = ${who} AND tpa.role = 'co_assignee'))`);
+  }
 
   if (f.priority && PRIORITIES.includes(f.priority)) where.push(`t.priority = ${add(f.priority)}`);
 

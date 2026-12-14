@@ -24,10 +24,12 @@ export const CATCHER_FEATURE = 'catcher';
 
 const REFINE_SYSTEM = [
   'Ты проверяешь договорённость из рабочего чата и называешь задачу.',
-  'Вход: фраза и до трёх сообщений перед ней. Ответ строго JSON: {"ok":true|false,"title":"..."}.',
+  'Вход: фраза, всё сообщение, где она стоит (message), и до трёх сообщений перед ним (before). Ответ строго JSON: {"ok":true|false,"title":"..."}.',
   'ok=false — если это шутка, вопрос без поручения, прошлое или неуверенное «может быть».',
   'title — глагол и объект, до 60 знаков, без вежливости, имён и срока; объект бери из переписки, если во фразе он неполный',
   '(«Вась, скинь макет к пятнице» после разговора про лендинг акции → «Скинуть макет лендинга акции»). Ничего не выдумывай.',
+  // #5248 (14.12): «Срочно сегодня сделай это» в конце голосового — «это» из того же сообщения, а не из старой переписки
+  '«это», «то», «его» сначала ищи в самом сообщении (message): чаще всего оно описано там же, до фразы. Переписку (before) бери, только если в сообщении объекта нет.',
 ].join('\n');
 
 interface FactRow {
@@ -101,6 +103,19 @@ export class CatcherService implements OnModuleInit {
     return list.includes('*') || list.includes(String(tenantId));
   }
 
+  /**
+   * #5244: пояс устройства автора (X-Client-Tz последнего сообщения). В профиле часто стоит
+   * «Москва» по умолчанию, а человек живёт в другом поясе: «утром» считали по Москве, а плашка
+   * показывала время по часам компьютера (10:00 МСК → 13:00 у человека на МСК+3). Голосовые и
+   * правки приходят без пояса — для них берём запомненный.
+   */
+  private readonly deviceTz = new Map<string, string>();
+  private tzOf(tenantId: string, userId: string, device: string | null | undefined, profile: string | null | undefined): string {
+    const key = `${tenantId}:${userId}`;
+    if (device) { this.deviceTz.set(key, device); if (this.deviceTz.size > 5000) this.deviceTz.delete(this.deviceTz.keys().next().value as string); }
+    return device || this.deviceTz.get(key) || profile || 'Europe/Moscow';
+  }
+
   private async onText(m: ChatText): Promise<void> {
     if (!this.pilot(m.tenantId)) return;
     const chat = await this.chats.get(m.tenantId, m.chatId);
@@ -110,11 +125,11 @@ export class CatcherService implements OnModuleInit {
     if (!author) return;
     // клиент пишет в клиентском чате: его обещание — напоминание команде, плашек он не видит (А4)
     if (author.role === 'client') {
-      if (this.isClientChat(chat)) await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, author.tz ?? 'Europe/Moscow', true);
+      if (this.isClientChat(chat)) await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, this.tzOf(m.tenantId, m.authorId, m.authorTz, author.tz), true);
       return;
     }
     if (isAck(m.text)) { await this.noticeAck(m); return; }
-    await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, author.tz ?? m.authorTz ?? 'Europe/Moscow');
+    await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, this.tzOf(m.tenantId, m.authorId, m.authorTz, author.tz));
   }
 
   private async onChanged(m: ChatMessageChanged): Promise<void> {
@@ -127,8 +142,8 @@ export class CatcherService implements OnModuleInit {
     if (m.text === null) return;
     const chat = await this.chats.get(m.tenantId, m.chatId);
     if (!this.eligible(chat, await spaceOf(this.db, m.tenantId))) return;
-    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [m.tenantId, m.authorId]))?.tz ?? 'Europe/Moscow';
-    await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, tz);
+    const profile = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [m.tenantId, m.authorId]))?.tz;
+    await this.detect(m.tenantId, chat, m.messageId, m.authorId, m.text, this.tzOf(m.tenantId, m.authorId, null, profile));
   }
 
   /** Участники чата: для чата проекта — вся команда (как и рассылка событий). */
@@ -210,7 +225,7 @@ export class CatcherService implements OnModuleInit {
     for (const a of found) {
       try {
         const raw = await Promise.race([
-          this.ai.generate(tenantId, REFINE_SYSTEM, JSON.stringify({ phrase: a.quote, before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 120, timeoutMs: MODEL_BUDGET_MS }),
+          this.ai.generate(tenantId, REFINE_SYSTEM, JSON.stringify({ phrase: a.quote, message: text.slice(0, 1200), before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 120, timeoutMs: MODEL_BUDGET_MS }),
           new Promise<string>((_, rej) => setTimeout(() => rej(new Error('timeout')), MODEL_BUDGET_MS)),
         ]);
         const j = JSON.parse(String(raw).replace(/^[^{]*/, '').replace(/[^}]*$/, '')) as { ok?: boolean; title?: string };
@@ -219,7 +234,6 @@ export class CatcherService implements OnModuleInit {
         out.push(t.length >= 3 && t.length <= 70 ? { ...a, title: t.slice(0, 60) } : a);
       } catch { out.push(a); }
     }
-    void text;
     return out;
   }
 
@@ -483,7 +497,7 @@ export class CatcherService implements OnModuleInit {
       const views = await this.views(tenantId, visible, viewer);
       const drafts = draftIds.length ? await this.db.many<{ id: string; title: string; quote: string | null; deadline_at: Date | null; source_sec: number | null;
         meeting_id: string; meeting_title: string | null; happened_at: Date | null; assignee_name: string | null; assignee_hint: string | null; project_id: string | null; created_at: Date }>(
-        `SELECT d.id::text, d.title, d.quote, d.deadline_at, d.source_sec, d.meeting_id::text, coalesce(m.title, m.title_ai) AS meeting_title,
+        `SELECT d.id::text, d.title, d.quote, d.deadline_at, d.source_sec, d.meeting_id::text, m.title AS meeting_title,
                 m.happened_at, u.full_name AS assignee_name, d.assignee_hint, d.project_id::text, d.created_at
            FROM meeting_task_drafts d JOIN meetings m ON m.id=d.meeting_id LEFT JOIN users u ON u.id=d.assignee_id
           WHERE d.tenant_id=$1 AND d.id = ANY($2::bigint[])`, [tenantId, draftIds]) : [];

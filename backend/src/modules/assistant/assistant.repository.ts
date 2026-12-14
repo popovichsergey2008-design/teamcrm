@@ -186,7 +186,8 @@ export class AssistantRepository {
        ON CONFLICT (tenant_id, dedup_key) DO NOTHING
        RETURNING id`,
       [
-        input.tenantId, input.userId, input.kind, input.taskId, input.text, input.status,
+        // столбец — 300 знаков: длинная сводка (много задач) роняла весь проход по организации
+        input.tenantId, input.userId, input.kind, input.taskId, input.text.length > 300 ? `${input.text.slice(0, 299)}…` : input.text, input.status,
         input.dedupKey, sentAt, input.items ? JSON.stringify(input.items) : null,
       ],
     );

@@ -255,7 +255,7 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
     try {
       const rows = await this.db.many<{ tenant_id: string; task_id: string; title: string; project_id: string; deadline_at: Date; user_id: string; tz: string | null; meeting_id: string; source_sec: number | null; meeting_title: string | null }>(
         `SELECT t.tenant_id::text, t.id::text AS task_id, t.title, t.project_id::text, t.deadline_at, t.assignee_id::text AS user_id, u.timezone AS tz,
-                d.meeting_id::text, d.source_sec, coalesce(m.title, m.title_ai) AS meeting_title
+                d.meeting_id::text, d.source_sec, m.title AS meeting_title
            FROM meeting_task_drafts d
            JOIN tasks t ON t.id = d.task_id AND t.deleted_at IS NULL AND t.closed_at IS NULL AND t.deadline_at IS NOT NULL AND t.assignee_id IS NOT NULL
            JOIN users u ON u.id = t.assignee_id AND u.is_active

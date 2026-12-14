@@ -47,7 +47,7 @@ export class DeadlineNoticesRepository {
   due(now: Date, soonMs: number, limit = 200): Promise<DeadlineCandidate[]> {
     return this.db.many<DeadlineCandidate>(
       `SELECT t.tenant_id::text, t.id::text AS task_id, t.project_id::text, t.title,
-              ${PDL}, (t.closed_at IS NOT NULL) AS closed,
+              ${PDL} AS deadline_at, (t.closed_at IS NOT NULL) AS closed,
               t.assignee_id::text, u.full_name AS assignee_name, u.timezone,
               org.timezone AS org_timezone,
               COALESCE((

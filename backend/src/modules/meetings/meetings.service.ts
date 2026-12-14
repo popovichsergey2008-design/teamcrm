@@ -182,8 +182,9 @@ export class MeetingsService implements OnModuleInit {
     const { meeting, summary } = await this.details(tenantId, id, viewer);
     const data = await this.repo.protocolData(tenantId, id);
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
-    const m = meeting as unknown as { title?: string | null; title_ai?: string | null; happened_at?: Date | null; created_at: Date; duration_sec?: number | null };
-    const title = m.title || m.title_ai || 'Совещание';
+    // title_ai — флаг «название придумал ИИ», а не текст
+    const m = meeting as unknown as { title?: string | null; happened_at?: Date | null; created_at: Date; duration_sec?: number | null };
+    const title = m.title || 'Совещание';
     const at = new Date(m.happened_at ?? m.created_at);
     const when = at.toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const dur = m.duration_sec ? `, ${Math.max(1, Math.round(Number(m.duration_sec) / 60))} мин` : '';

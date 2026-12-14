@@ -181,7 +181,8 @@ const SECTIONS: { key: 'inbox' | 'threads' | 'saved'; title: string; hint: strin
 const REACTIONS = QUICK_REACTIONS;
 
 /** «@AI», «@ии», «@ai-помощник» — человек пишет как придётся. */
-const MENTIONS_AI = /@(qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])/gi;
+// #4676 (14.12): «name@qevo.one» в адресе — не обращение к боту: «@» только в начале слова и не перед «.домен»
+const MENTIONS_AI = /(?<![\wа-яё.@-])@(qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])(?!\.[a-zа-я])/gi;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' });
@@ -847,6 +848,18 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
    * Узел может быть ещё не отрисован (окно только что пришло с сервера) — ждём его
    * несколько кадров, а не гадаем с таймером.
    */
+  /*
+    #1427 (14.12): длинное сообщение по центру уходило началом за верх ленты — «открывается
+    обрезанным». Не помещается в ленту — ставим его началом к верху с отступом, иначе — в центр.
+  */
+  const placeInView = (el: Element) => {
+    const feed = feedRef.current;
+    if (!feed) { el.scrollIntoView({ block: 'center' }); return; }
+    const f = feed.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.height > f.height * 0.8) feed.scrollTop += r.top - f.top - 12;
+    else feed.scrollTop += (r.top + r.height / 2) - (f.top + f.height / 2);
+  };
   const scrollToMessage = (id: string, tries = 90): void => {
     // #4747: край ленты глушим СРАЗУ, а не когда узел нашёлся. Пока свежее окно
     // отрисовывается, лента стоит в самом верху — подгрузка старых успевала сработать,
@@ -858,7 +871,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       else jumping.current = false;
       return;
     }
-    el.scrollIntoView({ block: 'center' });
+    placeInView(el);
     holdInView(el);
     setHighlight(id);
     window.setTimeout(() => { jumping.current = false; }, 300);
@@ -873,14 +886,14 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const holdInView = (el: Element) => {
     const feed = feedRef.current;
     if (!feed) return;
-    const recenter = () => { if (el.isConnected) el.scrollIntoView({ block: 'center' }); };
+    const recenter = () => { if (el.isConnected) placeInView(el); };
     const stop = () => {
       feed.removeEventListener('load', recenter, true);
       for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) feed.removeEventListener(ev, stop);
     };
     feed.addEventListener('load', recenter, true); // load у картинок не всплывает — ловим на погружении
     for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) feed.addEventListener(ev, stop, { passive: true });
-    window.setTimeout(stop, 2500);
+    window.setTimeout(stop, 4000);
   };
 
   /*
@@ -1678,19 +1691,21 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       // и его увидят все, кто в разговоре.
       if (!files.length && MENTIONS_AI.test(text)) {
         setAiBusy(true);
-        try { await api.askChatAi(activeId, text.replace(MENTIONS_AI, ' ').trim() || text); }
+        // вопрос боту — до 2000 знаков: длиннее — обрезаем, а не отказываем
+        try { await api.askChatAi(activeId, (text.replace(MENTIONS_AI, ' ').trim() || text).slice(0, 2000)); }
         finally { setAiBusy(false); }
         return;
       }
       // Имя могли стереть после вставки — звать человека после этого не за что.
       const calls = stillMentioned(mentioned, text, mentionUsers);
       const reply = replyTo ? { toId: replyTo.id, excerpt: replyTo.excerpt } : undefined;
-      // #4786: длинная подпись к файлу — первая часть с файлом, остальное следом
-      const [caption, ...rest] = files.length ? splitMessage(text) : [text];
+      // #4786: длинная подпись к файлу — первая часть с файлом, остальное следом;
+      // #4676 (14.12): длинный текст без файла тоже делится на несколько сообщений, как раньше
+      const [caption, ...rest] = splitMessage(text);
       let message = files.length
         ? await api.sendChatFile(activeId, files, caption, undefined, reply)
-        : await api.sendChatMessage(activeId, text, undefined, calls, reply);
-      if (rest.length) message = await api.sendChatMessage(activeId, rest.join('\n\n'));
+        : await api.sendChatMessage(activeId, caption, undefined, calls, reply);
+      for (const piece of rest) message = await api.sendChatMessage(activeId, piece);
       setMentioned([]);
       setReplyTo(null);
       // Своё сообщение всегда доматываем: человек нажал «отправить» и ждёт его увидеть.
