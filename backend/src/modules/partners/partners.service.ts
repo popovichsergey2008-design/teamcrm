@@ -170,14 +170,36 @@ export class PartnersService {
     ]);
   }
 
-  /** Офлайн-конверсии Метрики (п. 22.4): ClientId, Target, DateTime — за последние `days` суток. */
-  async offlineCsv(days = 1): Promise<string> {
-    const rows = await this.db.many<{ cid: string; ts: string }>(
-      `SELECT metrika_client_id AS cid, extract(epoch FROM signup_at)::bigint::text AS ts
-         FROM signup_attribution
-        WHERE metrika_client_id IS NOT NULL AND signup_at > now() - make_interval(days => $1::int)
-        ORDER BY signup_at`, [Math.min(90, Math.max(1, Math.round(days)))]);
-    // формат загрузки офлайн-конверсий Метрики: запятая, без BOM
-    return ['ClientId,Target,DateTime', ...rows.map((r) => `${r.cid},registration_complete,${r.ts}`)].join('\n') + '\n';
+  /**
+   * Офлайн-конверсии Метрики (#5080 п. 1c-4): регистрации и созданные пространства с yclid — Директ
+   * видит их, даже если в приложении не нажали «Принять». Метрика берёт визиты не старше 21 дня.
+   * `onlyUnsent` — для автозагрузки: только то, что ещё не уходило.
+   */
+  async offlineRows(days = 21, onlyUnsent = false) {
+    return this.db.many<{ id: string; yclid: string; target: string; ts: string }>(
+      `SELECT a.tenant_id::text || ':r' AS id, a.signup_yclid AS yclid, 'registration_complete' AS target, extract(epoch FROM a.signup_at)::bigint::text AS ts
+         FROM signup_attribution a JOIN tenants t ON t.id = a.tenant_id
+        WHERE a.signup_yclid IS NOT NULL AND a.signup_at > now() - make_interval(days => $1::int) AND NOT t.is_test
+          AND (NOT $2::boolean OR a.conv_registration_sent_at IS NULL)
+       UNION ALL
+       SELECT a.tenant_id::text || ':t', a.signup_yclid, 'team_created', extract(epoch FROM a.team_created_at)::bigint::text
+         FROM signup_attribution a JOIN tenants t ON t.id = a.tenant_id
+        WHERE a.signup_yclid IS NOT NULL AND a.team_created_at > now() - make_interval(days => $1::int) AND NOT t.is_test
+          AND (NOT $2::boolean OR a.conv_team_sent_at IS NULL)
+       ORDER BY 4`, [Math.min(21, Math.max(1, Math.round(days))), onlyUnsent]);
+  }
+
+  async offlineCsv(days = 21): Promise<string> {
+    const rows = await this.offlineRows(days);
+    // формат загрузки офлайн-конверсий Метрики по yclid: запятая, без BOM
+    return ['Yclid,Target,DateTime', ...rows.map((r) => `${r.yclid},${r.target},${r.ts}`)].join('\n') + '\n';
+  }
+
+  /** Отметить отправленное, чтобы автозагрузка не слала одно и то же. */
+  async markOfflineSent(ids: string[]): Promise<void> {
+    const reg = ids.filter((x) => x.endsWith(':r')).map((x) => x.split(':')[0]);
+    const team = ids.filter((x) => x.endsWith(':t')).map((x) => x.split(':')[0]);
+    if (reg.length) await this.db.query(`UPDATE signup_attribution SET conv_registration_sent_at = now() WHERE tenant_id = ANY($1::bigint[])`, [reg]);
+    if (team.length) await this.db.query(`UPDATE signup_attribution SET conv_team_sent_at = now() WHERE tenant_id = ANY($1::bigint[])`, [team]);
   }
 }

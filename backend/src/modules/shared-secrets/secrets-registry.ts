@@ -21,6 +21,8 @@ export const MANAGED: SecretDef[] = [
   { name: 'OPENROUTER_API_KEY', service: 'OpenRouter', purpose: 'Общий ИИ (резервный провайдер)', check: 'openrouter' },
   { name: 'DEMO_OPENAI_API_KEY', service: 'OpenAI (демо)', purpose: 'Демо ИИ в онбординге и Telegram-боте', check: 'openai' },
   { name: 'TAVILY_API_KEY', service: 'Tavily', purpose: 'Поиск в интернете для ИИ', check: 'none' },
+  // #5080 п. 1c-4: загрузка офлайн-конверсий (регистрации и пространства с yclid) в Метрику 113818325
+  { name: 'METRIKA_OAUTH_TOKEN', service: 'Яндекс Метрика', purpose: 'Офлайн-конверсии по yclid: Директ видит регистрации', check: 'none' },
 ];
 
 /**

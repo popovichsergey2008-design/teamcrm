@@ -6,7 +6,7 @@ import { SocialButtons } from '../components/SocialButtons';
 import { lazyComponent } from '../lib/lazy';
 import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupInviteCode, signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
-import { clientId, goal, markFreshEmail, vkRegistration } from '../lib/metrika';
+import { goal, markFreshEmail, vkRegistration } from '../lib/metrika';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
 import { EN_LEGAL, isRuBuild } from '../lib/region';
 
@@ -68,7 +68,7 @@ export function LoginPage() {
         // #4779: имя и название пространства — после входа, здесь только почта и согласия
         : await register({
           email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupInviteCode(),
-          partnerCode: pickPartner(promo), metrikaClientId: await clientId(),
+          partnerCode: pickPartner(promo),
         });
       if (mode === 'register') { goal('registration_complete'); vkRegistration(); markFreshEmail(email); }
       if (need) { setVerifyFor(need); setVerifyNote(''); setMode('login'); }

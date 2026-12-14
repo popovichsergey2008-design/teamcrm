@@ -115,9 +115,9 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('sources', { from, to })}>По источникам (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partner-payments', { from, to })}>Оплаты клиентов партнёров (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partners')}>Итоги по партнёрам (CSV)</button>
-        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('offline-conversions', { days: '1' })}>Офлайн-конверсии Метрики за сутки (CSV)</button>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('offline-conversions', { days: '21' })}>Офлайн-конверсии Метрики за 21 день (CSV)</button>
       </div>
-      <p className="dim">Регистрации: ID, дата, UTM, домен источника, код партнёра, создано ли пространство, сколько приглашений, есть ли первая задача. Офлайн-конверсии — ClientId, Target, DateTime для загрузки в Метрику.</p>
+      <p className="dim">Регистрации: ID, дата, UTM, домен источника, код партнёра, создано ли пространство, сколько приглашений, есть ли первая задача. Офлайн-конверсии — Yclid, Target (registration_complete, team_created), DateTime: уходят в Метрику 113818325 сами раз в час, когда в «Ключах» задан токен Метрики; файл — для ручной проверки.</p>
     </section>
   );
 }

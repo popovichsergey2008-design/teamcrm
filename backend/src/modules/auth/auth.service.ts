@@ -143,11 +143,10 @@ export class AuthService {
       else if (dto.partnerCode?.trim() && dto.partnerCode.trim().toUpperCase() !== String(dto.referralCode ?? '').trim().toUpperCase()) {
         this.partners?.warnUnknown(dto.partnerCode, `регистрация ${dto.email.replace(/^[^@]+/, '***')}`);
       }
-      const cid = /^\d{5,30}$/.test(String(dto.metrikaClientId ?? '')) ? String(dto.metrikaClientId) : null;
-      if (partner || cid) {
+      // #5080 п. 1c-1: ClientID Метрики (cookie-идентификатор) не храним — офлайн-конверсии идут по yclid
+      if (partner) {
         await client.query(
-          `UPDATE signup_attribution SET partner_code = COALESCE(partner_code, $3), metrika_client_id = COALESCE(metrika_client_id, $4)
-            WHERE account_id = $1 AND tenant_id = $2`, [account.id, tenant.id, partner, cid]);
+          `UPDATE signup_attribution SET partner_code = COALESCE(partner_code, $3) WHERE account_id = $1 AND tenant_id = $2`, [account.id, tenant.id, partner]);
       }
       // согласие — в той же транзакции: аккаунта без записи о нём быть не должно
       await this.consents.record(
@@ -380,6 +379,8 @@ export class AuthService {
     if (clean.length < 2) throw AppException.validation('Название слишком короткое');
     const row = await this.tenants.rename(tenantId, clean.slice(0, 160));
     if (!row) throw AppException.notFound('Пространство не найдено');
+    // #5080 п. 1c-4: окно «Давайте познакомимся» сохранено — время цели team_created для офлайн-конверсий
+    await this.db.query(`UPDATE signup_attribution SET team_created_at = now() WHERE tenant_id = $1 AND team_created_at IS NULL`, [tenantId]).catch(() => undefined);
     return { tenantId: String(row.id), name: row.name };
   }
 

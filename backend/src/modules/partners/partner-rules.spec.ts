@@ -29,3 +29,15 @@ describe('#5039: партнёрский код и скидка 5 %', () => {
     expect(applyDiscount(333)).toEqual({ before: '333.00', discount: '16.65', total: '316.35' });
   });
 });
+
+import { parseSitemap } from './indexnow.service';
+describe('#5082 п. 5: IndexNow — разбор sitemap Yoast', () => {
+  it('индекс и вложенная карта', () => {
+    const idx = '<sitemapindex><sitemap><loc>https://qevo.one/page-sitemap.xml</loc><lastmod>2026-12-02T07:59:09+00:00</lastmod></sitemap><sitemap><loc>https://qevo.one/qevo-blog-sitemap.xml</loc></sitemap></sitemapindex>';
+    expect(parseSitemap(idx)).toEqual([
+      { loc: 'https://qevo.one/page-sitemap.xml', lastmod: '2026-12-02T07:59:09+00:00' },
+      { loc: 'https://qevo.one/qevo-blog-sitemap.xml', lastmod: null },
+    ]);
+    expect(parseSitemap('<urlset><url><loc>https://qevo.one/pricing/</loc><lastmod>2026-12-01</lastmod></url></urlset>')).toEqual([{ loc: 'https://qevo.one/pricing/', lastmod: '2026-12-01' }]);
+  });
+});
