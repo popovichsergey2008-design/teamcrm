@@ -6,9 +6,9 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
  * Промпты здесь глобальные (для всех компаний); проверка — в песочнице (пространство
  * платформы); включить для всех и откатить — только человек, с кодом из приложения.
  */
-type Pane = 'overview' | 'kb' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
+type Pane = 'overview' | 'kb' | 'catcher' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
 const PANES: [Pane, string][] = [
-  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
+  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['catcher', 'Ловец: качество'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
@@ -31,6 +31,7 @@ export default function AgentTab() {
       </nav>
       {pane === 'overview' && <OverviewPane />}
       {pane === 'kb' && <KbPane />}
+      {pane === 'catcher' && <CatcherPane />}
       {pane === 'prompts' && <PromptsPane onTry={(key, body) => { setSandboxSeed({ key, body }); setPane('sandbox'); }} />}
       {pane === 'sandbox' && <SandboxPane seed={sandboxSeed} />}
       {pane === 'log' && <LogPane />}
@@ -548,6 +549,57 @@ function KeysPane() {
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+// ── #5228, Б8: качество Ловца договорённостей — отчёт для разработки ──
+interface CatcherReport {
+  days: number;
+  chat: { shown: number; yes: number; no: number; open: number; model_no: number; sticker: number; yesShare: number | null; noShare: number | null };
+  meetings: { yes: number; no: number; open: number; yesShare: number | null };
+  reasons: { reason: string | null; n: number }[];
+  errors: { quote: string; title: string; reason: string | null; mode: string; hadDue: boolean; hadAssignee: boolean }[];
+}
+const REASON: Record<string, string> = { not_agreement: 'Это не договорённость', wrong_person: 'Не тот человек', wrong_due: 'Не тот срок', has_task: 'Уже есть задача', skip: 'Пропустить' };
+function CatcherPane() {
+  const [days, setDays] = useState(7);
+  const [r, setR] = useState<CatcherReport | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { setR(null); pc<CatcherReport>('GET', `/pc/agent/catcher?days=${days}`).then(setR).catch((e) => setErr(errText(e, 'Не загрузилось'))); }, [days]);
+  return (
+    <>
+      <p className="dim">Плашки «Ловца договорённостей» по всем компаниям: сколько приняли и отклонили, почему, и 20 случайных ошибок для разбора. Обезличено: без компаний, имён, почты, телефонов и ссылок. Цель пилота — «Создать задачу» или «Взять себе» на 50 % плашек и больше.</p>
+      <div className="pc-row pc-gap">
+        {[7, 14, 30].map((d) => <button key={d} type="button" className="pc-tab" aria-pressed={days === d} onClick={() => setDays(d)}>{d} дней</button>)}
+      </div>
+      {err && <p className="pc-err">{err}</p>}
+      {r && (
+        <>
+          <div className="pc-table-wrap pc-gap">
+            <table className="pc-table">
+              <thead><tr><th>Функция</th><th>Показано</th><th>«Да»</th><th>«Не то»</th><th>Ждут</th><th>Доля «Да»</th></tr></thead>
+              <tbody>
+                <tr><td>Плашки в чатах</td><td>{fmtNum(r.chat.shown)}</td><td>{fmtNum(r.chat.yes)}{r.chat.sticker ? ` (стикеров ${r.chat.sticker})` : ''}</td><td>{fmtNum(r.chat.no)}</td><td>{fmtNum(r.chat.open)}</td><td>{r.chat.yesShare == null ? '—' : `${r.chat.yesShare} %`}</td></tr>
+                <tr><td>Договорённости из созвонов</td><td>{fmtNum(r.meetings.yes + r.meetings.no + r.meetings.open)}</td><td>{fmtNum(r.meetings.yes)}</td><td>{fmtNum(r.meetings.no)}</td><td>{fmtNum(r.meetings.open)}</td><td>{r.meetings.yesShare == null ? '—' : `${r.meetings.yesShare} %`}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="dim pc-meta">Модель отсеяла как шутку или не договорённость: {fmtNum(r.chat.model_no)}.</p>
+          <b>«Не то» по причинам</b>
+          <ul>{r.reasons.map((x) => <li key={x.reason ?? '-'}>{x.reason ? REASON[x.reason] ?? x.reason : 'без причины'} — {x.n}</li>)}{!r.reasons.length && <li className="dim">отказов нет</li>}</ul>
+          <b>20 случайных ошибок</b>
+          <div className="pc-table-wrap pc-gap">
+            <table className="pc-table">
+              <thead><tr><th>Фраза</th><th>Предложили</th><th>Причина</th></tr></thead>
+              <tbody>
+                {r.errors.map((e, i) => <tr key={i}><td>«{e.quote}»</td><td>{e.title}{e.mode === 'self' ? ' · себе' : e.mode === 'remind' ? ' · напоминание' : ''}{!e.hadAssignee ? ' · кому?' : ''}{!e.hadDue ? ' · срок?' : ''}</td><td>{e.reason ? REASON[e.reason] ?? e.reason : '—'}</td></tr>)}
+                {!r.errors.length && <tr><td colSpan={3} className="dim">Ошибок за период нет.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </>
   );
 }

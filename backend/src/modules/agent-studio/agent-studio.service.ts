@@ -1,3 +1,4 @@
+import { DbService } from '../../database/db.service';
 import { PlatformKbService } from '../knowledge/platform-kb.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { existsSync, readdirSync, readFileSync } from 'fs';
@@ -37,6 +38,7 @@ export class AgentStudioService {
     private readonly pcRepo: PcRepository,
     private readonly loopsSvc: AgentLoopsService,
     private readonly kb: PlatformKbService,
+    private readonly db: DbService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -305,6 +307,52 @@ export class AgentStudioService {
   private async sandbox() {
     const tenantId = await this.repo.platformTenantId();
     return tenantId ? { tenantId } : null;
+  }
+
+  // ── #5228, Б8: отчёт качества Ловца для разработки — по всем компаниям, без людей и названий ──
+  async catcherReport(days = 7) {
+    const d = Math.max(1, Math.min(90, Math.round(days)));
+    const chat = await this.db.one<{ shown: number; yes: number; no: number; open: number; model_no: number; sticker: number }>(
+      `SELECT count(*)::int AS shown,
+              count(*) FILTER (WHERE status='accepted')::int AS yes,
+              count(*) FILTER (WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model')::int AS no,
+              count(*) FILTER (WHERE status='open')::int AS open,
+              count(*) FILTER (WHERE dismiss_reason='model')::int AS model_no,
+              count(*) FILTER (WHERE sticker_id IS NOT NULL)::int AS sticker
+         FROM ai_facts WHERE created_at > now() - make_interval(days => $1)`, [d]);
+    const reasons = await this.db.many<{ reason: string | null; n: number }>(
+      `SELECT dismiss_reason AS reason, count(*)::int AS n FROM ai_facts
+        WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model' AND created_at > now() - make_interval(days => $1)
+        GROUP BY 1 ORDER BY 2 DESC`, [d]);
+    const meet = await this.db.one<{ yes: number; no: number; open: number }>(
+      `SELECT count(*) FILTER (WHERE task_id IS NOT NULL)::int AS yes, count(*) FILTER (WHERE status='rejected')::int AS no, count(*) FILTER (WHERE status='pending')::int AS open
+         FROM meeting_task_drafts WHERE created_at > now() - make_interval(days => $1)`, [d]);
+    // 20 случайных ошибок — фраза и что предложили; имена, почта, телефоны, ссылки и числа скрыты
+    const errs = await this.db.many<{ tenant_id: string; quote: string; title: string; reason: string | null; mode: string; due: boolean; who: boolean }>(
+      `SELECT tenant_id::text, quote, title, dismiss_reason AS reason, mode, due_at IS NOT NULL AS due, assignee_id IS NOT NULL AS who FROM ai_facts
+        WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model' AND created_at > now() - make_interval(days => $1)
+        ORDER BY random() LIMIT 20`, [d]);
+    const names = new Map<string, string[]>();
+    for (const t of [...new Set(errs.map((e) => e.tenant_id))]) {
+      const rows = await this.db.many<{ full_name: string }>(`SELECT full_name FROM users WHERE tenant_id=$1`, [t]);
+      names.set(t, [...new Set(rows.flatMap((r) => r.full_name.split(/\s+/)).filter((w) => w.length >= 3))]);
+    }
+    const anon = (text: string, tenant: string) => {
+      let s2 = text.replace(/\S+@\S+/g, '[почта]').replace(/https?:\/\/\S+/g, '[ссылка]').replace(/\+?\d[\d\s()-]{6,}\d/g, '[телефон]').replace(/@\S+/g, '[имя]');
+      for (const n of names.get(tenant) ?? []) {
+        const stem = n.length > 4 ? n.slice(0, -1) : n;
+        s2 = s2.replace(new RegExp(`(^|[^а-яёa-z])${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[а-яёa-z]*`, 'gi'), '$1[имя]');
+      }
+      return s2;
+    };
+    const share = (y: number, n: number) => (y + n ? Math.round((y / (y + n)) * 100) : null);
+    return {
+      days: d,
+      chat: { ...chat, yesShare: share(chat?.yes ?? 0, chat?.no ?? 0), noShare: share(chat?.no ?? 0, chat?.yes ?? 0) },
+      meetings: { ...meet, yesShare: share(meet?.yes ?? 0, meet?.no ?? 0) },
+      reasons,
+      errors: errs.map((e) => ({ quote: anon(e.quote, e.tenant_id), title: anon(e.title, e.tenant_id), reason: e.reason, mode: e.mode, hadDue: e.due, hadAssignee: e.who })),
+    };
   }
 
   // ── #5239 п. 5: «База знаний для всех» — файлы о QEVO, которые бот читает во всех пространствах ──

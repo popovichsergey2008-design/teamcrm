@@ -5,7 +5,7 @@ import { AppException } from '../../common/http/app-exception';
 import { trackBackground } from '../../common/background-work';
 import { NlService } from '../nl/nl.service';
 import { ChatsAiService } from './chats-ai.service';
-import { emitChatText, emitClipHeard, emitChatMessageChanged } from './chat-hooks';
+import { emitChatText, emitClipHeard, emitChatMessageChanged, emitVoiceTranscript } from './chat-hooks';
 import { ChatTaskDraftService } from './chat-task-draft.service';
 import { CustomResponsesService } from './custom-responses.service';
 import { DiagService } from '../diagnostics/diag.service';
@@ -1196,6 +1196,9 @@ export class ChatsService {
       chatId, messageId, transcript: text || null, status: text ? 'ready' : 'failed', body,
       ...(text ? {} : { error: error ?? 'Не удалось расшифровать — попробуйте позже' }),
     });
+    if (!hook && text && timing.onDemand && timing.voiceAuthorId) {
+      emitVoiceTranscript({ tenantId, chatId: String(chatId), messageId: String(messageId), authorId: String(timing.voiceAuthorId), text });
+    }
     if (hook && text) emitChatText({ tenantId, chatId: String(chatId), chatKind: hook.chatKind, chatTitle: hook.chatTitle, messageId: String(messageId), authorId: hook.authorId, text });
   }
 
@@ -1232,7 +1235,8 @@ export class ChatsService {
     const to = await this.recipients(chat, tenantId);
     this.realtime.emitToUsers(tenantId, to, 'chat.message.transcript', { chatId, messageId, transcript: null, status: 'running' });
     void trackBackground(this.clipText(tenantId, chatId, messageId, { buffer: Buffer.concat(chunks), originalname: file.file_name }, keep, to,
-      { bytes: file.size_bytes, mime: file.content_type, kind: 'voice', onDemand: true }));
+      // #5228, этап 3: расшифрованное по кнопке «Текст» читает и Ловец договорённостей — от имени автора голосового
+      { bytes: file.size_bytes, mime: file.content_type, kind: 'voice', onDemand: true, voiceAuthorId: msg.author_id ? String(msg.author_id) : null }));
     return { status: 'running', transcript: null };
   }
 

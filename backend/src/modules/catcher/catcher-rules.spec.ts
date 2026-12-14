@@ -103,3 +103,19 @@ describe('#5228 Б1, Б3: договорённость, исполнитель, 
     expect(isAck('сделаю отчёт и пришлю вечером всем в чат')).toBe(false);
   });
 });
+
+describe('#5228: доработки по тестовому набору 14.12', () => {
+  const dm = { ...ctx, members: members.slice(0, 2), dm: true };
+  it('поручение вопросом во втором лице', () => {
+    const a = detectAgreements('Вась, сделаешь сегодня отчёт?', ctx);
+    expect(a[0]).toMatchObject({ assigneeId: '2', title: 'Сделать отчёт' });
+  });
+  it('«можешь сегодня выложить» — слово между модальным и глаголом', () => {
+    expect(detectAgreements('можешь сегодня выложить статьи', dm)[0]?.assigneeId).toBe('2');
+  });
+  it('своё — не поручение; ссылка на задачу — уже задача; длинный отчёт — нет', () => {
+    expect(detectAgreements('надо отъехать в больничку', dm)).toEqual([]);
+    expect(detectAgreements('Привет можешь тут правки сделать [#4644 Нужно выложить статьи · QEVO](https://app.qevo.one/projects/130/task/4644)', dm)).toEqual([]);
+    expect(detectAgreements(`отчет за 25 ноября ${'проверка и правка текстов, замена анкоров и т.п. '.repeat(9)} нужно писать новости 5 шт к пятнице`, ctx).length).toBe(0);
+  });
+});

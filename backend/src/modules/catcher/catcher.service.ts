@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
 import { AiService } from '../ai/ai.service';
-import { ChatMessageChanged, ChatText, onChatMessageChanged, onChatText } from '../chats/chat-hooks';
+import { ChatMessageChanged, ChatText, onChatMessageChanged, onChatText, onVoiceTranscript } from '../chats/chat-hooks';
 import { ChatsRepository, ChatRow } from '../chats/chats.repository';
 import { NlService } from '../nl/nl.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -70,6 +70,11 @@ export class CatcherService implements OnModuleInit {
     if (process.env.CATCHER_ENABLED === '0') return;
     onChatText((m) => this.onText(m));
     onChatMessageChanged((m) => this.onChanged(m));
+    // этап 3: голосовые — по расшифровке, и расшифрованные позже по кнопке «Текст»
+    onVoiceTranscript(async (v) => {
+      const chat = await this.chats.get(v.tenantId, v.chatId);
+      await this.onText({ tenantId: v.tenantId, chatId: v.chatId, chatKind: chat?.kind ?? '', chatTitle: chat?.title ?? null, messageId: v.messageId, authorId: v.authorId, text: v.text });
+    });
   }
 
   // ───────────── разбор нового сообщения ─────────────

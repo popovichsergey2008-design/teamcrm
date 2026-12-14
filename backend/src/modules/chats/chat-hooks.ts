@@ -69,3 +69,15 @@ export function onChatMessageChanged(fn: ChangedListener): void { changedListene
 export function emitChatMessageChanged(m: ChatMessageChanged): void {
   for (const fn of changedListeners) void fn(m).catch(() => undefined);
 }
+
+/**
+ * #5228, этап 3: голосовое расшифровали по кнопке «Текст» (не при отправке). Слушает только
+ * Ловец договорённостей: остальным хукам старое сообщение не повод (созвон по вчерашней фразе).
+ */
+export interface VoiceTranscript { tenantId: string; chatId: string; messageId: string; authorId: string; text: string }
+type VoiceListener = (m: VoiceTranscript) => Promise<void>;
+const voiceListeners: VoiceListener[] = [];
+export function onVoiceTranscript(fn: VoiceListener): void { voiceListeners.push(fn); }
+export function emitVoiceTranscript(m: VoiceTranscript): void {
+  for (const fn of voiceListeners) void fn(m).catch(() => undefined);
+}
