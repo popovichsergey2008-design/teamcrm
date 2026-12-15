@@ -14,7 +14,7 @@ import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks'
  * участникам (видимость «members»): владельцу доски и ответственному.
  *
  * Настройки — переменными окружения: LEADS_TENANT_ID (2), LEADS_OWNER_ID (115, Boris Chest),
- * LEADS_ASSIGNEE_ID (118, Константин). В зарубежной версии (APP_LOCALE=en) выключено.
+ * LEADS_ASSIGNEE_ID (118, Константин), LEADS_MEMBERS (2, Сергей Попович — #5277). В зарубежной версии (APP_LOCALE=en) выключено.
  */
 const PROJECT = 'Продажи QEVO';
 const TRIAL_LABEL = 'пробный закончился';
@@ -32,6 +32,7 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
   private get tenantId() { return process.env.LEADS_TENANT_ID || '2'; }
   private get ownerId() { return process.env.LEADS_OWNER_ID || '115'; }
   private get assigneeId() { return process.env.LEADS_ASSIGNEE_ID || '118'; }
+  private get extraMembers() { return (process.env.LEADS_MEMBERS ?? '2').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)); }
 
   onModuleInit(): void {
     if (!this.enabled) return;
@@ -59,7 +60,7 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
     if (!p) {
       p = await this.db.one<{ id: string }>(
         `INSERT INTO projects (tenant_id, name, description, owner_user_id, visibility)
-         VALUES ($1, $2, 'Лиды и клиенты QEVO: регистрации в приложении и заявки с сайта и бота (#5268). Доступ — только у владельца и ответственного за лидов.', $3, 'members')
+         VALUES ($1, $2, 'Лиды и клиенты QEVO: регистрации в приложении и заявки с сайта и бота (#5268). Доступ — Boris Chest, Константин (ведёт лидов) и Сергей Попович (#5277).', $3, 'members')
          RETURNING id::text`, [t, PROJECT, this.ownerId]);
       for (const [i, name] of LEAD_COLUMNS.entries()) {
         await this.db.query(
@@ -69,7 +70,8 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
       this.log.log(`доска «${PROJECT}» создана: проект ${p!.id}`);
     }
     await this.db.query(`UPDATE projects SET visibility = 'members' WHERE id = $1 AND visibility <> 'members'`, [p!.id]);
-    for (const u of [this.ownerId, this.assigneeId]) {
+    // #5277: видят трое — владелец доски, ответственный за лидов и Сергей (LEADS_MEMBERS); карточки — на ответственного
+    for (const u of [this.ownerId, this.assigneeId, ...this.extraMembers]) {
       await this.db.query(`INSERT INTO project_members (tenant_id, project_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [t, p!.id, u]);
     }
     const rows = await this.db.many<{ id: string; name: string }>(`SELECT id::text, name FROM board_columns WHERE project_id = $1`, [p!.id]);
