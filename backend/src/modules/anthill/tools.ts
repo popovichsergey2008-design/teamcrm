@@ -547,7 +547,13 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
             return { text: `Интернет сейчас недоступен: ${(e as Error).message}. Отвечай по данным QEVO.`, sources: [] };
           }
         }
-        const { hits, error } = await webSearch(key, query);
+        let { hits, error } = await webSearch(key, query);
+        // #5270: свой ключ пространства отклонён (старый, отозванный) — ищем общим ключом QEVO по нашему лимиту
+        const shared = sharedSecret('TAVILY_API_KEY');
+        if (error === 'ключ поиска не принят' && own && shared && shared !== own) {
+          try { reservation = await plan.reserveWeb(ctx.tenantId, ctx.user.userId, 1); } catch { reservation = null; }
+          if (reservation) ({ hits, error } = await webSearch(shared, query));
+        }
         // #5171 п. 4: сбой поиска (ключ, сервис, сеть) — не «ничего не нашлось», а честно и без списания
         if (error) {
           if (reservation) await plan.releaseWeb(ctx.tenantId, reservation).catch(() => undefined);

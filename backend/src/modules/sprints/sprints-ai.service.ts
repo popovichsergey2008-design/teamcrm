@@ -15,6 +15,17 @@ const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
  * каждого; п. 6 — черновик ретро по чатам и созвонам недели. Ничего не применяет сам:
  * «Добавить все» и «Завершить» нажимает человек.
  */
+/**
+ * #5267 п. 3: ни одной закрытой задачи — «КР достигнут» в ретро противоречит итогам
+ * («целей достигнуто 0 из 1», «завершённых задач нет»). Модель иногда всё равно так пишет.
+ */
+export function unclaim(text: string): string {
+  // \b в JS не видит кириллицу — границы слов задаём сами; «не достигнут» не трогаем
+  return text
+    .replace(/(КР\s*\d*[^.:;]*?)\s+достигнут[аоы]?(?=[\s:.,;]|$)/gi, (m, pre: string) => (/(^|\s)не$/i.test(pre) ? m : `${pre} отмечен как выполненный, но задачами не подтверждён`))
+    .replace(/(^|[^а-яё])(не\s+)?(цель(?: спринта)?) достигнута/gi, (m, b: string, neg: string | undefined, goal: string) => (neg ? m : `${b}${goal} не достигнута`));
+}
+
 @Injectable()
 export class SprintsAiService {
   private readonly log = new Logger('SprintsAi');
@@ -157,17 +168,22 @@ export class SprintsAiService {
     const facts = {
       sprint: d.sprint.name, goal: d.sprint.goal, total: d.tasks.length, withoutAssignee: d.tasks.filter((t) => !t.assigneeId && !system(t)).length, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
       notDone: d.tasks.filter((t) => !t.done).map((t) => `${t.title} (${t.assigneeName ?? 'без исполнителя'}, ${t.columnName ?? ''})`).slice(0, 20),
-      keyResults: d.keyResults.map((k) => `${k.done ? '✓' : '✗'} ${k.title}`),
+      keyResults: d.keyResults.map((k) => `${k.done ? '✓ отмечен' : '✗'} ${k.title}`),
+      // #5267 п. 3: итоговые цифры — ретро не должно им противоречить
+      doneCount: d.tasks.filter((t) => t.done).length, goalReached: d.keyResults.length ? d.keyResults.every((k) => k.done) : d.tasks.length > 0 && d.tasks.every((t) => t.done),
       chat: msgs.map((m) => `${m.at} ${m.name ?? ''}: ${m.body}`), decisions: sources.map((s) => `${s.at} ${s.src}: ${s.text}`),
       blockers: standups.map((s) => `${s.name}: ${s.blockers}`),
     };
     try {
       const raw = await this.ai.generate(v.tenantId,
-        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов. Про исполнителей советуй только если withoutAssignee > 0 (служебные задачи ретро без исполнителя — норма).
+        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов. Не противоречь цифрам: если goalReached=false — не пиши, что цель достигнута; если doneCount=0 — ключевой результат с ✓ называй «отмечен как выполненный, но задачами не подтверждён», а не «достигнут». Про исполнителей советуй только если withoutAssignee > 0 (служебные задачи ретро без исполнителя — норма).
 Ответь JSON: {"helped":"что помогло — 1-2 факта","hindered":"что мешало — 1-2 факта","change":"что меняем — одно конкретное действие на следующий спринт"}`,
         JSON.stringify(facts).slice(0, 14000), 'sprint_retro');
       const r = json(raw) as { helped?: string; hindered?: string; change?: string } | null;
-      if (r?.helped || r?.hindered || r?.change) return { helped: String(r.helped ?? ''), hindered: String(r.hindered ?? ''), change: String(r.change ?? ''), ai: true };
+      if (r?.helped || r?.hindered || r?.change) {
+        const out = { helped: String(r.helped ?? ''), hindered: String(r.hindered ?? ''), change: String(r.change ?? ''), ai: true };
+        return facts.doneCount === 0 ? { ...out, helped: unclaim(out.helped), hindered: unclaim(out.hindered) } : out;
+      }
     } catch (e) { this.log.warn(`ретро, модель: ${(e as Error).message}`); }
     // без модели — по фактам
     const done = d.tasks.filter((t) => t.done).length;

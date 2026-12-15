@@ -347,6 +347,7 @@ export function TaskChat({
     const index = Math.max(0, items.findIndex((x) => x.fileId === String(fileId)));
     setPreview(items.length ? { items, index } : { items: [{ fileId, name: 'файл' }], index: 0 });
   };
+  const [adviceFolded, setAdviceFolded] = useState(false);
   const [advice, setAdvice] = useState<{
     answer: string; checklist: string[]; suggestion: { field: string; value: string; label: string } | null;
   } | null>(null);
@@ -627,6 +628,7 @@ export function TaskChat({
     try {
       const res = await api.askTaskAssistant(taskId, question.trim());
       setAdvice(res);
+      setAdviceFolded(false);
       setBody('');
       reload(); // ответ лёг в ленту обсуждения — он часть истории задачи
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Помощник не ответил'); }
@@ -1648,12 +1650,24 @@ export function TaskChat({
 
       {/* Предложения помощника: применяет их человек, и это принципиально —
           сам ИИ задачу не меняет. */}
+      {/* #5276: блок сворачивается и закрывается — раньше он занимал весь чат, закрыть было нечем */}
       {advice && (advice.checklist.length > 0 || advice.suggestion) && (
-        <div className="ai-advice">
-          {advice.checklist.length > 0 && (
+        <div className="ai-advice" style={{ maxHeight: adviceFolded ? undefined : '40vh', overflowY: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div className="ai-advice-head" style={{ flex: 1, margin: 0 }}>
+              {advice.checklist.length > 0 ? `Предложенные шаги · ${advice.checklist.length}` : 'Совет помощника'}
+            </div>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setAdviceFolded((v) => !v)}
+              title={adviceFolded ? 'Развернуть' : 'Свернуть'} aria-label={adviceFolded ? 'Развернуть предложенные шаги' : 'Свернуть предложенные шаги'}>
+              <Icon name={adviceFolded ? 'chevron-down' : 'chevron-up'} size={14} />
+            </button>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setAdvice(null)} title="Закрыть" aria-label="Закрыть предложенные шаги">
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          {!adviceFolded && advice.checklist.length > 0 && (
             <>
-              <div className="ai-advice-head">Предложенные шаги</div>
-              <ul className="ai-advice-list">
+              <ul className="ai-advice-list" style={{ marginTop: 4 }}>
                 {advice.checklist.map((step, i) => <li key={i}>{step}</li>)}
               </ul>
               <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={acceptChecklist} disabled={busy}>
@@ -1661,7 +1675,7 @@ export function TaskChat({
               </button>
             </>
           )}
-          {advice.suggestion && (
+          {!adviceFolded && advice.suggestion && (
             <div className="ai-advice-suggest">
               <Icon name="alert" size={13} /> {advice.suggestion.label || 'Помощник предлагает изменить задачу'} —
               примените это сами во вкладке «Обзор»: менять задачу за вас он не станет.

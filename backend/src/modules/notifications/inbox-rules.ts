@@ -23,6 +23,8 @@ const KIND_BY_KEY: Record<string, InboxKind> = {
   'task.deadline': 'assigned',
   'task.returned': 'assigned',
   'task.shift_decided': 'assigned',
+  // #5267: «Спринт начался» с целью и вашими задачами — назначенная работа, во «Важном», а не в конце «Всех»
+  'sprint': 'assigned',
   'assistant.proposal': 'ai',
   'task.auto_confirm': 'ai',
   'task.followup': 'ai',
