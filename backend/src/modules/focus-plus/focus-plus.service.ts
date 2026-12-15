@@ -57,7 +57,8 @@ export class FocusPlusService {
   }
 
   /** Экран целиком из одного набора данных на одно время (п. 2): план, ёмкость, бриф, счётчики. */
-  async day(v: Viewer) {
+  /** clientTz — пояс устройства: время в сводке то же, что в блоках на экране (#5265). */
+  async day(v: Viewer, clientTz?: string | null) {
     const { prefs, tz, now, today } = await this.ctx(v);
     const t = await this.focus.today(v) as unknown as {
       enabled: boolean; top: TopItem[]; waitingDecision: number; waitingReview?: number; backlogCount: number;
@@ -95,7 +96,7 @@ export class FocusPlusService {
     const yesterday = await this.yesterday(v, today);
     const mission = top.find((i) => i.status !== 'done' && i.kind === 'task') ?? top.find((i) => i.status !== 'done');
     const reviewsSlot = plan.timeline.find((s) => s.kind === 'reviews');
-    const tf = (ms: number) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+    const tf = (ms: number) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: clientTz || tz });
     // #4891, п. 10: «Завтра начните с…», записанное вечером, — первой строкой брифа
     const startWith = (await this.db.one<{ text: string }>(
       `SELECT text FROM focus_start_with WHERE user_id = $1 AND focus_date = $2::date`, [v.userId, today]))?.text ?? null;

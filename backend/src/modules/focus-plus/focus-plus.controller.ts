@@ -82,7 +82,7 @@ export class FocusPlusController {
   private v(u: AuthUser) { return { tenantId: u.tenantId, userId: u.userId, role: u.role }; }
 
   @Get('day')
-  day(@CurrentUser() u: AuthUser) { return this.svc.day(this.v(u)); }
+  day(@CurrentUser() u: AuthUser) { return this.svc.day(this.v(u), u.clientTz); }
 
   @Post('accept')
   accept(@CurrentUser() u: AuthUser) { return this.svc.accept(this.v(u)); }
