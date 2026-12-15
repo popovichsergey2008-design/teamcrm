@@ -9,7 +9,7 @@ import { BOT_PROMPT_KEYS } from '../anthill/bot-prompts';
 import { PcAuth } from '../pconsole/pc.guard';
 import { PcRepository } from '../pconsole/pc.repository';
 import { PromptsService } from '../prompts/prompts.service';
-import qaBase from '../support/qa-base.data.json';
+import { QA_BASE as qaBase } from '../support/qa-base';
 import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
 import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
 import { AgentStudioRepository } from './agent-studio.repository';

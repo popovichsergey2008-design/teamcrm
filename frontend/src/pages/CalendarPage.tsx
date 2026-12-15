@@ -686,10 +686,22 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
       )}
       {prefs && prefs.onboarded && !prefs.connected.any && (
         <div className="cal-connect-line dim">
-          <Icon name="plug" size={13} /> Подключить{' '}
-          <button className="cal-link" onClick={() => connect.start('google')}>Google</button> или{' '}
-          <button className="cal-link" onClick={() => connect.start('yandex')}>Яндекс</button> календарь
-          {' · '}<button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
+          {/* #5259 п. 3: за рубежом — Google и Outlook, Яндекс в конце */}
+          {isRuBuild() ? (
+            <>
+              <Icon name="plug" size={13} /> Подключить{' '}
+              <button className="cal-link" onClick={() => connect.start('google')}>Google</button> или{' '}
+              <button className="cal-link" onClick={() => connect.start('yandex')}>Яндекс</button> календарь
+              {' · '}<button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
+            </>
+          ) : (
+            <>
+              <Icon name="plug" size={13} /> Connect{' '}
+              <button className="cal-link" onClick={() => connect.start('google')}>Google Calendar</button> or{' '}
+              <button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
+              {' · '}<button className="cal-link" onClick={() => connect.start('yandex')}>Yandex</button>
+            </>
+          )}
         </div>
       )}
       {connect.dialogs}

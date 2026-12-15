@@ -19,7 +19,7 @@ import {
 } from './support-actions';
 import { humanStatus, wantsHuman } from './support-text';
 import { matchQa, QaEntry } from './qa-match';
-import qaBase from './qa-base.data.json';
+import { QA_BASE as qaBase } from './qa-base';
 import { MAYBE_SUFFIX, META_RULES, NO_ANSWER_PHRASE, parseAnswer } from './support-ai';
 import { Candidate, pickAgent } from './support-routing';
 import { Actor, canTransition, Status, whyNot } from './support-status';

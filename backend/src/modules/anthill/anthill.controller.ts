@@ -11,7 +11,7 @@ import { AnthillService, PageContext } from './anthill.service';
 import { CustomResponsesService } from '../chats/custom-responses.service';
 import { AgentLimits, AnthillAdminService } from './anthill-admin.service';
 import { BotStartService } from './bot-start.service';
-import qaBase from '../support/qa-base.data.json';
+import { QA_BASE as qaBase } from '../support/qa-base';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
 import { AnthillRepository } from './anthill.repository';
 import { BriefService } from './brief.service';
