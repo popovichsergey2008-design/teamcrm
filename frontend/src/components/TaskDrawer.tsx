@@ -868,6 +868,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   const doneTarget = isDone ? null : targets.find((c) => DONE_RE.test(c.name.trim())) ?? null;
   /** Где задача стоит сейчас — подпись в шапке чата: «о чём разговор и на каком этапе». */
   const columnName = columns.find((c) => String(c.id) === String(task.column_id))?.name ?? null;
+  // #5284: сдана на согласование — шапка и чат показывают это, а не колонку «В работе»
+  const statusName = task.approval_state === 'pending' ? 'Ждёт решения постановщика' : columnName;
 
   /*
     Файл, перетащенный НА КАРТОЧКУ (жалоба: «в задаче не удаётся приложить файл
@@ -1012,7 +1014,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
             #{task.id}
           </button>
           {projectName && <><span className="ts-crumb">{projectName}</span><span className="tv2-dot ts-crumb" aria-hidden>·</span></>}
-          {columnName && <span className="ts-stage">{columnName}</span>}
+          {statusName && <span className="ts-stage">{statusName}</span>}
           {isDone && <Badge tone="ok"><Icon name="check" size={11} /> завершена</Badge>}
           {task.agent_assigned && <Badge tone="info" title="Исполнитель — ИИ-агент"><Icon name="robot" size={11} /> ИИ-агент</Badge>}
           {task.is_blocked && <Badge tone="warn" title={task.blocker?.need ?? 'Отмечено «Есть препятствие»'}><Icon name="ban" size={11} /> Остановлено</Badge>}
@@ -1074,7 +1076,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
             onRefresh={onRefresh}
             wide
             title={task.title}
-            status={columnName}
+            status={statusName}
             projectId={task.project_id}
             onCollapse={() => setChatOpen(false)}
           />
@@ -1499,7 +1501,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
             participants={participants}
             onRefresh={onRefresh}
             title={task.title}
-            status={columnName}
+            status={statusName}
             projectId={task.project_id}
             onExpand={() => setChatOpen(true)}
           />

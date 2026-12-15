@@ -112,8 +112,9 @@ export class PartnersService {
   async partnersCsv(): Promise<string> {
     const list = await this.list();
     return toCsv([
-      ['Код партнёра', 'Партнёр', 'Регистраций', 'Оплатили хотя бы раз', 'Первая оплата приведённой компании'],
-      ...list.map((p) => [p.code, p.name, p.signups, p.paidCompanies, p.firstPaidAt?.slice(0, 10) ?? '']),
+      // #5039 (15.12): колонку даты первой оплаты (от неё раньше считали ступень 25 %) убрали — ступени нет
+      ['Код партнёра', 'Партнёр', 'Регистраций', 'Сколько компаний оплатили хотя бы раз'],
+      ...list.map((p) => [p.code, p.name, p.signups, p.paidCompanies]),
     ]);
   }
 
@@ -189,10 +190,18 @@ export class PartnersService {
        ORDER BY 4`, [Math.min(21, Math.max(1, Math.round(days))), onlyUnsent]);
   }
 
-  async offlineCsv(days = 21): Promise<string> {
-    const rows = await this.offlineRows(days);
-    // формат загрузки офлайн-конверсий Метрики по yclid: запятая, без BOM
-    return ['Yclid,Target,DateTime', ...rows.map((r) => `${r.yclid},${r.target},${r.ts}`)].join('\n') + '\n';
+  /**
+   * #5039 п. 1b: «Офлайн-конверсии Метрики за сутки (CSV)» — ровно ClientId, Target, DateTime.
+   * Target = registration_complete, DateTime — Unix-время регистрации; без ClientID в файл не попадает.
+   */
+  async offlineCsv(days = 1): Promise<string> {
+    const rows = await this.db.many<{ cid: string; ts: string }>(
+      `SELECT a.signup_ym_client_id AS cid, extract(epoch FROM a.signup_at)::bigint::text AS ts
+         FROM signup_attribution a JOIN tenants t ON t.id = a.tenant_id
+        WHERE a.signup_ym_client_id IS NOT NULL AND NOT t.is_test
+          AND a.signup_at > now() - make_interval(days => $1::int)
+        ORDER BY a.signup_at`, [Math.min(21, Math.max(1, Math.round(days)))]);
+    return ['ClientId,Target,DateTime', ...rows.map((r) => `${r.cid},registration_complete,${r.ts}`)].join('\n') + '\n';
   }
 
   /** Отметить отправленное, чтобы автозагрузка не слала одно и то же. */

@@ -1,4 +1,4 @@
-import { claimFresh, setActiveTenant } from '../lib/metrika';
+import { claimFresh, setActiveTenant, funnelGoal } from '../lib/metrika';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { api, SIGNED_OUT_EVENT, tokens } from '../lib/api';
 import { disconnectSocket, reconnectSocket } from '../lib/socket';
@@ -38,6 +38,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // #5039: цели Метрики привязываем к пространству, зарегистрированному в этом браузере
   const uTenant = user?.tenantId ?? null; const uEmail = user?.email ?? null;
   useEffect(() => { setActiveTenant(uTenant); claimFresh(uEmail, uTenant); }, [uTenant, uEmail]);
+  /*
+    #5175 (15.12): team_created — не только при сохранении «Давайте познакомимся». При каждой
+    загрузке: владелец, пространство уже названо (окно сохранено), воронка этого браузера
+    (qevo.metrika.fresh) и отметки «отправлено» нет — шлём; отметку funnelGoal ставит только
+    после успешной отправки.
+  */
+  const uOwner = user?.role === 'owner'; const uNamed = !!user && user.uiPrefs?.setupNames !== true;
+  useEffect(() => { if (uOwner && uNamed && uTenant != null) funnelGoal('team_created', uTenant); }, [uOwner, uNamed, uTenant]);
   const [organizations, setOrganizations] = useState<OrgRef[]>([]);
   const [loading, setLoading] = useState(true);
   /** Токен второго шага: живёт только в памяти, пять минут — на ввод шести цифр. */

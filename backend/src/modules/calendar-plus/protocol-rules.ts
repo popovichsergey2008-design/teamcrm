@@ -2,10 +2,12 @@
  * #5080 п. 2: протокол совещания — чистые правила (отчёт по пунктам прошлого протокола,
  * когда напоминать о поручении).
  */
-export interface ProtocolItem { title: string; assignee: string | null; deadline_at: Date | null; done: boolean; task_id: string | null }
+export interface ProtocolItem { title: string; assignee: string | null; deadline_at: Date | null; done: boolean; task_id: string | null; project_id?: string | null }
+
+const pathOf = (i: ProtocolItem) => (i.project_id ? `/projects/${i.project_id}/task/${i.task_id}` : `/tasks?ids=${i.task_id}`);
 
 /** «По прошлому протоколу: выполнено 5 из 7, 2 просрочены» и строки по пунктам (2c-2). */
-export function protocolReport(items: ProtocolItem[], now: Date, date?: Date | null): { line: string; rows: string[] } | null {
+export function protocolReport(items: ProtocolItem[], now: Date, date?: Date | null, base = ''): { line: string; rows: string[]; links: { text: string; path: string }[] } | null {
   const list = items.filter((i) => i.task_id);
   if (!list.length) return null;
   const done = list.filter((i) => i.done).length;
@@ -14,9 +16,12 @@ export function protocolReport(items: ProtocolItem[], now: Date, date?: Date | n
   const line = `По прошлому протоколу${when}: выполнено ${done} из ${list.length}${late ? `, ${late} ${late === 1 ? 'просрочен' : 'просрочены'}` : ''}`;
   const rows = list.map((i) => {
     const st = i.done ? 'выполнено' : i.deadline_at && new Date(i.deadline_at).getTime() < now.getTime() ? 'просрочено' : 'в работе';
-    return `${i.done ? '✓' : late && st === 'просрочено' ? '!' : '·'} ${i.title}${i.assignee ? ` — ${i.assignee}` : ''} — ${st} (#${i.task_id})`;
+    // #5080 п. 2c-2 (15.12): у каждого пункта — ссылка на задачу, а не только статус
+    const url = `${base}${pathOf(i)}`;
+    return `${i.done ? '✓' : late && st === 'просрочено' ? '!' : '·'} ${i.title}${i.assignee ? ` — ${i.assignee}` : ''} — ${st}: #${i.task_id} ${url}`;
   });
-  return { line, rows };
+  const links = list.slice(0, 8).map((i) => ({ text: `#${i.task_id} ${i.title}`.slice(0, 60), path: pathOf(i) }));
+  return { line, rows, links };
 }
 
 /** Местная дата YYYY-MM-DD в поясе. */

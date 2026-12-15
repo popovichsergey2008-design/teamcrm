@@ -195,3 +195,17 @@ describe('#5168: параметры ссылок на встречи — не п
     expect(maskSecrets('зайди на https://dev.qevo.one/, пароль: Dev2026qevo')).not.toContain('Dev2026qevo');
   });
 });
+
+describe('#5285: ссылка на Google-таблицу — не секрет', () => {
+  it('«[Доступ закрыт](https://docs.google.com/…)» не прячется', () => {
+    const t = 'странно показывает ссылку на гугл док \nкак будто пароль думает там \n[Доступ закрыт](https://docs.google.com/spreadsheets/d/1SHjZwaSRLM7boNYh_4nODAX8MLa9kSKw1YZjgrEO674/edit?gid=1433022766#gid=1433022766)';
+    expect(detectSecrets(t)).toEqual([]);
+  });
+  it('ссылка на таблицу сама по себе — не секрет', () => {
+    expect(detectSecrets('вот таблица https://docs.google.com/spreadsheets/d/1SHjZwaSRLM7boNYh_4nODAX8MLa9kSKw1YZjgrEO674/edit')).toEqual([]);
+  });
+  it('настоящий доступ по-прежнему прячется', () => {
+    expect(detectSecrets('доступ: admin / Pa55word!x').length).toBe(1);
+  });
+});
+

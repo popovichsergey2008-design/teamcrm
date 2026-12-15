@@ -10,7 +10,9 @@ describe('#5080 п. 2: протокол совещания', () => {
       { title: 'без задачи', assignee: null, deadline_at: null, done: false, task_id: null },
     ], now);
     expect(r?.line).toBe('По прошлому протоколу: выполнено 1 из 3, 1 просрочен');
-    expect(r?.rows[1]).toBe('! Смета — Алина — просрочено (#2)');
+    expect(r?.rows[1]).toBe('! Смета — Алина — просрочено: #2 /tasks?ids=2');
+    // #5080 п. 2c-2: у пункта с проектом — ссылка на задачу
+    expect(protocolReport([{ title: 'Смета', assignee: null, deadline_at: null, done: false, task_id: '7', project_id: '3' }], new Date(), null, 'https://app.qevo.one')?.rows[0]).toContain('https://app.qevo.one/projects/3/task/7');
   });
   it('напоминание накануне и в день срока, не раньше 9 утра', () => {
     expect(reminderKind(new Date('2026-12-15T15:00:00Z'), now, 'Europe/Moscow')).toBe('day_before');

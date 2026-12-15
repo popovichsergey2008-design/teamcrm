@@ -217,7 +217,7 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
           const people = (await this.db.many<{ u: string }>(
             `SELECT user_id::text AS u FROM calendar_participants WHERE event_id = $1 AND status <> 'declined'`, [r.event_id])).map((x) => x.u);
           const pm = await this.repo.previousMeeting(r.tenant_id, String(r.event_id), r.title, people).catch(() => null);
-          const report = pm ? protocolReport(await this.repo.meetingAgreements(r.tenant_id, pm.meeting_id), new Date(), pm.happened_at) : null;
+          const report = pm ? protocolReport(await this.repo.meetingAgreements(r.tenant_id, pm.meeting_id), new Date(), pm.happened_at, this.base()) : null;
           const prep = report ? `${report.line}. ${prep0}` : prep0;
           this.realtime.emitToUsers(r.tenant_id, [r.user_id], 'calendar.reminder', {
             eventId: r.event_id, title: r.title, startsAt: r.starts_at, minutesBefore: r.prep_min, location: null,
@@ -227,7 +227,7 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
             tenantId: r.tenant_id, userId: r.user_id, mailId: null, eventKey: 'calendar.prep',
             title: `Через ${r.prep_min} мин: ${r.title}`.slice(0, 255), body: prep.slice(0, 500),
             path: r.public_id ? `/meet/${r.public_id}` : `/calendar?event=${r.event_id}`,
-            details: { eventId: r.event_id, ...(report ? { fields: [['Прошлый протокол', report.line], ...report.rows.map((x, i) => [`${i + 1}`, x])] } : {}) },
+            details: { eventId: r.event_id, ...(report ? { fields: [['Прошлый протокол', report.line], ...report.rows.map((x, i) => [`${i + 1}`, x])], links: report.links } : {}) },
           }).catch(() => undefined);
           const text = [`Через ${r.prep_min} минут: ${r.title} · ${time}`, ...(lines.length ? ['', 'Повестка:', ...lines] : []),
             ...(report ? ['', `${report.line}:`, ...report.rows] : [])].join('\n');

@@ -1,4 +1,4 @@
-import { firstTouchOf, isTestSignup, referralCodeOf, referrerHostOf, signupAttribution } from './signup-attribution';
+import { firstTouchOf, isTestSignup, referralCodeOf, referrerHostOf, signupAttribution, ymClientIdOf } from './signup-attribution';
 
 describe('источник регистрации (#4804)', () => {
   it('метки — в нижнем регистре, без меток — direct', () => {
@@ -45,5 +45,13 @@ describe('тестовая регистрация по меткам (#5247)', ()
     expect(isTestSignup({ utm_source: 'yandex', yclid: 'TEST_14' })).toBe(false);
     expect(isTestSignup({ note: 'test1' })).toBe(false);
     expect(isTestSignup(null)).toBe(false);
+  });
+});
+
+describe('#5039: ClientID Метрики', () => {
+  it('только цифры, иначе не храним', () => {
+    expect(ymClientIdOf('1765432101234567890')).toBe('1765432101234567890');
+    expect(ymClientIdOf('abc')).toBeNull();
+    expect(ymClientIdOf(undefined)).toBeNull();
   });
 });

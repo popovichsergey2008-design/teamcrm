@@ -19,6 +19,8 @@ export interface SignupAttribution {
   qvGo: string | null;
   /** #5175: метки первого касания (сайт передаёт их с приставкой ft_), без приставки. */
   firstTouch: Record<string, string> | null;
+  /** #5039 п. 1: ClientID Метрики (getClientID после согласия) — только цифры. */
+  ymClientId?: string | null;
 }
 
 /** Код приглашения: буквы, цифры, «-» и «_», до 40 знаков; остальное не храним. */
@@ -89,13 +91,18 @@ export const SIGNUP_ATTRIBUTION_SQL = `
   INSERT INTO signup_attribution (account_id, tenant_id, user_id, signup_utm_source, signup_utm_medium,
                                   signup_utm_campaign, signup_utm_content, signup_referrer_host,
                                   signup_utm_term, referral_code, referrer_tenant_id,
-                                  signup_yclid, signup_qv_go, signup_first_touch)
+                                  signup_yclid, signup_qv_go, signup_first_touch, signup_ym_client_id)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text,
           (SELECT t.id FROM tenants t WHERE $10::text IS NOT NULL AND upper(t.referral_code) = upper($10::text) AND t.id <> $2::bigint),
-          $11, $12, $13::jsonb)
+          $11, $12, $13::jsonb, $14)
   ON CONFLICT (account_id) DO NOTHING`;
 
 export function attributionParams(accountId: unknown, tenantId: unknown, userId: unknown, a: SignupAttribution): unknown[] {
   return [accountId, tenantId, userId, a.source, a.medium, a.campaign, a.content, a.referrerHost, a.term, a.referralCode,
-    a.yclid, a.qvGo, a.firstTouch ? JSON.stringify(a.firstTouch) : null];
+    a.yclid, a.qvGo, a.firstTouch ? JSON.stringify(a.firstTouch) : null, ymClientIdOf(a.ymClientId)];
+}
+
+/** ClientID Метрики — 5–30 цифр; иначе не храним. */
+export function ymClientIdOf(v: unknown): string | null {
+  return typeof v === 'string' && /^\d{5,30}$/.test(v.trim()) ? v.trim() : null;
 }

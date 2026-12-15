@@ -250,7 +250,7 @@ export class PcController {
     if (kind === 'partners') return { name: `qevo-partners-${day}.csv`, csv: await this.partners.partnersCsv() };
     if (kind === 'signups') return { name: `qevo-signups-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.signupsCsv(d(from), d(to)) };
     if (kind === 'sources') return { name: `qevo-sources-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.sourcesCsv(d(from), d(to)) };
-    if (kind === 'offline-conversions') return { name: `qevo-offline-conversions-${day}.csv`, csv: await this.partners.offlineCsv(Number(days) || 21) };
+    if (kind === 'offline-conversions') return { name: `qevo-offline-conversions-${day}.csv`, csv: await this.partners.offlineCsv(Number(days) || 1) };
     throw AppException.notFound('Такой выгрузки нет');
   }
 

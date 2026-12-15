@@ -188,6 +188,11 @@ export function detectSecrets(text: string | null | undefined): SecretSpan[] {
     const raw = m[2];
     const v = trimTail(raw);
     if (!passwordValueOk(v) || plainWord(v)) continue;
+    /*
+      #5285: «[Доступ закрыт](https://docs.google.com/…)» — подпись ссылки на Google-таблицу без
+      доступа, а не пара «доступ / пароль». Ссылка и текст внутри [...](...) паролем не бывают.
+    */
+    if (/^\]?\(?https?:\/\//i.test(v) || /\]\(https?:/.test(m[0]) || s.lastIndexOf('[', m.index!) > s.lastIndexOf(']', m.index!)) continue;
     const at = m.index! + m[0].length - raw.length;
     add(at, at + v.length, 'password');
   }

@@ -261,9 +261,12 @@ export function TaskFacts(p: {
         <div className="ts-fact" role="button" tabIndex={0} aria-expanded={pop === 'status'} onClick={() => toggle('status')} onKeyDown={cellKey('status')}>
           <div className="ts-lbl">Статус</div>
           <div className="ts-val">
-            <span className="ts-status">{col?.name ?? '—'} <Icon name="chevron-down" size={13} /></span>
+            {/* #5284: работа сдана и ждёт решения — так и пишем, колонка остаётся видна ниже */}
+            <span className="ts-status">{p.task.approval_state === 'pending' ? 'Ждёт решения' : (col?.name ?? '—')} <Icon name="chevron-down" size={13} /></span>
           </div>
-          {colIdx >= 0 && <div className="ts-sub">этап {colIdx + 1} из {p.columns.length}</div>}
+          {p.task.approval_state === 'pending'
+            ? <div className="ts-sub">сдана на согласование{col ? ` · колонка «${col.name}»` : ''}</div>
+            : colIdx >= 0 && <div className="ts-sub">этап {colIdx + 1} из {p.columns.length}</div>}
           {pop === 'status' && (
             <div className="ts-pop" onClick={(e) => e.stopPropagation()}>
               <div className="ts-pop-list" role="listbox">

@@ -6,7 +6,7 @@ import { SocialButtons } from '../components/SocialButtons';
 import { lazyComponent } from '../lib/lazy';
 import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupInviteCode, signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
-import { markFreshEmail, registrationGoal, vkRegistration } from '../lib/metrika';
+import { clientId, markFreshEmail, registrationGoal, vkRegistration } from '../lib/metrika';
 import { dropPreRegister, takePreRegister } from '../lib/pre-register';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
 import { EN_LEGAL, isRuBuild } from '../lib/region';
@@ -80,6 +80,8 @@ export function LoginPage() {
         : await register({
           email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupInviteCode(),
           partnerCode: pickPartner(promo),
+          // #5039 п. 1a: ClientID Метрики — только при согласии (qevo_consent=all), иначе пусто
+          metrikaClientId: await clientId(),
         });
       if (mode === 'register') { registrationGoal(email); vkRegistration(); markFreshEmail(email); }
       if (need) { setVerifyFor(need); setVerifyNote(''); setMode('login'); }

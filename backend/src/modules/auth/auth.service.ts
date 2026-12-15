@@ -136,7 +136,7 @@ export class AuthService {
         [tenant.id, dto.email, passwordHash, fullName, account.id, JSON.stringify(prefs)],
       );
       // #4804: источник первой регистрации — для недельного отчёта по площадкам
-      await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(dto.utm, dto.referrerHost, dto.referralCode)));
+      await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, { ...signupAttribution(dto.utm, dto.referrerHost, dto.referralCode), ymClientId: dto.metrikaClientId ?? null }));
       // #5259: пояс человека и пространства — по браузеру, а не «Europe/Moscow» по умолчанию
       if (meta?.timezone) {
         await client.query(`UPDATE users SET timezone = $2 WHERE id = $1`, [res.rows[0].id, meta.timezone]);
@@ -153,7 +153,7 @@ export class AuthService {
       else if (dto.partnerCode?.trim() && dto.partnerCode.trim().toUpperCase() !== String(dto.referralCode ?? '').trim().toUpperCase()) {
         this.partners?.warnUnknown(dto.partnerCode, `регистрация ${dto.email.replace(/^[^@]+/, '***')}`);
       }
-      // #5080 п. 1c-1: ClientID Метрики (cookie-идентификатор) не храним — офлайн-конверсии идут по yclid
+      // #5039 (15.12): ClientID Метрики сохраняется при первой регистрации (только с согласием) — выше, в signup_attribution
       if (partner) {
         await client.query(
           `UPDATE signup_attribution SET partner_code = COALESCE(partner_code, $3) WHERE account_id = $1 AND tenant_id = $2`, [account.id, tenant.id, partner]);
