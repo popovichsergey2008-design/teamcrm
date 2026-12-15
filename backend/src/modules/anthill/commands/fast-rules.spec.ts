@@ -1,4 +1,5 @@
 import { fastCommand, localDay, statusOf } from './fast-rules';
+import { parsePeriod } from './work-report';
 
 const when = { now: new Date('2026-12-02T09:00:00Z'), tz: 'Europe/Moscow' };
 const tool = (text: string, role = 'owner'): { tool: string; params: Record<string, unknown> } | null => {
@@ -129,5 +130,17 @@ describe('#5242: вопрос о продукте — сразу в справо
     expect(tool('как дела у Глеба')).toBeNull();
     expect(tool('что у меня сегодня')?.tool).not.toBe('how_to');
     expect(tool('где мои просрочки')).toBeNull();
+  });
+});
+
+describe('#5282: отчёт о работе — без модели', () => {
+  const r = (t: string) => fastCommand(t, 'owner', when);
+  it('отчёт за неделю и за даты', () => {
+    expect(r('отчёт о проделанной работе за неделю')).toMatchObject({ tool: 'work_report', params: { period: 'за неделю' } });
+    expect(r('отчёт за прошлую неделю')).toMatchObject({ tool: 'work_report', params: { period: 'за прошлую неделю' } });
+    const f = r('отчет за 7–13.12') as unknown as { tool: string; params: { period: string } };
+    expect(f.tool).toBe('work_report');
+    // нормализованная фраза «7–13 12» разбирается тем же периодом
+    expect(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', dateStyle: 'short' }).format(parsePeriod(f.params.period, when.now, when.tz).from)).toBe('2026-12-07');
   });
 });

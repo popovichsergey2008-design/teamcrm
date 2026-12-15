@@ -49,6 +49,12 @@ import { useStickyCheck } from '../../lib/sticky-checks';
 import { confirmAction } from '../ui/dialog';
 import { DropdownMenu, MenuItem, MenuSeparator } from '../ui/dropdown-menu';
 import { botApi } from './bot-api';
+import { toastSaved } from '../../lib/notifications';
+
+// #5282: ответ бота — в чат или в буфер; окно выбора чата — то же, что у пересылки
+const ForwardDialog = lazy(() => import('../ForwardDialog').then((m) => ({ default: m.ForwardDialog })));
+/** Текст ответа без разметки: «[#4918 Задача](ссылка)» → «#4918 Задача (ссылка)», без звёздочек. */
+const plainAnswer = (t: string) => t.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1 ($2)').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[\d+\]/g, '').trim();
 import { useEnterSend } from '../../hooks/useEnterSend';
 import { feedback } from '../../lib/feedback';
 import { listChatDrafts, readDraft, writeDraft } from '../../lib/chat-drafts';
@@ -496,6 +502,11 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       </div>
     );
   };
+  const [shareText, setShareText] = useState<string | null>(null);
+  const copyAnswer = async (text: string) => {
+    try { await navigator.clipboard.writeText(plainAnswer(text)); toastSaved('Скопировано'); }
+    catch { window.prompt('Скопируйте ответ:', plainAnswer(text)); }
+  };
   /** Кнопка следующего шага (#4893, п. 4). Пишущее бот всё равно покажет карточкой. */
   const onNext = async (messageId: string, b: AnthillButton) => {
     if (b.kind === 'prompt') { void send(b.prompt); return; }
@@ -827,6 +838,13 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
             <MailConnectCard resume={mailCard.resume} />
           </Suspense>
         )}
+        {shareText !== null && (
+          <Suspense fallback={null}>
+            <ForwardDialog chatId="" messageIds={[]} preview={shareText} text={shareText}
+              onClose={() => setShareText(null)}
+              onDone={(_, title) => { setShareText(null); toastSaved('Отправлено', `в «${title}»`); }} />
+          </Suspense>
+        )}
         {scheduleAsk && (
           <Suspense fallback={null}>
             <BotSchedule ask={scheduleAsk} onClose={() => setScheduleAsk(null)} onRun={(t) => { setScheduleAsk(null); void send(t); }} />
@@ -857,6 +875,17 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
             )}
 
             {m.role === 'assistant' && !m.action && actRows(m)}
+            {/* #5282: у каждого ответа — «Копировать» и «Отправить в чат» */}
+            {m.role === 'assistant' && !m.action && m.content.trim().length > 0 && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void copyAnswer(m.content)} title="Скопировать ответ без разметки">
+                  <Icon name="copy" size={13} /> Копировать
+                </button>
+                <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setShareText(plainAnswer(m.content))} title="Отправить ответ сообщением в чат">
+                  <Icon name="reply" size={13} /> Отправить в чат
+                </button>
+              </div>
+            )}
             {m.role === 'assistant' && !!m.buttons?.some((b) => b.kind !== 'act') && !m.action && (
               <div className="anthill-next" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 {m.buttons.filter((b) => b.kind !== 'act').map((b) => (

@@ -111,6 +111,8 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   call_project_team: { ...READ, permission: 'project.view' },
   ai_usage: READ,
   price_quote: READ,
+  // #5282: отчёт о работе — задачи, видимые спрашивающему
+  work_report: READ,
   project_target_date: { risk: 'high_write', group: 'tasks', permission: 'project.edit', affectsOthers: true, alwaysConfirm: true },
 
   create_reminder: { risk: 'low_write', group: 'self', affectsOthers: false },

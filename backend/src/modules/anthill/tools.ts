@@ -11,6 +11,7 @@ import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
 import { AnthillRepository, Source } from './anthill.repository';
 import { personMatches } from './commands/nav-rules';
+import { parsePeriod, reportText } from './commands/work-report';
 import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
@@ -291,6 +292,35 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (!items.length) return { text: 'Задач по этому условию не найдено.', sources: [] };
         const lines = items.map((t) => `#${t.id} «${t.title}» — ${t.column_name ?? t.status}${t.assignee_name ? `, исполнитель ${t.assignee_name}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at)}` : ''}${t.closed_at ? ' (завершена)' : ''}, проект «${t.project_name}»`);
         return { text: `Найдено задач: ${r.total ?? items.length}. Первые:\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
+      },
+    },
+    {
+      // #5282: «отчёт о проделанной работе за неделю» — три блока, все задачи исполнителя, дата готовности из истории
+      name: 'work_report', kind: 'read', direct: true,
+      description: 'Отчёт о проделанной работе за период: Сделано (задача и дата готовности, включая «Готово» и старые задачи), В работе (со сроком), Просрочено. Для «отчёт о проделанной работе», «отчёт за прошлую неделю», «что сделала Вера за неделю», «отчёт за 7–13.12», «отчёт за ноябрь». period — период словами, как сказал человек; assignee — чей отчёт (имя; не сказано — мой); project — проект (необязательно).',
+      params: { period: 'период словами: «прошлая неделя», «за месяц», «7–13.12», «за ноябрь»', assignee: 'имя исполнителя (необязательно, по умолчанию я)', project: 'название проекта (необязательно)' },
+      async run(ctx, p) {
+        const users = (await repo.users(ctx.tenantId)) as { id: string; full_name: string }[];
+        let who = users.find((u) => String(u.id) === String(ctx.user.userId)) ?? { id: ctx.user.userId, full_name: 'вы' };
+        if (p.assignee && !/^(я|мой|моя|мне|меня|me)$/i.test(str(p.assignee, 40))) {
+          const name = str(p.assignee, 80);
+          const hits = users.filter((u) => personMatches(name, u.full_name));
+          if (!hits.length) return { text: `Сотрудника «${name}» в пространстве не нашёл — уточните имя.`, sources: [] };
+          if (hits.length > 1) return { text: `«${name}» — несколько сотрудников: ${hits.map((u) => u.full_name).join(', ')}. Уточните, кого.`, sources: [] };
+          who = hits[0];
+        }
+        let projectId: string | null = null;
+        if (p.project) {
+          projectId = (await repo.projectByName(ctx.tenantId, str(p.project)))?.id ?? null;
+          if (!projectId) return { text: `Проект «${str(p.project, 80)}» не нашёл — уточните название.`, sources: [] };
+        }
+        const tz = tzOf(ctx);
+        const period = parsePeriod(str(p.period, 120), ctx.now, tz);
+        const r = await repo.workReport(ctx.tenantId, ctx.user, String(who.id), projectId, period.from, period.to);
+        const done = r.done.map((t) => ({ id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, doneAt: t.done_at ? new Date(t.done_at) : null }));
+        const open = r.open.map((t) => ({ id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, deadlineAt: t.deadline_at ? new Date(t.deadline_at) : null, stage: t.stage }));
+        const text = reportText(who.full_name, period, done, open, ctx.now, tz, ctx.base);
+        return { text, sources: [...done, ...open].slice(0, 30).map((t) => taskSource(ctx, { id: t.id, title: t.title, project_id: t.projectId })) };
       },
     },
     {

@@ -1382,7 +1382,7 @@ function plural(n: number, one: string, few: string, many: string) {
 const WANTS_WEB = /https?:\/\/|www\.|интернет|в сети|сайт|гугл|google|загугли|конкурент|web/i;
 
 const STATUS_OF: Record<string, string> = {
-  search_tasks: 'Ищу задачи…', get_task: 'Читаю задачу…', search_messages: 'Ищу в переписке…',
+  search_tasks: 'Ищу задачи…', work_report: 'Собираю отчёт…', get_task: 'Читаю задачу…', search_messages: 'Ищу в переписке…',
   chat_recent: 'Читаю чат…', whats_missed: 'Собираю пропущенное…', get_project: 'Смотрю проект…',
   search_meetings: 'Ищу миты…', get_meeting: 'Читаю итог мита…', team_status: 'Считаю по доскам…', global_search: 'Ищу по всему…',
   list_files: 'Смотрю вложения…', read_file: 'Читаю файл…',

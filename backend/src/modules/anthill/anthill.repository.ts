@@ -1,4 +1,4 @@
-import { meetingVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
+import { meetingVisibleSql, projectVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
 import { maskBodies } from '../../common/secrets';
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
@@ -71,6 +71,33 @@ export interface Source {
 @Injectable()
 export class AnthillRepository {
   constructor(private readonly db: DbService) {}
+
+  /**
+   * #5282: отчёт о работе исполнителя. Сделано — переход в «готово» в периоде (журнал статусов,
+   * нет записи — дата закрытия); открытые — все незакрытые задачи со сроком и этапом. Только
+   * проекты, видимые спрашивающему (закрытые доски не утекают через бота).
+   */
+  async workReport(tenantId: string, viewer: ProjectViewer, assigneeId: string, projectId: string | null, from: Date, to: Date) {
+    const [u, all, client] = viewerParams(viewer);
+    const vis = projectVisibleSql('t.project_id', { user: '$6', all: '$7', client: '$8' });
+    const done = await this.db.many<{ id: string; title: string; project_id: string; project_name: string; done_at: Date }>(
+      `SELECT * FROM (
+         SELECT t.id::text, t.title, t.project_id::text, p.name AS project_name,
+                COALESCE((SELECT max(s.changed_at) FROM task_status_transitions s WHERE s.task_id = t.id AND s.to_stage = 'done'), t.closed_at) AS done_at
+           FROM tasks t JOIN projects p ON p.id = t.project_id JOIN board_columns c ON c.id = t.column_id
+          WHERE t.tenant_id = $1 AND t.assignee_id = $2 AND t.deleted_at IS NULL AND ($5::bigint IS NULL OR t.project_id = $5)
+            AND (t.closed_at IS NOT NULL OR c.stage_type = 'done') AND ${vis}) x
+        WHERE x.done_at >= $3 AND x.done_at < $4 ORDER BY x.done_at`,
+      [tenantId, assigneeId, from.toISOString(), to.toISOString(), projectId, u, all, client]);
+    const open = await this.db.many<{ id: string; title: string; project_id: string; project_name: string; deadline_at: Date | null; stage: string }>(
+      `SELECT t.id::text, t.title, t.project_id::text, p.name AS project_name, COALESCE(t.fix_deadline_at, t.deadline_at) AS deadline_at, c.stage_type AS stage
+         FROM tasks t JOIN projects p ON p.id = t.project_id JOIN board_columns c ON c.id = t.column_id
+        WHERE t.tenant_id = $1 AND t.assignee_id = $2 AND t.deleted_at IS NULL AND t.closed_at IS NULL AND c.stage_type <> 'done'
+          AND p.status <> 'archived' AND ($3::bigint IS NULL OR t.project_id = $3) AND ${projectVisibleSql('t.project_id', { user: '$4', all: '$5', client: '$6' })}
+        ORDER BY COALESCE(t.fix_deadline_at, t.deadline_at) NULLS LAST, t.id`,
+      [tenantId, assigneeId, projectId, u, all, client]);
+    return { done, open };
+  }
 
   // ── сессии ──
   createSession(tenantId: string, userId: string, ctx?: { type: string; id: string } | null): Promise<SessionRow> {
