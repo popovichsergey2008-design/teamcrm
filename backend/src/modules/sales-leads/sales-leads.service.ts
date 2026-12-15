@@ -28,7 +28,8 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly db: DbService, private readonly tasks: TasksService) {}
 
-  get enabled(): boolean { return process.env.APP_LOCALE !== 'en' && process.env.LEADS_ENABLED !== '0'; }
+  // в тестах (e2e) карточки не нужны: каждая регистрация там иначе ходила бы в базу ещё раз
+  get enabled(): boolean { return process.env.APP_LOCALE !== 'en' && process.env.LEADS_ENABLED !== '0' && process.env.NODE_ENV !== 'test'; }
   private get tenantId() { return process.env.LEADS_TENANT_ID || '2'; }
   private get ownerId() { return process.env.LEADS_OWNER_ID || '115'; }
   private get assigneeId() { return process.env.LEADS_ASSIGNEE_ID || '118'; }
