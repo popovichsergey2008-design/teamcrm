@@ -133,7 +133,9 @@ export class PartnersService {
               CASE WHEN t.is_test THEN 'да' ELSE '' END AS test,
               COALESCE(a.partner_code, t.signup_ref) AS partner,
               CASE WHEN t.id IS NOT NULL AND t.name <> 'Моё пространство' THEN 'да' ELSE 'нет' END AS team,
-              (SELECT count(*)::text FROM invites i WHERE i.tenant_id = a.tenant_id) AS invites,
+              -- #5039: приглашение — письмо коллеге или ссылка-приглашение
+              ((SELECT count(*) FROM invites i WHERE i.tenant_id = a.tenant_id)
+               + (SELECT count(*) FROM invite_links l WHERE l.tenant_id = a.tenant_id))::text AS invites,
               CASE WHEN EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id
                                  WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) THEN 'да' ELSE 'нет' END AS first_task
          FROM signup_attribution a LEFT JOIN tenants t ON t.id = a.tenant_id
