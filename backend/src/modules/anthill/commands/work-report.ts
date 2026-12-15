@@ -94,7 +94,8 @@ const day = (d: Date, tz: string) => new Intl.DateTimeFormat('ru-RU', { timeZone
 export function reportText(who: string, period: Period, done: ReportTask[], open: ReportTask[], now: Date, tz: string, base: string): string {
   const link = (t: ReportTask) => `[#${t.id} ${t.title}](${base}/projects/${t.projectId}/task/${t.id})`;
   const overdue = open.filter((t) => t.deadlineAt && t.deadlineAt.getTime() < now.getTime());
-  const inWork = open.filter((t) => !overdue.includes(t));
+  // «В работе» — все открытые задачи (просроченные тоже, с пометкой); «Просрочено» — те из них, где срок прошёл
+  const inWork = open;
   const block = (title: string, list: ReportTask[], line: (t: ReportTask) => string, empty: string) =>
     [`**${title} · ${list.length}**`, ...(list.length ? list.slice(0, 40).map((t) => `- ${line(t)}`) : [`- ${empty}`]), ...(list.length > 40 ? [`- …и ещё ${list.length - 40}`] : [])].join('\n');
   return [
@@ -102,7 +103,7 @@ export function reportText(who: string, period: Period, done: ReportTask[], open
     '',
     block('Сделано', done, (t) => `${link(t)} — готово ${t.doneAt ? day(t.doneAt, tz) : '—'}`, 'за этот период задач в «Готово» нет'),
     '',
-    block('В работе', inWork, (t) => `${link(t)}${t.deadlineAt ? ` — срок ${day(t.deadlineAt, tz)}` : ' — без срока'}`, 'открытых задач нет'),
+    block('В работе', inWork, (t) => `${link(t)}${t.deadlineAt ? ` — срок ${day(t.deadlineAt, tz)}${overdue.includes(t) ? ' (просрочена)' : ''}` : ' — без срока'}`, 'открытых задач нет'),
     '',
     block('Просрочено', overdue, (t) => `${link(t)} — срок был ${day(t.deadlineAt!, tz)}`, 'просрочек нет'),
   ].join('\n');

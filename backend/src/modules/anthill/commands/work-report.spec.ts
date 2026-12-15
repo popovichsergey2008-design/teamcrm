@@ -27,7 +27,8 @@ describe('#5282: текст отчёта', () => {
         { id: '4930', title: 'Баннер', projectId: '153', projectName: 'Учебный', deadlineAt: new Date('2026-12-10T15:00:00Z') }], now, tz, 'https://app.qevo.one');
     expect(t).toContain('**Сделано · 1**');
     expect(t).toContain('#4918 Тестировщик](https://app.qevo.one/projects/153/task/4918) — готово 18.11');
-    expect(t).toContain('**В работе · 1**');
+    expect(t).toContain('**В работе · 2**');
+    expect(t).toContain('срок 10.12 (просрочена)');
     expect(t).toContain('срок 20.12');
     expect(t).toContain('**Просрочено · 1**');
     expect(t).toContain('срок был 10.12');
