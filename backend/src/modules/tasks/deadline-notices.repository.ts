@@ -12,6 +12,8 @@ export interface DeadlineCandidate {
   project_id: string;
   title: string;
   deadline_at: string;
+  /** Когда поставили: срок ближе суток уже при постановке — «почти просрочена» не пишем. */
+  created_at?: string | Date | null;
   closed: boolean;
   assignee_id: string | null;
   assignee_name: string | null;
@@ -47,7 +49,7 @@ export class DeadlineNoticesRepository {
   due(now: Date, soonMs: number, limit = 200): Promise<DeadlineCandidate[]> {
     return this.db.many<DeadlineCandidate>(
       `SELECT t.tenant_id::text, t.id::text AS task_id, t.project_id::text, t.title,
-              ${PDL} AS deadline_at, (t.closed_at IS NOT NULL) AS closed,
+              ${PDL} AS deadline_at, t.created_at, (t.closed_at IS NOT NULL) AS closed,
               t.assignee_id::text, u.full_name AS assignee_name, u.timezone,
               org.timezone AS org_timezone,
               COALESCE((

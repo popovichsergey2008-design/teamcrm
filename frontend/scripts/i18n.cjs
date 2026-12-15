@@ -194,6 +194,7 @@ const placeholders = (s) => (s.match(/\{\d+\}/g) || []).sort().join(',');
 
 function escTpl(s) { return s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${'); }
 
+let UI_BUILD = false;
 function applyFile(ts, file, dict, locale, stats) {
   const code = fs.readFileSync(file, 'utf8');
   const { list } = units(ts, file, code);
@@ -245,6 +246,19 @@ function applyFile(ts, file, dict, locale, stats) {
     .replace(/(<html lang=)(["']?)ru\2/g, `$1$2${lang}$2`)
     .replace(/(\blang\s*\?\?\s*)(['"])ru\2/g, `$1$2${lang}$2`)
     .replace(/(\.lang\?*\.toLowerCase\(\)\.startsWith\(\s*)(['"])ru\2/g, `$1$2${lang}$2`);
+  /*
+    #5259 п. 3: за рубежом даты «Dec 14» (не «12/14» и не «14.12») и время 12 часов «2:30 PM».
+    Только в форматах, которые были русскими (подписи для людей): en-US с месяцем цифрами
+    и 24 часами служит в коде для разбора даты на части — его трогать нельзя.
+  */
+  // только интерфейс (рядом с файлом есть vite.config.*): сервер разбирает ru-RU-форматы на части
+  if (locale === 'en' && UI_BUILD) {
+    out = out.replace(/((?:toLocale(?:Date|Time)?String|Intl\.DateTimeFormat)\(\s*[^,()]*?,?\s*(['"])ru-RU\2\s*,\s*\{)([^{}]*)\}/g, (m, head, _q, body) => `${head}${body
+      .replace(/(\bmonth:\s*)(['"])2-digit\2/g, '$1$2short$2')
+      .replace(/(\bhourCycle:\s*)(['"])h23\2/g, '$1$2h12$2')
+      .replace(/(\bhour12:\s*)false\b/g, '$1true')
+      .replace(/(\bhour:\s*)(['"])2-digit\2/g, '$1$2numeric$2')}}`);
+  }
   out = out.replace(/(['"`])ru-RU\1/g, `$1${localeTag}$1`)
     .replace(/(toLocale(?:Date|Time)?String\(\s*|new Intl\.[A-Za-z]+\(\s*|Intl\.[A-Za-z]+\(\s*)(['"])ru\2/g, `$1$2${localeTag}$2`);
   if (out !== code) { fs.writeFileSync(file, out); stats.files++; }
@@ -252,6 +266,7 @@ function applyFile(ts, file, dict, locale, stats) {
 
 function apply(root, dictPath, locale = 'en') {
   const ts = loadTs(root);
+  UI_BUILD = ['vite.config.ts', 'vite.config.js', 'vite.config.mts'].some((f) => fs.existsSync(path.join(root, f)) || fs.existsSync(path.join(root, '..', f)));
   const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
   const stats = { files: 0, hit: 0, miss: 0, bad: 0 };
   for (const f of walkFiles(root)) applyFile(ts, f, dict, locale, stats);

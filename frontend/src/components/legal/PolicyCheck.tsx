@@ -1,4 +1,5 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
+import { enLegalUrl, isRuBuild } from '../../lib/region';
 import { LEGAL } from '../../legal';
 
 /** Документы сайта (#4680) — тексты живут на qevo.one, здесь только ссылки. */
@@ -19,6 +20,9 @@ export function PolicyCheck({ checked, onChange, initial }: {
   /** #5247: галочки, отмеченные в лёгкой форме до загрузки приложения */
   initial?: { terms: boolean; pd: boolean };
 }) {
+  // #5259 п. 8: за рубежом — без галочек 152-ФЗ: строка согласия с английскими документами qevo.app
+  const foreign = !isRuBuild();
+  useEffect(() => { if (foreign && !checked) onChange(true); }, [foreign, checked, onChange]);
   const [terms, setTerms] = useState(checked || !!initial?.terms);
   const [pd, setPd] = useState(checked || !!initial?.pd);
   const set = (t: boolean, p: boolean) => { setTerms(t); setPd(p); onChange(t && p); };
@@ -28,6 +32,14 @@ export function PolicyCheck({ checked, onChange, initial }: {
     void import('./LegalOverlay').then((m) => m.openLegal('privacy')).catch(() => window.open(LEGAL.privacy.path, '_blank'));
   };
   const site = (path: string, text: string) => <a href={`${SITE}/${path}/`} target="_blank" rel="noopener">{text}</a>;
+  if (foreign) {
+    return (
+      <p className="dim" style={{ fontSize: 13, lineHeight: 1.45, margin: '6px 0 8px' }}>
+        By continuing, you agree to the <a href={enLegalUrl('terms')} target="_blank" rel="noopener">Terms of Service</a> and
+        confirm you have read the <a href={enLegalUrl('privacy')} target="_blank" rel="noopener">Privacy Policy</a>.
+      </p>
+    );
+  }
   return (
     <>
       <label className="policy-check">

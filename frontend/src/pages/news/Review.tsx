@@ -6,6 +6,7 @@ import { OptionSelect } from '../../components/ui/option-select';
 import { api, ApiError, NewsCandidate, NewsPost, NewsSettings } from '../../lib/api';
 import { TYPE_META } from './shared';
 import { feedback } from '../../lib/feedback';
+import { clock } from '../../lib/region';
 import { Linkify } from '../../components/Linkify';
 
 /**
@@ -128,7 +129,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           <Checkbox checked={s.highlightsEnabled} onCheckedChange={(v) => void save({ highlightsEnabled: v })} label="AI-хайлайты дня — по рабочим дням, только когда есть повод" />
           <label className="feed-inline-field"><span className="dim">Во сколько</span>
             <OptionSelect className="input" value={s.highlightHour} onChange={(e) => void save({ highlightHour: Number(e.target.value) })} aria-label="Час хайлайта">
-              {hours.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+              {hours.map((h) => <option key={h} value={h}>{clock(h)}</option>)}
             </OptionSelect>
           </label>
           <Checkbox checked={s.highlightsAuto} onCheckedChange={(v) => void save({ highlightsAuto: v })} label="Публиковать сразу (выключено — ждёт вашего одобрения)" />
@@ -139,7 +140,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               {DOW.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
             </OptionSelect>
             <OptionSelect className="input" value={s.learningsHour} onChange={(e) => void save({ learningsHour: Number(e.target.value) })} aria-label="Час выводов недели">
-              {hours.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+              {hours.map((h) => <option key={h} value={h}>{clock(h)}</option>)}
             </OptionSelect>
           </div>
           <p className="dim">Время — по часовому поясу организации. Тексты собираются из фактов; если у организации подключён ключ ИИ, модель только делает формулировки живее — цифры не меняет.</p>

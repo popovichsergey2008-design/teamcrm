@@ -15,6 +15,7 @@ import { Select } from '../ui/select';
 import { OptionSelect } from '../ui/option-select';
 import './secretary.css';
 import { feedback } from '../../lib/feedback';
+import { clock } from '../../lib/region';
 import { DateInput } from '../DateInput';
 
 /**
@@ -53,7 +54,7 @@ const SecretaryDocs = lazy(() => import('./SecretaryDocs').then((m) => ({ defaul
 function when(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const time = clock(d.getHours(), d.getMinutes());
   return d.toDateString() === new Date().toDateString() ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { consent, ensureMetrika, setConsent } from '../../lib/metrika';
+import { isRuBuild } from '../../lib/region';
 
 /*
   #5039: баннер согласия на экранах входа и регистрации — как на qevo.one. Сайт уже
@@ -14,7 +15,9 @@ const BOX: React.CSSProperties = {
 };
 
 export function ConsentBanner() {
+  // #5259 п. 4: в зарубежной версии нет ни Метрики, ни пикселя VK — спрашивать не о чем
   const [asked, setAsked] = useState(() => {
+    if (!isRuBuild()) return true;
     const c = consent();
     if (c === 'all') ensureMetrika();
     return c !== null;

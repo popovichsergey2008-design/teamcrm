@@ -37,6 +37,8 @@ interface TokenPair {
 export interface SessionMeta {
   userAgent?: string;
   ip?: string;
+  /** #5259: пояс браузера при регистрации — иначе всем ставилась Москва (и web.qevo.app в США). */
+  timezone?: string | null;
 }
 
 export type SessionResult = { user: PublicUser; organizations: OrgRef[] } & TokenPair;
@@ -134,6 +136,11 @@ export class AuthService {
       );
       // #4804: источник первой регистрации — для недельного отчёта по площадкам
       await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(dto.utm, dto.referrerHost, dto.referralCode)));
+      // #5259: пояс человека и пространства — по браузеру, а не «Europe/Moscow» по умолчанию
+      if (meta?.timezone) {
+        await client.query(`UPDATE users SET timezone = $2 WHERE id = $1`, [res.rows[0].id, meta.timezone]);
+        await client.query(`UPDATE tenants SET timezone = $2 WHERE id = $1`, [tenant.id, meta.timezone]);
+      }
       // #5247: метки test_reg / test1 — тестовая регистрация, в рекламные отчёты не идёт
       if (isTestSignup(dto.utm)) await client.query(`UPDATE tenants SET is_test = TRUE WHERE id = $1`, [tenant.id]);
       /*

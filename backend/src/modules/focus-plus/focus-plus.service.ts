@@ -27,6 +27,15 @@ const ESTIMATE_SYSTEM = 'Оцени, сколько минут чистой ра
  * с одной кнопкой, проверки одним блоком, быстрые дела, перегруз и просрочки. Ничего не
  * меняется без нажатия: «Применить», «Принять план», «верно».
  */
+/** #5265: «20 минут на 10 задач», «1 ч 10 минут на 12 задач» — как perTasks во фронте (#5073). */
+export function perTasksRu(min: number, n: number): string {
+  const word = (x: number, a: string, b: string, c: string) => { const t = x % 100; const u = x % 10; return t > 10 && t < 20 ? c : u === 1 ? a : u >= 2 && u <= 4 ? b : c; };
+  const m = Math.max(1, Math.round(min));
+  const h = Math.floor(m / 60); const r = m % 60;
+  const time = h ? `${h} ч${r ? ` ${r} ${word(r, 'минута', 'минуты', 'минут')}` : ''}` : `${m} ${word(m, 'минута', 'минуты', 'минут')}`;
+  return `${time} на ${n} ${word(n, 'задачу', 'задачи', 'задач')}`;
+}
+
 @Injectable()
 export class FocusPlusService {
   private readonly log = new Logger('FocusPlus');
@@ -99,7 +108,8 @@ export class FocusPlusService {
       `Сегодня ${hours(Math.max(0, plan.availableMin))} на задачи.`,
       mission ? `Начните с «${shortTitle(mission.title ?? '')}» — это главный результат дня.` : 'Главный результат дня не выбран — выберите задачу.',
       // #4890, п. 13: то же число, что в счётчике и в Пульсе
-      decisions ? `Ждут вашего решения: ${decisions} — разбор ≈ ${reviewsMinutes(Math.min(decisions, 10))} мин на ${Math.min(decisions, 10)}${reviewsSlot ? `, блок в ${tf(reviewsSlot.start)}` : ''}.` : '',
+      // #5265: тем же языком, что в блоках (#5073): «20 минут на 10 задач, забронировано время с 15:00»
+      decisions ? `Ждут вашего решения: ${decisions} — ${perTasksRu(reviewsMinutes(Math.min(decisions, 10)), Math.min(decisions, 10))}${reviewsSlot ? `, забронировано время с ${tf(reviewsSlot.start)}` : ''}.` : '',
     ].filter(Boolean).join(' ');
     // что не вошло: задачи без окна и просроченные вне плана
     const overdue = (await this.overdueOutside(v, [...topTaskIds])).map((o) => ({ ...o, title: shortTitle(o.title) }));

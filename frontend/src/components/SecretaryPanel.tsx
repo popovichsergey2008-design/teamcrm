@@ -37,6 +37,7 @@ const KIND_ICON: Record<string, IconName> = {
 };
 
 /** «2 ч 15 мин» читается быстрее, чем «135 минут». */
+import { clock } from '../lib/region';
 import { humanMinutes } from '../lib/human-minutes';
 export { humanMinutes };
 
@@ -44,7 +45,7 @@ function when(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const time = clock(d.getHours(), d.getMinutes());
   return sameDay ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
 }
 

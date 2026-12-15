@@ -12,6 +12,7 @@
  */
 import { Due, parseDue, WorkCalendar } from './catcher-dates';
 import { Person, peopleNamed, wordIsPerson } from './catcher-names';
+import { detectAgreementsEn, isAckEn, isEnglish } from './catcher-en';
 
 export interface Agreement {
   /** название задачи: глагол и объект, до 60 знаков */
@@ -153,6 +154,8 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
   const out: Agreement[] = [];
   // ссылка на задачу QEVO — договорённость уже стала задачей, вторая не нужна (Б4)
   if (/app\.qevo\.one\/(?:projects\/\d+\/)?task\/\d+|\[#\d+\s/.test(raw)) return [];
+  // #5259 п. 6: английская фраза — английские правила (web.qevo.app)
+  if (isEnglish(raw)) return detectAgreementsEn(raw, ctx);
   // длинное сообщение — отчёт, план или рассуждение: в тестовом наборе такие давали только ложные плашки
   if (raw.replace(/https?:\/\/\S+/g, '').length > 350) return [];
   for (const sentRaw of sentences(raw).slice(0, 8)) {
@@ -199,6 +202,7 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
 
 /** «Ок, сделаю», «принял», «беру» — ответ исполнителя на договорённость выше. */
 export function isAck(text: string): boolean {
+  if (isEnglish(text)) return isAckEn(text);
   const t = clean(text).replace(/[^а-я+ ]/g, ' ').replace(/\s+/g, ' ').trim();
   const W = '(?:ок|окей|хорошо|да|ага|принял|приняла|принято|понял|поняла|договорились|сделаю|беру|будет сделано|спасибо|\\+)';
   return t.length <= 40 && new RegExp(`^${W}(?:\\s+${W})*$`).test(t);

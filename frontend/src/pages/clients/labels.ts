@@ -1,3 +1,4 @@
+import { defaultCurrency, isRuBuild } from '../../lib/region';
 import type { BadgeTone } from '../../components/ui/badge';
 
 /** Подписи раздела «Клиенты» (ТЗ-17): ключи — как на сервере, текст — для людей. */
@@ -42,9 +43,10 @@ export const HEALTH: Record<string, { label: string; tone: BadgeTone }> = {
   risk: { label: 'Риск', tone: 'danger' },
 };
 
-export const CURRENCIES = ['RUB', 'EUR', 'USD', 'KZT', 'BYN', 'UAH', 'GBP', 'CNY'];
+// #5259 п. 3: за рубежом доллар и евро — первыми
+export const CURRENCIES = isRuBuild() ? ['RUB', 'EUR', 'USD', 'KZT', 'BYN', 'UAH', 'GBP', 'CNY'] : ['USD', 'EUR', 'GBP', 'CNY', 'RUB', 'KZT', 'BYN', 'UAH'];
 
-export function money(v: number | null | undefined, cur = 'RUB'): string {
+export function money(v: number | null | undefined, cur = defaultCurrency()): string {
   if (v == null) return '—';
   const sign = cur === 'RUB' ? '₽' : cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur;
   return `${new Intl.NumberFormat('ru-RU').format(Math.round(v))} ${sign}`;

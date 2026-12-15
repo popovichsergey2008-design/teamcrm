@@ -666,7 +666,8 @@ export async function rawRequest<T>(
   if (extra?.idempotencyKey) headers['Idempotency-Key'] = extra.idempotencyKey;
   if (extra?.ifMatch !== undefined && extra.ifMatch !== null) headers['If-Match'] = String(extra.ifMatch);
   // #5171 п. 20: пояс компьютера — «8 по Киеву» сервер пересчитывает в него, а не в пояс профиля
-  if (withAuth) headers['X-Client-Tz'] = browserTimezone();
+  // #5259: и при регистрации — пояс нового человека и пространства берётся из браузера
+  headers['X-Client-Tz'] = browserTimezone();
 
   let res: Response;
   try {

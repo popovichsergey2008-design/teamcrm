@@ -4,6 +4,9 @@ import { DatePicker } from './DatePicker';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { humanDate, mergeHolidays, ruHolidays, WEEK_DAYS } from '../lib/holidays';
+import { isRuBuild } from '../lib/region';
+
+const RU = isRuBuild();
 import { overlayProps } from '../lib/overlay';
 import { DateInput } from './DateInput';
 
@@ -188,18 +191,25 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
         {canManage && (
           <div className="work-holiday-add">
             <DatePicker value={newHoliday} onChange={addHoliday} placeholder="добавить день" disabled={saving} />
-            <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(year)}>
-              Нерабочие дни {year}
-            </button>
-            <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(year + 1)}>
-              и {year + 1}
-            </button>
+            {/* #5259 п. 3: праздники РФ (ст. 112 ТК) — только в российской версии */}
+            {RU && (
+              <>
+                <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(year)}>
+                  Нерабочие дни {year}
+                </button>
+                <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(year + 1)}>
+                  и {year + 1}
+                </button>
+              </>
+            )}
           </div>
         )}
-        <div className="dim gate-panel-hint">
-          Кнопки подставляют даты из статьи 112 ТК. Переносы правительство утверждает каждый год
-          отдельно — их добавьте вручную, зашитая таблица переносов молча устарела бы.
-        </div>
+        {RU && (
+          <div className="dim gate-panel-hint">
+            Кнопки подставляют даты из статьи 112 ТК. Переносы правительство утверждает каждый год
+            отдельно — их добавьте вручную, зашитая таблица переносов молча устарела бы.
+          </div>
+        )}
 
         {work.holidays.length === 0 && <div className="dim">Праздники не заданы.</div>}
         <div className="chip-row">

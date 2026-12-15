@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Ip, Param, Patch, Post } from
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
-import { AuthUser } from '../../common/auth/jwt.types';
+import { AuthUser, validTimezone } from '../../common/auth/jwt.types';
 import { AuthService, SessionMeta } from './auth.service';
 import { PasswordResetService } from './password-reset.service';
 import {
@@ -234,8 +234,8 @@ export class AuthController {
 
   @Public()
   @Post('auth/register')
-  register(@Body() dto: RegisterDto, @Headers('user-agent') ua: string, @Ip() ip: string) {
-    return this.auth.register(dto, this.meta(ua, ip));
+  register(@Body() dto: RegisterDto, @Headers('user-agent') ua: string, @Ip() ip: string, @Headers('x-client-tz') tz?: string) {
+    return this.auth.register(dto, { ...this.meta(ua, ip), timezone: validTimezone(tz) });
   }
 
   @Public()

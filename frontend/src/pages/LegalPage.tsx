@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Logo } from '../components/Logo';
 import { LegalDoc } from '../components/legal/LegalDoc';
 import { LEGAL, type LegalKind } from '../legal';
+import { enLegalUrl, isRuBuild } from '../lib/region';
 
 /**
  * Публичная страница политики (#4675): `/legal/privacy` и `/legal/remote-support`.
@@ -12,6 +13,8 @@ import { LEGAL, type LegalKind } from '../legal';
  */
 export function LegalPage({ kind }: { kind: LegalKind }) {
   const meta = LEGAL[kind];
+  // #5259 п. 8: за рубежом — английские Privacy Policy и Terms на qevo.app, не российские тексты
+  useEffect(() => { if (!isRuBuild()) window.location.replace(enLegalUrl(kind)); }, [kind]);
   useEffect(() => {
     const prev = document.title;
     document.title = `${meta.title} · QEVO`;

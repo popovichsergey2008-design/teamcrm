@@ -7,6 +7,7 @@ import { OptionSelect } from '../../components/ui/option-select';
 import { api, ApiError, ClientDuplicate } from '../../lib/api';
 import { useAuth } from '../../state/auth';
 import { navigate } from '../../lib/router';
+import { isRuBuild } from '../../lib/region';
 import { SOURCE, STATUS, STATUS_KEYS } from './labels';
 
 const MATCH: Record<string, string> = { email: 'почта', phone: 'телефон', domain: 'сайт', tax_id: 'ИНН', name: 'название' };
@@ -94,7 +95,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
           </Field>
         )}
         <div className="cl-form-row">
-          <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder="+7 999 123-45-67" /></Field>
+          <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={isRuBuild() ? '+7 999 123-45-67' : ''} /></Field>
           <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder="ivan@acme.ru" /></Field>
         </div>
         <div className="cl-form-row">

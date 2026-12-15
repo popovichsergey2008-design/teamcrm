@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { Dialog } from '../ui/dialog';
 import { LegalDoc } from './LegalDoc';
+import { enLegalUrl, isRuBuild } from '../../lib/region';
 import { LEGAL, type LegalKind } from '../../legal';
 
 function LegalHost({ kind, onDone }: { kind: LegalKind; onDone: () => void }) {
@@ -37,6 +38,8 @@ function LegalHost({ kind, onDone }: { kind: LegalKind; onDone: () => void }) {
  * приложении на телефоне, где «новая вкладка» увела бы во внешний браузер.
  */
 export function openLegal(kind: LegalKind): void {
+  // #5259 п. 8: в зарубежной версии — документ с qevo.app
+  if (!isRuBuild()) { window.open(enLegalUrl(kind), '_blank', 'noopener'); return; }
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

@@ -73,7 +73,7 @@ export function MainCard({ card, minutes, onMinutes, onStart, onOpen, onTakeToWo
           </span>
         ) : est ? (
           <span className="fp-est">
-            {est.source === 'task' ? dur(est.minutes) : <>≈ {dur(est.minutes)} <span className="fp-pill">предложил ИИ</span>{' '}
+            {est.source === 'task' ? dur(est.minutes) : <>примерно {dur(est.minutes)} <span className="fp-pill">предложил ИИ</span>{' '}
               <button type="button" className="fp-link" onClick={() => void confirm(est.minutes)}>верно</button> · </>}
             <button type="button" className="fp-link" onClick={() => setEditEst(String(est.minutes))}>изменить</button>
           </span>

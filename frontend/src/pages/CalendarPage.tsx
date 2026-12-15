@@ -57,6 +57,7 @@ import { CallCard } from './calendar/CallCard';
 import { getSocket } from '../lib/socket';
 import './calendar/calendar.css';
 import { DateInput } from '../components/DateInput';
+import { clock, isRuBuild } from '../lib/region';
 import { StickerDots, useDayStickers } from '../components/stickers/StickerDots';
 
 type View = 'day' | 'week' | 'month' | 'list';
@@ -617,8 +618,10 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
             <MenuItem icon={<Icon name="sparkles" size={15} />} onSelect={() => { const n = !assistOpen; setAssistOpen(n); if (!n) setWindows([]); localStorage.setItem('teamcrm.calendarAssist', n ? '1' : '0'); }}>
               {assistOpen ? 'Скрыть «Ассистент недели»' : 'Показать «Ассистент недели»'}
             </MenuItem>
+            {/* #5259 п. 3: за рубежом Outlook раньше Яндекса */}
+            {!isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>}
             <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('yandex')}>Яндекс Календарь</MenuItem>
-            <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>
+            {isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>}
             <MenuItem icon={<Icon name="clock" size={15} />} onSelect={() => { void calApi.savePrefs({ onboarded: false }).then(setPrefs); }}>Мои часы, обед и пояс</MenuItem>
             <MenuItem icon={<Icon name="download" size={15} />} onSelect={() => { void api.calendarExportLink().then((l) => { if (l.url) window.open(l.url, '_blank', 'noopener'); }); }}>Выгрузить мои события (.ics)</MenuItem>
             <MenuItem icon={<Icon name="list" size={15} />} onSelect={togglePlan}>
@@ -923,7 +926,7 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
 
       <div className="cal-scroll" style={columns} ref={scrollRef}>
         <div className="cal-hours">
-          {HOURS.map((h) => <div key={h} className="cal-hour"><span>{String(h).padStart(2, '0')}:00</span></div>)}
+          {HOURS.map((h) => <div key={h} className="cal-hour"><span>{clock(h)}</span></div>)}
         </div>
         {days.map((d, i) => (
           <div

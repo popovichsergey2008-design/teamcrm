@@ -5,6 +5,7 @@ import { Dialog } from '../ui/dialog';
 import { ApiError, request } from '../../lib/api';
 import { LEGAL } from '../../legal';
 import { LegalDoc } from '../legal/LegalDoc';
+import { enLegalUrl, isRuBuild } from '../../lib/region';
 
 /** Откуда спросили согласие — пишется в журнал (#4675). */
 export type ConsentVia = 'button' | 'screen' | 'access';
@@ -66,6 +67,13 @@ function ConsentHost({ intro, accept, onDone }: {
           <li>Показ можно поставить на паузу или завершить в любой момент.</li>
           <li>Перед показом закройте то, что показывать не хотите.</li>
         </ul>
+        {/* #5259 п. 8: за рубежом — английские условия qevo.app, не российская Политика удалённой поддержки */}
+        {!isRuBuild() ? (
+          <p>
+            By clicking “Allow access”, you agree to the <a href={enLegalUrl('terms')} target="_blank" rel="noopener">Terms of Service</a> and
+            the <a href={enLegalUrl('privacy')} target="_blank" rel="noopener">Privacy Policy</a>.
+          </p>
+        ) : <>
         <p>
           Подробно — в{' '}
           <a href={LEGAL['remote-support'].path} target="_blank" rel="noopener" onClick={showPolicy} aria-expanded={doc}>Политике удалённой технической поддержки</a>
@@ -76,6 +84,7 @@ function ConsentHost({ intro, accept, onDone }: {
             <LegalDoc kind="remote-support" inDialog />
           </div>
         )}
+        </>}
         <label className="remote-consent-check">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
           <span>Я прочитал(а) Политику удалённой поддержки и даю согласие на доступ специалиста</span>

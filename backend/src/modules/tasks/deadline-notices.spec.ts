@@ -9,10 +9,10 @@ describe('#1376: «почти просрочена» снова пишется',
     expect(sql).toMatch(/\) AS deadline_at,/);
   });
 
-  const run = async (deadlineAt: string, now: Date) => {
+  const run = async (deadlineAt: string, now: Date, createdAt: string | null = null) => {
     const comments: string[] = [];
     const repo = {
-      due: async () => [{ tenant_id: '1', task_id: '5', project_id: '2', title: 'Т', deadline_at: deadlineAt, closed: false, assignee_id: '7', assignee_name: 'Пётр', timezone: 'Europe/Moscow', org_timezone: null, said: [] }],
+      due: async () => [{ tenant_id: '1', task_id: '5', project_id: '2', title: 'Т', deadline_at: deadlineAt, created_at: createdAt, closed: false, assignee_id: '7', assignee_name: 'Пётр', timezone: 'Europe/Moscow', org_timezone: null, said: [] }],
       remember: async () => true,
       addSystemComment: async (_t: string, _id: string, body: string) => { comments.push(body); return { id: '1' }; },
     };
@@ -26,5 +26,12 @@ describe('#1376: «почти просрочена» снова пишется',
   });
   it('просрочка двухмесячной давности — отмечаем молча, без строки', async () => {
     expect(await run('2026-10-01T09:00:00Z', new Date('2026-12-15T04:00:00Z'))).toEqual([]);
+  });
+  it('задачу поставили со сроком через 11 часов — «почти просрочена» сразу не пишем', async () => {
+    expect(await run('2026-12-15T11:00:00Z', new Date('2026-12-15T00:10:00Z'), '2026-12-15T00:03:00Z')).toEqual([]);
+  });
+  it('поставили за три дня — за сутки до срока предупреждаем', async () => {
+    const out = await run('2026-12-15T11:00:00Z', new Date('2026-12-15T00:10:00Z'), '2026-12-12T09:00:00Z');
+    expect(out[0]).toContain('почти просрочена');
   });
 });

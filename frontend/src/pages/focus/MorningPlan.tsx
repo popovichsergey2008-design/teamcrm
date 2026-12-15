@@ -5,6 +5,7 @@ import { confirmAction } from '../../components/ui/dialog';
 import { ApiError, request } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
+import { clock } from '../../lib/region';
 import { dur, focusApi, hm, perTasks, PlusDay, DaySlot } from './focus-api';
 
 /**
@@ -56,7 +57,7 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
     <section className="fp-morning" aria-label="План дня">
       <div className="fp-card fp-main">
         <div className="fp-head">
-          <div className="dim fp-small">рабочий день {day.workStart}–{day.workEnd}</div>
+          <div className="dim fp-small">рабочий день {clock(day.workStart)}–{clock(day.workEnd)}</div>
           <button type="button" className="fp-refresh dim" title="Обновить план" onClick={onReload}>план обновлён {hm(day.updatedAt)} <Icon name="refresh" size={12} /></button>
         </div>
         {day.brief.yesterday && <div className="dim fp-small">{day.brief.yesterday}</div>}
@@ -179,7 +180,7 @@ export function Timeline({ slots, onMoved }: { slots: DaySlot[]; onMoved: () => 
             <b>{s.kind === 'reviews' ? `Проверки и решения` : s.title}</b>
             <span className="dim fp-small">
               {s.kind === 'reviews' ? perTasks(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000), s.count ?? 0)
-                : `${s.kind === 'task' ? 'глубокая работа · ' : ''}${s.estimated ? '≈ ' : ''}${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`}
+                : `${s.kind === 'task' ? 'глубокая работа · ' : ''}${s.estimated ? 'примерно ' : ''}${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`}
             </span>
           </span>
         </div>

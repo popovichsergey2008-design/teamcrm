@@ -1,5 +1,6 @@
 import type { Focus } from '../types';
 import type { FocusSession } from '../lib/api';
+import { clock } from '../lib/region';
 import { lazyComponent } from '../lib/lazy';
 
 /*
@@ -41,6 +42,6 @@ export function focusSessionLine(s: FocusSession, receivedAt: number): string {
   const nums = tasks.length ? ` · ${tasks.map((t) => `#${t.id}`).join(', ')}` : '';
   if (s.status === 'paused') return `Глубокий фокус на паузе${nums}`;
   const end = new Date(receivedAt + s.remainingSeconds * 1000);
-  return `Глубокий фокус · до ${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}${nums}`;
+  return `Глубокий фокус · до ${clock(end.getHours(), end.getMinutes())}${nums}`;
 }
 

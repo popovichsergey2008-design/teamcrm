@@ -4,6 +4,9 @@ import { Dialog } from '../../components/ui/dialog';
 import { api, ApiError } from '../../lib/api';
 import { connectGoogle } from '../../lib/google';
 import { toastSaved } from '../../lib/notifications';
+import { isRuBuild } from '../../lib/region';
+
+const RU = isRuBuild();
 import { calApi, CalPrefs, WeekAssistant } from './cal-api';
 
 const ZONES: [string, string][] = [
@@ -157,10 +160,12 @@ export function FirstRun({ prefs, week, onPrefs, onSkip, onConnected, onFix }: {
           <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.google ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('google')}>
             {prefs.connected.google ? '✓ ' : ''}Google Календарь
           </button>
-          <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.yandex ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('yandex')}>
+          {/* #5259 п. 3: за рубежом — Google и Outlook, Яндекс последним и не выделенным */}
+          {!RU && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>}
+          <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.yandex || !RU ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('yandex')}>
             {prefs.connected.yandex ? '✓ ' : ''}Яндекс Календарь
           </button>
-          <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>
+          {RU && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>}
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onSkip}>{prefs.connected.any ? 'Готово' : 'Пропустить'}</button>
         </div>
         <HoursLine prefs={prefs} onSaved={onPrefs} />

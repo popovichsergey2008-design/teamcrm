@@ -105,6 +105,9 @@ export class DeadlineNoticesScheduler implements OnModuleInit, OnModuleDestroy {
       в обсуждения разом упали бы десятки «просрочена» о давно известном.
     */
     if (kind === 'overdue' && now.getTime() - deadline.getTime() > STALE_OVERDUE_MS) return false;
+    // #1376 (15.12): задачу поставили сразу со сроком ближе суток — «почти просрочена» в момент
+    // постановки только шумит: срок все и так видят. Просрочку потом скажем как обычно.
+    if (kind === 'soon' && row.created_at && deadline.getTime() - new Date(row.created_at).getTime() <= SOON_MS) return false;
 
     /*
       Пояс: сначала исполнителя, потом компании. У задачи без исполнителя своего пояса

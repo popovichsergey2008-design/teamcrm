@@ -16,6 +16,7 @@ import { toastSaved } from '../../lib/notifications';
 import { useAuth } from '../../state/auth';
 import { CURRENCIES, dateRu, dateTimeRu, FILE_CATEGORY, MEMBER_ROLE, money, SOURCE, STAGE, STAGE_KEYS } from './labels';
 import { Linkify } from '../../components/Linkify';
+import { defaultCurrency } from '../../lib/region';
 import { DateInput } from '../../components/DateInput';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -200,7 +201,7 @@ function DealForm({ initial, users, onSave, onCancel }: { initial: ClientDeal | 
   const { user } = useAuth();
   const [v, setV] = useState<Record<string, string>>({
     title: initial?.title ?? '', stage: initial?.stage ?? 'new', amount: initial?.amount != null ? String(initial.amount) : '',
-    currency: initial?.currency ?? 'RUB', probability: initial?.probability != null ? String(initial.probability) : '',
+    currency: initial?.currency ?? defaultCurrency(), probability: initial?.probability != null ? String(initial.probability) : '',
     ownerId: initial?.ownerId ?? String(user?.id ?? ''), nextAction: initial?.nextAction ?? '', closeDate: initial?.closeDate?.slice(0, 10) ?? '',
   });
   const set = (k: string, x: string) => setV((o) => ({ ...o, [k]: x }));
