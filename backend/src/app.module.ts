@@ -61,6 +61,7 @@ import { SecurityModule } from './modules/security/security.module';
 import { AiPlanModule } from './modules/ai-plan/ai-plan.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { PartnersModule } from './modules/partners/partners.module';
+import { SalesLeadsModule } from './modules/sales-leads/sales-leads.module';
 import { ApiTokensModule } from './modules/api-tokens/api-tokens.module';
 import { AgentStudioModule } from './modules/agent-studio/agent-studio.module';
 import { AgentLoopsModule } from './modules/agent-loops/agent-loops.module';
@@ -189,6 +190,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     AiPlanModule,
     BillingModule,
     PartnersModule,
+    SalesLeadsModule,
     // #5127: ключи доступа по API для внешних помощников (обучение бота извне)
     ApiTokensModule,
     // #5127: «Обучение агента» в консоли владельца + API для Claude Code

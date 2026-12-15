@@ -22,6 +22,8 @@ export const MANAGED: SecretDef[] = [
   { name: 'DEMO_OPENAI_API_KEY', service: 'OpenAI (демо)', purpose: 'Демо ИИ в онбординге и Telegram-боте', check: 'openai' },
   { name: 'TAVILY_API_KEY', service: 'Tavily', purpose: 'Поиск в интернете для ИИ', check: 'none' },
   // #5080 п. 1c-4: загрузка офлайн-конверсий (регистрации и пространства с yclid) в Метрику 113818325
+  // #5268: ключ адреса приёма заявок сайта и бота (POST /api/public/leads, заголовок X-Leads-Key)
+  { name: 'LEADS_API_KEY', service: 'Сайт и бот', purpose: 'Приём заявок на доску «Продажи QEVO»', check: 'none' },
   { name: 'METRIKA_OAUTH_TOKEN', service: 'Яндекс Метрика', purpose: 'Офлайн-конверсии по yclid: Директ видит регистрации', check: 'none' },
 ];
 

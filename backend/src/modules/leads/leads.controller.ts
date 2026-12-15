@@ -65,9 +65,21 @@ export class LeadsController {
     if (!this.leads.allow(ip)) throw new AppException('RATE_LIMITED', 'Слишком много заявок, попробуйте позже');
     const contact = (dto.contact ?? '').trim() || (dto.email ?? '').trim();
     if (contact.length < 3) throw AppException.validation('Укажите ник Telegram, номер WhatsApp или почту');
-    await this.leads.create({ ...siteLead(dto), contact, ip });
+    await this.leads.create({ ...siteLead(dto), contact, ip, board: boardFields(dto) });
     return { ok: true };
   }
+}
+
+/** #5268: поля формы сайта для карточки лида: имя, почта, метки, согласие на обработку ПД. */
+function boardFields(d: LeadDto) {
+  const a = (d.attribution && typeof d.attribution === 'object' ? d.attribution : {}) as Record<string, unknown>;
+  const s = (k: string) => (typeof a[k] === 'string' && (a[k] as string).trim() ? (a[k] as string).trim().slice(0, 200) : null);
+  return {
+    name: d.name ?? null, company: d.workspace ?? null, email: d.email ?? null,
+    utm: { utm_source: s('utm_source'), utm_medium: s('utm_medium'), utm_campaign: s('utm_campaign'), utm_content: s('utm_content'), utm_term: s('utm_term'), yclid: s('yclid') },
+    partner: s('ref') ?? s('partner'),
+    consent: d.consent_pd === undefined ? null : { given: !!d.consent_pd, at: d.consent_pd ? new Date(d.consented_at ?? Date.now()) : null },
+  };
 }
 
 /** Поля сайта → заявка: известные «откуда»/«команда» как есть, остальное — строками в текст. */

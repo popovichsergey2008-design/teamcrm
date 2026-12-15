@@ -1,4 +1,5 @@
 import { PartnersService } from '../partners/partners.service';
+import { emitLeadNamed, emitLeadSignup } from '../sales-leads/lead-hooks';
 import { attributionParams, isTestSignup, SIGNUP_ATTRIBUTION_SQL, signupAttribution } from './signup-attribution';
 import { Injectable, Optional } from '@nestjs/common';
 import { OrgService } from '../org/org.service';
@@ -165,6 +166,8 @@ export class AuthService {
       return res.rows[0];
     });
 
+    // #5268: карточка лида на доске «Продажи QEVO» (тестовые — по меткам — пропускаются)
+    emitLeadSignup({ tenantId: String(user.tenant_id), userId: String(user.id) });
     // Пять базовых тегов — в стороне от регистрации: сбой в них не должен мешать
     // человеку войти, а список тегов он увидит в первой же задаче.
     void this.tags.seedDefaults(String(user.tenant_id));
@@ -390,6 +393,7 @@ export class AuthService {
     if (!row) throw AppException.notFound('Пространство не найдено');
     // #5080 п. 1c-4: окно «Давайте познакомимся» сохранено — время цели team_created для офлайн-конверсий
     await this.db.query(`UPDATE signup_attribution SET team_created_at = now() WHERE tenant_id = $1 AND team_created_at IS NULL`, [tenantId]).catch(() => undefined);
+    emitLeadNamed({ tenantId: String(row.id) });
     return { tenantId: String(row.id), name: row.name };
   }
 

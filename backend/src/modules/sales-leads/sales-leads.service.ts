@@ -1,0 +1,191 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { DbService } from '../../database/db.service';
+import { TasksService } from '../tasks/tasks.service';
+import { runsBackground } from '../../common/process-role';
+import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, normEmail, normPhone, repeatNote } from './lead-rules';
+import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks';
+
+/**
+ * #5268: доска лидов «Продажи QEVO» в пространстве QEVO TEAM.
+ *
+ * Карточка — обычная задача: исполнитель (Константин) получает её во «Входящих» и в Telegram, как
+ * любую поставленную ему задачу; срок — заявка + 15 минут в рабочее время. Одна карточка на
+ * человека (почта или телефон), повтор — строкой в той же карточке. Проект виден только
+ * участникам (видимость «members»): владельцу доски и ответственному.
+ *
+ * Настройки — переменными окружения: LEADS_TENANT_ID (2), LEADS_OWNER_ID (115, Boris Chest),
+ * LEADS_ASSIGNEE_ID (118, Константин). В зарубежной версии (APP_LOCALE=en) выключено.
+ */
+const PROJECT = 'Продажи QEVO';
+const TRIAL_LABEL = 'пробный закончился';
+const STAGE: Record<string, string> = { 'Оплатил': 'done', 'Отказ': 'done' };
+
+@Injectable()
+export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('SalesLeads');
+  private board: Promise<{ projectId: string; cols: Map<string, string> }> | null = null;
+  private timer?: NodeJS.Timeout;
+
+  constructor(private readonly db: DbService, private readonly tasks: TasksService) {}
+
+  get enabled(): boolean { return process.env.APP_LOCALE !== 'en' && process.env.LEADS_ENABLED !== '0'; }
+  private get tenantId() { return process.env.LEADS_TENANT_ID || '2'; }
+  private get ownerId() { return process.env.LEADS_OWNER_ID || '115'; }
+  private get assigneeId() { return process.env.LEADS_ASSIGNEE_ID || '118'; }
+
+  onModuleInit(): void {
+    if (!this.enabled) return;
+    onLeadSignup((p) => this.fromSignup(p.tenantId, p.userId).then(() => undefined).catch((e) => this.log.warn(`регистрация ${p.tenantId}: ${(e as Error).message}`)));
+    onLeadNamed((p) => this.named(p.tenantId).catch((e) => this.log.warn(`знакомство ${p.tenantId}: ${(e as Error).message}`)));
+    onLeadPaid((p) => this.paid(p.tenantId).catch((e) => this.log.warn(`оплата ${p.tenantId}: ${(e as Error).message}`)));
+    // заявки старого приёма сайта и Telegram-бота (/api/public/site/leads) — тоже карточками
+    onLeadSite((l) => this.upsert(l).then(() => undefined).catch((e) => this.log.warn(`заявка сайта: ${(e as Error).message}`)));
+    if (!runsBackground()) return;
+    // раз в час: пробный закончился без оплаты — метка на карточке
+    this.timer = setInterval(() => void this.trialEnded().catch((e) => this.log.warn(`пробный: ${(e as Error).message}`)), 60 * 60_000);
+    this.timer.unref?.();
+  }
+  onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
+
+  /** Доска: найти или завести проект с колонками и доступом только для двоих. */
+  ensureBoard(): Promise<{ projectId: string; cols: Map<string, string> }> {
+    this.board ??= this.makeBoard().catch((e) => { this.board = null; throw e; });
+    return this.board;
+  }
+
+  private async makeBoard() {
+    const t = this.tenantId;
+    let p = await this.db.one<{ id: string }>(`SELECT id::text FROM projects WHERE tenant_id = $1 AND name = $2 AND status <> 'archived' ORDER BY id LIMIT 1`, [t, PROJECT]);
+    if (!p) {
+      p = await this.db.one<{ id: string }>(
+        `INSERT INTO projects (tenant_id, name, description, owner_user_id, visibility)
+         VALUES ($1, $2, 'Лиды и клиенты QEVO: регистрации в приложении и заявки с сайта и бота (#5268). Доступ — только у владельца и ответственного за лидов.', $3, 'members')
+         RETURNING id::text`, [t, PROJECT, this.ownerId]);
+      for (const [i, name] of LEAD_COLUMNS.entries()) {
+        await this.db.query(
+          `INSERT INTO board_columns (tenant_id, project_id, name, position, stage_type, stage_type_manual) VALUES ($1, $2, $3, $4, $5, TRUE)`,
+          [t, p!.id, name, i, STAGE[name] ?? 'work']);
+      }
+      this.log.log(`доска «${PROJECT}» создана: проект ${p!.id}`);
+    }
+    await this.db.query(`UPDATE projects SET visibility = 'members' WHERE id = $1 AND visibility <> 'members'`, [p!.id]);
+    for (const u of [this.ownerId, this.assigneeId]) {
+      await this.db.query(`INSERT INTO project_members (tenant_id, project_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [t, p!.id, u]);
+    }
+    const rows = await this.db.many<{ id: string; name: string }>(`SELECT id::text, name FROM board_columns WHERE project_id = $1`, [p!.id]);
+    return { projectId: p!.id, cols: new Map(rows.map((r) => [r.name, r.id])) };
+  }
+
+  /** Новая заявка или повтор той же почты/телефона. */
+  async upsert(l: LeadInput): Promise<{ id: string; taskId: string | null; duplicate: boolean }> {
+    const email = normEmail(l.email); const phone = normPhone(l.phone);
+    const t = this.tenantId;
+    const dup = await this.db.one<{ id: string; task_id: string | null }>(
+      `SELECT l.id::text, l.task_id::text FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id
+        WHERE l.tenant_id = $1 AND (($2::text IS NOT NULL AND l.email_norm = $2) OR ($3::text IS NOT NULL AND l.phone_norm = $3))
+        ORDER BY (k.deleted_at IS NULL) DESC, l.id LIMIT 1`, [t, email, phone]);
+    if (dup) {
+      await this.db.query(
+        `UPDATE sales_leads SET email_norm = COALESCE(email_norm, $2), phone_norm = COALESCE(phone_norm, $3),
+                space_tenant_id = COALESCE(space_tenant_id, $4::bigint), updated_at = now() WHERE id = $1`,
+        [dup.id, email, phone, l.spaceTenantId ?? null]).catch(() => undefined);
+      if (dup.task_id) await this.note(dup.task_id, repeatNote(l));
+      return { id: dup.id, taskId: dup.task_id, duplicate: true };
+    }
+    const { projectId, cols } = await this.ensureBoard();
+    const task = await this.tasks.create(t, {
+      projectId, columnId: cols.get('Новый лид'), title: leadTitle(l), description: leadDescription(l),
+      assigneeId: this.assigneeId, deadlineAt: leadDeadline(l.at).toISOString(), watcherIds: [this.ownerId],
+      confirmedWithoutTags: true, confirmWorkload: true,
+    } as never, this.ownerId) as { id: string | number };
+    const row = await this.db.one<{ id: string }>(
+      `INSERT INTO sales_leads (tenant_id, task_id, email_norm, phone_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT DO NOTHING RETURNING id::text`,
+      [t, String(task.id), email, phone, l.spaceTenantId ?? null, l.source.slice(0, 120)]);
+    this.log.log(`лид: карточка ${task.id} (${l.source})`);
+    return { id: row?.id ?? '', taskId: String(task.id), duplicate: false };
+  }
+
+  /** Строка в обсуждение карточки — без автора, только для своих. */
+  private async note(taskId: string, body: string) {
+    await this.db.query(
+      `INSERT INTO task_comments (tenant_id, task_id, author_id, body, is_client_visible, is_system) VALUES ($1, $2, NULL, $3, FALSE, TRUE)`,
+      [this.tenantId, taskId, body]);
+  }
+
+  /** Карточка из регистрации: почта, метки, партнёр, согласие — из регистрации (п. 2). */
+  async fromSignup(spaceTenantId: string, userId: string) {
+    const r = await this.db.one<{
+      email: string; full_name: string | null; tenant_name: string | null; is_test: boolean; at: Date;
+      src: string | null; med: string | null; camp: string | null; cont: string | null; term: string | null; yclid: string | null; partner: string | null; consent_at: Date | null;
+    }>(
+      `SELECT u.email, u.full_name, t.name AS tenant_name, t.is_test, COALESCE(a.signup_at, u.created_at) AS at,
+              a.signup_utm_source AS src, a.signup_utm_medium AS med, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont,
+              a.signup_utm_term AS term, a.signup_yclid AS yclid, COALESCE(a.partner_code, t.signup_ref) AS partner,
+              (SELECT min(pc.accepted_at) FROM policy_consents pc WHERE pc.user_id = u.id AND pc.policy = 'privacy') AS consent_at
+         FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN signup_attribution a ON a.tenant_id = t.id
+        WHERE u.id = $1 AND t.id = $2`, [userId, spaceTenantId]);
+    if (!r || r.is_test) return null;
+    const placeholderName = !r.full_name || r.full_name === r.email.split('@')[0];
+    return this.upsert({
+      name: placeholderName ? null : r.full_name, company: r.tenant_name === 'Моё пространство' ? null : r.tenant_name,
+      email: r.email, source: 'Регистрация в приложении',
+      utm: { utm_source: r.src === 'direct' ? null : r.src, utm_medium: r.med, utm_campaign: r.camp, utm_content: r.cont, utm_term: r.term, yclid: r.yclid },
+      partner: r.partner, spaceTenantId, consent: { given: !!r.consent_at, at: r.consent_at }, at: new Date(r.at),
+    });
+  }
+
+  /** «Давайте познакомимся»: имя и компания — в название карточки и в поля. */
+  async named(spaceTenantId: string) {
+    const lead = await this.db.one<{ task_id: string | null }>(`SELECT task_id::text FROM sales_leads WHERE tenant_id = $1 AND space_tenant_id = $2 LIMIT 1`, [this.tenantId, spaceTenantId]);
+    if (!lead?.task_id) return;
+    const r = await this.db.one<{ full_name: string; name: string; email: string }>(
+      `SELECT u.full_name, t.name, u.email FROM tenants t JOIN users u ON u.tenant_id = t.id
+         JOIN roles ro ON ro.id = u.role_id AND ro.code = 'owner' WHERE t.id = $1 ORDER BY u.id LIMIT 1`, [spaceTenantId]);
+    if (!r) return;
+    const name = r.full_name && r.full_name !== r.email.split('@')[0] ? r.full_name : null;
+    const company = r.name && r.name !== 'Моё пространство' ? r.name : null;
+    if (!name && !company) return;
+    await this.db.query(
+      `UPDATE tasks SET title = $2,
+              description = regexp_replace(regexp_replace(description, '^Имя: —$', $3, 'n'), '^Компания: —$', $4, 'n'), updated_at = now()
+        WHERE id = $1 AND title = $5`,
+      [lead.task_id, leadTitle({ name, company, email: r.email }), `Имя: ${name ?? '—'}`, `Компания: ${company ?? '—'}`, r.email]);
+    await this.note(lead.task_id, `Назвались: ${[name, company ? `«${company}»` : null].filter(Boolean).join(', ')}.`);
+  }
+
+  /** Оплатил — карточка в «Оплатил». */
+  async paid(spaceTenantId: string) {
+    const lead = await this.db.one<{ id: string; task_id: string | null }>(
+      `SELECT id::text, task_id::text FROM sales_leads WHERE tenant_id = $1 AND space_tenant_id = $2 AND paid_at IS NULL LIMIT 1`, [this.tenantId, spaceTenantId]);
+    if (!lead) return;
+    await this.db.query(`UPDATE sales_leads SET paid_at = now(), updated_at = now() WHERE id = $1`, [lead.id]);
+    if (!lead.task_id) return;
+    const { cols } = await this.ensureBoard();
+    const col = cols.get('Оплатил');
+    if (col) await this.tasks.move(this.tenantId, lead.task_id, { columnId: col, position: 0, confirmGate: true } as never, this.ownerId).catch((e) => this.log.warn(`перенос в «Оплатил»: ${(e as Error).message}`));
+    await this.note(lead.task_id, 'Пространство оплатило подписку — карточка в «Оплатил».');
+  }
+
+  /** Пробный закончился без оплаты: метка, карточка остаётся на месте (п. 2). */
+  async trialEnded(): Promise<number> {
+    const rows = await this.db.many<{ id: string; task_id: string }>(
+      `SELECT l.id::text, l.task_id::text FROM sales_leads l
+         JOIN tenants t ON t.id = l.space_tenant_id
+         LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.id
+        WHERE l.tenant_id = $1 AND l.task_id IS NOT NULL AND l.paid_at IS NULL AND l.trial_ended_at IS NULL
+          AND s.current_period_end IS NULL AND NOT COALESCE(s.complimentary, FALSE)
+          AND COALESCE(s.trial_ends_at, t.trial_ends_at) < now()`, [this.tenantId]);
+    if (!rows.length) return 0;
+    const label = await this.db.one<{ id: string }>(
+      `INSERT INTO labels (tenant_id, name, color) VALUES ($1, $2, '#d97706')
+       ON CONFLICT DO NOTHING RETURNING id::text`, [this.tenantId, TRIAL_LABEL])
+      ?? await this.db.one<{ id: string }>(`SELECT id::text FROM labels WHERE tenant_id = $1 AND name = $2 LIMIT 1`, [this.tenantId, TRIAL_LABEL]);
+    for (const r of rows) {
+      if (label) await this.db.query(`INSERT INTO task_labels (tenant_id, task_id, label_id, confirmed_at) VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING`, [this.tenantId, r.task_id, label.id]).catch(() => undefined);
+      await this.db.query(`UPDATE sales_leads SET trial_ended_at = now(), updated_at = now() WHERE id = $1`, [r.id]);
+      await this.note(r.task_id, 'Пробный период закончился без оплаты.');
+    }
+    return rows.length;
+  }
+}

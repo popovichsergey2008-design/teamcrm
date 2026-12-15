@@ -5,6 +5,7 @@ import { AppException } from '../../common/http/app-exception';
 import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
 import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
+import { emitLeadPaid } from '../sales-leads/lead-hooks';
 import { ProviderPayment, Receipt, YooKassaClient, YooKassaError } from './yookassa.client';
 
 import { runsBackground } from '../../common/process-role';
@@ -304,6 +305,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       if (applied) {
         this.log.log(`оплата ${providerId}: компания ${local.tenant_id}, до ${periodEnd.toISOString().slice(0, 10)}`);
         await this.notify(local.tenant_id, 'paid', periodEnd, `paid:${local.id}`);
+        if (!pay.test) emitLeadPaid({ tenantId: String(local.tenant_id) }); // #5268: карточка лида → «Оплатил»
       }
       return applied ? 'succeeded' : 'already';
     }

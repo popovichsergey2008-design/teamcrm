@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { DbService } from '../../database/db.service';
 import { PlatformService } from '../platform/platform.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { emitLeadSite } from '../sales-leads/lead-hooks';
+import { LeadInput, normEmail } from '../sales-leads/lead-rules';
 import { TelegramSender } from '../telegram/telegram.sender';
 
 const FROM_LABEL: Record<string, string> = {
@@ -29,6 +31,8 @@ export interface NewLead {
   contactLine?: string;
   /** #4863: доп. строки заявки сайта — имя, почта, тема, отзыв, переписка с Qevo-ботом. */
   extra?: string[];
+  /** #5268: поля для карточки на доске «Продажи QEVO» (имя, почта, метки, согласие) — от формы сайта. */
+  board?: Partial<LeadInput>;
 }
 
 /** Что сайт прислал сверх контакта — короткими строками для дежурного. Без пустых. */
@@ -166,6 +170,16 @@ export class LeadsService {
     );
     const text = leadText(l, contactLine);
     await this.notify(text).catch((e) => this.logger.warn(`notify failed: ${(e as Error).message}`));
+    // #5268: та же заявка — карточкой на доске «Продажи QEVO» (без дублей по почте и телефону)
+    const email = normEmail(l.board?.email ?? contact);
+    emitLeadSite({
+      source: l.telegramUserId ? 'Бот' : 'Форма сайта', form: l.source, teamSize: l.team ?? null, at: new Date(),
+      message: [l.message?.trim(), l.from ? `Переезжают с: ${l.from}` : null].filter(Boolean).join('\n') || null,
+      ...l.board,
+      email: email ?? l.board?.email ?? null,
+      phone: l.board?.phone ?? (phone ? contact : null),
+      telegram: l.board?.telegram ?? (contact.startsWith('@') || /t\.me\//.test(contact) ? contact : null),
+    });
   }
 
   /**
