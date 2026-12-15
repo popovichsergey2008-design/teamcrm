@@ -257,8 +257,9 @@ export class AgentLoopsService implements OnModuleInit {
       tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text, authorId: ev.authorId,
       input: ctx.input, outputRaw: raw, mode, ms, model, promptVersion: prompt.version ?? null, tokensIn: estimateTokens(prompt.text + userJson), tokensOut: estimateTokens(raw),
     };
-    if (degraded) {
-      await this.repo.insertRun({ ...base, delivered: 'error', error: 'нет ключа ИИ — детектор не запускался' });
+    // #5270: у пространства нет ключа ИИ — отвечает заглушка; это не сбой, а «молчим», без ошибки в журнале
+    if (degraded || /^mock/.test(model)) {
+      await this.repo.insertRun({ ...base, action: 'none', delivered: 'none', whySilent: 'нет ключа ИИ — детектор не запускался', reason: 'no_ai' });
       return;
     }
     const parsed = parseDetectorOutput(raw);
