@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/input';
 import { api, ApiError, type BookingRules, type BookingType, type BookingTypeInput, type WeeklyHours } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import type { User } from '../../types';
+import { browserTimezone } from '../../lib/timezones';
 import { DateInput } from '../../components/DateInput';
 
 const DAYS: [string, string][] = [['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['0', 'Вс']];
@@ -315,7 +316,7 @@ function RulesEditor() {
           <Button size="sm" variant="ghost" disabled={!vac.from || !vac.to || vac.from > vac.to} onClick={() => { set({ vacations: [...r.vacations, vac] }); setVac({ from: '', to: '' }); }}>Добавить</Button>
         </div>
       </div>
-      <label className="cal-field">Ваш часовой пояс<Input value={r.timezone ?? ''} onChange={(e) => set({ timezone: e.target.value })} placeholder="Europe/Moscow" /></label>
+      <label className="cal-field">Ваш часовой пояс<Input value={r.timezone ?? ''} onChange={(e) => set({ timezone: e.target.value })} placeholder={browserTimezone()} /></label>
       {err && <div className="tv2-callout tv2-callout-danger" role="alert"><Icon name="alert" size={15} /> {err}</div>}
       <div className="cal-tt-actions"><Button variant="primary" onClick={() => void save()} disabled={busy}>Сохранить правила</Button></div>
     </div>

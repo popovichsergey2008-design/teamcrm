@@ -86,7 +86,7 @@ function readUi(uid: string): BoardUi {
 }
 /** #4807 §3: «Готово» и «В планах» свёрнуты, пока человек сам не развернёт (выбор запоминается). */
 function defaultCollapsed(columns: { id: string; name: string; stage_type?: string | null }[]): string[] {
-  return columns.filter((c) => c.stage_type === 'done' || /^в планах/i.test(c.name.trim())).map((c) => String(c.id));
+  return columns.filter((c) => c.stage_type === 'done' || /^(в планах|planned|to ?do)/i.test(c.name.trim())).map((c) => String(c.id));
 }
 function writeUi(uid: string, ui: BoardUi) {
   try { localStorage.setItem(uiKey(uid), JSON.stringify(ui)); } catch { /* без хранилища — до перезагрузки */ }

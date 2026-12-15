@@ -1,4 +1,7 @@
 import { WORK_WORDS } from './emoji';
+import { isRuBuild } from './region';
+
+const RU = isRuBuild();
 
 /**
  * Полный набор эмодзи: загрузка, русский словарь и прогрев.
@@ -37,11 +40,12 @@ export function loadEmojiSet(): Promise<EmojiSet> {
     const [lib, dataModule, i18nModule, ruModule] = await Promise.all([
       import('emoji-mart'),
       import('@emoji-mart/data'),
-      import('@emoji-mart/data/i18n/ru.json'),
-      import('./emoji-ru.json'),
+      // #5275 п. 19: в английской версии — английские подписи и поиск эмодзи, русские слова не грузим
+      RU ? import('@emoji-mart/data/i18n/ru.json') : Promise.resolve({ default: undefined }),
+      RU ? import('./emoji-ru.json') : Promise.resolve({ default: {} }),
     ]);
     const data = (dataModule as unknown as { default: EmojiData }).default;
-    mergeRussianWords(data, (ruModule as unknown as { default: Record<string, string> }).default);
+    if (RU) mergeRussianWords(data, (ruModule as unknown as { default: Record<string, string> }).default);
     return {
       Picker: lib.Picker as unknown as EmojiSet['Picker'],
       data,

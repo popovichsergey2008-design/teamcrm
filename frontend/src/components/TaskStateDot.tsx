@@ -4,7 +4,7 @@ import './task-state.css';
 
 /** #4720: на английском интерфейсе браузера — английская подпись */
 export const RECENT_LABEL = typeof navigator !== 'undefined' && /^en\b/i.test(navigator.language) ? 'Recent tasks' : 'Последние задачи';
-const NOT_STARTED = /^(нов|to ?do|бэклог|backlog|в планах|план|очеред|входящ)/i;
+const NOT_STARTED = /^(нов|new|to ?do|бэклог|backlog|в планах|planned|план|plan|очеред|queue|входящ)/i;
 
 /**
  * Состояние задачи для значка (#4720, #4730, как в Linear): серый пунктир — не начата,

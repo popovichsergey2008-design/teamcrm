@@ -95,7 +95,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
           </Field>
         )}
         <div className="cl-form-row">
-          <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={isRuBuild() ? '+7 999 123-45-67' : ''} /></Field>
+          <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={isRuBuild() ? '+7 999 123-45-67' : '+1 555 123 4567'} /></Field>
           <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder="ivan@acme.ru" /></Field>
         </div>
         <div className="cl-form-row">

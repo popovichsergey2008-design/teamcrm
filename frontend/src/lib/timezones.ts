@@ -1,3 +1,4 @@
+import { isRuBuild } from './region';
 /**
  * Список часовых поясов для выбора — как в системных настройках: «(UTC+03:00) Москва».
  *
@@ -99,6 +100,10 @@ export type TimezoneOption = { id: string; label: string; offset: number };
  * Все пояса, отсортированные по смещению — привычный порядок для такого списка.
  * При равном смещении сортируем по названию, чтобы порядок не прыгал между заходами.
  */
+const FOREIGN = typeof document !== 'undefined' && !isRuBuild();
+const POPULAR = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'UTC'];
+const popularRank = (id: string) => { const i = POPULAR.indexOf(id); return i < 0 ? POPULAR.length : i; };
+
 export function listTimezones(at: Date = new Date()): TimezoneOption[] {
   const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
   let ids: string[];
@@ -116,7 +121,9 @@ export function listTimezones(at: Date = new Date()): TimezoneOption[] {
       const name = RU_NAMES[id] ?? (id.split('/').slice(1).join(' / ').replace(/_/g, ' ') || id);
       return { id, offset, label: `(UTC${formatOffset(offset)}) ${name}` };
     })
-    .sort((a, b) => a.offset - b.offset || a.label.localeCompare(b.label, 'ru'));
+    .sort((a, b) => a.offset - b.offset || a.label.localeCompare(b.label, 'ru'))
+    // #5275 п. 14: за рубежом сверху популярные пояса США и Европы, остальное — по смещению
+    .sort((a, b) => (FOREIGN ? popularRank(a.id) - popularRank(b.id) : 0));
 }
 
 /** Пояс из настроек компьютера — им заполняем поле по кнопке. */

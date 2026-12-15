@@ -27,6 +27,13 @@ const SECTIONS: Record<string, Route> = {
   'личный кабинет': { section: 'profile' },
   'профиль': { section: 'profile' },
   'клиенты': { section: 'clients' },
+  // #5275 п. 17: английская версия — те же разделы английскими названиями
+  'settings': { section: 'settings' }, 'daily focus': { section: 'focus' }, 'projects': { section: 'projects' },
+  'projects and tasks': { section: 'projects' }, 'projects, sprints, and tasks': { section: 'projects' }, 'tasks': { section: 'tasks' },
+  'my tasks': { section: 'tasks' }, 'chats': { section: 'chat' }, 'chats and meetings': { section: 'chat' },
+  'meetings': { section: 'chat', view: 'meetings' }, 'calendar': { section: 'calendar' }, 'feed': { section: 'news' },
+  'news': { section: 'news' }, 'team pulse': { section: 'radar' }, 'my account': { section: 'profile' }, 'profile': { section: 'profile' },
+  'clients': { section: 'clients' }, 'inbox': { section: 'inbox' },
 };
 
 const SETTINGS_TABS: Record<string, string> = {
@@ -36,9 +43,13 @@ const SETTINGS_TABS: Record<string, string> = {
   'приёмка работы': 'handoff', 'настройка qevo': 'onboarding', 'рабочее время': 'work', 'безопасность': 'security',
   'теги задач': 'tags', 'разбор переписки': 'chat-analysis', 'гостевая страница': 'guest', 'фокус дня': 'focus',
   'напоминания ассистента': 'assistant',
+  'team': 'team', 'team and workspace': 'team', 'integrations': 'integrations', 'mail': 'mail', 'plan and billing': 'billing',
+  'plan and ai': 'ai-plan', 'ai usage': 'ai-usage', 'reports': 'reports', 'knowledge base': 'knowledge', 'work hours': 'work',
+  'security': 'security', 'task tags': 'tags', 'chat analysis': 'chat-analysis', 'guest page': 'guest', 'assistant reminders': 'assistant',
 };
 
-const QUOTED = /«([^«»\n]{2,40})»/g;
+// «ёлочки» в русском тексте, “кавычки” и "прямые" — в английском (#5275 п. 17)
+const QUOTED = /[«“"]([^«»“”"\n]{2,40})[»”"]/g;
 /** Между «Настройки» и вкладкой — только стрелка и пробелы: «Настройки» → «Интеграции». */
 const ARROW_ONLY = /^[\s→>›\-–—]*$/;
 

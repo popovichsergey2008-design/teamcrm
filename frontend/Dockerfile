@@ -12,7 +12,8 @@ COPY public ./public
 # словаря до сборки — см. scripts/i18n.cjs. Русская сборка (LOCALE=ru) этот шаг пропускает.
 ARG LOCALE=ru
 COPY scripts/i18n.cjs scripts/i18n-*.jso[n] ./scripts/
-RUN if [ "$LOCALE" != "ru" ]; then       node scripts/i18n.cjs apply src scripts/i18n-$LOCALE.json $LOCALE       && sed -i "s/<html lang=\"ru\">/<html lang=\"$LOCALE\">/" index.html platform.html       && sed -i "s/\"lang\": \"ru\"/\"lang\": \"$LOCALE\"/; s/\"description\": \"[^\"]*\"/\"description\": \"Team tasks, calls and calendar\"/" public/manifest.json;     fi
+RUN if [ "$LOCALE" != "ru" ]; then       node scripts/i18n.cjs apply src scripts/i18n-$LOCALE.json $LOCALE       && node -e "const f=require('fs');for(const p of ['index.html','platform.html']){f.writeFileSync(p,f.readFileSync(p,'utf8').replace(/<!--[\\s\\S]*?-->/g,'').replace(/<script>(?:(?!<\\/script>)[\\s\\S])*pre-reg-form[\\s\\S]*?<\\/script>/,'').replace(/<div id=.pre-reg.[\\s\\S]*?<\\/form>\\s*<\\/div>/,'').replace(/\\/\\*[\\s\\S]*?\\*\\//g,''))}" \
+      && sed -i "s/<html lang=\"ru\">/<html lang=\"$LOCALE\">/" index.html platform.html       && sed -i "s/\"lang\": \"ru\"/\"lang\": \"$LOCALE\"/; s/\"description\": \"[^\"]*\"/\"description\": \"Team tasks, calls and calendar\"/" public/manifest.json;     fi
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runner
