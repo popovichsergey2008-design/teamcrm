@@ -1486,7 +1486,7 @@ export const api = {
   ): Promise<boolean> => {
     const res = await fetch(`${BASE}/brain/conversations/${id}/ask/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
       body: JSON.stringify({ question, projectId }),
     });
     if (!res.ok || !res.body) return false; // вызывающий откатится на нестрим-brainAsk
@@ -1627,7 +1627,8 @@ export const api = {
       try {
         res = await fetch(`${BASE}/anthill/sessions/${id}/ask`, {
           method: 'POST', signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json', ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
+          // #5311: пояс компьютера и здесь — иначе бот считал даты в поясе профиля (срок 03.12 вместо 04.12)
+          headers: { 'Content-Type': 'application/json', 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
           body: JSON.stringify({
             question, context: context ?? undefined, skillId: skillId ?? undefined, deep: deep || undefined,
             attachments: attachments?.length ? attachments.map(({ name, text }) => ({ name, text })) : undefined,
@@ -1811,7 +1812,7 @@ export const api = {
     if (auto) fd.append('auto', '1');
     const res = await fetch(`${BASE}/nl/voice`, {
       method: 'POST',
-      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      headers: { 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
       body: fd,
     });
     const env = await res.json().catch(() => ({ ok: false }));
@@ -1846,7 +1847,7 @@ export const api = {
     const fd = new FormData();
     fd.append('audio', blob, 'note.webm');
     if (defaultProjectId) fd.append('defaultProjectId', defaultProjectId);
-    const res = await fetch(`${BASE}/inbox/voice`, { method: 'POST', headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}, body: fd });
+    const res = await fetch(`${BASE}/inbox/voice`, { method: 'POST', headers: { 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) }, body: fd });
     const env = await res.json().catch(() => ({ ok: false }));
     if (!env.ok) throw new ApiError(env.error?.code ?? 'INTERNAL', env.error?.message ?? 'Ошибка распознавания речи');
     return env.data;
