@@ -50,6 +50,11 @@ export function parsePeriod(text: string, now: Date, tz: string): Period {
     const a = { y: yearOf(m1), m: m1, d: +m[1] }; const b = { y: yearOf(m2), m: m2, d: +m[3] };
     return range(a, b, `${dm(a)}–${dm(b)}`);
   }
+  // #5311: «1–15 декабря», «14-20 декабря 2026 года»
+  if ((m = /(?:^|\s)(\d{1,2})\s*-\s*(\d{1,2})\s+([а-я]+)/.exec(t))) {
+    const mi = MONTHS.findIndex((x) => m![3].startsWith(x));
+    if (mi >= 0) { const a = { y: yearOf(mi + 1), m: mi + 1, d: +m[1] }; const b = { ...a, d: +m[2] }; return range(a, b, `${dm(a)}–${dm(b)}`); }
+  }
   if ((m = /с\s+(\d{1,2})\s+по\s+(\d{1,2})\s+([а-я]+)/.exec(t))) {
     const mi = MONTHS.findIndex((x) => m![3].startsWith(x));
     if (mi >= 0) { const a = { y: yearOf(mi + 1), m: mi + 1, d: +m[1] }; const b = { ...a, d: +m[2] }; return range(a, b, `${dm(a)}–${dm(b)}`); }
@@ -59,8 +64,9 @@ export function parsePeriod(text: string, now: Date, tz: string): Period {
     return range(mon, sun, `прошлую неделю (${dm(mon)}–${dm(sun)})`);
   }
   if (/(эт\S*|текущ\S*) недел/.test(t)) {
-    const mon = shift(p.y, p.m, p.d, -((wd + 6) % 7));
-    return range(mon, today, `эту неделю (${dm(mon)}–${dm(today)})`);
+    // #5311: «эта неделя» — понедельник–воскресенье текущей недели
+    const mon = shift(p.y, p.m, p.d, -((wd + 6) % 7)); const sun = shift(mon.y, mon.m, mon.d, 6);
+    return range(mon, sun, `эту неделю (${dm(mon)}–${dm(sun)})`);
   }
   if (/прошл\S* месяц/.test(t)) {
     const a = { y: p.m === 1 ? p.y - 1 : p.y, m: p.m === 1 ? 12 : p.m - 1, d: 1 };
@@ -89,6 +95,11 @@ export function parsePeriod(text: string, now: Date, tz: string): Period {
 export interface ReportTask { id: string; title: string; projectId: string; projectName: string; doneAt?: Date | null; deadlineAt?: Date | null; stage?: string }
 
 const day = (d: Date, tz: string) => new Intl.DateTimeFormat('ru-RU', { timeZone: tz, day: '2-digit', month: '2-digit' }).format(d);
+/** #5311: срок с часами, если он не «к концу дня»: «03.12, 21:00» — видно, почему в другом поясе дата другая. */
+const dueDay = (d: Date, tz: string) => {
+  const hm = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  return /^(00:00|23:59)$/.test(hm) ? day(d, tz) : `${day(d, tz)}, ${hm}`;
+};
 
 /** Отчёт тремя блоками: Сделано (с датой готовности), В работе (со сроком), Просрочено. */
 export function reportText(who: string, period: Period, done: ReportTask[], open: ReportTask[], now: Date, tz: string, base: string): string {
@@ -103,8 +114,8 @@ export function reportText(who: string, period: Period, done: ReportTask[], open
     '',
     block('Сделано', done, (t) => `${link(t)} — готово ${t.doneAt ? day(t.doneAt, tz) : '—'}`, 'за этот период задач в «Готово» нет'),
     '',
-    block('В работе', inWork, (t) => `${link(t)}${t.deadlineAt ? ` — срок ${day(t.deadlineAt, tz)}${overdue.includes(t) ? ' (просрочена)' : ''}` : ' — без срока'}`, 'открытых задач нет'),
+    block('В работе', inWork, (t) => `${link(t)}${t.deadlineAt ? ` — срок ${dueDay(t.deadlineAt, tz)}${overdue.includes(t) ? ' (просрочена)' : ''}` : ' — без срока'}`, 'открытых задач нет'),
     '',
-    block('Просрочено', overdue, (t) => `${link(t)} — срок был ${day(t.deadlineAt!, tz)}`, 'просрочек нет'),
+    block('Просрочено', overdue, (t) => `${link(t)} — срок был ${dueDay(t.deadlineAt!, tz)}`, 'просрочек нет'),
   ].join('\n');
 }

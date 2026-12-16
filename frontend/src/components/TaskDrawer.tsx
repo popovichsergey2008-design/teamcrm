@@ -1923,6 +1923,8 @@ function AgentTab({ taskId, assigned, onRefresh }: { taskId: string; assigned: b
 function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: () => void; onCount?: (n: number) => void }) {
   const [files, setFiles] = useState<any[]>([]);
   const [preview, setPreview] = useState<{ url: string; name: string; mime: string; own?: boolean } | null>(null);
+  /** #5310: открытый снимок в галерее всех фото и видео задачи — листать стрелками, не закрывая окно. */
+  const [gallery, setGallery] = useState<number | null>(null);
   const [err, setErr] = useState('');
   /**
    * Что сейчас происходит с файлами.
@@ -1971,6 +1973,8 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
   const open = async (f: any) => {
     setErr('');
     if (opening) return;
+    const gi = media.findIndex((m: any) => String(m.file_id) === String(f.file_id));
+    if (gi >= 0) { setGallery(gi); return; }
     setOpening({ id: String(f.file_id), pct: -1 });
     try {
       const blob = await api.authedBlobProgress(`/api/files/${f.file_id}`, (p) => setOpening({ id: String(f.file_id), pct: p ?? -1 }));
@@ -2043,7 +2047,7 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
       {media.length > 0 && (
         <div className="task-media ts-media">
           {media.map((f) => (
-            <AuthedMedia key={f.id} fileId={String(f.file_id)} name={f.file_name} mime={String(f.content_type ?? '')} onOpen={(p) => setPreview(p)} />
+            <AuthedMedia key={f.id} fileId={String(f.file_id)} name={f.file_name} mime={String(f.content_type ?? '')} onOpen={() => setGallery(media.indexOf(f))} />
           ))}
         </div>
       )}
@@ -2083,6 +2087,10 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
       {/* файлы Google Диска и документ по задаче (#1565) — рядом с обычными файлами */}
       <div className="ts-gfiles"><GoogleFilesBlock key={gkey} entityType="task" entityId={String(taskId)} /></div>
       {preview && <Lightbox items={[{ url: preview.url, name: preview.name, mime: preview.mime }]} onClose={closePreview} />}
+      {gallery !== null && media.length > 0 && (
+        <Lightbox items={media.map((m: any) => ({ fileId: String(m.file_id), name: m.file_name, mime: String(m.content_type ?? '') }))}
+          index={gallery} onClose={() => setGallery(null)} />
+      )}
       {review && (
         <Suspense fallback={null}>
           <ContractReviewDialog fileId={review.fileId} fileName={review.name} taskId={taskId} onClose={() => setReview(null)} />

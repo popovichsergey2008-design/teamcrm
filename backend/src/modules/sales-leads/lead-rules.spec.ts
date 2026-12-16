@@ -33,3 +33,14 @@ describe('#5268: доска лидов — правила', () => {
     expect(spamReason({ phone: '+79991234567', message: 'Хотим демо' })).toBeNull();
   });
 });
+
+describe('#5307: тестовые регистрации', () => {
+  it('слово «тест»/«test» отдельно — тест; фамилия «Тестова» — нет', () => {
+    const { looksTest } = jest.requireActual('./lead-rules');
+    expect(looksTest('test5039-mxoy5vw8')).toBe(true);
+    expect(looksTest('Тест Проверка')).toBe(true);
+    expect(looksTest('ТЕСТ #5039 регистрация')).toBe(true);
+    expect(looksTest('Анна Тестова', 'Ромашка')).toBe(false);
+    expect(looksTest('ivan.petrov', 'ООО Вектор')).toBe(false);
+  });
+});

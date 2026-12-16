@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { DbService } from '../../database/db.service';
 import { TasksService } from '../tasks/tasks.service';
 import { runsBackground } from '../../common/process-role';
-import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, normEmail, normPhone, repeatNote } from './lead-rules';
+import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, looksTest, normEmail, normPhone, repeatNote } from './lead-rules';
 import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks';
 
 /**
@@ -129,6 +129,8 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
          FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN signup_attribution a ON a.tenant_id = t.id
         WHERE u.id = $1 AND t.id = $2`, [userId, spaceTenantId]);
     if (!r || r.is_test) return null;
+    // #5307: тестовые регистрации (почта или имя со словом «тест») — не лиды
+    if (looksTest(r.email.split('@')[0], r.full_name, r.tenant_name)) return null;
     const placeholderName = !r.full_name || r.full_name === r.email.split('@')[0];
     return this.upsert({
       name: placeholderName ? null : r.full_name, company: r.tenant_name === 'Моё пространство' ? null : r.tenant_name,
@@ -149,6 +151,12 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
     const name = r.full_name && r.full_name !== r.email.split('@')[0] ? r.full_name : null;
     const company = r.name && r.name !== 'Моё пространство' ? r.name : null;
     if (!name && !company) return;
+    // #5307: назвались «Тест …» / «ТЕСТ …» — это проверка, а не человек: карточку в корзину
+    if (looksTest(name, company)) {
+      await this.tasks.remove(this.tenantId, lead.task_id, this.ownerId).catch((e) => this.log.warn(`тестовая карточка: ${(e as Error).message}`));
+      await this.db.query(`UPDATE sales_leads SET task_id = NULL, updated_at = now() WHERE tenant_id = $1 AND space_tenant_id = $2`, [this.tenantId, spaceTenantId]);
+      return;
+    }
     await this.db.query(
       `UPDATE tasks SET title = $2,
               description = regexp_replace(regexp_replace(description, '^Имя: —$', $3, 'n'), '^Компания: —$', $4, 'n'), updated_at = now()

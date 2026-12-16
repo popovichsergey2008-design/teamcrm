@@ -103,6 +103,24 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
       const who = rep[1] && !/^(за|по|о)$/.test(rep[1]) ? rep[1] : undefined;
       return { kind: 'tool', tool: 'work_report', params: { period: rep[2] ?? '', ...(who ? { assignee: who } : {}) } };
     }
+    /*
+      #5311: длинные формулировки — «отчёт о проделанной работе Веры по проекту «Демо» за эту неделю»,
+      «составь отчёт о работе Веры за 14–20 декабря 2026 года». Раньше уходили в модель, и та путала
+      периоды и подписи. Имя, проект и период разбираем здесь, отчёт строит инструмент.
+    */
+    const head = /^(?:сделай |собери |составь |подготовь |дай |покажи |сформируй )?(?:мне )?отч[её]т\S*\s+о (?:проделанной )?работе(?=\s|$)/.exec(t);
+    if (head) {
+      let rest = ` ${t.slice(head[0].length)} `.replace(/[«»"“”]/g, ' ');
+      let project: string | undefined;
+      const pm = /\s(?:по|в)\s+проект\S*\s+(.+?)(?=\s(?:за|с)\s|\s\d|\s*$)/.exec(rest);
+      if (pm) { project = pm[1].replace(/\s+/g, ' ').trim(); rest = rest.replace(pm[0], ' '); }
+      const per = /\s((?:за|с)\s.+|\d{1,2}\s*[-–—]\s*\d.+)$/.exec(rest);
+      const period = per ? per[1].trim() : '';
+      if (per) rest = rest.slice(0, per.index);
+      const who = rest.trim().split(/\s+/)[0];
+      return { kind: 'tool', tool: 'work_report', params: {
+        period, ...(who && !/^(по|за|с|в|о)$/.test(who) ? { assignee: who } : {}), ...(project ? { project } : {}) } };
+    }
   }
   if (/^(мои задачи|что у меня по задачам|мои дела|список моих задач)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine' } };
   // #5129: те же числа, что у «Фокуса дня» в меню, — без модели

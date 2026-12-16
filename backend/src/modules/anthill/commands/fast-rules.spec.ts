@@ -144,3 +144,13 @@ describe('#5282: отчёт о работе — без модели', () => {
     expect(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', dateStyle: 'short' }).format(parsePeriod(f.params.period, when.now, when.tz).from)).toBe('2026-12-07');
   });
 });
+
+describe('#5311: длинные запросы отчёта — без модели', () => {
+  it('имя, проект и период разбираются', () => {
+    expect(fastCommand('Отчёт о проделанной работе Веры по проекту «Демо Qevo — ролики» за эту неделю', 'owner'))
+      .toEqual({ kind: 'tool', tool: 'work_report', params: { period: 'за эту неделю', assignee: 'веры', project: 'демо qevo — ролики' } });
+    expect(fastCommand('Составь отчёт о проделанной работе Веры за 14–20 декабря 2026 года', 'owner'))
+      .toEqual({ kind: 'tool', tool: 'work_report', params: { period: 'за 14–20 декабря 2026 года', assignee: 'веры' } });
+  });
+});
+

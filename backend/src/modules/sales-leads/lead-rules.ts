@@ -95,6 +95,14 @@ export function repeatNote(l: LeadInput): string {
     l.message?.trim() ? `Сообщение: ${l.message.trim().slice(0, 1000)}` : null].filter(Boolean).join('\n');
 }
 
+/**
+ * #5307: тестовая регистрация — отдельное слово «тест»/«test» в почте, имени или названии
+ * («ТЕСТ #5039», test5039-x@…, «Тест Проверка»). Фамилию «Тестова» не задевает: после слова — не буква.
+ */
+export function looksTest(...vals: (string | null | undefined)[]): boolean {
+  return vals.some((v) => /(?:^|[^a-zа-яё])(?:тест|test)(?![a-zа-яё])/i.test(String(v ?? '')));
+}
+
 /** Спам и пустые заявки: ловушка заполнена, нет ни почты, ни телефона, ссылки в сообщении. */
 export function spamReason(b: { website?: unknown; email?: unknown; phone?: unknown; message?: unknown; name?: unknown }): string | null {
   if (String(b.website ?? '').trim()) return 'trap';
