@@ -24,7 +24,9 @@ export { PG_POOL };
             на «pool after calling end».
           */
           idleTimeoutMillis: process.env.NODE_ENV === 'test' ? 1_000 : 30_000,
-          connectionTimeoutMillis: 5_000,
+          // В тестах соединения закрываются через секунду и открываются заново; под нагрузкой CI
+          // открытие иногда дольше 5 с — e2e падали «timeout exceeded when trying to connect» (16.12)
+          connectionTimeoutMillis: process.env.NODE_ENV === 'test' ? 20_000 : 5_000,
         });
         return pool;
       },
