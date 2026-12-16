@@ -510,7 +510,8 @@ function TaskCard({
           {/* #4855: было синей точкой 7 px — её не замечали; теперь крупный яркий синий кружок с числом */}
           {!!task.unread && (
             // #5296: у просроченной задачи кружок красный — видно, что сигналит именно просрочка
-            <span className={`kc-unread${due?.tone === 'over' ? ' kc-unread-late' : ''}`}
+            // цвет — прямо в разметке: CSS первого экрана упёрся в бюджет 50 КБ
+            <span className="kc-unread" style={due?.tone === 'over' ? { background: 'var(--fill-danger)', color: 'var(--on-fill)', boxShadow: '0 0 0 3px color-mix(in srgb, var(--fill-danger) 22%, transparent)' } : undefined}
               title={due?.tone === 'over' ? `Новое для вас: ${task.unread}. Задача просрочена` : `Новое для вас: ${task.unread} — с вашего последнего просмотра`}
               aria-label={`Новое для вас: ${task.unread}${due?.tone === 'over' ? ', задача просрочена' : ''}`}>
               {task.unread > 99 ? '99+' : task.unread}
