@@ -69,9 +69,13 @@ describe('Защита входа (e2e)', () => {
     expect((await http.get('/api/me').set(H(u.token)).expect(200)).body.data.emailVerified).toBe(false);
 
     const token = await tokenFromMail(u.email, 'auth.verify-email', 'verify');
-    await http.post('/api/auth/email/verify').send({ token }).expect(200);
+    // #5292: ссылка сразу открывает сессию
+    const first = await http.post('/api/auth/email/verify').send({ token }).expect(200);
+    expect(first.body.data.session?.accessToken).toBeTruthy();
     expect((await http.get('/api/me').set(H(u.token)).expect(200)).body.data.emailVerified).toBe(true);
-    await http.post('/api/auth/email/verify').send({ token }).expect(401);
+    // второй клик по той же ссылке: «уже подтверждена», но без нового входа
+    const again = await http.post('/api/auth/email/verify').send({ token }).expect(200);
+    expect(again.body.data).toMatchObject({ verified: true, session: null });
     // уже подтверждена — повторное письмо не шлём
     expect((await http.post('/api/auth/email/resend').set(H(u.token)).expect(200)).body.data.verified).toBe(true);
   });
@@ -86,6 +90,10 @@ describe('Защита входа (e2e)', () => {
       expect(reg.body.data).toEqual({ verifyRequired: true, email });
       const before = await http.post('/api/auth/login').send({ email, password: PASS }).expect(201);
       expect(before.body.data).toEqual({ verifyRequired: true, email });
+      // #5292: «Войти» сразу после регистрации не шлёт новое письмо и не гасит ссылку из первого
+      const first = await tokenFromMail(email, 'auth.verify-email', 'verify');
+      await http.post('/api/auth/login').send({ email, password: PASS }).expect(201);
+      expect(await tokenFromMail(email, 'auth.verify-email', 'verify')).toBe(first);
       await http.post('/api/auth/email/verify').send({ token: await tokenFromMail(email, 'auth.verify-email', 'verify') }).expect(200);
       const token = (await http.post('/api/auth/login').send({ email, password: PASS }).expect(201)).body.data.accessToken as string;
       expect(token).toBeTruthy();

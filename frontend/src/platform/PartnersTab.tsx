@@ -1,6 +1,13 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { fmtDate, pc, PcError } from './api';
 
+/** #5301: регистрация по шагам (без почты — почты только в выгрузке «не дошли»). */
+type Funnel = {
+  id: string; tenantId: string; at: string; source: string | null; campaign: string | null; content: string | null;
+  test: boolean; device: string; mails: number; stop: string;
+  steps: { mailSent: boolean; verified: boolean; loggedIn: boolean; named: boolean; firstTask: boolean };
+};
+
 interface Partner {
   code: string; name: string; active: boolean; test: boolean; createdAt: string;
   signups: number; paidCompanies: number; firstPaidAt: string | null;
@@ -46,6 +53,16 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
     pc<Source[]>('GET', `/pc/owner/signup-sources?from=${from}&to=${to}`)
       .then((r) => { if (live) setSources(r); })
       .catch((e) => { if (live) setErr(e instanceof PcError ? e.message : 'Не загрузилось'); });
+    return () => { live = false; };
+  }, [from, to]);
+
+  // #5301: путь каждой регистрации по шагам и где человек остановился
+  const [funnel, setFunnel] = useState<Funnel[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    pc<Funnel[]>('GET', `/pc/owner/funnel?from=${from}&to=${to}`)
+      .then((r) => { if (live) setFunnel(r); })
+      .catch(() => { if (live) setFunnel([]); });
     return () => { live = false; };
   }, [from, to]);
 
@@ -110,7 +127,29 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
           </tbody>
         </table></div>
       )}
+      <h3>Путь регистраций: где остановились</h3>
+      {!funnel ? <p className="dim">Загрузка…</p> : (
+        <div className="pc-table-wrap"><table className="pc-table">
+          <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Остановился</th></tr></thead>
+          <tbody>
+            {funnel.map((f) => {
+              const m = (b: boolean) => (b ? '✓' : '—');
+              return (
+                <tr key={f.id} style={f.test ? { opacity: 0.55 } : undefined} title={f.test ? 'Тестовая регистрация' : undefined}>
+                  <td>{f.id}</td><td>#{f.tenantId}</td><td>{f.at}</td>
+                  <td>{[f.source, f.campaign].filter(Boolean).join(' / ') || '—'}</td><td>{f.device}</td>
+                  <td>{f.steps.mailSent ? `✓${f.mails > 1 ? ` ×${f.mails}` : ''}` : '—'}</td><td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
+                  <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
+                  <td><b>{f.stop}</b></td>
+                </tr>
+              );
+            })}
+            {!funnel.length && <tr><td colSpan={11} className="dim">За период регистраций нет.</td></tr>}
+          </tbody>
+        </table></div>
+      )}
       <div className="pc-row" style={{ flexWrap: "wrap" }}>
+        <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('stuck', { from, to })}>Не дошли до пространства (CSV для Excel, с почтами)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('signups', { from, to })}>Регистрации за период (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('sources', { from, to })}>По источникам (CSV)</button>
         <button type="button" className="pc-btn pc-btn-ghost" disabled={!!busy} onClick={() => void get('partner-payments', { from, to })}>Оплаты клиентов партнёров (CSV)</button>

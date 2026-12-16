@@ -17,7 +17,7 @@ type Tab = { key: string; label: string; icon: 'target' | 'board' | 'chat' | 'pi
 */
 const LEFT: Tab[] = [
   { key: 'focus', label: 'Фокус', icon: 'target', go: () => navigate({ section: 'focus' }), match: (r) => r.section === 'focus' },
-  { key: 'projects', label: 'Проекты', icon: 'board', go: () => navigate({ section: 'projects' }), match: (r) => r.section === 'projects' || r.section === 'tasks' },
+  { key: 'projects', label: 'Задачи', icon: 'board', go: () => navigate({ section: 'projects' }), match: (r) => r.section === 'projects' || r.section === 'tasks' },
 ];
 const RIGHT: Tab[] = [
   { key: 'chat', label: 'Чаты', icon: 'chat', go: () => navigate({ section: 'chat' }), match: (r) => r.section === 'chat' && r.chatId !== 'anthill' },

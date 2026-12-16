@@ -108,7 +108,8 @@ export function LoginPage() {
     setBusy(true); setVerifyNote('');
     try {
       const need = await login(email, password);
-      if (need) setVerifyNote('Почта ещё не подтверждена. Мы отправили письмо ещё раз — проверьте и папку «Спам».');
+      // #5292: новое письмо не шлём на каждое нажатие — ссылка из уже отправленного работает
+      if (need) setVerifyNote('Почта ещё не подтверждена. Откройте письмо «Подтвердите почту для QEVO» и нажмите кнопку в нём — подойдёт любое из писем. Нет письма — проверьте «Спам» и «Промоакции»; новое придёт, если нажать здесь через 5 минут.');
       else setVerifyFor(null);
     } catch (err) { setVerifyNote(err instanceof ApiError ? err.message : 'Что-то пошло не так'); }
     finally { setBusy(false); }
@@ -122,7 +123,7 @@ export function LoginPage() {
           <p style={{ marginTop: 0 }}>
             Мы отправили письмо на <b>{verifyFor}</b>. Откройте его и перейдите по ссылке — после этого вы войдёте в QEVO.
           </p>
-          <p className="dim" style={{ fontSize: 13 }}>Ссылка действует двое суток. Письма нет — проверьте папку «Спам».</p>
+          <p className="dim" style={{ fontSize: 13 }}>Кнопка в письме сразу откроет QEVO — пароль вводить не нужно. Ссылка действует двое суток. Письма нет — проверьте «Спам» и «Промоакции».</p>
           {verifyNote && <div className="error-text" role="status">{verifyNote}</div>}
           <button type="button" className="ui-btn ui-btn-primary ui-btn-md auth-submit" disabled={busy} onClick={() => void recheck()}>
             {busy ? 'Проверяю…' : 'Я подтвердил — войти'}

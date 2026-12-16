@@ -60,13 +60,33 @@ export class AuthSecurityRepository {
 
   // ── подтверждение почты ──
 
+  /*
+    #5292: прежние ссылки НЕ гасим. Раньше каждое новое письмо (кнопка «Я подтвердил — войти»
+    сразу после регистрации) делало ссылку из первого письма недействительной — человек жал её и
+    видел «Ссылка недействительна» (пространство 156, 15.12). Все ссылки живут свой срок;
+    после подтверждения гаснут разом (consumeVerification). Для другого адреса ссылка не сработает:
+    consumeVerification сверяет почту с аккаунтом.
+  */
   async createVerification(accountId: string, email: string, tokenHash: string, expiresAt: Date): Promise<string> {
-    await this.db.query(`UPDATE email_verifications SET used_at=now() WHERE account_id=$1 AND used_at IS NULL`, [accountId]);
     const row = await this.db.one<{ id: string }>(
       `INSERT INTO email_verifications (account_id, email, token_hash, expires_at) VALUES ($1,$2,$3,$4) RETURNING id::text`,
       [accountId, email, tokenHash, expiresAt.toISOString()],
     );
     return row!.id;
+  }
+
+  /** Когда ушло последнее письмо подтверждения — чтобы вход не слал новое каждые несколько секунд. */
+  async lastVerificationAt(accountId: string): Promise<Date | null> {
+    const r = await this.db.one<{ at: Date | null }>(`SELECT max(created_at) AS at FROM email_verifications WHERE account_id=$1`, [accountId]);
+    return r?.at ? new Date(r.at) : null;
+  }
+
+  /** Ссылка уже использована, а почта подтверждена — второй клик по письму: пускаем входить, а не пугаем. */
+  async verificationAccount(tokenHash: string): Promise<{ account_id: string; email: string; verified: boolean } | null> {
+    return this.db.one<{ account_id: string; email: string; verified: boolean }>(
+      `SELECT v.account_id::text, a.email, (a.email_verified_at IS NOT NULL) AS verified
+         FROM email_verifications v JOIN accounts a ON a.id = v.account_id
+        WHERE v.token_hash=$1 AND v.expires_at > now() AND lower(v.email) = lower(a.email)`, [tokenHash]);
   }
 
   /** Погасить ссылку и подтвердить адрес — если он всё ещё адрес аккаунта. */
@@ -85,6 +105,7 @@ export class AuthSecurityRepository {
           WHERE id=$1 AND lower(email)=lower($2)`,
         [row.account_id, row.email],
       );
+      if (upd.rowCount) await c.query(`UPDATE email_verifications SET used_at=now() WHERE account_id=$1 AND used_at IS NULL`, [row.account_id]);
       return upd.rowCount ? row : null;
     });
   }

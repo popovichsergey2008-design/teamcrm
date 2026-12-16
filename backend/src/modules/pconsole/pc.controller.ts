@@ -241,6 +241,13 @@ export class PcController {
     return this.partners.sources(d(from), d(to));
   }
 
+  /** #5301: путь регистраций по шагам — без почт (почты только в выгрузке «не дошли»). */
+  @Get('owner/funnel') @PcNeed('owner.view')
+  funnel(@Query('from') from?: string, @Query('to') to?: string) {
+    const d = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    return this.partners.funnel(d(from), d(to));
+  }
+
   /** Выгрузки CSV: строкой в ответе — консоль сохраняет её файлом. */
   @Get('owner/exports/:kind') @PcNeed('owner.view')
   async exportCsv(@Param('kind') kind: string, @Query('from') from?: string, @Query('to') to?: string, @Query('days') days?: string) {
@@ -250,6 +257,7 @@ export class PcController {
     if (kind === 'partners') return { name: `qevo-partners-${day}.csv`, csv: await this.partners.partnersCsv() };
     if (kind === 'signups') return { name: `qevo-signups-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.signupsCsv(d(from), d(to)) };
     if (kind === 'sources') return { name: `qevo-sources-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.sourcesCsv(d(from), d(to)) };
+    if (kind === 'stuck') return { name: `qevo-ne-doshli-${d(from) ?? 'all'}-${d(to) ?? day}.csv`, csv: await this.partners.stuckCsv(d(from), d(to)) };
     if (kind === 'offline-conversions') return { name: `qevo-offline-conversions-${day}.csv`, csv: await this.partners.offlineCsv(Number(days) || 1) };
     throw AppException.notFound('Такой выгрузки нет');
   }

@@ -149,7 +149,7 @@ function reducer(state: Board | null, action: Action): Board | null {
 }
 
 /*
-  #4794: при каждом заходе в «Проекты, спринты и задачи» доска рисовала серые заглушки:
+  #4794: при каждом заходе в «Задачи, проекты и спринты» доска рисовала серые заглушки:
   приложение пересобирает её при смене адреса извне, и она заново ждала сначала
   список проектов, потом саму доску — два запроса подряд. Последние список и доски
   живут в памяти вкладки: доска встаёт сразу, свежие данные подменяют её следом.
@@ -361,7 +361,12 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   useEffect(() => {
     const refresh = () => api.listProjects(true).then(setProjects).catch(() => undefined);
     window.addEventListener(PROJECTS_CHANGED, refresh);
-    return () => window.removeEventListener(PROJECTS_CHANGED, refresh);
+    // #5297: задачу прочитали (карточка открыта) — цифра «новое» у проекта в списке пересчитывается
+    // сразу, а не после перезагрузки. Несколько отметок подряд — один запрос.
+    let t: number | undefined;
+    const soon = () => { window.clearTimeout(t); t = window.setTimeout(refresh, 400); };
+    window.addEventListener('teamcrm:tasks-changed', soon);
+    return () => { window.removeEventListener(PROJECTS_CHANGED, refresh); window.removeEventListener('teamcrm:tasks-changed', soon); window.clearTimeout(t); };
   }, []);
 
   useEffect(() => {
@@ -911,7 +916,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
                 : undefined}
             />
           </>) : (
-            <EmptyState icon="arrow-left" title="Выберите проект" hint="Список проектов — в меню слева, под разделом «Проекты, спринты и задачи»." />
+            <EmptyState icon="arrow-left" title="Выберите проект" hint="Список проектов — в меню слева, под разделом «Задачи, проекты и спринты»." />
           )
         )}
         {board && (

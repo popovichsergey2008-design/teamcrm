@@ -259,6 +259,22 @@ export class AuthService {
     return this.session(user, meta);
   }
 
+  /**
+   * #5292: вход по ссылке подтверждения почты — владение ящиком доказано, пароль не спрашиваем
+   * (второй фактор, если включён, всё равно спросим). Пространство — где работал последним.
+   */
+  async sessionAfterVerify(accountId: string, meta?: SessionMeta): Promise<LoginResult | null> {
+    const memberships = await this.users.membershipsByAccount(accountId);
+    if (!memberships.length) return null;
+    const target = (await this.users.preferredTenant(accountId)) ?? (memberships[0] as any).tenant_id;
+    const user = await this.users.findActiveByAccountAndTenant(accountId, target);
+    if (!user) return null;
+    if (await this.security.mfaEnabled(accountId)) return this.security.issueChallenge(accountId, user);
+    await this.auditLogin(user, meta, 'email_link');
+    const tokens = await this.issueTokens(user, meta);
+    return { user: toPublicUser(user), organizations: this.orgRefs(memberships), ...tokens };
+  }
+
   /** Пара токенов и список организаций — без проверок входа. */
   private async session(user: UserRow, meta?: SessionMeta): Promise<SessionResult> {
     const tokens = await this.issueTokens(user, meta);

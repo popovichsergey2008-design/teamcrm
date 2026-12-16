@@ -160,8 +160,11 @@ export class AuthController {
   @Public()
   @Post('auth/email/verify')
   @HttpCode(200)
-  verifyEmail(@Body() dto: TokenDto, @Headers('user-agent') ua: string, @Ip() ip: string) {
-    return this.security.verifyEmail(dto.token, this.meta(ua, ip));
+  async verifyEmail(@Body() dto: TokenDto, @Headers('user-agent') ua: string, @Ip() ip: string) {
+    const r = await this.security.verifyEmail(dto.token, this.meta(ua, ip));
+    // #5292: сразу в приложение — без второго ввода пароля
+    const session = r.accountId ? await this.auth.sessionAfterVerify(r.accountId, this.meta(ua, ip)).catch(() => null) : null;
+    return { verified: true as const, email: r.email, session };
   }
 
   /** #4779, п. 8: зарегистрировался через Telegram — указать свою почту. */

@@ -329,13 +329,16 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
     return n;
   });
 
-  const reasonPicker = (onPick: (r: FocusChangeReason) => void) => (
+  const reasonPicker = (onPick: (r: FocusChangeReason) => void, finishHint = false) => (
     <div className="fd-reasons" role="group" aria-label="Почему?">
       <span className="dim">Почему?</span>
       {REASONS.map((r) => (
-        <button key={r.id} type="button" className="fd-chip" disabled={busy} onClick={() => onPick(r.id)}>{r.label}</button>
+        <button key={r.id} type="button" className="fd-chip" disabled={busy} onClick={() => onPick(r.id)}
+          title={finishHint && r.id === 'done' ? 'Задача уйдёт в «Готово»; если её ставил другой — на проверку постановщику' : undefined}>{r.label}</button>
       ))}
       <button type="button" className="fd-chip fd-chip-ghost" onClick={() => setAsking(null)}>Отмена</button>
+      {/* #5300: «Уже сделано» не только убирает из тройки — задача сдаётся */}
+      {finishHint && <span className="dim" style={{ flexBasis: '100%', fontSize: 12 }}>«Уже сделано» — задача уйдёт в «Готово» (если её ставил другой — на проверку постановщику).</span>}
     </div>
   );
 
@@ -537,7 +540,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
         {asking && 'itemId' in asking && asking.itemId === item.id && reasonPicker((r) => {
           setAsking(null);
           void run(() => api.focusRemove(item.id, r));
-        })}
+        }, item.kind === 'task')}
       </article>
     );
   };
@@ -601,7 +604,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       {withReasons && asking && 'itemId' in asking && asking.itemId === item.id && reasonPicker((r) => {
         setAsking(null);
         void run(() => api.focusRemove(item.id, r));
-      })}
+      }, item.kind === 'task')}
     </div>
   );
 

@@ -509,7 +509,10 @@ function TaskCard({
           {task.risk_level && !paused && <span className={`risk-dot risk-${task.risk_level}`} title={`Риск срока: ${task.risk_level}`} />}
           {/* #4855: было синей точкой 7 px — её не замечали; теперь крупный яркий синий кружок с числом */}
           {!!task.unread && (
-            <span className="kc-unread" title={`Новое для вас: ${task.unread} — с вашего последнего просмотра (не просрочка)`} aria-label={`Новое для вас: ${task.unread}`}>
+            // #5296: у просроченной задачи кружок красный — видно, что сигналит именно просрочка
+            <span className={`kc-unread${due?.tone === 'over' ? ' kc-unread-late' : ''}`}
+              title={due?.tone === 'over' ? `Новое для вас: ${task.unread}. Задача просрочена` : `Новое для вас: ${task.unread} — с вашего последнего просмотра`}
+              aria-label={`Новое для вас: ${task.unread}${due?.tone === 'over' ? ', задача просрочена' : ''}`}>
               {task.unread > 99 ? '99+' : task.unread}
             </span>
           )}

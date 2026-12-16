@@ -165,6 +165,54 @@ export class PartnersService {
         GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1, 2, 3`, [from || null, to || null]);
   }
 
+  /**
+   * #5301: путь каждой регистрации по шагам — письмо подтверждения ушло, почта подтверждена,
+   * вход, пространство названо, первая задача — и на каком шаге человек остановился.
+   * Устройство — по браузеру при регистрации (согласие или запись журнала). `withEmail` — только
+   * для выгрузки «не дошли» (консоль владельца, вход по 2FA): на экране почты нет.
+   */
+  async funnel(from?: string, to?: string, withEmail = false) {
+    const rows = await this.db.many<{
+      id: string; tenant_id: string; at: string; src: string | null; camp: string | null; cont: string | null; is_test: boolean;
+      email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
+    }>(
+      `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
+              a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
+              ac.email, ac.email LIKE '%@users.qevo.one' AS service,
+              COALESCE((SELECT pc.user_agent FROM policy_consents pc WHERE pc.user_id = a.user_id ORDER BY pc.accepted_at LIMIT 1),
+                       (SELECT s.metadata->>'userAgent' FROM security_audit s WHERE s.actor_user_id = a.user_id AND s.event_type = 'auth.registered' LIMIT 1)) AS ua,
+              (SELECT count(*)::int FROM email_verifications v WHERE v.account_id = a.account_id) AS mails,
+              (ac.email_verified_at IS NOT NULL) AS verified,
+              (SELECT count(*)::int FROM refresh_tokens r WHERE r.user_id = a.user_id) AS logins,
+              (t.id IS NOT NULL AND (t.name <> 'Моё пространство' OR a.team_created_at IS NOT NULL)) AS named,
+              EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) AS first_task
+         FROM signup_attribution a JOIN accounts ac ON ac.id = a.account_id LEFT JOIN tenants t ON t.id = a.tenant_id
+        WHERE ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
+        ORDER BY a.signup_at DESC LIMIT 1000`, [from ?? null, to ?? null]);
+    return rows.map((r) => {
+      const device = !r.ua ? '—' : /iPad|Tablet/i.test(r.ua) ? 'планшет' : /Android|iPhone|Mobile/i.test(r.ua) ? 'телефон' : 'компьютер';
+      const mailSent = r.service || r.mails > 0;
+      const verified = r.service || r.verified;
+      const steps = { mailSent, verified, loggedIn: r.logins > 0, named: r.named, firstTask: r.first_task };
+      const stop = !mailSent ? 'письмо не ушло' : !verified ? 'не подтвердил почту' : !steps.loggedIn ? 'не вошёл' : !r.named ? 'не назвал пространство'
+        : !r.first_task ? 'нет первой задачи' : 'дошёл';
+      return {
+        id: r.id, tenantId: r.tenant_id, at: r.at, source: r.src, campaign: r.camp, content: r.cont, test: r.is_test, device,
+        mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
+      };
+    });
+  }
+
+  /** #5301: «Не дошли до пространства» — для письма «что помешало» (файл открывается в Excel). */
+  async stuckCsv(from?: string, to?: string): Promise<string> {
+    const list = (await this.funnel(from, to, true)).filter((r) => !r.test && !r.steps.named);
+    const yes = (b: boolean) => (b ? 'да' : 'нет');
+    return toCsv([
+      ['ID', 'Пространство', 'Дата регистрации', 'Почта', 'utm_source', 'utm_campaign', 'utm_content', 'Устройство', 'Писем подтверждения', 'Почта подтверждена', 'Входил', 'Последний шаг'],
+      ...list.map((r) => [r.id, r.tenantId, r.at, r.email ?? '', r.source, r.campaign, r.content, r.device, r.mails, yes(r.steps.verified), yes(r.steps.loggedIn), r.stop]),
+    ]);
+  }
+
   async sourcesCsv(from?: string, to?: string): Promise<string> {
     const rows = await this.sources(from, to);
     return toCsv([

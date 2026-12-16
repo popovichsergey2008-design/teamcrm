@@ -1,5 +1,8 @@
 import { emitFocusPlanAccepted } from './focus-hooks';
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { TasksService } from '../tasks/tasks.service';
+import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
 import { RealtimeService } from '../realtime/realtime.service';
 import { localParts } from '../assistant/ping-rules';
@@ -44,6 +47,8 @@ export class FocusDayService {
     private readonly realtime: RealtimeService,
     private readonly presence: PresenceService,
     private readonly queue: DecisionQueueService,
+    private readonly moduleRef: ModuleRef,
+    private readonly db: DbService,
   ) {}
 
   private briefHook: BriefHook | null = null;
@@ -528,10 +533,41 @@ export class FocusDayService {
   async remove(v: Viewer, itemId: string, reason: string | undefined, now = new Date()) {
     const plan = await this.requirePlan(v, now);
     const r = (CHANGE_REASONS as readonly string[]).includes(reason ?? '') ? reason! : null;
+    // #5300: «Уже сделано» у задачи — задача и правда сдаётся (как «Завершить»), а не только уходит из тройки
+    if (r === 'done') {
+      const item = (await this.repo.items(plan.id)).find((i) => String(i.id) === String(itemId));
+      if (item?.item_type === 'task' && item.task_id) await this.finishFromFocus(v, String(item.task_id));
+    }
     if (!(await this.repo.setItemStatus(plan.id, itemId, 'removed', r))) throw AppException.notFound('Такого действия в плане нет');
     await this.touched(plan);
     this.changed(v);
     return this.today(v, now);
+  }
+
+  /**
+   * #5300: «Уже сделано» → постановщик я сам — в «Готово»; другой — в «На тестировании»
+   * (нет такой колонки — в «Готово», там согласование постановщика сработает само).
+   * Перенос — обычный TasksService.move: те же проверки сдачи (обязательный чек-лист не обойти).
+   * В чат задачи — системная строка.
+   */
+  private async finishFromFocus(v: Viewer, taskId: string): Promise<void> {
+    const t = await this.db.one<{ project_id: string; created_by: string | null; closed_at: Date | null; column_id: string }>(
+      `SELECT project_id::text, created_by::text, closed_at, column_id::text FROM tasks WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL`,
+      [v.tenantId, taskId]);
+    if (!t || t.closed_at) return;
+    const cols = await this.db.many<{ id: string; name: string; stage_type: string | null }>(
+      `SELECT id::text, name, stage_type FROM board_columns WHERE project_id=$1 ORDER BY position`, [t.project_id]);
+    const done = cols.find((c) => c.stage_type === 'done') ?? cols.find((c) => /^готов/i.test(c.name.trim()));
+    const testing = cols.find((c) => /тестир|проверк/i.test(c.name));
+    const mine = !t.created_by || t.created_by === String(v.userId);
+    const target = mine ? done : (testing ?? done);
+    if (!target || target.id === t.column_id) return;
+    const tasks = this.moduleRef.get(TasksService, { strict: false });
+    await tasks.move(v.tenantId, taskId, { columnId: target.id, position: 0, confirmGate: true, noAfterReason: 'Отмечено как сделанное из Фокуса дня' } as never, v.userId);
+    await this.db.query(
+      `INSERT INTO task_comments (tenant_id, task_id, author_id, body, is_client_visible, is_system)
+       VALUES ($1, $2, $3, $4, false, true)`,
+      [v.tenantId, taskId, v.userId, `Отмечено как сделанное из Фокуса дня → «${target.name}»`]);
   }
 
   async pin(v: Viewer, itemId: string, pinned: boolean, now = new Date()) {

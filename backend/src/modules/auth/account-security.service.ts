@@ -139,12 +139,22 @@ export class AccountSecurityService {
     return { email, ...(await this.sendVerification(accountId)) };
   }
 
-  async verifyEmail(token: string, meta?: Meta): Promise<{ verified: true; email: string }> {
+  /**
+   * Подтверждение по ссылке. #5292: возвращает и аккаунт — контроллер сразу открывает сессию
+   * (ссылку из письма часто открывают в другом браузере или на телефоне, пароля там никто не помнит).
+   * Повторный клик по уже подтверждённой почте — не ошибка, но и не вход: ссылка входит один раз.
+   */
+  async verifyEmail(token: string, meta?: Meta): Promise<{ verified: true; email: string; accountId: string | null }> {
     await this.throttle.hit(RULES.tokenIp, meta?.ip);
-    const row = await this.repo.consumeVerification(this.sha256(String(token ?? '')));
-    if (!row) throw AppException.unauthorized('Ссылка недействительна, истекла или уже использована');
+    const hash = this.sha256(String(token ?? ''));
+    const row = await this.repo.consumeVerification(hash);
+    if (!row) {
+      const again = await this.repo.verificationAccount(hash);
+      if (again?.verified) return { verified: true, email: again.email, accountId: null };
+      throw AppException.unauthorized('Ссылка недействительна или истекла. Войдите с почтой и паролем — пришлём новое письмо');
+    }
     await this.auditAccount(row.account_id, 'auth.email_verified', meta);
-    return { verified: true, email: row.email };
+    return { verified: true, email: row.email, accountId: row.account_id };
   }
 
   /** Почту подтвердил кто-то другой (Google, письмо-приглашение) — отмечаем без письма. */
@@ -171,8 +181,14 @@ export class AccountSecurityService {
     return !acc.created_at || new Date(acc.created_at).getTime() >= VERIFY_GATE_SINCE;
   }
 
-  /** Повторное письмо при попытке войти без подтверждения — с тем же лимитом, что и кнопка. */
+  /**
+   * Повторное письмо при попытке войти без подтверждения — с тем же лимитом, что и кнопка.
+   * #5292: не чаще раза в 5 минут — иначе «Я подтвердил — войти» сразу после регистрации слал
+   * новое письмо на каждое нажатие (до 5 писем за 10 секунд, пространство 153).
+   */
   async resendQuiet(accountId: string): Promise<void> {
+    const last = await this.repo.lastVerificationAt(accountId).catch(() => null);
+    if (last && Date.now() - last.getTime() < 5 * 60_000) return;
     await this.resendVerification(accountId).catch(() => undefined);
   }
 
