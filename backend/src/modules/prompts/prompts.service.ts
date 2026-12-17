@@ -43,6 +43,14 @@ export class PromptsService {
 
   constructor(private readonly repo: PromptRepository) {}
 
+  private seeded = new Set<string>();
+  /** #5309: завести ключ с текстом из кода, если его ещё нет (один раз на процесс). */
+  async ensureGlobalDefault(key: string, body: string, title?: string): Promise<void> {
+    if (this.seeded.has(key) || !/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(key) || body.trim().length < 20) return;
+    this.seeded.add(key);
+    await this.repo.ensureGlobalDefault(key, title ?? key, body).catch(() => { this.seeded.delete(key); });
+  }
+
   /**
    * Разрешить действующий промпт для арендатора: tenant-override > глобальный дефолт, активная версия,
    * интерполяция {{var}}. Если есть B-вариант (testing+ab_split) и передан routingKey (обычно userId) —

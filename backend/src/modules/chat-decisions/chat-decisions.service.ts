@@ -252,7 +252,7 @@ export class ChatDecisionsService {
     try {
       const r = await this.ai.generateWithModel(v.tenantId, SUGGEST_SYSTEM, JSON.stringify({
         chat: chat.title, messages: rows.slice().reverse().map((m) => ({ id: m.id, author: m.author, at: m.created_at, text: m.body.slice(0, 500) })),
-      }), 'chat_decisions_suggest', { maxTokens: 900, timeoutMs: 40_000 });
+      }), 'chat_decisions_suggest', { promptKey: 'chat.decision_suggest', promptTitle: 'Решение из переписки — предложение', maxTokens: 900, timeoutMs: 40_000 });
       if (r.degraded) ai = false;
       else found = parseAiCandidates(r.text, new Set(rows.map((m) => m.id)));
     } catch (e) {

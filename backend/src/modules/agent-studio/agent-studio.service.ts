@@ -15,6 +15,9 @@ import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName }
 import { AgentStudioRepository } from './agent-studio.repository';
 import { AgentLoopsService } from '../agent-loops/agent-loops.service';
 import { MeetingsService } from '../meetings/meetings.service';
+import { AiService } from '../ai/ai.service';
+import { maskSecrets } from '../../common/secrets';
+import { AI_PLACES, usedIn } from './ai-places';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
@@ -41,6 +44,7 @@ export class AgentStudioService {
     private readonly kb: PlatformKbService,
     private readonly db: DbService,
     private readonly meetings: MeetingsService,
+    private readonly ai: AiService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -112,12 +116,97 @@ export class AgentStudioService {
         if (v) sandboxActive.set(p.key, v.version);
       }
     }
-    return list.map((p) => ({
+    const known = new Set(list.map((p) => p.key));
+    // #5309: ключи из кода, которые ещё ни разу не вызывались, — заведутся при первом вызове
+    const pending = [...new Set(AI_PLACES.filter((p) => p.key && !known.has(p.key)).map((p) => p.key as string))]
+      .map((key) => ({ key, title: AI_PLACES.find((p) => p.key === key)?.title ?? key, pending: 'заведётся при первом вызове', usedIn: usedIn(key) }));
+    return [...list.map((p) => ({
       ...p,
       isBot: (BOT_PROMPT_KEYS as string[]).includes(p.key),
       overrides: byKey.get(p.key) ?? 0,
       sandboxVersion: sandboxActive.get(p.key) ?? null,
-    }));
+      usedIn: usedIn(p.key),
+    })), ...pending];
+  }
+
+  // ── #5309, п. 1 и 8: все места ИИ — что в PromptOps, что ещё в коде и почему ──
+  async aiPlaces() {
+    const keys = new Set((await this.prompts.listGlobal()).map((p) => p.key));
+    const inPromptOps = AI_PLACES.filter((p) => p.key).map((p) => ({ ...p, created: keys.has(p.key as string) }));
+    const inCode = AI_PLACES.filter((p) => !p.key);
+    return { inPromptOps, inCode, totals: { inPromptOps: inPromptOps.length, inCode: inCode.length } };
+  }
+
+  // ── #5309, п. 2: прогон любого ключа — ничего не создаёт и не отправляет ──
+  async sandboxRun(dto: { key: string; input?: unknown; overrides?: Record<string, unknown> }) {
+    const key = String(dto.key ?? '').trim();
+    if (key === 'meeting.commitments') {
+      const inp = (dto.input ?? {}) as { meetingId?: string; transcript?: string };
+      return this.meetingSandbox({ meetingId: inp.meetingId, transcript: typeof dto.input === 'string' ? dto.input : inp.transcript, overrides: dto.overrides });
+    }
+    if (key === 'agent.loops') return this.loopsSandbox({} as PcAuth, { input: dto.input, overrides: dto.overrides });
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const ov = dto.overrides?.[key];
+    if (ov !== undefined && (typeof ov !== 'string' || ov.trim().length < 20)) throw AppException.validation(`overrides["${key}"] — текст промпта не короче 20 знаков`);
+    const resolved = ov ? null : await this.prompts.resolve(sandbox.tenantId, key, {}).catch(() => null);
+    const body = (ov as string | undefined)?.trim() ?? resolved?.body;
+    if (!body) throw AppException.notFound(`Ключа ${key} ещё нет в PromptOps — он заводится при первом вызове в приложении (список — GET /ai-places)`);
+    const user = typeof dto.input === 'string' ? dto.input : JSON.stringify(dto.input ?? {});
+    if (user.length > 200_000) throw AppException.validation('input длиннее 200 000 знаков');
+    const t0 = Date.now();
+    const r = await this.ai.generateWithModel(sandbox.tenantId, body, user, 'sandbox_run', {
+      promptVersionId: resolved?.versionId ?? null, model: resolved?.model ?? undefined, params: resolved?.params ?? undefined,
+    });
+    let json: unknown = null;
+    try { const m = String(r.text).match(/[[{][\s\S]*[\]}]/); json = m ? JSON.parse(m[0]) : null; } catch { json = null; }
+    return {
+      key, version: resolved?.version ?? null, override: !!ov, model: r.model, degraded: r.degraded, ms: Date.now() - t0,
+      raw: String(r.text ?? '').slice(0, 20_000), json, checks: r.degraded ? ['ИИ не ответил'] : json === null ? ['ответ не JSON (для текстовых промптов это норма)'] : [],
+    };
+  }
+
+  // ── #5309, п. 6: чтение для проверок — только пространство песочницы ──
+  async sandboxTask(id: string) {
+    if (!/^\d{1,18}$/.test(String(id))) throw AppException.validation('Номер задачи — число');
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const t = await this.db.one<Record<string, unknown>>(
+      `SELECT t.id::text, t.title, t.description, t.priority, t.deadline_at, t.closed_at, t.created_at, t.approval_state,
+              p.name AS project, c.name AS column_name, a.full_name AS assignee, cr.full_name AS author
+         FROM tasks t JOIN projects p ON p.id = t.project_id LEFT JOIN board_columns c ON c.id = t.column_id
+         LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN users cr ON cr.id = t.created_by
+        WHERE t.tenant_id = $1 AND t.id = $2 AND t.deleted_at IS NULL`, [sandbox.tenantId, id]);
+    if (!t) throw AppException.notFound('Задача не найдена в пространстве песочницы');
+    const checklist = await this.db.many(`SELECT text, is_done FROM task_checklist_items WHERE task_id = $1 ORDER BY position, id`, [id]);
+    const comments = (await this.db.many<{ at: Date; author: string | null; body: string; is_system: boolean }>(
+      `SELECT c.created_at AS at, u.full_name AS author, c.body, c.is_system FROM task_comments c LEFT JOIN users u ON u.id = c.author_id
+        WHERE c.task_id = $1 ORDER BY c.created_at DESC LIMIT 30`, [id])).reverse().map((c) => ({ ...c, body: maskSecrets(c.body) }));
+    return { ...t, description: maskSecrets(String(t.description ?? '')), checklist, comments };
+  }
+
+  async sandboxChats() {
+    const sandbox = await this.sandbox();
+    if (!sandbox) return { sandbox: null, items: [] };
+    const items = await this.db.many(
+      `SELECT id::text, title, kind, project_id::text, last_message_at FROM chats
+        WHERE tenant_id = $1 AND kind IN ('group', 'channel') AND NOT COALESCE(is_private, false)
+        ORDER BY last_message_at DESC NULLS LAST LIMIT 100`, [sandbox.tenantId]);
+    return { sandbox, items };
+  }
+
+  async sandboxChatMessages(id: string, limit = 100) {
+    if (!/^\d{1,18}$/.test(String(id))) throw AppException.validation('Номер чата — число');
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const chat = await this.db.one<{ id: string; title: string }>(
+      `SELECT id::text, title FROM chats WHERE tenant_id = $1 AND id = $2 AND kind IN ('group', 'channel') AND NOT COALESCE(is_private, false)`, [sandbox.tenantId, id]);
+    if (!chat) throw AppException.notFound('Рабочий чат не найден в пространстве песочницы (личные и закрытые чаты не отдаются)');
+    const rows = (await this.db.many<{ id: string; at: Date; author: string | null; body: string; is_ai: boolean }>(
+      `SELECT m.id::text, m.created_at AS at, COALESCE(u.full_name, m.guest_name) AS author, m.body, m.is_ai FROM chat_messages m
+        LEFT JOIN users u ON u.id = m.author_id
+        WHERE m.chat_id = $1 AND m.deleted_at IS NULL AND m.body <> '' ORDER BY m.id DESC LIMIT $2`, [id, Math.min(500, Math.max(1, limit))])).reverse();
+    return { ...chat, messages: rows.map((r) => ({ ...r, body: maskSecrets(r.body) })) };
   }
 
   async prompt(key: string) {

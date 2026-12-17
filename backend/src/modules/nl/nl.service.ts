@@ -270,7 +270,7 @@ export class NlService {
     let model: Record<string, unknown> | null = null;
     try {
       // 15.11: основная модель без потолка держала форму встречи до 3 минут
-      const raw = await this.ai.generate(tenantId, EVENT_SYSTEM, JSON.stringify({ text: clean }), 'nl_event', { timeoutMs: NL_FULL_BUDGET_MS });
+      const raw = await this.ai.generate(tenantId, EVENT_SYSTEM, JSON.stringify({ text: clean }), 'nl_event', { promptKey: 'nl.event', promptTitle: 'Встреча из надиктовки', timeoutMs: NL_FULL_BUDGET_MS });
       model = modelJson(raw);
     } catch (e) {
       // молчание модели — не повод отдавать пустую форму: дальше работают правила
@@ -937,7 +937,7 @@ export class NlService {
     let skill: Skill | null = null;
     let confidence = 0;
     try {
-      const raw = await this.ai.generate(tenantId, SUGGEST_SYSTEM, JSON.stringify({ text: text.slice(0, 1200), catalog: skillsCatalog() }), 'nl_command', { timeoutMs: NL_FULL_BUDGET_MS });
+      const raw = await this.ai.generate(tenantId, SUGGEST_SYSTEM, JSON.stringify({ text: text.slice(0, 1200), catalog: skillsCatalog() }), 'nl_command', { promptKey: 'nl.skill_suggest', promptTitle: 'Навык бота по фразе', timeoutMs: NL_FULL_BUDGET_MS });
       const parsed = modelJson(raw);
       if (isDepartment(parsed?.department)) department = parsed.department;
       if (isSkill(parsed?.specialization)) skill = parsed.specialization;
@@ -967,7 +967,7 @@ export class NlService {
     const plain = plainOf(description).slice(0, 3000);
     if (!plain) return { title: '', source: 'rules' };
     try {
-      const raw = await this.ai.generate(tenantId, TITLE_SYSTEM, plain, 'nl_command', { fast: true, timeoutMs: 8000, maxTokens: 60 });
+      const raw = await this.ai.generate(tenantId, TITLE_SYSTEM, plain, 'nl_command', { promptKey: 'nl.title', promptTitle: 'Название задачи по тексту', fast: true, timeoutMs: 8000, maxTokens: 60 });
       const title = tidyTitle(raw);
       if (title) return { title, source: 'ai' };
     } catch (e) {

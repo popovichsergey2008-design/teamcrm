@@ -119,7 +119,7 @@ export class DecisionRunService {
     if (await this.ai.hasModel(v.tenantId).catch(() => false)) {
       try {
         const payload = { ...f.facts, files: f.facts.files.map((x) => ({ name: maskSecrets(x.name), type: x.type })) };
-        const raw = (await this.ai.generate(v.tenantId, RECAP_SYSTEM, JSON.stringify(payload), 'decision_recap')).trim().replace(/^["«]|["»]$/g, '');
+        const raw = (await this.ai.generate(v.tenantId, RECAP_SYSTEM, JSON.stringify(payload), 'decision_recap', { promptKey: 'decision.recap', promptTitle: 'Итог разбора решений' })).trim().replace(/^["«]|["»]$/g, '');
         if (recapIsGrounded(raw, f.facts)) { text = raw; source = 'ai'; }
       } catch (e) { this.log.warn(`пересказ #${taskId}: ${(e as Error).message}`); }
     }

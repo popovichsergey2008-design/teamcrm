@@ -683,7 +683,7 @@ export class ChatTaskDraftService {
         today, users: named.map((u) => u.name).slice(0, 60),
         draft: { title: draft.title, description: draft.description, checklist: draft.checklist, deadline: draft.deadline },
         request: ask,
-      }), 'chat_task_instruct').catch(() => '');
+      }), 'chat_task_instruct', { promptKey: 'chat.task_instruct', promptTitle: 'Задача из сообщения — инструкция к черновику' }).catch(() => '');
       const s = String(raw ?? '').replace(/```(?:json)?/gi, '');
       const i = s.indexOf('{'); const j = s.lastIndexOf('}');
       try { byModel = i >= 0 && j > i ? JSON.parse(s.slice(i, j + 1)) : null; } catch { byModel = null; }

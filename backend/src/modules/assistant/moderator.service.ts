@@ -119,7 +119,7 @@ export class ModeratorService {
   private async formulate(tenantId: string, source: AgendaSource, facts: ReturnType<typeof collectFacts>): Promise<string> {
     const fallback = factsToText(facts);
     try {
-      const answer = await this.ai.generate(tenantId, AGENDA_SYSTEM, agendaPrompt(source, facts), 'meeting_agenda');
+      const answer = await this.ai.generate(tenantId, AGENDA_SYSTEM, agendaPrompt(source, facts), 'meeting_agenda', { promptKey: 'meeting.agenda_moderator', promptTitle: 'Повестка встречи — модератор созвона' });
       return usableAgenda(answer, facts.length) ? answer.trim() : fallback;
     } catch (e) {
       this.log.warn(`повестка «${source.title}»: модель не ответила — ${(e as Error).message}`);

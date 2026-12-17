@@ -217,7 +217,7 @@ export class ChatMeetingService implements OnModuleInit {
     let points: string[] = [];
     try {
       if (p.member_ids.length < 2) throw new Error('solo'); // личное событие: тема из фразы, модель не нужна
-      const raw = await this.ai.generate(tenantId, AGENDA_SYSTEM, lines.map((l) => `${l.author ?? ''}: ${l.body.slice(0, 300)}`).join('\n'), 'meeting_agenda');
+      const raw = await this.ai.generate(tenantId, AGENDA_SYSTEM, lines.map((l) => `${l.author ?? ''}: ${l.body.slice(0, 300)}`).join('\n'), 'meeting_agenda', { promptKey: 'meeting.agenda_from_chat', promptTitle: 'Повестка встречи из переписки чата' });
       const j = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim()) as { topic?: string; points?: string[] };
       if (!topic && typeof j.topic === 'string' && j.topic.trim()) topic = j.topic.trim().slice(0, 120);
       if (Array.isArray(j.points)) points = j.points.filter((x) => typeof x === 'string' && x.trim()).slice(0, 3);

@@ -266,6 +266,8 @@ export class AiService {
     tenantId: string, system: string, user: string, feature = 'brain',
     opts?: {
       promptVersionId?: string | null; model?: string | null; params?: Record<string, unknown>;
+      /** #5309: ключ PromptOps — активная версия вместо system; ключа нет — заводится с текстом из кода. */
+      promptKey?: string; promptTitle?: string;
       /** Скриншоты к запросу: без них проверить «сделано» по картинке невозможно. */
       images?: { mime: string; base64: string }[];
     } & FastOpts,
@@ -282,8 +284,17 @@ export class AiService {
     opts?: {
       promptVersionId?: string | null; model?: string | null; params?: Record<string, unknown>;
       images?: { mime: string; base64: string }[];
+      promptKey?: string; promptTitle?: string;
     } & FastOpts,
   ): Promise<{ text: string; model: string; degraded: boolean }> {
+    // #5309: промпт этого места ведут в PromptOps — берём активную версию (компании или общую)
+    if (opts?.promptKey && !opts.promptVersionId) {
+      const pr = await this.prompts.resolve(tenantId, opts.promptKey, {}).catch(() => null);
+      if (pr) {
+        system = pr.body;
+        opts = { ...opts, promptVersionId: pr.versionId, model: opts.model ?? pr.model ?? undefined, params: { ...(pr.params ?? {}), ...(opts.params ?? {}) } };
+      } else void this.prompts.ensureGlobalDefault(opts.promptKey, system, opts.promptTitle);
+    }
     const p = await this.providerFor(tenantId);
     const { brainModel } = p;
     const masked = maskPII(user).masked;

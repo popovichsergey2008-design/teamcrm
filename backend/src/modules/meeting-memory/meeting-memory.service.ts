@@ -211,7 +211,7 @@ export class MeetingMemoryService {
     let points: RecapPoint[] = [];
     let source: SoFarResult['source'] = 'empty';
     if (segments.length && await this.ai.hasModel(i.tenantId).catch(() => false)) {
-      const raw = await within(this.ai.generate(i.tenantId, RECAP_SYSTEM, transcriptForModel(segments), 'meeting_live_recap', { fast: true, timeoutMs: MODEL_BUDGET_MS }), MODEL_BUDGET_MS, '')
+      const raw = await within(this.ai.generate(i.tenantId, RECAP_SYSTEM, transcriptForModel(segments), 'meeting_live_recap', { promptKey: 'meeting.live_recap', promptTitle: 'Созвон — итог на лету', fast: true, timeoutMs: MODEL_BUDGET_MS }), MODEL_BUDGET_MS, '')
         .catch(() => '');
       points = parseRecap(raw, segments);
       if (points.length) source = 'model';

@@ -137,7 +137,7 @@ export class MeetingRecapService implements OnModuleInit {
     try {
       const r = await this.ai.generateWithModel(tenantId, TITLE_PROMPT,
         [`Итоги: ${text.slice(0, 2000)}`, dec.length ? `Решения: ${dec.slice(0, 8).join('; ')}` : ''].filter(Boolean).join('\n'),
-        'meeting_title', { maxTokens: 60, timeoutMs: 20_000 });
+        'meeting_title', { promptKey: 'meeting.title', promptTitle: 'Название встречи', maxTokens: 60, timeoutMs: 20_000 });
       if (!r.degraded) title = cleanAiTitle(r.text);
     } catch (e) {
       this.log.log(`встреча ${meetingId}: название моделью не вышло — ${(e as Error).message}`);
@@ -467,7 +467,7 @@ export class MeetingRecapService implements OnModuleInit {
         material.decisions.length ? `Решения: ${material.decisions.slice(0, 10).join('; ')}` : '',
         material.people.length ? `Задачи: ${material.people.map((p) => `${p.name}: ${p.tasks.map((t) => t.title + (t.deadlineAt ? ` (до ${t.deadlineAt.slice(0, 10)})` : '')).join(', ')}`).join('; ')}` : '',
         material.risks.length ? `Риски: ${material.risks.join('; ')}` : '',
-      ].filter(Boolean).join('\n'), 'meeting_retell', { maxTokens: 500, timeoutMs: 30_000 });
+      ].filter(Boolean).join('\n'), 'meeting_retell', { promptKey: 'meeting.retell', promptTitle: 'Пересказ встречи', maxTokens: 500, timeoutMs: 30_000 });
       if (!r.degraded) text = trimWords(String(r.text ?? '').replace(/[*#_`]/g, '').trim(), 150);
     } catch (e) {
       this.log.log(`пересказ ${c.meeting_id}: модель не ответила — ${(e as Error).message}`);

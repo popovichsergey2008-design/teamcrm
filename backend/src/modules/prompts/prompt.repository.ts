@@ -141,6 +141,25 @@ export class PromptRepository {
     });
   }
 
+  /**
+   * #5309: промпт из кода впервые попал в PromptOps — глобальный шаблон и версия 1 (активна) с текстом
+   * из кода. Есть уже — ничего не трогаем: версии ведут люди в «Обучении агента».
+   */
+  async ensureGlobalDefault(key: string, title: string, body: string): Promise<boolean> {
+    return this.db.withTransaction(async (c) => {
+      const t = await c.query<{ id: string }>(
+        `INSERT INTO prompt_templates (tenant_id, key, title, description)
+         SELECT NULL, $1::varchar, $2::varchar, 'Промпт из кода — первая версия заведена автоматически (#5309)'
+          WHERE NOT EXISTS (SELECT 1 FROM prompt_templates WHERE tenant_id IS NULL AND key = $1::varchar)
+         RETURNING id::text`, [key, title.slice(0, 200)]);
+      if (!t.rows[0]) return false;
+      await c.query(
+        `INSERT INTO prompt_versions (template_id, version, body, params, status, note) VALUES ($1, 1, $2, '{}'::jsonb, 'active', 'Текст из кода (#5309)')`,
+        [t.rows[0].id, body]);
+      return true;
+    });
+  }
+
   async nextVersion(templateId: string): Promise<number> {
     const r = await this.db.one<{ max: number | null }>(
       `SELECT max(version) AS max FROM prompt_versions WHERE template_id=$1`,

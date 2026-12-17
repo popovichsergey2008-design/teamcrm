@@ -238,7 +238,7 @@ export class NewsAgentService {
       const keys = await this.aiSettings.resolve(tenantId);
       if (keys.source === 'none') return null;
       const input = tasks.slice(0, 6).map((t, i) => ({ n: i + 1, title: t.title, about: (t.description ?? '').slice(0, 300) }));
-      const raw = await this.ai.generate(tenantId, RADAR_SYSTEM, JSON.stringify(input), 'news_highlight');
+      const raw = await this.ai.generate(tenantId, RADAR_SYSTEM, JSON.stringify(input), 'news_highlight', { promptKey: 'news.radar', promptTitle: 'Новости — хайлайт дня' });
       const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
       const items = Array.isArray(parsed?.items) ? parsed.items.map((x: unknown) => String(x ?? '').trim()).filter(Boolean) : [];
       if (items.length !== input.length) return null;
@@ -308,7 +308,7 @@ export class NewsAgentService {
         n: i + 1, title: m.title ?? 'Встреча', summary: m.summary.slice(0, 1200),
         decisions: (Array.isArray(m.decisions) ? m.decisions : []).slice(0, 6).map((d: any) => String(d?.text ?? d ?? '')).filter(Boolean),
       }));
-      const raw = await this.ai.generate(tenantId, INSIGHTS_SYSTEM, JSON.stringify(input), 'news_highlight');
+      const raw = await this.ai.generate(tenantId, INSIGHTS_SYSTEM, JSON.stringify(input), 'news_highlight', { promptKey: 'news.insights', promptTitle: 'Новости — выводы недели' });
       const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
       const src = new Set(numbersOf(JSON.stringify(input)).split(','));
       const ok = (t: string) => t.length >= 10 && t.length <= 240 && (t.match(/\d+/g) ?? []).every((n) => src.has(n));
@@ -409,7 +409,7 @@ export class NewsAgentService {
     try {
       const keys = await this.aiSettings.resolve(tenantId);
       if (keys.source === 'none') return text;
-      const out = (await this.ai.generate(tenantId, POLISH_SYSTEM, text, 'news_highlight')).trim();
+      const out = (await this.ai.generate(tenantId, POLISH_SYSTEM, text, 'news_highlight', { promptKey: 'news.polish', promptTitle: 'Новости — правка текста' })).trim();
       if (!out || out.length < text.length * 0.4 || out.length > text.length * 1.6) return text;
       if (numbersOf(out) !== numbersOf(text)) return text;
       return out;

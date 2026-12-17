@@ -230,7 +230,7 @@ export class TagsService {
 
     let parsed: any = null;
     try {
-      const raw = await this.ai.generate(tenantId, SUGGEST_SYSTEM, JSON.stringify(payload), 'nl_command', fast);
+      const raw = await this.ai.generate(tenantId, SUGGEST_SYSTEM, JSON.stringify(payload), 'nl_command', { ...fast, promptKey: 'tags.suggest', promptTitle: 'Теги задачи — подбор' });
       parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
     } catch (e) {
       // Модель молчит — человек просто выберет теги сам. Отказывать в создании задачи

@@ -172,7 +172,7 @@ export class ChatActionsService {
         today: today.toISOString().slice(0, 10), weekday: today.toLocaleDateString('ru-RU', { weekday: 'long' }),
         author: m.author, message: m.body.slice(0, 3000), replyTo: reply?.body?.slice(0, 400) ?? null,
         team: users.map((u) => u.name).slice(0, 80),
-      }), 'chat_tasks_extract', { timeoutMs: 15000, maxTokens: 900 });
+      }), 'chat_tasks_extract', { promptKey: 'chat.tasks_extract', promptTitle: 'Задачи из выделенных сообщений чата', timeoutMs: 15000, maxTokens: 900 });
       const fromModel = itemsFromModel(jsonOf(raw), ctx);
       if (fromModel) { items = mergeWithRules(fromModel, rules, ctx); source = 'model'; }
     } catch (e) { this.log.warn(`поручения ${m.id} без модели: ${(e as Error).message}`); }
@@ -396,7 +396,7 @@ export class ChatActionsService {
           tasks: facts.tasks.map((t) => ({ id: `t${t.id}`, title: t.title, project: t.projectName, assignee: t.assignee, assigneeIsAsker: t.assigneeId === String(v.userId), author: t.author, status: t.status, deadline: t.deadline, closed: t.closed, files: t.files, links: t.links })),
           meetings: facts.meetings.map((x) => ({ id: `m${x.id}`, title: x.title, date: isoDay(x.at), kind: x.what, text: x.text, assignee: x.assignee })),
           files: facts.files.map((f) => ({ id: `f${f.id}`, name: f.name, task: f.taskId ? `#${f.taskId} ${f.taskTitle ?? ''}` : null, chat: f.chat })),
-        }), 'chat_context_answer', { timeoutMs: 15000, maxTokens: 700 });
+        }), 'chat_context_answer', { promptKey: 'chat.context_answer', promptTitle: 'Ответ по выделенной переписке', timeoutMs: 15000, maxTokens: 700 });
         const fromModel = sourcedModelLines(jsonOf(raw), facts);
         if (fromModel.length) { lines = fromModel; source = 'model'; }
       } catch (e) { this.log.warn(`ответ из контекста ${m.id} без модели: ${(e as Error).message}`); }

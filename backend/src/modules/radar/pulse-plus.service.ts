@@ -360,7 +360,7 @@ export class PulsePlusService {
     let text = draft; let source: 'ai' | 'rules' = 'rules';
     if (await this.ai.hasModel(a.tenantId).catch(() => false)) {
       try {
-        const raw = (await this.ai.generate(a.tenantId, MSG_SYSTEM, maskSecrets(draft), 'pulse_message')).trim();
+        const raw = (await this.ai.generate(a.tenantId, MSG_SYSTEM, maskSecrets(draft), 'pulse_message', { promptKey: 'pulse.message', promptTitle: 'Пульс команды — сообщение' })).trim();
         if (messageGrounded(raw, tasks.map((t) => t.id))) { text = raw; source = 'ai'; }
       } catch (e) { this.log.warn(`текст сообщения: ${(e as Error).message}`); }
     }

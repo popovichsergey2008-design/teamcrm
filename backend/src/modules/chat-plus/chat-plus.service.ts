@@ -96,7 +96,7 @@ export class ChatPlusService {
       text = String(await this.ai.generate(v.tenantId, DRAFT_SYSTEM, JSON.stringify({
         question: { author: m.author, text: m.body }, chat: context.reverse(),
         tasks: tasks.map((t) => ({ id: t.id, title: t.title, status: t.status })),
-      }), 'chat_reply_draft') ?? '').trim();
+      }), 'chat_reply_draft', { promptKey: 'chat.reply_draft', promptTitle: 'Черновик ответа в чате' }) ?? '').trim();
     } catch (e) { this.log.warn(`черновик ${messageId}: ${(e as Error).message}`); }
     if (!text) text = tasks[0] ? `По задаче #${tasks[0].id} «${tasks[0].title}» сейчас: ${tasks[0].status ?? 'в работе'}. Уточню и напишу.` : 'Посмотрю и отвечу сегодня.';
     return { text: text.slice(0, 1000), sources: tasks.map((t) => ({ kind: 'task', id: t.id, projectId: t.project_id, title: t.title })) };
@@ -155,7 +155,7 @@ export class ChatPlusService {
     try {
       const raw = String(await this.ai.generate(v.tenantId, MISSED_SYSTEM, JSON.stringify({
         messages: rows.slice().reverse().map((r) => ({ id: r.id, chatId: r.chat_id, chat: r.chat, author: r.author, text: r.body.slice(0, 500) })),
-      }), 'chat_missed_summary') ?? '');
+      }), 'chat_missed_summary', { promptKey: 'chat.missed_summary', promptTitle: 'Сводка пропущенного в чате' }) ?? '');
       const j = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') as { lines?: { chatId?: string; text?: string; ids?: string[] }[]; decisions?: { text?: string; id?: string }[]; todo?: { text?: string; id?: string }[] };
       lines = (j.lines ?? []).filter((l) => l.text && l.chatId && chats.has(String(l.chatId))).slice(0, 8)
         .map((l) => ({ chatId: String(l.chatId), chat: chats.get(String(l.chatId))!, text: dropLead(String(l.text), chats.get(String(l.chatId))!).slice(0, 300), messageId: (l.ids ?? []).map(String).find((x) => ids.has(x)) ?? null }));

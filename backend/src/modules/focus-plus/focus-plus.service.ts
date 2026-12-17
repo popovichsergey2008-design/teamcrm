@@ -322,7 +322,7 @@ export class FocusPlusService {
     let minutes: number | null = null;
     let source = 'ai';
     try {
-      const raw = await this.ai.generate(v.tenantId, ESTIMATE_SYSTEM, `${t.title}\n${(t.description ?? '').slice(0, 1500)}`, 'focus_estimate');
+      const raw = await this.ai.generate(v.tenantId, ESTIMATE_SYSTEM, `${t.title}\n${(t.description ?? '').slice(0, 1500)}`, 'focus_estimate', { promptKey: 'focus.estimate', promptTitle: 'Фокус дня — оценка времени задачи' });
       const n = Number(String(raw).match(/\d{1,3}/)?.[0]);
       if (n >= 10 && n <= 480) minutes = Math.round(n / 15) * 15 || 15;
     } catch (e) { this.log.warn(`оценка ${taskId}: ${(e as Error).message}`); }

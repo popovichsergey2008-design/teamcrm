@@ -137,7 +137,7 @@ export class MeetingPrepService implements OnModuleInit, OnModuleDestroy {
       try {
         const answer = await this.ai.generate(tenantId, AGENDA_SYSTEM,
           [`Встреча: ${ev.title}`, ev.description ? `Описание: ${ev.description}` : '', 'Факты:', ...facts.map((f) => `- ${f.text}`)].filter(Boolean).join('\n'),
-          'meeting_agenda');
+          'meeting_agenda', { promptKey: 'meeting.agenda_prep', promptTitle: 'Повестка — подготовка к встрече' });
         const clean = answer.trim();
         if (clean && /^\s*1[.)]/.test(clean) && clean.length < 2000) body = clean;
       } catch (e) {

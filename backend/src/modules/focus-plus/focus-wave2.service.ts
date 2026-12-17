@@ -380,7 +380,7 @@ export class FocusWave2Service {
     await this.cal.savePrefs(v.tenantId, v.userId, { workStart: dto.workStart, workEnd: dto.workEnd });
     let items: { title: string; minutes: number }[] = [];
     try {
-      const raw = await this.ai.generate(v.tenantId, SPLIT_SYSTEM, dto.text.slice(0, 1500), 'focus_first_day');
+      const raw = await this.ai.generate(v.tenantId, SPLIT_SYSTEM, dto.text.slice(0, 1500), 'focus_first_day', { promptKey: 'focus.first_day', promptTitle: 'Фокус дня — первый день, разбор списка дел' });
       const arr = JSON.parse(String(raw).match(/\[[\s\S]*\]/)?.[0] ?? '[]') as { title?: string; minutes?: number }[];
       items = arr.filter((x) => x.title && x.title.length > 2).slice(0, 5)
         .map((x) => ({ title: String(x.title).slice(0, 200), minutes: Math.max(15, Math.min(240, Math.round(Number(x.minutes) / 15) * 15 || 60)) }));

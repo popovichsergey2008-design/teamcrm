@@ -158,7 +158,7 @@ export class ClientChatService {
           question: question ? question.slice(0, 1000) : null,
           summary: sum.text,
           tasks: tasks.slice(0, 40).map((t) => ({ title: t.title, status: STATUS_LABEL[t.status], deadline: t.deadline, overdue: t.overdue })),
-        }), 'client_chat_reply') ?? '').trim();
+        }), 'client_chat_reply', { promptKey: 'client.reply_draft', promptTitle: 'Черновик ответа клиенту' }) ?? '').trim();
         if (modelReplyOk(raw, sum)) { text = raw; source = 'ai'; }
       } catch (e) {
         this.log.warn(`подсказка для чата ${chat.id}: ${(e as Error).message}`);

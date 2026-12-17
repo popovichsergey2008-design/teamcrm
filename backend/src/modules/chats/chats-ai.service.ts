@@ -234,7 +234,7 @@ export class ChatsAiService {
     const raw = String(text ?? '').trim();
     if (raw.length < 12) return raw;
     try {
-      const out = await this.ai.generate(tenantId, TIDY_SYSTEM, JSON.stringify({ text: raw.slice(0, 6000) }), 'chat_voice_tidy');
+      const out = await this.ai.generate(tenantId, TIDY_SYSTEM, JSON.stringify({ text: raw.slice(0, 6000) }), 'chat_voice_tidy', { promptKey: 'chat.voice_tidy', promptTitle: 'Голосовое в чате — привести текст в порядок' });
       const clean = String(out ?? '').trim().replace(/^«|»$/g, '');
       if (!clean) return raw;
       /*

@@ -260,7 +260,7 @@ export class SecretaryDocsService implements OnModuleInit {
     let model: string | null = null;
     if ((await this.ai.hasModel(me.tenantId)) && !(await this.ai.limitExhausted(me.tenantId))) {
       try {
-        const r = await this.ai.generateWithModel(me.tenantId, CONTRACT_SYSTEM, `Договор «${meta.file_name}»:\n\n${text.slice(0, 60_000)}`, 'contract_review', { maxTokens: 2500, timeoutMs: 120_000 });
+        const r = await this.ai.generateWithModel(me.tenantId, CONTRACT_SYSTEM, `Договор «${meta.file_name}»:\n\n${text.slice(0, 60_000)}`, 'contract_review', { promptKey: 'docs.contract_review', promptTitle: 'Проверка договора', maxTokens: 2500, timeoutMs: 120_000 });
         const parsed = r.degraded ? null : parseContractAi(r.text);
         if (parsed) {
           review = { ...parsed, summary: parsed.summary || review.summary, risks: mergeRisks(parsed.risks, rules), rulesOnly: false };
@@ -322,13 +322,13 @@ export class SecretaryDocsService implements OnModuleInit {
     try {
       if (mime.startsWith('image/')) {
         if (buf.length > 8 * 1024 * 1024) return fail('Фото больше 8 МБ — сфотографируйте чек ближе или сожмите');
-        raw = await this.ai.generate(me.tenantId, RECEIPT_SYSTEM, 'Распознай чек на изображении.', 'receipt_ocr', {
+        raw = await this.ai.generate(me.tenantId, RECEIPT_SYSTEM, 'Распознай чек на изображении.', 'receipt_ocr', { promptKey: 'docs.receipt_ocr', promptTitle: 'Распознавание чека',
           maxTokens: 400, timeoutMs: 60_000, images: [{ mime: mime === 'image/jpg' ? 'image/jpeg' : mime, base64: buf.toString('base64') }],
         });
       } else {
         const got = await extractText(buf, row.file_name ?? 'чек', mime);
         if (!got?.text?.trim()) return fail('В файле нет текста — загрузите фото чека');
-        raw = await this.ai.generate(me.tenantId, RECEIPT_SYSTEM, `Текст чека:\n${got.text.slice(0, 8000)}`, 'receipt_ocr', { maxTokens: 400, timeoutMs: 60_000 });
+        raw = await this.ai.generate(me.tenantId, RECEIPT_SYSTEM, `Текст чека:\n${got.text.slice(0, 8000)}`, 'receipt_ocr', { promptKey: 'docs.receipt_ocr', promptTitle: 'Распознавание чека', maxTokens: 400, timeoutMs: 60_000 });
       }
     } catch (e) {
       return fail(`Модель не ответила: ${(e as Error).message}`.slice(0, 300));

@@ -1,0 +1,83 @@
+/**
+ * #5309, п. 1 и 8: где ИИ что-то пишет или решает — и под каким ключом PromptOps.
+ * key — ключ в GET /prompts (правят и проверяют в обучении агента); key null — промпт пока в коде,
+ * why — почему (текст собирается из данных на лету или правило держится кодом).
+ */
+export interface AiPlace { key: string | null; feature: string; title: string; where: string; why?: string }
+
+export const AI_PLACES: AiPlace[] = [
+  // QEVO-бот
+  { key: 'anthill.plan', feature: 'anthill_plan', title: 'QEVO-бот: выбор инструментов', where: 'Чат с QEVO-ботом' },
+  { key: 'anthill.answer_rules', feature: 'anthill_answer', title: 'QEVO-бот: правила ответа', where: 'Чат с QEVO-ботом' },
+  { key: 'anthill.identity', feature: 'anthill_answer', title: 'QEVO-бот: кто он', where: 'Чат с QEVO-ботом' },
+  { key: 'anthill.memory', feature: 'anthill_memory', title: 'QEVO-бот: что запомнить о человеке', where: 'Чат с QEVO-ботом' },
+  { key: 'anthill.deep', feature: 'anthill_deep', title: 'QEVO-бот: глубокий анализ', where: 'Чат с QEVO-ботом → «Глубокий анализ»' },
+  { key: 'anthill.next_wave', feature: 'anthill_plan', title: 'QEVO-бот: следующий шаг плана', where: 'Чат с QEVO-ботом' },
+  { key: 'anthill.attachment_image', feature: 'anthill_answer', title: 'QEVO-бот: картинка во вложении', where: 'Чат с QEVO-ботом → файл' },
+  { key: 'agent.loops', feature: 'agent_loops', title: 'Фоновый помощник: незакрытые дела', where: 'Сообщения помощника в личке и задачах' },
+  // задачи и голос
+  { key: 'nl.command', feature: 'nl_command', title: 'Постановка задачи голосом и текстом', where: 'Быстрая команда, микрофон' },
+  { key: 'nl.event', feature: 'nl_event', title: 'Встреча из надиктовки', where: 'Календарь → голосом' },
+  { key: 'nl.title', feature: 'nl_command', title: 'Название задачи по тексту', where: 'Постановка задачи' },
+  { key: 'nl.skill_suggest', feature: 'nl_command', title: 'Навык бота по фразе', where: 'Постановка задачи' },
+  { key: 'tags.suggest', feature: 'nl_command', title: 'Теги задачи', where: 'Форма задачи' },
+  { key: 'task.ai_reply', feature: 'task_ai_reply', title: 'Предложить ответ в задаче', where: 'Карточка задачи → у поля ввода' },
+  { key: 'task.before_after', feature: 'task_before_after', title: 'Проверка «было/стало»', where: 'Карточка задачи → «Было/стало»' },
+  { key: 'task.before_after_split', feature: 'task_before_after', title: '«Было/стало» — разбор по пунктам', where: 'Карточка задачи → «Было/стало»' },
+  // фокус дня
+  { key: 'focus.brief', feature: 'focus_brief', title: 'Брифинг «Фокус дня»', where: 'Фокус дня' },
+  { key: 'focus.estimate', feature: 'focus_estimate', title: 'Оценка времени задачи', where: 'Фокус дня' },
+  { key: 'focus.first_day', feature: 'focus_first_day', title: 'Первый день: разбор списка дел', where: 'Фокус дня → «Соберём ваш первый день»' },
+  { key: 'standup.parse', feature: 'morning_voice', title: 'Утренний голосовой отчёт', where: 'Утренний стендап голосом' },
+  // встречи
+  { key: 'meeting.commitments', feature: 'meeting_analyze', title: 'Договорённости из созвона — полный разбор', where: 'Итоги встречи' },
+  { key: 'meeting.summary_quick', feature: 'meeting_summary_quick', title: 'Итоги встречи — «Кратко»', where: 'Итоги встречи' },
+  { key: 'meeting.guest_summary', feature: 'guest_summary', title: 'Итоги для гостя', where: 'Гостевая страница встречи' },
+  { key: 'meeting.title', feature: 'meeting_title', title: 'Название встречи', where: 'Встречи' },
+  { key: 'meeting.retell', feature: 'meeting_title', title: 'Пересказ встречи', where: 'Встречи → пересказ' },
+  { key: 'meeting.live_recap', feature: 'meeting_live_recap', title: 'Итог на лету во время созвона', where: 'Созвон' },
+  { key: 'meeting.agenda_moderator', feature: 'meeting_agenda', title: 'Повестка — модератор', where: 'Созвон → модератор' },
+  { key: 'meeting.agenda_from_chat', feature: 'meeting_agenda', title: 'Повестка из переписки', where: 'Чат → «Созвон»' },
+  { key: 'meeting.agenda_prep', feature: 'meeting_agenda', title: 'Подготовка к встрече', where: 'Напоминание перед встречей' },
+  // чаты
+  { key: 'catcher.refine', feature: 'catcher', title: 'Ловец договорённостей в чатах', where: 'Плашка «договорились» в чате' },
+  { key: 'chat.analysis', feature: 'chat_analysis', title: 'Анализ затихших рабочих чатов', where: 'Рабочие чаты' },
+  { key: 'chat.tasks_extract', feature: 'chat_tasks_extract', title: 'Задачи из выделенных сообщений', where: 'Чат → выделить → «Задачи»' },
+  { key: 'chat.context_answer', feature: 'chat_context_answer', title: 'Ответ по выделенной переписке', where: 'Чат → выделить → вопрос' },
+  { key: 'chat.decision_suggest', feature: 'chat_decisions', title: 'Решение из переписки', where: 'Чат → решения' },
+  { key: 'chat.reply_draft', feature: 'chat_reply_draft', title: 'Черновик ответа в чате', where: 'Чат → «Предложить ответ»' },
+  { key: 'chat.missed_summary', feature: 'chat_missed_summary', title: 'Сводка пропущенного', where: 'Чат → «Что я пропустил»' },
+  { key: 'chat.task_instruct', feature: 'chat_task_instruct', title: 'Задача из сообщения — инструкция', where: 'Сообщение → «Задача»' },
+  { key: 'chat.voice_tidy', feature: 'chat_voice_tidy', title: 'Голосовое — привести текст в порядок', where: 'Чат → голосовое' },
+  { key: 'chat.translate', feature: 'chat_translate', title: 'Перевод сообщения', where: 'Чат → «Перевести»' },
+  { key: 'client.reply_draft', feature: 'client_reply', title: 'Черновик ответа клиенту', where: 'Чат с клиентом' },
+  // секретарь, новости, прочее
+  { key: 'secretary.smart_reply', feature: 'smart_reply', title: 'Готовый ответ на письмо', where: 'AI-агент → почта' },
+  { key: 'secretary.client_followup', feature: 'client_followup', title: 'Письмо клиенту после встречи', where: 'AI-агент' },
+  { key: 'docs.contract_review', feature: 'contract_review', title: 'Проверка договора', where: 'Задача → Файлы → «Проверить договор»' },
+  { key: 'docs.receipt_ocr', feature: 'receipt_ocr', title: 'Распознавание чека', where: 'AI-агент → Документы → Чеки' },
+  { key: 'decision.recap', feature: 'decision_recap', title: 'Итог разбора решений', where: 'Входящие → очередь решений' },
+  { key: 'news.radar', feature: 'news_highlight', title: 'Новости — хайлайт дня', where: 'Новости' },
+  { key: 'news.insights', feature: 'news_highlight', title: 'Новости — выводы недели', where: 'Новости' },
+  { key: 'news.polish', feature: 'news_highlight', title: 'Новости — правка текста', where: 'Новости' },
+  { key: 'pulse.message', feature: 'pulse_message', title: 'Пульс команды — сообщение', where: 'Пульс команды' },
+  { key: 'hub.librarian', feature: 'hub_librarian', title: 'Инфоцентр проекта — библиотекарь', where: 'Проект → Инфоцентр' },
+  { key: 'brain.system', feature: 'brain', title: 'База знаний — ответ по документам', where: 'База знаний' },
+  { key: 'support.resolution', feature: 'support_handoff', title: 'Служба заботы — итог обращения', where: 'Служба заботы' },
+  { key: 'promptops.optimize', feature: 'promptops_optimize', title: 'Улучшение промпта', where: 'Библиотека промптов' },
+  // ещё в коде
+  { key: null, feature: 'sprint_plan', title: 'Спринты: план и советы', where: 'Спринты', why: 'текст собирается с фактами спринта внутри — следующая волна' },
+  { key: null, feature: 'sprint_retro', title: 'Спринты: ретро', where: 'Спринты → «Итоги»', why: 'текст собирается с фактами спринта внутри — следующая волна' },
+  { key: null, feature: 'sprint_standup', title: 'Спринты: препятствие из стендапа', where: 'Scrum → стендап', why: 'следующая волна' },
+  { key: null, feature: 'agent_task_*', title: 'ИИ-агент: черновик, выполнение, доработка', where: 'Задача → ИИ-агент', why: 'промпт собирается по типу задачи — следующая волна' },
+  { key: null, feature: 'task_assistant / task_review', title: 'Помощник и проверка в задаче', where: 'Карточка задачи', why: 'промпт с данными задачи внутри — следующая волна' },
+  { key: null, feature: 'chat_clip_voice / chat_clip_screen', title: 'Голосовое и скрин в чате — смысл', where: 'Чат', why: 'промпт по типу вложения — следующая волна' },
+  { key: null, feature: 'chat_assistant / chat_search', title: '@AI в чате и поиск словами', where: 'Чат', why: 'промпт с параметрами — следующая волна' },
+  { key: null, feature: 'sticker_title / task_merge / bitrix_route / client_greeting / onboarding_demo', title: 'Мелкие помощники', where: 'Стикеры, слияние задач, импорт Битрикс24, поздравления, демо', why: 'следующая волна' },
+  { key: null, feature: 'embedding / meeting_transcribe / web_search / read_url', title: 'Не промпты', where: '—', why: 'векторы, распознавание речи и интернет — промпта нет' },
+];
+
+/** «Где используется» для GET /prompts. */
+export function usedIn(key: string): { title: string; where: string; feature: string }[] {
+  return AI_PLACES.filter((p) => p.key === key).map((p) => ({ title: p.title, where: p.where, feature: p.feature }));
+}
