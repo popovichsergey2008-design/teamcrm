@@ -241,7 +241,11 @@ export class TaskReviewService {
           last ? `${REVIEW_SYSTEM}\n\n${REVIEW_FINAL}` : REVIEW_SYSTEM,
           JSON.stringify(extra.length ? { ...context, дополнительно: extra } : context, null, 1),
           'task_review',
-          { images, params: { max_tokens: 1800 } },
+          {
+            images, params: { max_tokens: 1800 },
+            // #5309: проверка сдачи; последний круг (вывод без новых запросов) — отдельный ключ
+            ...(last ? { promptKey: 'task.review_final', promptTitle: 'Проверка сдачи задачи — итоговый круг' } : { promptKey: 'task.review', promptTitle: 'Проверка сдачи задачи' }),
+          },
         );
         const needs = last ? [] : parseNeeds(raw);
         if (needs.length) {

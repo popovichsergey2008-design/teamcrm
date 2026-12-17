@@ -61,6 +61,7 @@ export class TaskAssistantService {
     try {
       const raw = await this.ai.generate(
         tenantId, SYSTEM, JSON.stringify({ ...context, user_message: text }), 'task_assistant',
+        { promptKey: 'task.assistant', promptTitle: 'Помощник в обсуждении задачи' },
       );
       parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
     } catch (e) {

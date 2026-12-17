@@ -230,7 +230,7 @@ export class TaskMergeService {
         task2: { title: secondary.title, description: secondary.description ?? '' },
         checklist,
       });
-      const raw = await this.ai.generate(tenantId, system, user, 'task_merge');
+      const raw = await this.ai.generate(tenantId, system, user, 'task_merge', { promptKey: 'task.merge', promptTitle: 'Слияние двух задач' });
       const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
       const parsed = JSON.parse(json) as { title?: string; description?: string; checklist?: unknown[] };
       const items = Array.isArray(parsed.checklist)

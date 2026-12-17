@@ -199,7 +199,12 @@ export class AgentsService {
       const preOffline = opts.moveToTesting && looksOffline(`${task.title} ${task.description ?? ''}`);
       const answer = preOffline
         ? `${OFFLINE_MARKER} Задача требует действий человека (звонок/встреча/офлайн) — ИИ-агент не может её выполнить. Оставил задачу как есть.`
-        : (await this.ai.generate(tenantId, opts.system, userMsg, opts.feature, { model: opts.model ?? undefined })).trim() || opts.fallback;
+        : (await this.ai.generate(tenantId, opts.system, userMsg, opts.feature, {
+          model: opts.model ?? undefined,
+          // #5309: стандартный текст ведут в PromptOps; свой текст компании (настройки агента) — как есть
+          ...(opts.system === DRAFT_SYSTEM ? { promptKey: 'agent.task_draft', promptTitle: 'ИИ-агент: черновик решения' }
+            : opts.system === EXECUTE_SYSTEM ? { promptKey: 'agent.task_execute', promptTitle: 'ИИ-агент: выполнение и доработка' } : {}),
+        })).trim() || opts.fallback;
       const declined = opts.moveToTesting && answer.startsWith(OFFLINE_MARKER);
 
       const citeLine = !declined && citations.length

@@ -382,7 +382,7 @@ export class BitrixImportService {
         tasks: batch.map((t) => ({ id: t.externalId, title: t.title, description: String(t.description ?? '').slice(0, 500) })),
       });
       try {
-        const raw = await this.ai.generate(tenantId, system, user, 'bitrix_route', { params: { max_tokens: 2000 } });
+        const raw = await this.ai.generate(tenantId, system, user, 'bitrix_route', { params: { max_tokens: 2000 }, promptKey: 'bitrix.route', promptTitle: 'Импорт из Битрикс24 — куда разложить' });
         const json = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
         const arr: any[] = Array.isArray(json) ? json : Array.isArray(json?.assignments) ? json.assignments : [];
         for (const r of arr) {

@@ -209,7 +209,7 @@ export class SecretaryDocsService implements OnModuleInit {
       const text = (await this.ai.generate(
         tenantId, GREETING_SYSTEM,
         `Повод: ${what}.${s.person ? ` Кого поздравляем: ${s.person}.` : ''} Компания клиента: «${s.client}».`,
-        'client_greeting', { maxTokens: 400, timeoutMs: 30_000 },
+        'client_greeting', { maxTokens: 400, timeoutMs: 30_000, promptKey: 'docs.client_greeting', promptTitle: 'Поздравление клиенту' },
       )).trim();
       return text.length > 40 && text.length < 1500 ? text : fallback;
     } catch {

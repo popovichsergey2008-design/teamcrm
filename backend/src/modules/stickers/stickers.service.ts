@@ -98,7 +98,8 @@ export class StickersService {
     try {
       const r = await this.ai.generateWithModel(tenantId,
         'Сократи заметку до заголовка стикера: одна-две короткие строки, до 90 знаков, по-русски, без кавычек и точки в конце. '
-        + 'Даты и время из заметки сохрани. Верни только заголовок.', text.slice(0, 4000), 'sticker_title');
+        + 'Даты и время из заметки сохрани. Верни только заголовок.', text.slice(0, 4000), 'sticker_title',
+        { promptKey: 'sticker.title', promptTitle: 'Заголовок стикера из надиктовки' });
       const t = String(r.text ?? '').trim().replace(/^["«]|["»]$/g, '');
       return !r.degraded && t && t.length <= 160 ? t : cut();
     } catch { return cut(); }

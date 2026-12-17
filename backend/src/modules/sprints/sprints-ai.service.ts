@@ -26,6 +26,11 @@ export function unclaim(text: string): string {
     .replace(/(^|[^а-яё])(не\s+)?(цель(?: спринта)?) достигнута/gi, (m, b: string, neg: string | undefined, goal: string) => (neg ? m : `${b}${goal} не достигнута`));
 }
 
+/** #5309: правила для модели — ключи sprint.plan и sprint.retro в PromptOps (данные идут отдельно, во входе). */
+export const SPRINT_PLAN_SYSTEM = `Ты планируешь недельный спринт команды. Выбери задачи из бэклога под цель спринта: сначала то, что прямо ведёт к цели,\nпотом по приоритету и сроку. Учитывай решения из чатов и созвонов. Не превышай запас задач каждого исполнителя (поле left).\nВсего не больше plan (unit: points — очки, tasks — задачи). Ответь только JSON: {"pick":[{"id":"..","why":"коротко"}],"skip":[{"id":"..","why":"почему не беру"}]}`;
+export const SPRINT_RETRO_SYSTEM = `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов. Не противоречь цифрам: если goalReached=false — не пиши, что цель достигнута; если doneCount=0 — ключевой результат с ✓ называй «отмечен как выполненный, но задачами не подтверждён», а не «достигнут». Про исполнителей советуй только если withoutAssignee > 0 (служебные задачи ретро без исполнителя — норма).
+Ответь JSON: {"helped":"что помогло — 1-2 факта","hindered":"что мешало — 1-2 факта","change":"что меняем — одно конкретное действие на следующий спринт"}`;
+
 @Injectable()
 export class SprintsAiService {
   private readonly log = new Logger('SprintsAi');
@@ -78,16 +83,13 @@ export class SprintsAiService {
     let picked: { id: string; why?: string }[] = [];
     let skipped: { id: string; why: string }[] = [];
     try {
-      const raw = await this.ai.generate(v.tenantId,
-        `Ты планируешь недельный спринт команды. Выбери задачи из бэклога под цель спринта: сначала то, что прямо ведёт к цели,
-потом по приоритету и сроку. Учитывай решения из чатов и созвонов. Не превышай запас задач каждого исполнителя (поле left).
-Всего не больше ${plan} ${byPoints ? 'очков' : 'задач'}. Ответь только JSON: {"pick":[{"id":"..","why":"коротко"}],"skip":[{"id":"..","why":"почему не беру"}]}`,
+      const raw = await this.ai.generate(v.tenantId, SPRINT_PLAN_SYSTEM,
         JSON.stringify({
           goal, plan, unit: byPoints ? 'points' : 'tasks',
           people: [...load.entries()].map(([id, x]) => ({ id, name: x.name, left: x.left })),
           backlog: candidates.map((t) => ({ id: t.id, title: t.title, assignee: t.assigneeId, priority: t.priority, deadline: t.deadlineAt, points: t.points })),
           decisions: sources.map((s) => `${s.at} ${s.src}: ${s.text}`),
-        }).slice(0, 14000), 'sprint_plan');
+        }).slice(0, 14000), 'sprint_plan', { promptKey: 'sprint.plan', promptTitle: 'Спринты: состав спринта' });
       const p = json(raw) as { pick?: { id: string; why?: string }[]; skip?: { id: string; why: string }[] } | null;
       picked = (p?.pick ?? []).filter((x) => candidates.some((c) => c.id === String(x.id))).map((x) => ({ id: String(x.id), why: x.why }));
       // причины пропуска пишем сами (по темпу): у модели проскакивало «left=0» и прочие поля запроса
@@ -175,10 +177,8 @@ export class SprintsAiService {
       blockers: standups.map((s) => `${s.name}: ${s.blockers}`),
     };
     try {
-      const raw = await this.ai.generate(v.tenantId,
-        `Подготовь черновик ретро недельного спринта по фактам. Коротко, по-деловому, без воды и без оценок людей. Только то, что есть в фактах: не обобщай одну задачу до «всех задач», не придумывай проблем, которых в фактах нет; цифры бери из фактов. Не противоречь цифрам: если goalReached=false — не пиши, что цель достигнута; если doneCount=0 — ключевой результат с ✓ называй «отмечен как выполненный, но задачами не подтверждён», а не «достигнут». Про исполнителей советуй только если withoutAssignee > 0 (служебные задачи ретро без исполнителя — норма).
-Ответь JSON: {"helped":"что помогло — 1-2 факта","hindered":"что мешало — 1-2 факта","change":"что меняем — одно конкретное действие на следующий спринт"}`,
-        JSON.stringify(facts).slice(0, 14000), 'sprint_retro');
+      const raw = await this.ai.generate(v.tenantId, SPRINT_RETRO_SYSTEM,
+        JSON.stringify(facts).slice(0, 14000), 'sprint_retro', { promptKey: 'sprint.retro', promptTitle: 'Спринты: черновик ретро' });
       const r = json(raw) as { helped?: string; hindered?: string; change?: string } | null;
       if (r?.helped || r?.hindered || r?.change) {
         const out = { helped: String(r.helped ?? ''), hindered: String(r.hindered ?? ''), change: String(r.change ?? ''), ai: true };

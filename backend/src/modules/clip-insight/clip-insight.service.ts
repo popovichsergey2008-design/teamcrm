@@ -82,7 +82,10 @@ export class ClipInsightService implements OnModuleInit {
       const system = c.kind === 'screen' ? SCREEN_SYSTEM : VOICE_SYSTEM;
       const input = c.kind === 'screen' && segments.length ? timedText(segments) : c.text.slice(0, 9000);
       const raw = await within(
-        this.ai.generate(c.tenantId, system, input, c.kind === 'screen' ? 'chat_clip_screen' : 'chat_clip_voice', { fast: true, timeoutMs: MODEL_BUDGET_MS }),
+        this.ai.generate(c.tenantId, system, input, c.kind === 'screen' ? 'chat_clip_screen' : 'chat_clip_voice', {
+          fast: true, timeoutMs: MODEL_BUDGET_MS,
+          ...(c.kind === 'screen' ? { promptKey: 'chat.clip_screen', promptTitle: 'Запись экрана в чате — о чём' } : { promptKey: 'chat.clip_voice', promptTitle: 'Голосовое в чате — о чём' }),
+        }),
         MODEL_BUDGET_MS, '').catch(() => '');
       const parsed = parseInsight(raw, segments);
       if (parsed.summary) { summary = parsed.summary; by = 'model'; }

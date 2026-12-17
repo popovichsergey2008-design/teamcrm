@@ -253,7 +253,11 @@ export class ChatsAiService {
   /** Один вызов модели на все сценарии: разные промпты, одинаковая обработка отказа. */
   private async generate(tenantId: string, system: string, payload: unknown, feature: string): Promise<string> {
     try {
-      const raw = await this.ai.generate(tenantId, system, JSON.stringify(payload), feature);
+      // #5309: ключи PromptOps по сценарию
+      const key = system === ASK_SYSTEM ? { promptKey: 'chat.assistant', promptTitle: '@AI в чате' }
+        : system === DIGEST_SYSTEM ? { promptKey: 'chat.digest', promptTitle: 'Сводка непрочитанного в чате' }
+          : system === SEARCH_SYSTEM ? { promptKey: 'chat.search', promptTitle: 'Поиск по переписке словами' } : undefined;
+      const raw = await this.ai.generate(tenantId, system, JSON.stringify(payload), feature, key);
       const text = String(raw ?? '').trim();
       if (!text) throw new Error('пустой ответ');
       return text.slice(0, 4000);

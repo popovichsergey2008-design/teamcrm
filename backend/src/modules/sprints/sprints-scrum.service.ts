@@ -64,7 +64,7 @@ export class SprintsScrumService {
     if (problems.length && this.ai) {
       try {
         const raw = await this.ai.generate(space.tenant_id, 'Из сообщений человека выдели одно препятствие в работе, коротко (до 15 слов). Если препятствия нет — ответь пустой строкой.',
-          problems.map((p) => `${p.at}: ${p.body}`).join('\n'), 'sprint_standup');
+          problems.map((p) => `${p.at}: ${p.body}`).join('\n'), 'sprint_standup', { promptKey: 'sprint.standup_blocker', promptTitle: 'Спринты: препятствие из стендапа' });
         const t = String(raw ?? '').trim().replace(/^["«]|["»]$/g, '');
         blockers = t ? `${t} (из чата, ${problems[0].at})` : '';
       } catch { /* без модели — как есть */ }
