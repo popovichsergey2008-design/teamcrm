@@ -842,7 +842,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
           <Suspense fallback={null}>
             <ForwardDialog chatId="" messageIds={[]} preview={shareText} text={shareText}
               onClose={() => setShareText(null)}
-              onDone={(_, title) => { setShareText(null); toastSaved('Отправлено', `в «${title}»`); }} />
+              onDone={(_, title) => { setShareText(null); toastSaved('Отправлено', `в ${title}`); }} />
           </Suspense>
         )}
         {scheduleAsk && (

@@ -41,7 +41,8 @@ export function ClientsPanel({ onClose, embedded = false }: { onClose?: () => vo
     } catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
   };
   const assign = async (projectId: string, clientId: string) => {
-    try { await api.portalAssignProject(projectId, clientId || null); flash('Проект привязан'); reload(); }
+    setProjects((list) => list.map((x) => (String(x.id) === String(projectId) ? { ...x, client_id: clientId || null } : x)));
+    try { await api.portalAssignProject(projectId, clientId || null); flash(clientId ? 'Проект привязан' : 'Проект отвязан'); reload(); }
     catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
   };
 
@@ -60,7 +61,8 @@ export function ClientsPanel({ onClose, embedded = false }: { onClose?: () => vo
       {projects.map((p) => (
         <div key={p.id} className="team-rate" style={{ marginBottom: 4 }}>
           <span style={{ flex: 1, fontSize: 13 }}>{p.name}</span>
-          <OptionSelect className="input" defaultValue="" onChange={(e) => assign(p.id, e.target.value)}>
+          {/* #5349: показываем сохранённого клиента — раньше после перезагрузки снова стояло «— клиент —» */}
+          <OptionSelect className="input" value={p.client_id ? String(p.client_id) : ''} onChange={(e) => assign(p.id, e.target.value)}>
             <option value="">— клиент —</option>
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </OptionSelect>

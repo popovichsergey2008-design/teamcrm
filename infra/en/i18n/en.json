@@ -20221,5 +20221,7 @@
  "🤖 Результат ИИ-агента (готовый файл — во вкладке «Файлы» · на проверку):": "🤖 AI Agent result (final file — see “Files” tab · for review):",
  "🤖 Черновик от ИИ-агента (на ревью — проверьте перед использованием):": "🤖 AI Agent draft (for review — check before use):",
  "＋ Добавить людей": "＋ Add people",
- "＋ Новый промпт": "＋ New prompt"
+ "＋ Новый промпт": "＋ New prompt",
+ "Создать одну задачу": "Create one task",
+ "Создать одну задачу с чек-листом из поручений": "Create one task with a checklist of the assignments"
 }

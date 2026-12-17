@@ -81,7 +81,8 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
     projects: [], users: [],
   });
   const [voice, setVoice] = useState<VoiceInfo | null>(null);
-  const [mode, setMode] = useState<'single' | 'split'>('single');
+  // #5354: по умолчанию — одна задача без чек-листа; чек-лист из поручений — отдельным выбором
+  const [mode, setMode] = useState<'single' | 'checklist' | 'split'>('single');
   const [wish, setWish] = useState('');
   const [workload, setWorkload] = useState<WorkloadInfo | null>(null);
   /*
@@ -259,6 +260,16 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
     try { await api.cancelMessageTaskDraft(draft.draftId); } catch { /* нет сети — закроем окно */ }
     setBusy(false);
     onClose();
+  };
+
+  /** #5354: чек-лист появляется, только если его выбрали; передумал — шаги из поручений уходят. */
+  const pickMode = (next: 'single' | 'checklist' | 'split') => {
+    if (!draft) return;
+    const items = (draft.split ?? []).map((x) => x.title.trim()).filter(Boolean);
+    const own = draft.checklist.filter((x) => !items.includes(x.trim()));
+    if (next === 'checklist') void patch({ checklist: [...own, ...items].slice(0, 12) });
+    else if (mode === 'checklist') void patch({ checklist: own });
+    setMode(next);
   };
 
   const toggleFile = (fileId: string, include: boolean) => {
@@ -490,8 +501,9 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
             {(draft.split?.length ?? 0) >= 2 && (
               <div className="field mtt-split">
                 <label>В сообщении {draft.split!.length} {draft.split!.length < 5 ? 'поручения' : 'поручений'}</label>
-                <label className="notify-row"><input type="radio" checked={mode === 'split'} onChange={() => setMode('split')} /> Создать {draft.split!.length} {draft.split!.length < 5 ? 'отдельные задачи' : 'отдельных задач'}</label>
-                <label className="notify-row"><input type="radio" checked={mode === 'single'} onChange={() => setMode('single')} /> Создать одну задачу с чек-листом</label>
+                <label className="notify-row"><input type="radio" checked={mode === 'single'} onChange={() => pickMode('single')} /> Создать одну задачу</label>
+                <label className="notify-row"><input type="radio" checked={mode === 'checklist'} onChange={() => pickMode('checklist')} /> Создать одну задачу с чек-листом из поручений</label>
+                <label className="notify-row"><input type="radio" checked={mode === 'split'} onChange={() => pickMode('split')} /> Создать {draft.split!.length} {draft.split!.length < 5 ? 'отдельные задачи' : 'отдельных задач'}</label>
                 {/* #4645: каждую из задач, разложенных ИИ, можно поправить до «Создать» */}
                 {mode === 'split' && (
                   <ol className="mtt-split-list">
@@ -562,7 +574,8 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
               />
             )}
             {err && <div className="error-text">{err}</div>}
-            <div className="drawer-row">
+            {/* #5353: «Создать задачу» всегда на виду — длинный черновик прокручивается под ней */}
+            <div className="drawer-row mtt-actions">
               <button
                 className="ui-btn ui-btn-primary ui-btn-md"
                 style={{ flex: 1 }}

@@ -113,6 +113,21 @@ export function MentionField({
     return everyone && matchesEveryone(q.query) ? [EVERYONE, ...people].slice(0, MAX_SUGGESTIONS) : people;
   }, [open, value, caret, users, everyone]);
 
+  /*
+    #5358: стрелками ниже видимой части — список доезжает до выбранного. Только при смене
+    выбранного и только сам список: раньше подгонка шла на КАЖДОЙ перерисовке (новое
+    сообщение, «печатает…»), и прокрученный вниз список прыгал обратно к «все».
+  */
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = found.length > 0;
+  useEffect(() => {
+    const list = listRef.current; const el = list?.querySelector<HTMLElement>('.mention-active');
+    if (!list || !el) return;
+    const l = list.getBoundingClientRect(); const r = el.getBoundingClientRect();
+    if (r.top < l.top) list.scrollTop -= l.top - r.top;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
+  }, [active, shown]);
+
   const pick = (user: MentionUser) => {
     const q = activeQuery(value, caret);
     if (!q) return;
@@ -215,14 +230,12 @@ export function MentionField({
         ? <textarea {...common} rows={rows ?? 1} />
         : <input {...common} />}
       {found.length > 0 && (
-        <ul className="mention-list" role="listbox">
+        <ul className="mention-list" role="listbox" ref={listRef}>
           {found.map((u, i) => (
             <li key={u.id}>
               <button
                 type="button"
                 className={`mention-option${i === active ? ' mention-active' : ''}`}
-                // стрелками ниже видимой части — список доезжает до выбранного
-                ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(u)}
               >

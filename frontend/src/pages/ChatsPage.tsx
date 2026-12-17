@@ -4383,12 +4383,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
           messageIds={forwardOf.ids}
           preview={forwardOf.preview}
           onClose={() => setForwardOf(null)}
-          onDone={(toChatId, title) => {
+          onDone={(toChatIds, title) => {
             setForwardOf(null);
             setSel(null);
             toastSaved('Переслано', title);
             // Переслали в открытый чат — показываем сразу, иначе придёт только сокетом.
-            if (String(toChatId) === String(activeId)) reload();
+            if (toChatIds.some((id) => String(id) === String(activeId))) reload();
           }}
         />
       )}

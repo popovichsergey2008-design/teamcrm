@@ -19,3 +19,6 @@
 .mtt-project-warn { color: var(--warn); font-weight: 500; }
 /* поля в ряд (исполнитель, срок, приоритет) — по верху: подсказка под исполнителем не сдвигает соседей */
 .mtt-drawer .drawer-row:has(> .field) { align-items: flex-start; }
+/* #5353: строка «Создать задачу / Отказаться» прилипает к низу окна — длинный черновик уходит под неё */
+.mtt-drawer .mtt-actions { position: sticky; bottom: 0; z-index: 1; background: var(--bg-elev); margin: 10px -20px -20px; padding: 10px 20px 20px; border-top: 1px solid var(--border); }
+@media (max-width: 720px) { .mtt-drawer .mtt-actions { margin: 10px -14px -14px; padding: 10px 14px 14px; } }
