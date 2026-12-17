@@ -47,6 +47,15 @@ class QaDraftDto {
   @IsOptional() hidden?: boolean;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
+class ToolDraftDto {
+  @IsString() @MaxLength(3000) description!: string;
+  @IsOptional() @IsObject() params?: Record<string, string>;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+class SettingDraftDto {
+  @IsOptional() value?: unknown;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
 class LoopsModeDto {
   @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
   @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
@@ -131,6 +140,26 @@ export class AgentStudioController {
   loopsClose(@Param('id') id: string, @Body() dto: LoopsCloseDto) { return this.studio.loopsClose(id, dto.reason); }
   @Get('stats') stats(@Query('days') days?: string) { return this.studio.stats(Number(days) || 7); }
   @Get('tools') tools() { return this.studio.tools(); }
+  // ── #5309, пп. 4–5: описания инструментов и настройки — черновик/песочница ключу, для всех и откат — человек ──
+  @Get('tools/:name/versions') toolVersions(@Param('name') name: string) { return this.studio.textVersions('tool', name); }
+  @Put('tools/:name')
+  toolDraft(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Body() dto: ToolDraftDto, @Req() req: Request) { return this.studio.toolDraft(pc, name, dto, req.ip); }
+  @Post('tools/:name/versions/:v/sandbox') @HttpCode(200)
+  toolSandbox(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textSandbox(pc, 'tool', name, Number(v), req.ip); }
+  @Post('tools/:name/versions/:v/activate') @PcStepUp() @HttpCode(200)
+  toolActivate(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textActivate(pc, 'tool', name, Number(v), req.ip); }
+  @Post('tools/:name/rollback') @PcStepUp() @HttpCode(200)
+  toolRollback(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Req() req: Request) { return this.studio.textRollback(pc, 'tool', name, req.ip); }
+  @Get('settings') settings() { return this.studio.settings(); }
+  @Get('settings/:key/versions') settingVersions(@Param('key') key: string) { return this.studio.textVersions('setting', key); }
+  @Put('settings/:key')
+  settingDraft(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Body() dto: SettingDraftDto, @Req() req: Request) { return this.studio.settingDraft(pc, key, dto, req.ip); }
+  @Post('settings/:key/versions/:v/sandbox') @HttpCode(200)
+  settingSandbox(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textSandbox(pc, 'setting', key, Number(v), req.ip); }
+  @Post('settings/:key/versions/:v/activate') @PcStepUp() @HttpCode(200)
+  settingActivate(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textActivate(pc, 'setting', key, Number(v), req.ip); }
+  @Post('settings/:key/rollback') @PcStepUp() @HttpCode(200)
+  settingRollback(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Req() req: Request) { return this.studio.textRollback(pc, 'setting', key, req.ip); }
   // #5239 п. 5: «База знаний для всех». Менять — только человек с кодом из приложения: файл сразу читают все компании
   // #5228, Б8: качество Ловца договорённостей — недельный отчёт для разработки (обезличенно)
   @Get('catcher') catcher(@Query('days') days?: string) { return this.studio.catcherReport(Number(days) || 7); }

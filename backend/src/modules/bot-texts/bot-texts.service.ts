@@ -1,8 +1,9 @@
 import { Global, Injectable, Module } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
+import { SETTINGS, settingValue } from './settings';
 
-export type BotTextKind = 'handbook' | 'qa';
+export type BotTextKind = 'handbook' | 'qa' | 'tool' | 'setting';
 export interface BotTextRow { id: string; kind: BotTextKind; name: string; version: number; body: Record<string, unknown>; status: string; note: string | null; created_by: string | null; created_at: Date }
 
 /**
@@ -34,6 +35,14 @@ export class BotTextsService {
       for (const r of c.rows) if (r.kind === kind && r.status === 'sandbox') out.set(r.name, r.body);
     }
     return out;
+  }
+
+  /** #5309, п. 5: значение настройки — активное (песочница — у пространства платформы), иначе из кода. */
+  async setting<T extends number | string | boolean>(key: string, tenantId: string | null | undefined, fallback: T): Promise<T> {
+    const def = SETTINGS.find((s) => s.key === key);
+    const o = (await this.effective('setting', tenantId ?? null).catch(() => new Map())).get(key);
+    if (!def || !o || o.value === undefined) return fallback;
+    try { return settingValue(def, o.value) as T; } catch { return fallback; }
   }
 
   versions(kind: BotTextKind, name: string) {

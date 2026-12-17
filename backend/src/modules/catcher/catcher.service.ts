@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Optional, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
 import { PromptsService } from '../prompts/prompts.service';
@@ -70,6 +71,7 @@ export class CatcherService implements OnModuleInit {
     private readonly ai: AiService,
     private readonly stickers: StickersService,
     private readonly prompts: PromptsService,
+    @Optional() private readonly botTexts?: BotTextsService,
   ) {}
 
   onModuleInit(): void {
@@ -122,6 +124,8 @@ export class CatcherService implements OnModuleInit {
 
   private async onText(m: ChatText): Promise<void> {
     if (!this.pilot(m.tenantId)) return;
+    // #5309, п. 5: выключатель из «Обучения агента» (песочница — у пространства платформы)
+    if (this.botTexts && !(await this.botTexts.setting('catcher.enabled', m.tenantId, true))) return;
     const chat = await this.chats.get(m.tenantId, m.chatId);
     if (!this.eligible(chat, await spaceOf(this.db, m.tenantId))) return;
     const author = await this.db.one<{ role: string; tz: string | null }>(

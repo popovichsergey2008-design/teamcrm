@@ -18,6 +18,7 @@ import { AiService } from '../ai/ai.service';
 import { maskSecrets } from '../../common/secrets';
 import { AI_PLACES, usedIn } from './ai-places';
 import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
+import { SETTINGS, settingValue } from '../bot-texts/settings';
 import { HandbookService } from '../knowledge/handbook.service';
 import { qaMerged } from '../support/qa-base';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
@@ -376,7 +377,45 @@ export class AgentStudioService {
     return { ok: true };
   }
 
-  tools() { return this.anthill.toolCatalog(); }
+  async tools() {
+    // #5309, п. 4: что читает модель — с правками и версиями
+    const sandbox = await this.sandbox();
+    const over = await this.texts.effective('tool', sandbox?.tenantId ?? null).catch(() => new Map());
+    const names = new Map((await this.texts.names('tool').catch(() => [])).map((x) => [x.name, x]));
+    return this.anthill.toolCatalog().map((t) => {
+      const o = over.get(t.name) as { description?: string; params?: Record<string, string> } | undefined;
+      const v = names.get(t.name);
+      return { ...t, description: o?.description ?? t.description, params: o?.params ?? t.params, codeDescription: t.description,
+        source: o ? 'обучение агента' : 'код', activeVersion: v?.active ?? null, sandboxVersion: v?.sandbox ?? null };
+    });
+  }
+  async toolDraft(pc: PcAuth, name: string, dto: { description?: unknown; params?: unknown; note?: unknown }, ip?: string | null) {
+    const n = this.textName('tool', name);
+    const d = String(dto.description ?? '').trim();
+    if (d.length < 10 || d.length > 3000) throw AppException.validation('description — от 10 до 3000 знаков');
+    const params = dto.params && typeof dto.params === 'object' && !Array.isArray(dto.params)
+      ? Object.fromEntries(Object.entries(dto.params as Record<string, unknown>).map(([k, v]) => [k.slice(0, 40), String(v).slice(0, 500)])) : undefined;
+    const v = await this.texts.draft('tool', n, { description: d, ...(params ? { params } : {}) }, String(dto.note ?? '').slice(0, 500) || null, pc.name ?? pc.email);
+    await this.audit(pc, 'agent.tool.draft', n, { version: v.version }, ip);
+    return v;
+  }
+
+  // ── #5309, п. 5: настройки вместо чисел в коде ──
+  async settings() {
+    const sandbox = await this.sandbox();
+    const all = await this.texts.effective('setting', null).catch(() => new Map());
+    const sb = await this.texts.effective('setting', sandbox?.tenantId ?? null).catch(() => new Map());
+    return SETTINGS.map((d) => ({ ...d, value: all.get(d.key)?.value ?? d.default, sandboxValue: sb.get(d.key)?.value ?? null, source: all.has(d.key) ? 'обучение агента' : 'код' }));
+  }
+  async settingDraft(pc: PcAuth, key: string, dto: { value?: unknown; note?: unknown }, ip?: string | null) {
+    const n = this.textName('setting', key);
+    const def = SETTINGS.find((s) => s.key === n)!;
+    let value: number | string | boolean;
+    try { value = settingValue(def, dto.value); } catch (e) { throw AppException.validation((e as Error).message); }
+    const v = await this.texts.draft('setting', n, { value }, String(dto.note ?? '').slice(0, 500) || null, pc.name ?? pc.email);
+    await this.audit(pc, 'agent.setting.draft', n, { version: v.version, value }, ip);
+    return v;
+  }
 
   handbook() {
     if (!existsSync(HANDBOOK_DIR)) return [];
@@ -411,6 +450,8 @@ export class AgentStudioService {
     const n = String(name ?? '').trim();
     if (kind === 'handbook' && !/^[0-9a-z][0-9a-z_.-]{0,100}\.md$/i.test(n)) throw AppException.validation('Имя файла справки — латиницей, с .md, например 05-proekty.md');
     if (kind === 'qa' && !/^[A-Z]{1,4}-[0-9A-Z]{1,6}$/.test(n)) throw AppException.validation('Номер вопроса — как в базе, например QB-077');
+    if (kind === 'tool' && !this.anthill.toolCatalog().some((t) => t.name === n)) throw AppException.notFound(`Инструмента ${n} нет — список: GET /tools`);
+    if (kind === 'setting' && !SETTINGS.some((s) => s.key === n)) throw AppException.notFound(`Настройки ${n} нет — список: GET /settings`);
     return n;
   }
   async textVersions(kind: BotTextKind, name: string) {

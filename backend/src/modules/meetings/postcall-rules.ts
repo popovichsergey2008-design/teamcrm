@@ -120,10 +120,10 @@ export function otherOfTwo(speakerIds: (string | null | undefined)[], authorId: 
 }
 
 /** #5302: срок не назвали — завтра (от дня встречи) в 18:00 по поясу компании. */
-export function defaultDeadline(meetingAt: Date, tz: string, zoned: (y: number, m: number, d: number, t: string, tz: string) => Date): Date {
+export function defaultDeadline(meetingAt: Date, tz: string, zoned: (y: number, m: number, d: number, t: string, tz: string) => Date, time = '18:00'): Date {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(meetingAt);
   const [y, m, d] = day.split('-').map(Number);
   const next = new Date(Date.UTC(y, m - 1, d + 1));
-  return zoned(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), '18:00', tz);
+  return zoned(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), time, tz);
 }
 

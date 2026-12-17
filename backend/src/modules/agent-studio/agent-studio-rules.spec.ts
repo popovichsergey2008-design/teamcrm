@@ -31,8 +31,9 @@ describe('#5309: ключу можно черновик справки и отв
   it.each([
     ['PUT', '/api/pc/agent/handbook/05-proekty.md'], ['POST', '/api/pc/agent/handbook/05-proekty.md/versions/2/sandbox'],
     ['POST', '/api/pc/agent/qa'], ['PUT', '/api/pc/agent/qa/QB-077'], ['POST', '/api/pc/agent/qa/QB-077/versions/1/sandbox'], ['POST', '/api/pc/agent/sandbox/run'],
+    ['PUT', '/api/pc/agent/tools/work_report'], ['PUT', '/api/pc/agent/settings/loops.daily_limit'], ['POST', '/api/pc/agent/settings/loops.daily_limit/versions/1/sandbox'],
   ])('можно: %s %s', (m, p) => expect(tokenMayCall(m, p)).toBe(true));
   it.each([
-    ['POST', '/api/pc/agent/handbook/05-proekty.md/versions/2/activate'], ['POST', '/api/pc/agent/qa/QB-077/rollback'], ['PUT', '/api/pc/agent/loops/mode'],
+    ['POST', '/api/pc/agent/handbook/05-proekty.md/versions/2/activate'], ['POST', '/api/pc/agent/qa/QB-077/rollback'], ['PUT', '/api/pc/agent/loops/mode'], ['POST', '/api/pc/agent/settings/loops.daily_limit/versions/1/activate'],
   ])('нельзя: %s %s', (m, p) => expect(tokenMayCall(m, p)).toBe(false));
 });

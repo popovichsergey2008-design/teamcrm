@@ -9,6 +9,7 @@ import { FeedService } from '../feed/feed.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ClientsService } from '../clients/clients.service';
 import { AppException } from '../../common/http/app-exception';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { AiService } from '../ai/ai.service';
 import { TasksService } from '../tasks/tasks.service';
 import { ChatsService } from '../chats/chats.service';
@@ -151,6 +152,7 @@ export class AnthillService {
     @Optional() focusSessions?: FocusSessionService,
     @Optional() aiSettings?: AiSettingsService,
     @Optional() platformKb?: PlatformKbService,
+      @Optional() private readonly botTexts?: BotTextsService,
   ) {
     this.tools = [
       ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi, platformKb }),
@@ -596,6 +598,11 @@ export class AnthillService {
   }
 
   /** #5127: инструменты бота для консоли обучения — только описание, без выполнения. */
+  /** #5309, п. 4: правки описаний инструментов (что читает модель) — по имени инструмента. */
+  private async toolTexts(tenantId: string): Promise<Map<string, Record<string, unknown>>> {
+    return this.botTexts ? this.botTexts.effective('tool', tenantId).catch(() => new Map()) : new Map();
+  }
+
   toolCatalog() {
     return this.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description, params: t.params, direct: !!t.direct }));
   }
@@ -885,7 +892,9 @@ export class AnthillService {
     skills: SkillRow[] = [], allowed?: ToolDef[], tz: string | null = null, overrides: Record<string, string> | null = null,
     fast = false,
   ) {
-    const catalog = (allowed ?? this.tools).map((t) => ({ name: t.name, kind: t.kind, description: t.description, params: t.params }));
+    // #5309, п. 4: описания инструментов — с правками из «Обучения агента»
+    const td = await this.toolTexts(tenantId);
+    const catalog = (allowed ?? this.tools).map((t) => ({ name: t.name, kind: t.kind, description: String(td.get(t.name)?.description ?? t.description), params: (td.get(t.name)?.params as typeof t.params | undefined) ?? t.params }));
     const skillList = skills.map((x) => ({ id: String(x.id), name: x.name, when: x.when_to_use }));
     const prompt = await this.botPrompts.get(tenantId, 'anthill.plan', undefined, overrides);
     const raw = await this.ai.generate(tenantId, prompt.text, JSON.stringify({ question, history, page: page || null, tools: catalog, skills: skillList, now: nowLocal(new Date(), tz) }), 'anthill_plan', { promptVersionId: prompt.versionId, ...(fast ? { fast: true, maxTokens: 800 } : {}) });
@@ -910,8 +919,9 @@ export class AnthillService {
   private async nextWave(
     tenantId: string, question: string, findings: string[], used: { tool: string; params: Record<string, unknown> }[], overrides: Record<string, string> | null = null,
   ): Promise<{ calls: { tool: string; params: Record<string, unknown> }[]; version: number | null }> {
+    const td = await this.toolTexts(tenantId);
     const catalog = this.tools.filter((t) => t.kind === 'read')
-      .map((t) => ({ name: t.name, description: t.description, params: t.params }));
+      .map((t) => ({ name: t.name, description: String(td.get(t.name)?.description ?? t.description), params: (td.get(t.name)?.params as typeof t.params | undefined) ?? t.params }));
     let raw = '';
     let version: number | null = null;
     try {

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Optional, Injectable } from '@nestjs/common';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { DbService } from '../../database/db.service';
 import { DEFAULT_DAILY_LIMIT, LoopMode } from './agent-loops-rules';
 
@@ -30,7 +31,7 @@ export interface Person { id: string; name: string; role: string; timezone: stri
 /** #5176: данные фонового помощника. Чужие тексты наружу не отдаются: журнал читает только консоль песочницы. */
 @Injectable()
 export class AgentLoopsRepository {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, @Optional() private readonly botTexts?: BotTextsService) {}
 
   // ── режимы ──
   modes(tenantId: string): Promise<ModeRow[]> {
@@ -70,7 +71,9 @@ export class AgentLoopsRepository {
     const r = await this.db.one<PrefsRow>(
       `SELECT enabled, daily_limit, digest_enabled, digest_time, muted FROM agent_loop_prefs WHERE tenant_id = $1 AND user_id = $2`, [tenantId, userId],
     );
-    return r ?? { enabled: true, daily_limit: DEFAULT_DAILY_LIMIT, digest_enabled: true, digest_time: null, muted: [] };
+    // #5309, п. 5: лимит по умолчанию — настройка обучения агента
+    const limit = this.botTexts ? await this.botTexts.setting('loops.daily_limit', tenantId, DEFAULT_DAILY_LIMIT) : DEFAULT_DAILY_LIMIT;
+    return r ?? { enabled: true, daily_limit: limit, digest_enabled: true, digest_time: null, muted: [] };
   }
   async savePrefs(tenantId: string, userId: string, p: Partial<PrefsRow>): Promise<void> {
     const cur = await this.prefs(tenantId, userId);

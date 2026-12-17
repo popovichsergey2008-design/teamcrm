@@ -35,6 +35,10 @@ const TOKEN_WRITES: RegExp[] = [
   /^\/api\/pc\/agent\/qa$/,                                     // новый вопрос (POST)
   /^\/api\/pc\/agent\/qa\/[^/]+$/,                              // черновик ответа (PUT)
   /^\/api\/pc\/agent\/qa\/[^/]+\/versions\/\d+\/sandbox$/,
+  /^\/api\/pc\/agent\/tools\/[^/]+$/,                          // #5309 п. 4: черновик описания инструмента (PUT)
+  /^\/api\/pc\/agent\/tools\/[^/]+\/versions\/\d+\/sandbox$/,
+  /^\/api\/pc\/agent\/settings\/[^/]+$/,                       // #5309 п. 5: черновик настройки (PUT)
+  /^\/api\/pc\/agent\/settings\/[^/]+\/versions\/\d+\/sandbox$/,
 ];
 export function tokenMayCall(method: string, url: string): boolean {
   const path = url.split('?')[0];

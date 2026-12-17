@@ -7,6 +7,7 @@ import { DbService } from '../../database/db.service';
 import { TagsService } from '../tags/tags.service';
 import { ProjectViewer } from '../../common/access/project-visibility';
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { OrgService } from '../org/org.service';
 import { orgLines } from '../org/org-rules';
 import { Readable } from 'stream';
@@ -141,6 +142,7 @@ export class MeetingsService implements OnModuleInit {
     /** #4787, п. 11: задачи из итогов — к карточке встречи. */
     @Optional() private readonly calendarCard?: CalendarCardService,
     @Optional() private readonly nps?: NpsStateService,
+    @Optional() private readonly botTexts?: BotTextsService,
   ) {}
 
   list(tenantId: string, viewer: ProjectViewer) {
@@ -1049,6 +1051,8 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
     const speakerIds = replies.map((r) => (r as Reply & { speakerUserId?: string | null }).speakerUserId ?? matchTeamMember(team, r.speaker ?? ''));
     const tzDefault = await this.repo.timezoneOf(tenantId).catch(() => 'Europe/Moscow');
     const meetingAt = new Date(meeting?.happened_at ?? Date.now());
+    // #5309, п. 5: срок по умолчанию — настройка обучения агента
+    const dueTime = this.botTexts ? await this.botTexts.setting('meeting.default_due_time', tenantId, '18:00') : '18:00';
     await this.repo.replaceDrafts(tenantId, meetingId, value.tasks.map((t, i) => {
       // Названный вслух проект важнее выбранного при загрузке записи: на встрече
       // говорят о деле, а поле в форме часто оставляют пустым.
@@ -1071,7 +1075,7 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
         authorId,
         authorHint: t.authorHint,
         // #5302: срок не назвали — завтра в 18:00 (поменять можно в черновике и в задаче)
-        deadlineAt: t.deadline ?? defaultDeadline(meetingAt, tzDefault, zonedToUtc).toISOString(),
+        deadlineAt: t.deadline ?? defaultDeadline(meetingAt, tzDefault, zonedToUtc, dueTime).toISOString(),
         quote: t.quote,
         sourceSec: at.sec,
         sourceSpeaker: at.speaker,
@@ -1172,11 +1176,12 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
       if (settings.mode === 'off') return; // ассистент выключен — молчим и ничего не создаём
 
       const created: { title: string; assigneeId: string | null }[] = [];
+      const maxAuto = this.botTexts ? await this.botTexts.setting('meeting.max_auto_tasks', tenantId, MAX_AUTO_TASKS) : MAX_AUTO_TASKS;
       if (settings.autoTasks) {
         const actor = meeting?.created_by ?? null;
         for (const d of await this.repo.drafts(tenantId, meetingId)) {
           if (d.status !== 'pending' || !d.assignee_id || !d.project_id) continue;
-          if (created.length >= MAX_AUTO_TASKS) break; // на всякий случай: разбор мог насчитать десятки
+          if (created.length >= maxAuto) break; // на всякий случай: разбор мог насчитать десятки
           // #5302: такая задача уже есть — связываем с ней и пишем в её чат цитату со созвона
           const same = await this.repo.similarOpenTask(tenantId, d.title).catch(() => null);
           if (same) {
