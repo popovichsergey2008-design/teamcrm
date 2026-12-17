@@ -26,3 +26,13 @@ describe('#5127: обучение агента — что можно ключу 
     expect(validName('x')).toBeNull();
   });
 });
+
+describe('#5309: ключу можно черновик справки и ответа, нельзя включать для всех', () => {
+  it.each([
+    ['PUT', '/api/pc/agent/handbook/05-proekty.md'], ['POST', '/api/pc/agent/handbook/05-proekty.md/versions/2/sandbox'],
+    ['POST', '/api/pc/agent/qa'], ['PUT', '/api/pc/agent/qa/QB-077'], ['POST', '/api/pc/agent/qa/QB-077/versions/1/sandbox'], ['POST', '/api/pc/agent/sandbox/run'],
+  ])('можно: %s %s', (m, p) => expect(tokenMayCall(m, p)).toBe(true));
+  it.each([
+    ['POST', '/api/pc/agent/handbook/05-proekty.md/versions/2/activate'], ['POST', '/api/pc/agent/qa/QB-077/rollback'], ['PUT', '/api/pc/agent/loops/mode'],
+  ])('нельзя: %s %s', (m, p) => expect(tokenMayCall(m, p)).toBe(false));
+});

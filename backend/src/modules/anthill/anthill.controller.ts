@@ -11,7 +11,8 @@ import { AnthillService, PageContext } from './anthill.service';
 import { CustomResponsesService } from '../chats/custom-responses.service';
 import { AgentLimits, AnthillAdminService } from './anthill-admin.service';
 import { BotStartService } from './bot-start.service';
-import { QA_BASE as qaBase } from '../support/qa-base';
+import { qaMerged } from '../support/qa-base';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
 import { AnthillRepository } from './anthill.repository';
 import { BriefService } from './brief.service';
@@ -147,6 +148,7 @@ class FeedbackDto {
 @Roles('owner', 'manager', 'member')
 export class AnthillController {
   constructor(
+    private readonly botTexts: BotTextsService,
     private readonly anthill: AnthillService,
     private readonly responses: CustomResponsesService,
     private readonly admin: AnthillAdminService,
@@ -433,10 +435,11 @@ export class AnthillController {
    * (лист «Приложение», #4837). Вопросы, на которые команда ещё не ответила, не показываем.
    */
   @Get('faq')
-  faq() {
-    return (qaBase as { id: string; segment: string; question: string; answer: string; handoff: boolean }[])
+  async faq(@CurrentUser() u: AuthUser) {
+    // #5309: с правками из «Обучения агента»
+    return qaMerged(await this.botTexts.effective('qa', u?.tenantId).catch(() => new Map()))
       .filter((e) => !e.handoff && !/^A-28[0-5]$/.test(e.id))
-      .map((e) => ({ id: e.id, segment: e.segment.replace(/^\d+\.\s*/, ''), question: e.question, answer: e.answer }));
+      .map((e) => ({ id: e.id, segment: String(e.segment ?? '').replace(/^\d+\.\s*/, ''), question: e.question, answer: e.answer }));
   }
 
   /** #4893, п. 10: мои задачи матрицей Эйзенхауэра. */

@@ -1,6 +1,7 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Optional, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { DbService } from '../../database/db.service';
 import { KnowledgeService } from './knowledge.service';
 import { KnowledgeRepository } from './knowledge.repository';
@@ -50,6 +51,7 @@ export class HandbookService implements OnModuleInit {
     private readonly db: DbService,
     private readonly knowledge: KnowledgeService,
     private readonly kRepo: KnowledgeRepository,
+    @Optional() private readonly botTexts?: BotTextsService,
   ) {}
 
   onModuleInit(): void {
@@ -89,8 +91,25 @@ export class HandbookService implements OnModuleInit {
     }
   }
 
+  /**
+   * Разделы справочника: с диска, поверх — правки из «Обучения агента» (#5309, п. 3): активная
+   * версия для всех, версия песочницы — у пространства платформы. Новый файл — новый раздел.
+   */
+  private async read(tenantId?: string | null): Promise<{ file: string; title: string; body: string }[]> {
+    const files = await this.readDisk();
+    const over = this.botTexts ? await this.botTexts.effective('handbook', tenantId ?? null).catch(() => new Map<string, Record<string, unknown>>()) : new Map<string, Record<string, unknown>>();
+    if (!over.size) return files;
+    const titled = (file: string, body: string) => {
+      const head = body.split('\n').find((l) => l.startsWith('# '));
+      return { file, title: (head ? head.slice(2) : file.replace(/\.md$/, '')).trim(), body };
+    };
+    const out = files.map((f) => (over.has(f.file) ? titled(f.file, String(over.get(f.file)?.markdown ?? f.body).trim()) : f));
+    for (const [file, b] of over) if (!files.some((f) => f.file === file) && String(b.markdown ?? '').trim()) out.push(titled(file, String(b.markdown).trim()));
+    return out.sort((a, b) => a.file.localeCompare(b.file));
+  }
+
   /** Разделы справочника с диска: имя файла, заголовок, текст. */
-  private async read(): Promise<{ file: string; title: string; body: string }[]> {
+  private async readDisk(): Promise<{ file: string; title: string; body: string }[]> {
     let names: string[] = [];
     try {
       names = (await readdir(this.dir)).filter((n) => n.endsWith('.md')).sort();
@@ -124,7 +143,7 @@ export class HandbookService implements OnModuleInit {
    * не догадается, что справочник в базе знаний отстал от системы.
    */
   async state(tenantId: string) {
-    const [files, byTitle] = await Promise.all([this.read(), this.loaded(tenantId)]);
+    const [files, byTitle] = await Promise.all([this.read(tenantId), this.loaded(tenantId)]);
     const sections = files.map((f) => {
       const row = byTitle.get(PREFIX + f.title);
       return {
@@ -145,7 +164,7 @@ export class HandbookService implements OnModuleInit {
 
   /** Загрузить справочник в базу знаний: обновить изменившееся и переиндексировать. */
   async load(tenantId: string, userId: string) {
-    const [files, byTitle] = await Promise.all([this.read(), this.loaded(tenantId)]);
+    const [files, byTitle] = await Promise.all([this.read(tenantId), this.loaded(tenantId)]);
     let added = 0;
     let updated = 0;
     let unchanged = 0;
@@ -257,8 +276,8 @@ export class HandbookService implements OnModuleInit {
   async syncAll(): Promise<void> {
     try {
       const tenants = await this.db.many<{ id: string }>(`SELECT id::text FROM tenants`);
-      const titles = (await this.read()).map((f) => PREFIX + f.title);
       for (const t of tenants) {
+        const titles = (await this.read(t.id)).map((f) => PREFIX + f.title);
         // Сироты убираются и там, где тексты не менялись: переименованный раздел
         // оставляет прежний документ на месте, а «нестарым» он выглядит как раз потому,
         // что новый уже загружен.

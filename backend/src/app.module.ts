@@ -25,6 +25,7 @@ import { TenantsModule } from './modules/tenants/tenants.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { SupportModule } from './modules/support/support.module';
+import { BotTextsModule } from './modules/bot-texts/bot-texts.service';
 import { PlatformModule } from './modules/platform/platform.module';
 import { MobileModule } from './modules/mobile/mobile.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
@@ -155,6 +156,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     ProjectsModule,
     TasksModule,
     SupportModule,
+    BotTextsModule,
     AnthillModule,
     NotificationsModule,
     DiagModule,

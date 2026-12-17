@@ -30,13 +30,18 @@ const TOKEN_WRITES: RegExp[] = [
   /^\/api\/pc\/agent\/sandbox\/loops$/,                        // #5176: прогнать детектор петель на событии
   /^\/api\/pc\/agent\/sandbox\/meeting$/,                      // #5304: договорённости из созвона на готовой стенограмме
   /^\/api\/pc\/agent\/sandbox\/run$/,                          // #5309: прогон любого ключа без записи
+  /^\/api\/pc\/agent\/handbook\/[^/]+$/,                        // #5309 п. 3: черновик раздела справки (PUT)
+  /^\/api\/pc\/agent\/handbook\/[^/]+\/versions\/\d+\/sandbox$/,
+  /^\/api\/pc\/agent\/qa$/,                                     // новый вопрос (POST)
+  /^\/api\/pc\/agent\/qa\/[^/]+$/,                              // черновик ответа (PUT)
+  /^\/api\/pc\/agent\/qa\/[^/]+\/versions\/\d+\/sandbox$/,
 ];
 export function tokenMayCall(method: string, url: string): boolean {
   const path = url.split('?')[0];
   if (!path.startsWith('/api/pc/agent/') && path !== '/api/pc/agent') return false;
   const m = method.toUpperCase();
   if (m === 'GET') return true;
-  if (m !== 'POST') return false;
+  if (m !== 'POST' && m !== 'PUT') return false;
   return TOKEN_WRITES.some((r) => r.test(path));
 }
 export const TOKEN_DENIED = 'Ключу обучения можно читать всё, готовить черновики промптов и проверять их в песочнице. Включить для всех компаний, откатить или выдать ключ может только человек в консоли владельца, с кодом из приложения.';

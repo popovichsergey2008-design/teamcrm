@@ -19,7 +19,8 @@ import {
 } from './support-actions';
 import { humanStatus, wantsHuman } from './support-text';
 import { matchQa, QaEntry } from './qa-match';
-import { QA_BASE as qaBase } from './qa-base';
+import { QA_BASE as qaBase, qaMerged } from './qa-base';
+import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { MAYBE_SUFFIX, META_RULES, NO_ANSWER_PHRASE, parseAnswer } from './support-ai';
 import { Candidate, pickAgent } from './support-routing';
 import { Actor, canTransition, Status, whyNot } from './support-status';
@@ -93,6 +94,7 @@ export class SupportDeskService implements OnModuleInit {
     private readonly forecast: ForecastService,
     private readonly tasksRepo: TasksRepository,
     private readonly handbook: HandbookService,
+    private readonly botTexts: BotTextsService,
     private readonly platform: PlatformService,
     private readonly ai: AiService,
     private readonly redis: RedisService,
@@ -467,7 +469,9 @@ export class SupportDeskService implements OnModuleInit {
         приходит сразу, не тратит токены и не меняется от раза к разу. Узнаём вопрос
         строго (qa-match): не уверены — отвечает модель, как раньше.
       */
-      const faq = body ? matchQa(body, FAQ_BASE) : null;
+      // #5309: ответы с правками из «Обучения агента» (песочница — у пространства платформы)
+      const faqBase = qaMerged(await this.botTexts.effective('qa', tenantId).catch(() => new Map()), FAQ_BASE) as QaEntry[];
+      const faq = body ? matchQa(body, faqBase) : null;
       const answered = faq ? await this.answerByFaq(tenantId, user, String(conv.id), faq.entry) : false;
       if (!answered) void this.answerByAi(tenantId, user, String(conv.id), body, ctx ?? null);
     } else if (conv.status === 'waiting_user') {

@@ -23,3 +23,16 @@ describe('#5263: английская база ответов без росси�
     expect(s).toContain('servers in the EU; Encrypted connections; On-premises installation.');
   });
 });
+
+describe('#5309: правки базы из обучения агента', () => {
+  it('замена ответа, скрытие и новый вопрос', () => {
+    const { qaMerged } = jest.requireActual('./qa-base');
+    const base = [{ id: 'QB-1', segment: 'A', question: 'q1', answer: 'a1' }, { id: 'QB-2', segment: 'A', question: 'q2', answer: 'a2' }];
+    const over = new Map<string, Record<string, unknown>>([
+      ['QB-1', { answer: 'новый ответ' }], ['QB-2', { hidden: true }], ['QU-001', { question: 'новый вопрос', answer: 'ответ' }],
+    ]);
+    const out = qaMerged(over, base);
+    expect(out.map((e: { id: string }) => e.id)).toEqual(['QB-1', 'QU-001']);
+    expect(out[0]).toMatchObject({ question: 'q1', answer: 'новый ответ' });
+  });
+});

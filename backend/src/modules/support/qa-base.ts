@@ -43,3 +43,29 @@ export function qaBaseFor(locale: string | undefined, base: QaEntry[] = qaBaseRa
 
 /** База для этого сервера: русская на app.qevo.one, английская без российских реалий на web.qevo.app. */
 export const QA_BASE: QaEntry[] = qaBaseFor(process.env.APP_LOCALE);
+
+/**
+ * #5309, п. 3: база с заменами из «Обучения агента» (bot_texts, kind=qa): правка ответа по id,
+ * скрытие (hidden), новый вопрос — новый id. Порядок исходной базы сохраняется, новые — в конце.
+ */
+export function qaMerged(over: Map<string, Record<string, unknown>>, base: QaEntry[] = QA_BASE): QaEntry[] {
+  if (!over.size) return base;
+  const out: QaEntry[] = [];
+  const seen = new Set<string>();
+  const apply = (id: string, e: QaEntry | null): QaEntry | null => {
+    const o = over.get(id);
+    if (!o) return e;
+    if (o.hidden === true) return null;
+    const merged: QaEntry = {
+      id, segment: String(o.segment ?? e?.segment ?? 'Обучение агента'),
+      question: String(o.question ?? e?.question ?? ''), answer: String(o.answer ?? e?.answer ?? ''),
+      aliases: Array.isArray(o.aliases) ? (o.aliases as unknown[]).map(String) : (e?.aliases ?? []),
+      handoff: typeof o.handoff === 'boolean' ? o.handoff : (e?.handoff ?? false),
+    };
+    return merged.question && merged.answer ? merged : e;
+  };
+  for (const e of base) { seen.add(e.id); const m = apply(e.id, e); if (m) out.push(m); }
+  for (const id of over.keys()) if (!seen.has(id)) { const m = apply(id, null); if (m) out.push(m); }
+  return out;
+}
+

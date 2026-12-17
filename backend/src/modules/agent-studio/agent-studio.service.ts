@@ -9,7 +9,6 @@ import { BOT_PROMPT_KEYS } from '../anthill/bot-prompts';
 import { PcAuth } from '../pconsole/pc.guard';
 import { PcRepository } from '../pconsole/pc.repository';
 import { PromptsService } from '../prompts/prompts.service';
-import { QA_BASE as qaBase } from '../support/qa-base';
 import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
 import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
 import { AgentStudioRepository } from './agent-studio.repository';
@@ -18,6 +17,9 @@ import { MeetingsService } from '../meetings/meetings.service';
 import { AiService } from '../ai/ai.service';
 import { maskSecrets } from '../../common/secrets';
 import { AI_PLACES, usedIn } from './ai-places';
+import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
+import { HandbookService } from '../knowledge/handbook.service';
+import { qaMerged } from '../support/qa-base';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
@@ -45,6 +47,8 @@ export class AgentStudioService {
     private readonly db: DbService,
     private readonly meetings: MeetingsService,
     private readonly ai: AiService,
+    private readonly texts: BotTextsService,
+    private readonly handbookSvc: HandbookService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -382,17 +386,88 @@ export class AgentStudioService {
       return { file: f, title, chars: text.length };
     });
   }
-  handbookFile(name: string) {
+  async handbookFile(name: string) {
     if (!/^[\w.-]+\.md$/.test(name)) throw AppException.validation('Имя файла справки');
     const p = join(HANDBOOK_DIR, name);
-    if (!existsSync(p)) throw AppException.notFound('Файла справки нет');
-    return { file: name, markdown: readFileSync(p, 'utf8') };
+    const disk = existsSync(p) ? readFileSync(p, 'utf8') : null;
+    // #5309: действующий текст — с правками (как видит песочница); версии — отдельно
+    const sandbox = await this.sandbox();
+    const over = (await this.texts.effective('handbook', sandbox?.tenantId ?? null).catch(() => new Map())).get(name) as { markdown?: string } | undefined;
+    if (disk === null && !over) throw AppException.notFound('Файла справки нет');
+    const versions = await this.texts.versions('handbook', name).catch(() => []);
+    return { file: name, markdown: over?.markdown ?? disk, source: over ? 'обучение агента' : 'код', codeMarkdown: disk, versions: versions.map((v) => ({ version: v.version, status: v.status, note: v.note, by: v.created_by, at: v.created_at })) };
   }
-  qa(q: string) {
-    const items = (qaBase as unknown as { segment?: string; question?: string; answer?: string }[]);
+  async qa(q: string) {
+    const sandbox = await this.sandbox();
+    // #5309: с правками — как видит песочница (активные для всех + версия песочницы)
+    const items = qaMerged(await this.texts.effective('qa', sandbox?.tenantId ?? null).catch(() => new Map())) as unknown as { id?: string; segment?: string; question?: string; answer?: string }[];
     const needle = q.trim().toLowerCase();
     const hit = needle ? items.filter((x) => `${x.segment ?? ''} ${x.question ?? ''} ${x.answer ?? ''}`.toLowerCase().includes(needle)) : items;
     return { total: items.length, found: hit.length, items: hit.slice(0, 50) };
+  }
+
+  // ── #5309, п. 3: справка и база вопросов-ответов с версиями ──
+  private textName(kind: BotTextKind, name: string) {
+    const n = String(name ?? '').trim();
+    if (kind === 'handbook' && !/^[0-9a-z][0-9a-z_.-]{0,100}\.md$/i.test(n)) throw AppException.validation('Имя файла справки — латиницей, с .md, например 05-proekty.md');
+    if (kind === 'qa' && !/^[A-Z]{1,4}-[0-9A-Z]{1,6}$/.test(n)) throw AppException.validation('Номер вопроса — как в базе, например QB-077');
+    return n;
+  }
+  async textVersions(kind: BotTextKind, name: string) {
+    const n = this.textName(kind, name);
+    return { kind, name: n, versions: await this.texts.versions(kind, n) };
+  }
+  async handbookDraft(pc: PcAuth, name: string, dto: { markdown?: unknown; note?: unknown }, ip?: string | null) {
+    const n = this.textName('handbook', name);
+    const md = String(dto.markdown ?? '').replace(/\r\n/g, '\n').trim();
+    if (md.length < 20 || md.length > 400_000) throw AppException.validation('markdown — от 20 до 400 000 знаков');
+    const v = await this.texts.draft('handbook', n, { markdown: md }, String(dto.note ?? '').slice(0, 500) || null, pc.name ?? pc.email);
+    await this.audit(pc, 'agent.handbook.draft', n, { version: v.version }, ip);
+    return v;
+  }
+  async qaDraft(pc: PcAuth, id: string | null, dto: { question?: unknown; answer?: unknown; aliases?: unknown; segment?: unknown; handoff?: unknown; hidden?: unknown; note?: unknown }, ip?: string | null) {
+    let n = id ? this.textName('qa', id) : null;
+    if (!n) {
+      const taken = new Set([...qaMerged(new Map()).map((e) => e.id), ...(await this.texts.names('qa')).map((x) => x.name)]);
+      for (let i = 1; i < 10000 && !n; i++) { const c = `QU-${String(i).padStart(3, '0')}`; if (!taken.has(c)) n = c; }
+    }
+    const hidden = dto.hidden === true;
+    const body: Record<string, unknown> = hidden ? { hidden: true } : {
+      question: String(dto.question ?? '').trim(), answer: String(dto.answer ?? '').trim(),
+      ...(Array.isArray(dto.aliases) ? { aliases: (dto.aliases as unknown[]).map(String).slice(0, 30) } : {}),
+      ...(dto.segment ? { segment: String(dto.segment).slice(0, 120) } : {}),
+      ...(typeof dto.handoff === 'boolean' ? { handoff: dto.handoff } : {}),
+    };
+    if (!hidden && (!String(body.question).length || String(body.answer).length < 5)) throw AppException.validation('Нужны question и answer (или hidden: true, чтобы скрыть ответ)');
+    const v = await this.texts.draft('qa', n as string, body, String(dto.note ?? '').slice(0, 500) || null, pc.name ?? pc.email);
+    await this.audit(pc, 'agent.qa.draft', n as string, { version: v.version }, ip);
+    return v;
+  }
+  async textSandbox(pc: PcAuth, kind: BotTextKind, name: string, version: number, ip?: string | null) {
+    const n = this.textName(kind, name);
+    const r = await this.texts.sandbox(kind, n, version);
+    await this.audit(pc, `agent.${kind}.sandbox`, n, { version }, ip);
+    if (kind === 'handbook') void this.resyncHandbook();
+    return r;
+  }
+  async textActivate(pc: PcAuth, kind: BotTextKind, name: string, version: number, ip?: string | null) {
+    const n = this.textName(kind, name);
+    const r = await this.texts.activate(kind, n, version);
+    await this.audit(pc, `agent.${kind}.activate`, n, r, ip);
+    if (kind === 'handbook') void this.resyncHandbook();
+    return r;
+  }
+  async textRollback(pc: PcAuth, kind: BotTextKind, name: string, ip?: string | null) {
+    const n = this.textName(kind, name);
+    const r = await this.texts.rollback(kind, n);
+    await this.audit(pc, `agent.${kind}.rollback`, n, r, ip);
+    if (kind === 'handbook') void this.resyncHandbook();
+    return r;
+  }
+  /** Справку в базах знаний пространств — переложить сразу, не ждать плановой сверки (6 ч). */
+  private async resyncHandbook() {
+    await new Promise((r) => setTimeout(r, 31_000)); // кэш правок — 30 с
+    await this.handbookSvc.syncAll().catch(() => undefined);
   }
 
   // ── #5304: договорённости из созвона — прогон на готовой стенограмме, ничего не создаётся ──

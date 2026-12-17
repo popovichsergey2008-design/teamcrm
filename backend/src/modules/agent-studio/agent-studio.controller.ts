@@ -34,6 +34,19 @@ class SandboxRunDto {
   @IsOptional() input?: unknown;
   @IsOptional() @IsObject() overrides?: Record<string, string>;
 }
+class HandbookDraftDto {
+  @IsString() @MaxLength(400_000) markdown!: string;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+class QaDraftDto {
+  @IsOptional() @IsString() @MaxLength(500) question?: string;
+  @IsOptional() @IsString() @MaxLength(8000) answer?: string;
+  @IsOptional() aliases?: string[];
+  @IsOptional() @IsString() @MaxLength(120) segment?: string;
+  @IsOptional() handoff?: boolean;
+  @IsOptional() hidden?: boolean;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
 class LoopsModeDto {
   @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
   @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
@@ -133,4 +146,25 @@ export class AgentStudioController {
   @Get('handbook') handbook() { return this.studio.handbook(); }
   @Get('handbook/:name') handbookFile(@Param('name') name: string) { return this.studio.handbookFile(name); }
   @Get('qa') qa(@Query('q') q?: string) { return this.studio.qa(String(q ?? '')); }
+  // ── #5309, п. 3: справка и ответы с версиями. Черновик и песочница — ключу можно; для всех и откат — человек с кодом ──
+  @Get('handbook/:name/versions') handbookVersions(@Param('name') name: string) { return this.studio.textVersions('handbook', name); }
+  @Put('handbook/:name')
+  handbookDraft(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Body() dto: HandbookDraftDto, @Req() req: Request) { return this.studio.handbookDraft(pc, name, dto, req.ip); }
+  @Post('handbook/:name/versions/:v/sandbox') @HttpCode(200)
+  handbookSandbox(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textSandbox(pc, 'handbook', name, Number(v), req.ip); }
+  @Post('handbook/:name/versions/:v/activate') @PcStepUp() @HttpCode(200)
+  handbookActivate(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textActivate(pc, 'handbook', name, Number(v), req.ip); }
+  @Post('handbook/:name/rollback') @PcStepUp() @HttpCode(200)
+  handbookRollback(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Req() req: Request) { return this.studio.textRollback(pc, 'handbook', name, req.ip); }
+  @Post('qa') @HttpCode(200)
+  qaNew(@CurrentPc() pc: PcAuth, @Body() dto: QaDraftDto, @Req() req: Request) { return this.studio.qaDraft(pc, null, dto, req.ip); }
+  @Get('qa/:id/versions') qaVersions(@Param('id') id: string) { return this.studio.textVersions('qa', id); }
+  @Put('qa/:id')
+  qaDraft(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: QaDraftDto, @Req() req: Request) { return this.studio.qaDraft(pc, id, dto, req.ip); }
+  @Post('qa/:id/versions/:v/sandbox') @HttpCode(200)
+  qaSandbox(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textSandbox(pc, 'qa', id, Number(v), req.ip); }
+  @Post('qa/:id/versions/:v/activate') @PcStepUp() @HttpCode(200)
+  qaActivate(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Param('v') v: string, @Req() req: Request) { return this.studio.textActivate(pc, 'qa', id, Number(v), req.ip); }
+  @Post('qa/:id/rollback') @PcStepUp() @HttpCode(200)
+  qaRollback(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Req() req: Request) { return this.studio.textRollback(pc, 'qa', id, req.ip); }
 }
