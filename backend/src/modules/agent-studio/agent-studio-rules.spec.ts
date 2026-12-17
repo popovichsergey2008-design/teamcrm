@@ -11,7 +11,7 @@ describe('#5127: обучение агента — что можно ключу 
   it.each([
     ['GET', '/api/pc/agent/overview'], ['GET', '/api/pc/agent/prompts/anthill.plan'], ['GET', '/api/pc/agent/traces?limit=20'],
     ['POST', '/api/pc/agent/prompts/anthill.plan/versions'], ['POST', '/api/pc/agent/prompts/anthill.plan/versions/4/sandbox'],
-    ['POST', '/api/pc/agent/sandbox/ask'],
+    ['POST', '/api/pc/agent/sandbox/ask'], ['POST', '/api/pc/agent/sandbox/meeting'], ['GET', '/api/pc/agent/meetings/12/transcript'],
   ])('можно: %s %s', (m, p) => expect(tokenMayCall(m, p)).toBe(true));
   it.each([
     ['POST', '/api/pc/agent/prompts/anthill.plan/versions/4/activate'], ['POST', '/api/pc/agent/prompts/anthill.plan/rollback'],

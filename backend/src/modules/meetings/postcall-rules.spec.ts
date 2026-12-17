@@ -102,3 +102,17 @@ describe('аудио-доказательство: фрагмент поруче
     expect(proofDrifted('Подготовить коммерческое предложение банку', segs[1].text)).toBe(true);
   });
 });
+
+describe('#5302: исполнитель и срок по умолчанию', () => {
+  it('в созвоне вдвоём — второй участник; троих и неизвестного поручившего не угадываем', () => {
+    const { otherOfTwo } = jest.requireActual('./postcall-rules');
+    expect(otherOfTwo(['115', '2', '115', null], '115')).toBe('2');
+    expect(otherOfTwo(['115', '2', '96'], '115')).toBeNull();
+    expect(otherOfTwo(['115', '2'], null)).toBeNull();
+  });
+  it('срок не назван — завтра в 18:00 по поясу компании', () => {
+    const { defaultDeadline } = jest.requireActual('./postcall-rules');
+    const { zonedToUtc } = jest.requireActual('../tasks/recurrence');
+    expect(defaultDeadline(new Date('2026-12-15T20:30:00Z'), 'Europe/Moscow', zonedToUtc).toISOString()).toBe('2026-12-16T15:00:00.000Z');
+  });
+});

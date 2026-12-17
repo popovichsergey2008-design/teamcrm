@@ -660,6 +660,24 @@ export class MeetingsRepository {
     );
   }
 
+  /**
+   * #5302: такая задача уже есть — открытая, за последние 30 дней, название похоже (триграммы).
+   * Тогда черновик не создаёт новую, а связывается с ней.
+   */
+  async similarOpenTask(tenantId: string, title: string): Promise<{ id: string; title: string } | null> {
+    if (String(title ?? '').trim().length < 8) return null;
+    return this.db.one<{ id: string; title: string }>(
+      `SELECT t.id::text, t.title FROM tasks t
+        WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL
+          AND t.created_at > now() - interval '30 days' AND similarity(lower(t.title), lower($2::text)) >= 0.55
+        ORDER BY similarity(lower(t.title), lower($2::text)) DESC LIMIT 1`, [tenantId, title]);
+  }
+
+  /** Черновик встречи связан с уже существующей задачей (дубль не создаём). */
+  async linkDraft(tenantId: string, draftId: string, taskId: string): Promise<void> {
+    await this.db.query(`UPDATE meeting_task_drafts SET status = 'created', task_id = $3 WHERE tenant_id = $1 AND id = $2 AND status = 'pending'`, [tenantId, draftId, taskId]);
+  }
+
   /** Настройки компании, от которых зависит разбор: автосоздание и режим ассистента. */
   async meetingSettings(tenantId: string): Promise<{ autoTasks: boolean; mode: string }> {
     const row = await this.db.one<{ meeting_auto_tasks: boolean; assistant_mode: string }>(

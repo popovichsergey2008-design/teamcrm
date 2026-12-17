@@ -28,6 +28,7 @@ const TOKEN_WRITES: RegExp[] = [
   /^\/api\/pc\/agent\/prompts\/[^/]+\/versions\/\d+\/sandbox$/, // включить в песочнице (пространство платформы)
   /^\/api\/pc\/agent\/sandbox\/ask$/,                          // спросить бота в песочнице
   /^\/api\/pc\/agent\/sandbox\/loops$/,                        // #5176: прогнать детектор петель на событии
+  /^\/api\/pc\/agent\/sandbox\/meeting$/,                      // #5304: договорённости из созвона на готовой стенограмме
 ];
 export function tokenMayCall(method: string, url: string): boolean {
   const path = url.split('?')[0];

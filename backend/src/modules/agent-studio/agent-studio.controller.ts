@@ -24,6 +24,11 @@ class LoopsSandboxDto {
   @IsObject() input!: Record<string, unknown>;
   @IsOptional() @IsObject() overrides?: Record<string, string>;
 }
+class MeetingSandboxDto {
+  @IsOptional() @IsString() @MaxLength(32) meetingId?: string;
+  @IsOptional() @IsString() @MaxLength(200_000) transcript?: string;
+  @IsOptional() @IsObject() overrides?: Record<string, string>;
+}
 class LoopsModeDto {
   @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
   @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
@@ -87,6 +92,11 @@ export class AgentStudioController {
   @Post('sandbox/loops') @HttpCode(200)
   loopsSandbox(@CurrentPc() pc: PcAuth, @Body() dto: LoopsSandboxDto) { return this.studio.loopsSandbox(pc, dto); }
   @Get('loops') loops() { return this.studio.loops(); }
+  // ── #5304: договорённости из созвона ──
+  @Post('sandbox/meeting') @HttpCode(200)
+  meetingSandbox(@Body() dto: MeetingSandboxDto) { return this.studio.meetingSandbox(dto); }
+  @Get('meetings') meetings(@Query('limit') limit?: string) { return this.studio.sandboxMeetings(Number(limit) || 30); }
+  @Get('meetings/:id/transcript') transcript(@Param('id') id: string) { return this.studio.sandboxTranscript(id); }
   @Put('loops/mode') loopsMode(@CurrentPc() pc: PcAuth, @Body() dto: LoopsModeDto, @Req() req: Request) { return this.studio.loopsMode(pc, dto, req.ip); }
   @Post('loops/activate') @PcStepUp() @HttpCode(200)
   loopsActivate(@CurrentPc() pc: PcAuth, @Req() req: Request) { return this.studio.loopsGlobal(pc, true, req.ip); }

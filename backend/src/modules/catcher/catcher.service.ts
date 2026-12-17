@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
+import { PromptsService } from '../prompts/prompts.service';
 import { AiService } from '../ai/ai.service';
 import { ChatMessageChanged, ChatText, onChatMessageChanged, onChatText, onVoiceTranscript } from '../chats/chat-hooks';
 import { ChatsRepository, ChatRow } from '../chats/chats.repository';
@@ -22,7 +23,8 @@ const SIMILAR_DAYS = 14;
 const REASONS = new Set(['not_agreement', 'wrong_person', 'wrong_due', 'has_task', 'skip']);
 export const CATCHER_FEATURE = 'catcher';
 
-const REFINE_SYSTEM = [
+/** #5304: текст по умолчанию; рабочий — ключ catcher.refine в PromptOps (правят в обучении агента). */
+export const REFINE_SYSTEM = [
   'Ты проверяешь договорённость из рабочего чата и называешь задачу.',
   'Вход: фраза, всё сообщение, где она стоит (message), и до трёх сообщений перед ним (before). Ответ строго JSON: {"ok":true|false,"title":"..."}.',
   'ok=false — если это шутка, вопрос без поручения, прошлое или неуверенное «может быть».',
@@ -67,6 +69,7 @@ export class CatcherService implements OnModuleInit {
     private readonly realtime: RealtimeService,
     private readonly ai: AiService,
     private readonly stickers: StickersService,
+    private readonly prompts: PromptsService,
   ) {}
 
   onModuleInit(): void {
@@ -222,11 +225,12 @@ export class CatcherService implements OnModuleInit {
       `SELECT body FROM chat_messages WHERE tenant_id=$1 AND chat_id=$2 AND id < $3 AND deleted_at IS NULL AND body <> '' ORDER BY id DESC LIMIT 3`,
       [tenantId, chatId, messageId]).catch(() => []);
     const ctx = prev.reverse().map((r) => r.body.slice(0, 300)).join('\n');
+    const system = (await this.prompts.resolve(tenantId, 'catcher.refine', {}).catch(() => null))?.body ?? REFINE_SYSTEM;
     const out: Agreement[] = [];
     for (const a of found) {
       try {
         const raw = await Promise.race([
-          this.ai.generate(tenantId, REFINE_SYSTEM, JSON.stringify({ phrase: a.quote, message: text.slice(0, 1200), before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 120, timeoutMs: MODEL_BUDGET_MS }),
+          this.ai.generate(tenantId, system, JSON.stringify({ phrase: a.quote, message: text.slice(0, 1200), before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 120, timeoutMs: MODEL_BUDGET_MS }),
           new Promise<string>((_, rej) => setTimeout(() => rej(new Error('timeout')), MODEL_BUDGET_MS)),
         ]);
         const j = JSON.parse(String(raw).replace(/^[^{]*/, '').replace(/[^}]*$/, '')) as { ok?: boolean; title?: string };

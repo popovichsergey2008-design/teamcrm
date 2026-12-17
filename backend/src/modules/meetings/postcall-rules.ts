@@ -108,3 +108,22 @@ export function draftConfidence(found: boolean, model: 'high' | 'medium' | 'low'
   if (!found) return 0.3;
   return model === 'medium' || model === 'low' ? 0.6 : 0.9;
 }
+
+/**
+ * #5302: исполнитель по умолчанию — в созвоне вдвоём поручение достаётся второму участнику
+ * (не тому, кто поручил). Участников больше двух или неизвестен поручивший — не угадываем.
+ */
+export function otherOfTwo(speakerIds: (string | null | undefined)[], authorId: string | null | undefined): string | null {
+  const ids = [...new Set(speakerIds.filter((x): x is string => !!x).map(String))];
+  if (ids.length !== 2 || !authorId || !ids.includes(String(authorId))) return null;
+  return ids.find((x) => x !== String(authorId)) ?? null;
+}
+
+/** #5302: срок не назвали — завтра (от дня встречи) в 18:00 по поясу компании. */
+export function defaultDeadline(meetingAt: Date, tz: string, zoned: (y: number, m: number, d: number, t: string, tz: string) => Date): Date {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(meetingAt);
+  const [y, m, d] = day.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return zoned(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), '18:00', tz);
+}
+

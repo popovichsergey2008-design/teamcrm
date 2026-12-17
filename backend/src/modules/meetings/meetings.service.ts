@@ -21,7 +21,7 @@ import { SecretaryService } from '../secretary/secretary.service';
 import { TasksService } from '../tasks/tasks.service';
 import { describeFfmpegError, extractAudioChunks, mixTracks } from './audio.util';
 import { MEETING_ANALYZE_MAX_TOKENS, MEETING_PROMPT, SUMMARY_PROMPT, parseModelJson, validateMeetingAnalysis } from './meeting-schema';
-import { draftConfidence, newsKind, speakerAt } from './postcall-rules';
+import { defaultDeadline, draftConfidence, newsKind, otherOfTwo, speakerAt } from './postcall-rules';
 import { DraftRow, MeetingsRepository } from './meetings.repository';
 import { blocksOf, PostcallService } from './postcall.service';
 import { AudioProofService } from './audio-proof.service';
@@ -840,10 +840,11 @@ ${add}`, 'meeting_summary_addendum',
     return (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
   }
 
-  private async analyze(tenantId: string, meetingId: string, projectId: string | null, replies: Reply[]): Promise<void> {
-    // #4659, этап 0: созвон из проектного чата без своего проекта — проект берём у чата,
-    // иначе задачи встречи ждут выбора проекта, а решения не попадают в Хронику проекта
-    if (!projectId) projectId = await this.repo.chatProjectOf(tenantId, meetingId).catch(() => null);
+  /**
+   * #5304: что видит модель при разборе встречи — стенограмма с датой, состав команды и доски.
+   * Общее для разбора и песочницы обучения (POST /api/pc/agent/sandbox/meeting).
+   */
+  private async analysisInput(tenantId: string, meetingId: string | null, replies: Reply[]) {
     const [team, projects] = await Promise.all([
       this.repo.teamMembers(tenantId),
       this.repo.projectsWithColumns(tenantId).catch(() => []),
@@ -870,12 +871,67 @@ ${add}`, 'meeting_summary_addendum',
         .map((p) => `- ${p.name}${about(p)}: ${(p.columns ?? []).map((c) => c.name).join(', ') || '—'}`).join('\n')}\n`
       : '';
     // Без даты встречи модель не переведёт «до пятницы» в срок — и срок терялся.
-    const meeting = await this.repo.get(tenantId, meetingId);
+    const meeting = meetingId ? await this.repo.get(tenantId, meetingId) : null;
     const when = new Date(meeting?.happened_at ?? Date.now())
       .toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
     // #4902, п. 13: пароль, произнесённый или вставленный в созвон, модель не должна даже видеть
     const text = maskSecrets(repliesToText(replies)).slice(0, 120_000); // защита от гигантских встреч
     const transcript = `Дата встречи: ${when}.\n${roster}${boards}\n${text}`;
+    return { team, projects, meeting, text, transcript, org };
+  }
+
+  /** #5304: промпт разбора — из PromptOps (ключ meeting.commitments); нет версии — текст из кода. */
+  private async commitmentsPrompt(tenantId: string, override?: string | null) {
+    if (override) return { body: override, versionId: null as string | null, model: undefined as string | undefined, params: undefined as Record<string, unknown> | undefined };
+    const pr = await this.prompts.resolve(tenantId, 'meeting.commitments', {}).catch(() => null);
+    return { body: pr?.body ?? MEETING_PROMPT, versionId: pr?.versionId ?? null, model: pr?.model ?? undefined, params: pr?.params ?? undefined };
+  }
+
+  /**
+   * #5304: песочница — разбор готовой стенограммы без записи чего-либо: ни итогов, ни черновиков,
+   * ни задач. Ответ: что нашла модель (задачи с исполнителем, сроком и цитатой, решения, вопросы)
+   * и замечания проверки кода. overrideBody — проверить текст промпта без версии.
+   */
+  async sandboxAnalyze(tenantId: string, src: { meetingId?: string | null; transcript?: string | null }, overrideBody?: string | null) {
+    let replies: Reply[];
+    if (src.meetingId) {
+      const m = await this.repo.get(tenantId, String(src.meetingId));
+      if (!m) throw AppException.notFound('Встреча не найдена в пространстве песочницы');
+      replies = (await this.repo.segments(tenantId, String(src.meetingId))).map((x) => ({
+        start: Number(x.start_sec), end: Number(x.end_sec ?? x.start_sec), speaker: x.speaker, text: x.text,
+      }));
+      if (!replies.length) throw AppException.validation('У встречи нет стенограммы');
+    } else {
+      const raw = String(src.transcript ?? '').trim();
+      if (raw.length < 20) throw AppException.validation('Нужен meetingId или transcript (текст стенограммы)');
+      // «Имя: реплика» построчно; без имени — один говорящий
+      replies = raw.split(/\r?\n/).filter((l) => l.trim()).slice(0, 4000).map((l, i) => {
+        const m = /^\s*(?:\[?(\d{1,2}:\d{2})\]?\s*)?([^:]{1,40}):\s+(.+)$/.exec(l);
+        return { start: i * 5, end: i * 5 + 5, speaker: m ? m[2].trim() : 'Участник', text: (m ? m[3] : l).trim() };
+      });
+    }
+    const input = await this.analysisInput(tenantId, src.meetingId ? String(src.meetingId) : null, replies);
+    const prompt = await this.commitmentsPrompt(tenantId, overrideBody);
+    const t0 = Date.now();
+    const answer = await this.ai.generateWithModel(tenantId, `${prompt.body}
+${PRIVACY_PROMPT_RULE}`, input.transcript, 'meeting_analyze_sandbox', {
+      maxTokens: MEETING_ANALYZE_MAX_TOKENS, promptVersionId: prompt.versionId, model: prompt.model, params: prompt.params,
+    });
+    if (answer.degraded) throw new AiUnavailableError();
+    const parsed = parseModelJson(answer.text);
+    const { value, errors } = validateMeetingAnalysis(parsed, { tz: await this.repo.timezoneOf(tenantId).catch(() => 'Europe/Moscow') });
+    return {
+      ms: Date.now() - t0, promptVersionId: prompt.versionId, override: !!overrideBody,
+      ok: !!value && !errors.length, checks: errors, raw: String(answer.text ?? '').slice(0, 20_000),
+      tasks: value?.tasks ?? [], decisions: value?.decisions ?? [], questions: value?.questions ?? [], summary: value?.summary ?? null,
+    };
+  }
+
+  private async analyze(tenantId: string, meetingId: string, projectId: string | null, replies: Reply[]): Promise<void> {
+    // #4659, этап 0: созвон из проектного чата без своего проекта — проект берём у чата,
+    // иначе задачи встречи ждут выбора проекта, а решения не попадают в Хронику проекта
+    if (!projectId) projectId = await this.repo.chatProjectOf(tenantId, meetingId).catch(() => null);
+    const { team, projects, meeting, text, transcript, org } = await this.analysisInput(tenantId, meetingId, replies);
 
     /*
       Итоги встречи (ТЗ-22): «Кратко» — отдельным коротким вызовом, параллельно с полным
@@ -898,8 +954,11 @@ ${PRIVACY_PROMPT_RULE}`, text.slice(0, 60_000), 'meeting_summary_quick', {
       })
       .catch((e) => { this.log.warn(`встреча ${meetingId}: краткие итоги — ${(e as Error).message}`); return null; });
 
-    const answer = await this.ai.generateWithModel(tenantId, `${MEETING_PROMPT}
-${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANALYZE_MAX_TOKENS });
+    const prompt = await this.commitmentsPrompt(tenantId);
+    const answer = await this.ai.generateWithModel(tenantId, `${prompt.body}
+${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
+      maxTokens: MEETING_ANALYZE_MAX_TOKENS, promptVersionId: prompt.versionId, model: prompt.model, params: prompt.params,
+    });
     /*
       Ключ есть, а ИИ не ответил (13.10: кончились деньги на API) — это сбой, а не
       «встреча без задач». Раньше заглушка сохранялась как итог, статус был «готово»,
@@ -986,13 +1045,19 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANA
       return c.userId;
     };
 
+    // #5302: кто говорил на встрече (по дорожке или по имени из стенограммы) — для «созвона вдвоём»
+    const speakerIds = replies.map((r) => (r as Reply & { speakerUserId?: string | null }).speakerUserId ?? matchTeamMember(team, r.speaker ?? ''));
+    const tzDefault = await this.repo.timezoneOf(tenantId).catch(() => 'Europe/Moscow');
+    const meetingAt = new Date(meeting?.happened_at ?? Date.now());
     await this.repo.replaceDrafts(tenantId, meetingId, value.tasks.map((t, i) => {
       // Названный вслух проект важнее выбранного при загрузке записи: на встрече
       // говорят о деле, а поле в форме часто оставляют пустым.
       const project = matchNamed(projects, t.projectHint);
       const column = project ? matchNamed(project.columns ?? [], t.columnHint) : null;
-      const assigneeId = matchTeamMember(team, t.assigneeHint) ?? byStructure(t, i);
       const at = speakerAt(replies, t.sec, t.quote);
+      const authorId = matchTeamMember(team, t.authorHint) ?? at.speakerUserId ?? matchTeamMember(team, at.speaker ?? '');
+      // #5302: исполнитель не назван — по должностям; в созвоне вдвоём — второй участник
+      const assigneeId = matchTeamMember(team, t.assigneeHint) ?? byStructure(t, i) ?? otherOfTwo(speakerIds, authorId);
       return {
         title: t.title,
         description: t.description,
@@ -1003,9 +1068,10 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANA
         columnId: column?.id ?? null,
         columnHint: t.columnHint,
         // Постановщик — тот, кто поручил на встрече, а не тот, кто нажмёт «создать».
-        authorId: matchTeamMember(team, t.authorHint),
+        authorId,
         authorHint: t.authorHint,
-        deadlineAt: t.deadline,
+        // #5302: срок не назвали — завтра в 18:00 (поменять можно в черновике и в задаче)
+        deadlineAt: t.deadline ?? defaultDeadline(meetingAt, tzDefault, zonedToUtc).toISOString(),
         quote: t.quote,
         sourceSec: at.sec,
         sourceSpeaker: at.speaker,
@@ -1111,6 +1177,14 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', { maxTokens: MEETING_ANA
         for (const d of await this.repo.drafts(tenantId, meetingId)) {
           if (d.status !== 'pending' || !d.assignee_id || !d.project_id) continue;
           if (created.length >= MAX_AUTO_TASKS) break; // на всякий случай: разбор мог насчитать десятки
+          // #5302: такая задача уже есть — связываем с ней и пишем в её чат цитату со созвона
+          const same = await this.repo.similarOpenTask(tenantId, d.title).catch(() => null);
+          if (same) {
+            await this.repo.linkDraft(tenantId, d.id, same.id);
+            await this.taskcard.addComment(tenantId, same.id, String(actor ?? d.assignee_id),
+              `Снова обсуждали на созвоне «${meeting?.title ?? 'Встреча'}»${d.quote ? `: «${String(d.quote).slice(0, 300)}»` : ''}. Новую задачу не создаю — это она.`, false).catch(() => undefined);
+            continue;
+          }
           try {
             // тем же путём, что и руками: постановщик — тот, кто поручил на встрече
             await this.applyDraft(tenantId, String(actor ?? d.assignee_id), d.id, undefined, { auto: true });

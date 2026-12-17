@@ -14,6 +14,7 @@ import { AGENT_STUDIO_DOCS } from './agent-studio.docs';
 import { hashToken, MAX_AGENT_TOKENS, newAgentToken, rollbackTarget, validName } from './agent-studio-rules';
 import { AgentStudioRepository } from './agent-studio.repository';
 import { AgentLoopsService } from '../agent-loops/agent-loops.service';
+import { MeetingsService } from '../meetings/meetings.service';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
@@ -39,6 +40,7 @@ export class AgentStudioService {
     private readonly loopsSvc: AgentLoopsService,
     private readonly kb: PlatformKbService,
     private readonly db: DbService,
+    private readonly meetings: MeetingsService,
   ) {}
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
@@ -302,6 +304,45 @@ export class AgentStudioService {
     const needle = q.trim().toLowerCase();
     const hit = needle ? items.filter((x) => `${x.segment ?? ''} ${x.question ?? ''} ${x.answer ?? ''}`.toLowerCase().includes(needle)) : items;
     return { total: items.length, found: hit.length, items: hit.slice(0, 50) };
+  }
+
+  // ── #5304: договорённости из созвона — прогон на готовой стенограмме, ничего не создаётся ──
+  async meetingSandbox(dto: { meetingId?: string; transcript?: string; overrides?: Record<string, unknown> }) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    let override: string | null = null;
+    for (const [k, v] of Object.entries(dto.overrides ?? {})) {
+      if (k !== 'meeting.commitments') throw AppException.validation(`overrides: здесь принимается только meeting.commitments (${k})`);
+      if (typeof v !== 'string' || v.trim().length < 50) throw AppException.validation('overrides.meeting.commitments — текст промпта не короче 50 знаков');
+      override = v.trim();
+    }
+    return this.meetings.sandboxAnalyze(sandbox.tenantId, { meetingId: dto.meetingId ?? null, transcript: dto.transcript ?? null }, override);
+  }
+
+  /** Встречи пространства песочницы со стенограммой — что можно прогнать. */
+  async sandboxMeetings(limit = 30) {
+    const sandbox = await this.sandbox();
+    if (!sandbox) return { sandbox: null, items: [] };
+    const items = await this.db.many<{ id: string; title: string; happened_at: Date | null; status: string; segments: number; duration_sec: number | null }>(
+      `SELECT m.id::text, m.title, m.happened_at, m.status,
+              (SELECT count(*)::int FROM meeting_segments s WHERE s.meeting_id = m.id) AS segments, m.duration_sec
+         FROM meetings m WHERE m.tenant_id = $1
+        ORDER BY COALESCE(m.happened_at, m.created_at) DESC LIMIT $2`, [sandbox.tenantId, Math.min(200, Math.max(1, limit))]);
+    return { sandbox, items: items.filter((m) => m.segments > 0) };
+  }
+
+  /** Стенограмма встречи песочницы: реплики со временем и говорящим. */
+  async sandboxTranscript(id: string) {
+    if (!/^\d{1,18}$/.test(String(id))) throw AppException.validation('Номер встречи — число');
+    const sandbox = await this.sandbox();
+    if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
+    const m = await this.db.one<{ id: string; title: string; happened_at: Date | null }>(
+      `SELECT id::text, title, happened_at FROM meetings WHERE tenant_id = $1 AND id = $2`, [sandbox.tenantId, id]);
+    if (!m) throw AppException.notFound('Встреча не найдена в пространстве песочницы');
+    const segs = await this.db.many<{ start_sec: number; speaker: string | null; text: string }>(
+      `SELECT start_sec, speaker, text FROM meeting_segments WHERE meeting_id = $1 ORDER BY start_sec, id`, [id]);
+    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    return { ...m, lines: segs.map((x) => `[${mmss(Number(x.start_sec))}] ${x.speaker ?? 'Участник'}: ${x.text}`) };
   }
 
   private async sandbox() {
