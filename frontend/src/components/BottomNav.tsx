@@ -109,6 +109,12 @@ function BotButton({ active }: { active: boolean }) {
   const [choice, setChoice] = useState<{ text: string; guess: IntentKind } | null>(null);
   /** #5086: синим — только то, что человек сам нажал; догадка — подписью, не цветом. */
   const [picked, setPicked] = useState<IntentKind | null>(null);
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!choice) { setArmed(false); return; }
+    const t = window.setTimeout(() => setArmed(true), 350);
+    return () => window.clearTimeout(t);
+  }, [choice]);
   const pick = (k: IntentKind, text: string) => {
     setPicked(k);
     window.setTimeout(() => { setPicked(null); void run(k, text); }, 180);
@@ -233,10 +239,12 @@ function BotButton({ active }: { active: boolean }) {
           </div>
           <div className="dim" style={{ margin: '4px 0 4px' }}>«{choice.text}»</div>
           <div className="dim" style={{ margin: '0 0 10px', fontSize: 12 }}>Похоже на: {INTENT_LABEL[choice.guess].toLowerCase()} — выберите сами</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {/* #5086: окно открывается под пальцем — первые 350 мс кнопки не ловят касание, чтобы на телефоне
+              не «залипала» подсветка кнопки под пальцем; выбранная — синяя и не тускнеет, гаснут остальные */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, pointerEvents: armed ? 'auto' : 'none' }}>
             {(['task', 'sticker', 'event', 'message', 'ask'] as IntentKind[]).map((k) => (
               <button key={k} type="button" aria-pressed={picked === k} className={`ui-btn ui-btn-sm ${picked === k ? 'ui-btn-primary' : 'ui-btn-outline'}`}
-                disabled={!!picked} onClick={() => pick(k, choice.text)}>{INTENT_LABEL[k]}</button>
+                disabled={!!picked && picked !== k} onClick={() => { if (!picked) pick(k, choice.text); }}>{INTENT_LABEL[k]}</button>
             ))}
           </div>
         </div>
