@@ -244,6 +244,8 @@ function BotButton({ active }: { active: boolean }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, pointerEvents: armed ? 'auto' : 'none' }}>
             {(['task', 'sticker', 'event', 'message', 'ask'] as IntentKind[]).map((k) => (
               <button key={k} type="button" aria-pressed={picked === k} className={`ui-btn ui-btn-sm ${picked === k ? 'ui-btn-primary' : 'ui-btn-outline'}`}
+                // общее правило .ui-btn[aria-pressed=true] красит текст в синий — на синей кнопке он пропадал
+                style={picked === k ? { color: 'var(--on-accent)' } : undefined}
                 disabled={!!picked && picked !== k} onClick={() => { if (!picked) pick(k, choice.text); }}>{INTENT_LABEL[k]}</button>
             ))}
           </div>
