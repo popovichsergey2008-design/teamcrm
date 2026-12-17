@@ -19,6 +19,7 @@ import { maskSecrets } from '../../common/secrets';
 import { AI_PLACES, usedIn } from './ai-places';
 import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
 import { SETTINGS, settingValue } from '../bot-texts/settings';
+import { checkCase, EvalExpected } from './eval-rules';
 import { HandbookService } from '../knowledge/handbook.service';
 import { qaMerged } from '../support/qa-base';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
@@ -398,6 +399,56 @@ export class AgentStudioService {
     const v = await this.texts.draft('tool', n, { description: d, ...(params ? { params } : {}) }, String(dto.note ?? '').slice(0, 500) || null, pc.name ?? pc.email);
     await this.audit(pc, 'agent.tool.draft', n, { version: v.version }, ip);
     return v;
+  }
+
+  // ── #5309, п. 7: наборы проверок ──
+  async evalCreate(pc: PcAuth, dto: { key?: unknown; name?: unknown; cases?: unknown }) {
+    const key = String(dto.key ?? '').trim();
+    if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(key)) throw AppException.validation('key — ключ промпта, например meeting.commitments');
+    const cases = Array.isArray(dto.cases) ? (dto.cases as { input?: unknown; expected?: EvalExpected; title?: string }[]) : [];
+    if (!cases.length || cases.length > 30) throw AppException.validation('cases — от 1 до 30 случаев {input, expected}');
+    for (const c of cases) if (c.input === undefined || !c.expected || typeof c.expected !== 'object') throw AppException.validation('У каждого случая нужны input и expected');
+    const row = await this.db.one<{ id: string }>(
+      `INSERT INTO agent_evals (key, name, cases, created_by) VALUES ($1, $2, $3::jsonb, $4) RETURNING id::text`,
+      [key, String(dto.name ?? key).slice(0, 200), JSON.stringify(cases), pc.name ?? pc.email]);
+    return { id: row!.id, key, cases: cases.length };
+  }
+  evalList() {
+    return this.db.many(`SELECT e.id::text, e.key, e.name, jsonb_array_length(e.cases) AS cases, e.created_at,
+        (SELECT json_build_object('label', r.label, 'passed', r.passed, 'total', r.total, 'at', r.created_at) FROM agent_eval_runs r WHERE r.eval_id = e.id ORDER BY r.created_at DESC LIMIT 1) AS last
+      FROM agent_evals e ORDER BY e.created_at DESC LIMIT 200`);
+  }
+  async evalGet(id: string) {
+    if (!/^\d{1,18}$/.test(id)) throw AppException.validation('Номер набора — число');
+    const e = await this.db.one(`SELECT id::text, key, name, cases, created_by, created_at FROM agent_evals WHERE id = $1`, [id]);
+    if (!e) throw AppException.notFound('Набора нет');
+    const runs = await this.db.many(`SELECT id::text, label, passed, total, results, created_at FROM agent_eval_runs WHERE eval_id = $1 ORDER BY created_at DESC LIMIT 20`, [id]);
+    return { ...e, runs };
+  }
+  /** Прогнать набор: на активной версии (песочница), на глобальной версии {version} или на тексте {override}. */
+  async evalRun(pc: PcAuth, id: string, dto: { version?: unknown; override?: unknown }) {
+    const e = await this.evalGet(id) as unknown as { id: string; key: string; cases: { input: unknown; expected: EvalExpected; title?: string }[] };
+    let override: string | undefined; let label = 'активная версия (песочница)';
+    if (dto.override !== undefined) { override = String(dto.override); label = 'текст без версии'; }
+    else if (dto.version !== undefined) {
+      const v = (await this.prompts.globalVersions(e.key)).versions.find((x) => x.version === Number(dto.version));
+      if (!v) throw AppException.notFound('Такой версии нет');
+      override = v.body; label = `глобальная версия ${v.version}`;
+    }
+    const results: { title: string; pass: boolean; reasons: string[]; ms?: number }[] = [];
+    for (const [i, c] of e.cases.entries()) {
+      try {
+        const r = await this.sandboxRun({ key: e.key, input: c.input, ...(override ? { overrides: { [e.key]: override } } : {}) }) as { raw?: string; json?: unknown; tasks?: unknown[]; ms?: number };
+        const chk = checkCase(r, c.expected);
+        results.push({ title: c.title ?? `случай ${i + 1}`, ...chk, ms: r.ms });
+      } catch (err) {
+        results.push({ title: c.title ?? `случай ${i + 1}`, pass: false, reasons: [`ошибка: ${(err as Error).message}`] });
+      }
+    }
+    const passed = results.filter((r) => r.pass).length;
+    await this.db.query(`INSERT INTO agent_eval_runs (eval_id, label, passed, total, results, created_by) VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+      [e.id, label, passed, results.length, JSON.stringify(results), pc.name ?? pc.email]);
+    return { key: e.key, label, passed, total: results.length, results };
   }
 
   // ── #5309, п. 5: настройки вместо чисел в коде ──

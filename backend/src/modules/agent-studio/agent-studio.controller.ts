@@ -56,6 +56,15 @@ class SettingDraftDto {
   @IsOptional() value?: unknown;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
+class EvalDto {
+  @IsString() @MaxLength(80) key!: string;
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() cases?: unknown[];
+}
+class EvalRunDto {
+  @IsOptional() version?: number;
+  @IsOptional() @IsString() @MaxLength(60000) override?: string;
+}
 class LoopsModeDto {
   @IsIn(['off', 'shadow', 'single', 'team']) mode!: 'off' | 'shadow' | 'single' | 'team';
   @IsOptional() @IsString() @MaxLength(32) singleUserId?: string | null;
@@ -151,6 +160,13 @@ export class AgentStudioController {
   @Post('tools/:name/rollback') @PcStepUp() @HttpCode(200)
   toolRollback(@CurrentPc() pc: PcAuth, @Param('name') name: string, @Req() req: Request) { return this.studio.textRollback(pc, 'tool', name, req.ip); }
   @Get('settings') settings() { return this.studio.settings(); }
+  // ── #5309, п. 7: наборы проверок ──
+  @Get('evals') evals() { return this.studio.evalList(); }
+  @Get('evals/:id') evalGet(@Param('id') id: string) { return this.studio.evalGet(id); }
+  @Post('evals') @HttpCode(200)
+  evalCreate(@CurrentPc() pc: PcAuth, @Body() dto: EvalDto) { return this.studio.evalCreate(pc, dto); }
+  @Post('evals/:id/run') @HttpCode(200)
+  evalRun(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: EvalRunDto) { return this.studio.evalRun(pc, id, dto); }
   @Get('settings/:key/versions') settingVersions(@Param('key') key: string) { return this.studio.textVersions('setting', key); }
   @Put('settings/:key')
   settingDraft(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Body() dto: SettingDraftDto, @Req() req: Request) { return this.studio.settingDraft(pc, key, dto, req.ip); }

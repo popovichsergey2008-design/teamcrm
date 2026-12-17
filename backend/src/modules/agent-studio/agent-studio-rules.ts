@@ -39,6 +39,8 @@ const TOKEN_WRITES: RegExp[] = [
   /^\/api\/pc\/agent\/tools\/[^/]+\/versions\/\d+\/sandbox$/,
   /^\/api\/pc\/agent\/settings\/[^/]+$/,                       // #5309 п. 5: черновик настройки (PUT)
   /^\/api\/pc\/agent\/settings\/[^/]+\/versions\/\d+\/sandbox$/,
+  /^\/api\/pc\/agent\/evals$/,                                  // #5309 п. 7: набор проверок
+  /^\/api\/pc\/agent\/evals\/\d+\/run$/,                         // прогнать набор
 ];
 export function tokenMayCall(method: string, url: string): boolean {
   const path = url.split('?')[0];
