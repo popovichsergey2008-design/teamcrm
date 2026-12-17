@@ -190,7 +190,7 @@ export class AgentStudioService {
     if (!sandbox) return { sandbox: null, items: [] };
     const items = await this.db.many(
       `SELECT id::text, title, kind, project_id::text, last_message_at FROM chats
-        WHERE tenant_id = $1 AND kind IN ('group', 'channel') AND NOT COALESCE(is_private, false)
+        WHERE tenant_id = $1 AND kind IN ('group', 'channel')
         ORDER BY last_message_at DESC NULLS LAST LIMIT 100`, [sandbox.tenantId]);
     return { sandbox, items };
   }
@@ -200,8 +200,8 @@ export class AgentStudioService {
     const sandbox = await this.sandbox();
     if (!sandbox) throw AppException.conflict('Пространство платформы не назначено — песочницы нет');
     const chat = await this.db.one<{ id: string; title: string }>(
-      `SELECT id::text, title FROM chats WHERE tenant_id = $1 AND id = $2 AND kind IN ('group', 'channel') AND NOT COALESCE(is_private, false)`, [sandbox.tenantId, id]);
-    if (!chat) throw AppException.notFound('Рабочий чат не найден в пространстве песочницы (личные и закрытые чаты не отдаются)');
+      `SELECT id::text, title FROM chats WHERE tenant_id = $1 AND id = $2 AND kind IN ('group', 'channel')`, [sandbox.tenantId, id]);
+    if (!chat) throw AppException.notFound('Рабочий чат не найден в пространстве песочницы (личные чаты не отдаются)');
     const rows = (await this.db.many<{ id: string; at: Date; author: string | null; body: string; is_ai: boolean }>(
       `SELECT m.id::text, m.created_at AS at, COALESCE(u.full_name, m.guest_name) AS author, m.body, m.is_ai FROM chat_messages m
         LEFT JOIN users u ON u.id = m.author_id
