@@ -19,6 +19,7 @@ import { useEnterSend } from '../../hooks/useEnterSend';
 import type { SupportOpen } from './SupportDock';
 import type { CareProgress } from '../../lib/care-rules';
 import { resetCarePositions, useCareDrag } from './useCareDrag';
+import { IS_EN } from '../../lib/locale';
 // консьерж (ТЗ-29) — своим куском: панель службы заботы входит в стартовую сборку
 const ConciergeHead = lazy(() => import('./Concierge').then((m) => ({ default: m.ConciergeHead })));
 const ConciergeCards = lazy(() => import('./Concierge').then((m) => ({ default: m.ConciergeCards })));
@@ -913,8 +914,10 @@ export default function SupportPanel({ embedded = false, request, open: openProp
                   <div className="support-hello">
                     <p><b>Расскажите, что случилось.</b></p>
                     <p className="dim">
-                      Ответит {personaName} из службы заботы — она видит, на каком вы экране, и знает систему.
-                      Если понадобится, подключит старшего специалиста: повторять ничего не придётся.
+                      {IS_EN
+                        ? `${personaName} from QEVO Care will reply. She can see which screen you’re on and knows the system. If needed, she’ll bring in a senior specialist — no need to repeat yourself.`
+                        : <>Ответит {personaName} из службы заботы — она видит, на каком вы экране, и знает систему.
+                      Если понадобится, подключит старшего специалиста: повторять ничего не придётся.</>}
                     </p>
                   </div>
                 )}

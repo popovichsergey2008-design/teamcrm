@@ -33,6 +33,7 @@ import './sidebar-v3.css';
 import { initialsOf } from '../lib/initials';
 import { restartTour } from '../lib/tour';
 import { openBotPanel, openQuickSticker } from '../lib/stickers-api';
+import { en } from '../lib/locale';
 
 /**
  * Левая панель — единственная навигация приложения.
@@ -320,6 +321,13 @@ export function Sidebar({
   const botHeld = useRef(false);
   const botN = counters.bot?.n ?? 0;
   const botUrgent = counters.bot?.urgent ?? null;
+  // #5340: инженеров нет на связи — без «· 30 сек» (статус присылает CareHub)
+  const [careOff, setCareOff] = useState(() => !!(window as unknown as { __qevoCareOffline?: boolean }).__qevoCareOffline);
+  useEffect(() => {
+    const on = (e: Event) => setCareOff(!!(e as CustomEvent<{ offline: boolean }>).detail?.offline);
+    window.addEventListener('qevo:care-status', on);
+    return () => window.removeEventListener('qevo:care-status', on);
+  }, []);
   const menuRef = useRef<HTMLDivElement>(null);
   /** #4831: окно глубокого фокуса — вне меню аккаунта, иначе оно закрывалось вместе с меню. */
   const [deepOpen, setDeepOpen] = useState(false);
@@ -1071,7 +1079,7 @@ export function Sidebar({
             {/* #4877: знак QEVO Bot (как в шапке бота) с сердечком заботы — помощь и бот в одном */}
             <span className="nav-help-ico" aria-hidden="true"><QevoBotMark size={26} /></span>
             {/* #5117 п. 7: одной строкой «Поддержка · 30 сек» */}
-            <span className="nav-label">Поддержка<span className="nav-help-time"> · 30 сек</span></span>
+            <span className="nav-label">Поддержка{!careOff && <span className="nav-help-time"> · 30 сек</span>}</span>
           </button>
           <div className="nav-profile" ref={menuRef} style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: 6 }}>
             {/*
@@ -1129,15 +1137,15 @@ export function Sidebar({
                   <Icon name="list" size={15} /> Настроить меню
                 </button>
                 <div className="menu-theme">
-                  <span className="dim">Тема</span>
+                  <span className="dim">{en('Тема', 'Theme')}</span>
                   <ThemeSwitch />
                 </div>
                 {/* #4605: пройти обучение заново — общий обзор и подсказки разделов */}
                 <button className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); setOpen(false); restartTour(); }}>
-                  <Icon name="book" size={15} /> Обучение
+                  <Icon name="book" size={15} /> {en('Обучение', 'Product tour')}
                 </button>
                 <button className="menu-item menu-danger" role="menuitem" onClick={() => { setMenuOpen(false); onLogout(); }}>
-                  <Icon name="logout" size={15} /> Выйти
+                  <Icon name="logout" size={15} /> {en('Выйти', 'Log out')}
                 </button>
               </div>
             )}

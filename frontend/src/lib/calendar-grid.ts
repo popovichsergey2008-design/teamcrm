@@ -8,6 +8,7 @@
  *
  * Неделя начинается с понедельника: у нас рабочая неделя, а не американская.
  */
+import { IS_EN } from './locale';
 
 export interface GridEvent {
   id: string;
@@ -192,6 +193,11 @@ export function rangeTitle(view: 'day' | 'week' | 'month' | 'list', days: Date[]
   // даёт именительный («октябрь»), а вместе с числом — родительный.
   const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const sameMonth = first.getMonth() === last.getMonth();
+  // #5340: по-английски «Dec 14–20», «Dec 28 – Jan 3»
+  if (IS_EN) {
+    const md = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return sameMonth ? `${md(first)}–${last.getDate()}` : `${md(first)} – ${md(last)}`;
+  }
   return sameMonth
     ? `${first.getDate()} — ${dayMonth(last)}`
     : `${dayMonth(first)} — ${dayMonth(last)}`;

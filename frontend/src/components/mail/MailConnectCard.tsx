@@ -5,13 +5,17 @@ import { Icon } from '../Icon';
 import { mailApi } from './mail-api';
 import type { MailFirstSummary, MailOAuthProvider, MailOAuthProviderId } from './mail-api';
 import './mail-connect.css';
+import { IS_EN } from '../../lib/locale';
 
 /** Порядок кнопок: в России чаще Яндекс, потом Google и Mail.ru. */
-const BUTTONS: { id: MailOAuthProviderId; title: string }[] = [
-  { id: 'yandex', title: 'Яндекс' },
-  { id: 'google', title: 'Google' },
-  { id: 'mailru', title: 'Mail.ru' },
-];
+const BUTTONS: { id: MailOAuthProviderId; title: string }[] = IS_EN
+  // #5348 п. 4: за рубежом — только Google (Яндекс и Mail.ru там не нужны)
+  ? [{ id: 'google', title: 'Google' }]
+  : [
+    { id: 'yandex', title: 'Яндекс' },
+    { id: 'google', title: 'Google' },
+    { id: 'mailru', title: 'Mail.ru' },
+  ];
 
 /** Что пришло в адресе после возврата от почтовика (сервер кладёт mail_connected, resume, mail_error). */
 export interface MailReturn { connected: boolean; resume: string | null; error: string | null }
@@ -129,7 +133,7 @@ export function MailConnectCard({ resume, onConnected, from = 'bot', onOtherMail
         {BUTTONS.map((b) => (
           <button
             key={b.id}
-            className={`ui-btn ui-btn-md ${b.id === 'yandex' ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
+            className={`ui-btn ui-btn-md ${b.id === BUTTONS[0].id ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
             disabled={!!busy}
             onClick={() => { void start(b.id, b.title); }}
           >

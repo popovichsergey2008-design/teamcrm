@@ -13,6 +13,7 @@ import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
+import { IS_EN } from '../lib/locale';
 
 // Переезд из Slack и Telegram (#4902, п. 4) — отдельным куском: экран открывают раз в жизни компании
 const MigrationImport = lazy(() => import('../pages/migration/MigrationImport'));
@@ -57,8 +58,9 @@ export function IntegrationsPanel({ onClose }: { onClose: () => void }) {
           <button className={`tab ${tab === 'trello' ? 'active' : ''}`} onClick={() => setTab('trello')}>Trello</button>
           <button className={`tab ${tab === 'notion' ? 'active' : ''}`} onClick={() => setTab('notion')}>Notion</button>
           <button className={`tab ${tab === 'gdocs' ? 'active' : ''}`} onClick={() => setTab('gdocs')}>Google-доки</button>
-          <button className={`tab ${tab === 'bitrix' ? 'active' : ''}`} onClick={() => setTab('bitrix')}>Битрикс24</button>
-          <button className={`tab ${tab === 'yougile' ? 'active' : ''}`} onClick={() => setTab('yougile')}>YouGile</button>
+          {/* #5348 п. 4: российские трекеры за рубежом не показываем */}
+          {!IS_EN && <button className={`tab ${tab === 'bitrix' ? 'active' : ''}`} onClick={() => setTab('bitrix')}>Битрикс24</button>}
+          {!IS_EN && <button className={`tab ${tab === 'yougile' ? 'active' : ''}`} onClick={() => setTab('yougile')}>YouGile</button>}
           <button className={`tab ${tab === 'ai' ? 'active' : ''}`} onClick={() => setTab('ai')}>ИИ (ключи и модель)</button>
           <button className={`tab ${tab === 'prompts' ? 'active' : ''}`} onClick={() => setTab('prompts')}>Промпты</button>
         </div>

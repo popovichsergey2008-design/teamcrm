@@ -6,6 +6,7 @@ import { overlayProps } from '../lib/overlay';
 import { Select } from './ui/select';
 import { confirmAction } from './ui/dialog';
 import { clearMailReturn, MailConnectCard, readMailReturn } from './mail/MailConnectCard';
+import { IS_EN } from '../lib/locale';
 
 const PROVIDER_LABEL: Record<string, string> = {
   gmail: 'Gmail', yandex: 'Яндекс Почта', mailru: 'Mail.ru', outlook: 'Outlook / Microsoft 365', custom: 'Другой сервер (IMAP)',
@@ -136,7 +137,7 @@ export function MailPanel({ onClose }: { onClose: () => void }) {
                 ariaLabel="Почтовик"
                 value={form.provider}
                 onValueChange={(v) => setForm((f) => ({ ...f, provider: v }))}
-                options={Object.entries(PROVIDER_LABEL).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(PROVIDER_LABEL).filter(([value]) => !IS_EN || (value !== 'yandex' && value !== 'mailru') || value === form.provider).map(([value, label]) => ({ value, label }))}
               />
               <input className="input" type="email" placeholder="Адрес почты" aria-label="Адрес почты" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
               <input className="input" type="password" placeholder="Пароль приложения" aria-label="Пароль приложения" autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />

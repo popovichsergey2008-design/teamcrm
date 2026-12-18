@@ -5,11 +5,12 @@ import { promptText } from './ui/dialog';
 import { api, ApiError, TeamPresence } from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { toastSaved } from '../lib/notifications';
+import { clock } from '../lib/region';
 
 const hm = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return clock(d.getHours(), d.getMinutes());
 };
 
 /**

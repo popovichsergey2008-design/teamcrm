@@ -5,6 +5,7 @@ import { DatePicker } from '../DatePicker';
 import { Icon } from '../Icon';
 import { initialsOf } from '../../lib/initials';
 import type { Task, User } from '../../types';
+import { clock } from '../../lib/region';
 
 /**
  * Карточка «главное» под заголовком задачи (#5016, ТЗ п. 2).
@@ -29,8 +30,8 @@ const PRIORITY_WORD: Record<string, { text: string; cls: string }> = {
 /** Порядок в окошке приоритета — от срочного к низкому, как читают сверху вниз. */
 const PRIORITY_ORDER = ['urgent', 'high', 'normal', 'low'];
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-const hm = (d: Date) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+// #5343 п. 3: «09:47» в RU, «9:47 AM» в EN
+const hm = (d: Date) => clock(d.getHours(), d.getMinutes());
 const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
 const dayNum = (d: Date) => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
 const plural = (n: number, a: string, b: string, c: string) => {

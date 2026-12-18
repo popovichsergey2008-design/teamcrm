@@ -40,6 +40,8 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
   useEscape(onClose);
   const [tab, setTab] = useState<Tab>('people');
   const [members, setMembers] = useState<SecurityMember[]>([]);
+  // #5340: руководитель без права «Безопасность» видел «Сотрудников нет» при команде из трёх
+  const [peopleDenied, setPeopleDenied] = useState(false);
   const [policy, setPolicy] = useState<SecurityPolicy | null>(null);
   const [audit, setAudit] = useState<any[]>([]);
   const [reveals, setReveals] = useState<any[]>([]);
@@ -78,8 +80,11 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
 
   const loadPeople = () => {
     api.securityRoles()
-      .then((r) => setMembers(r.members))
-      .catch((e) => setErr(e instanceof ApiError ? e.message : 'Список сотрудников не загрузился'));
+      .then((r) => { setMembers(r.members); setPeopleDenied(false); })
+      .catch((e) => {
+        if (e instanceof ApiError && e.code === 'FORBIDDEN') { setPeopleDenied(true); return; }
+        setErr(e instanceof ApiError ? e.message : 'Список сотрудников не загрузился');
+      });
   };
 
   useEffect(() => {
@@ -160,7 +165,9 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
                 {m.mfa_enabled === false && m.base_role !== 'client' && <span className="ui-badge">без входа по коду</span>}
               </button>
             ))}
-            {!members.length && <EmptyState compact icon="users" title="Сотрудников нет" hint="Пригласите команду в разделе «Команда»." />}
+            {!members.length && (peopleDenied
+              ? <EmptyState compact icon="lock" title="Нет прав на просмотр" hint="Права сотрудников меняет владелец пространства." />
+              : <EmptyState compact icon="users" title="Сотрудников нет" hint="Пригласите команду в разделе «Команда»." />)}
           </div>
         )}
 

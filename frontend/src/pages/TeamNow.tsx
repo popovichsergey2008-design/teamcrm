@@ -10,6 +10,7 @@ import { initialsOf } from '../lib/initials';
 import { navigate } from '../lib/router';
 import { toastSaved } from '../lib/notifications';
 import { focusApi } from './focus/focus-api';
+import { clock } from '../lib/region';
 
 type Status = TeamPresence['status'];
 
@@ -27,7 +28,7 @@ const GROUPS: { status: Status[]; title: string; main?: boolean }[] = [
 const hm = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return clock(d.getHours(), d.getMinutes());
 };
 
 function line(p: TeamPresence): string {

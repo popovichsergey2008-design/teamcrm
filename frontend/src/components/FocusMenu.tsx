@@ -26,9 +26,7 @@ export function focusLine(focus: Focus | null): string {
   const what = focus.note?.trim() || FOCUS_LABEL[focus.kind];
   if (!focus.until) return what;
   const till = new Date(focus.until);
-  const hh = String(till.getHours()).padStart(2, '0');
-  const mm = String(till.getMinutes()).padStart(2, '0');
-  return `${what} до ${hh}:${mm}`;
+  return `${what} до ${clock(till.getHours(), till.getMinutes())}`;
 }
 
 /**

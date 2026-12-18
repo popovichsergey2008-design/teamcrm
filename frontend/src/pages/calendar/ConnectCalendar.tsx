@@ -4,7 +4,7 @@ import { Dialog } from '../../components/ui/dialog';
 import { api, ApiError } from '../../lib/api';
 import { connectGoogle } from '../../lib/google';
 import { toastSaved } from '../../lib/notifications';
-import { isRuBuild } from '../../lib/region';
+import { clock, isRuBuild } from '../../lib/region';
 
 const RU = isRuBuild();
 import { calApi, CalPrefs, WeekAssistant } from './cal-api';
@@ -16,7 +16,20 @@ const ZONES: [string, string][] = [
   ['Asia/Vladivostok', 'Владивосток (UTC+10)'], ['Asia/Magadan', 'Магадан (UTC+11)'], ['Asia/Kamchatka', 'Камчатка (UTC+12)'],
   ['Europe/Minsk', 'Минск (UTC+3)'], ['Asia/Almaty', 'Алматы (UTC+5)'], ['Asia/Tashkent', 'Ташкент (UTC+5)'],
 ];
-const zoneName = (tz: string) => ZONES.find(([z]) => z === tz)?.[1] ?? tz;
+/** #5341 п. 2 / #5347: за рубежом — мировые пояса, а не российские; смещение считаем на сегодня. */
+const EN_ZONE_IDS = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage',
+  'Pacific/Honolulu', 'America/Toronto', 'America/Sao_Paulo', 'Europe/London', 'Europe/Dublin', 'Europe/Lisbon', 'Europe/Berlin',
+  'Europe/Paris', 'Europe/Madrid', 'Europe/Amsterdam', 'Europe/Warsaw', 'Europe/Kyiv', 'Europe/Istanbul', 'Asia/Dubai', 'Asia/Kolkata',
+  'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
+function offsetOf(tz: string): string {
+  try {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName');
+    return (p?.value ?? 'GMT').replace('GMT', 'UTC') || 'UTC';
+  } catch { return 'UTC'; }
+}
+const EN_ZONES: [string, string][] = EN_ZONE_IDS.map((z) => [z, `${z.split('/').pop()!.replace(/_/g, ' ')} (${offsetOf(z)})`]);
+const zoneList = (): [string, string][] => (RU ? ZONES : EN_ZONES);
+const zoneName = (tz: string) => zoneList().find(([z]) => z === tz)?.[1] ?? (RU ? tz : `${tz.split('/').pop()!.replace(/_/g, ' ')} (${offsetOf(tz)})`);
 
 /** Рабочие часы, обед и пояс одной строкой — «изменить» раскрывает поля на месте. */
 export function HoursLine({ prefs, onSaved }: { prefs: CalPrefs; onSaved: (p: CalPrefs) => void }) {
@@ -33,7 +46,7 @@ export function HoursLine({ prefs, onSaved }: { prefs: CalPrefs; onSaved: (p: Ca
   if (!edit) {
     return (
       <div className="cal-hours-line dim">
-        Рабочие часы: <b>{prefs.workStart}–{prefs.workEnd}</b>{prefs.lunchStart && prefs.lunchEnd ? <>, обед <b>{prefs.lunchStart}–{prefs.lunchEnd}</b></> : ', обед не указан'}
+        Рабочие часы: <b>{clock(prefs.workStart)}–{clock(prefs.workEnd)}</b>{prefs.lunchStart && prefs.lunchEnd ? <>, обед <b>{clock(prefs.lunchStart)}–{clock(prefs.lunchEnd)}</b></> : ', обед не указан'}
         {' · '}<button type="button" className="cal-link" onClick={() => setEdit(true)}>изменить</button>{' · '}часовой пояс {zoneName(prefs.timeZone)}
       </div>
     );
@@ -46,7 +59,7 @@ export function HoursLine({ prefs, onSaved }: { prefs: CalPrefs; onSaved: (p: Ca
       <span>Работаю {t('workStart')}–{t('workEnd')}</span>
       <span>обед {t('lunchStart')}–{t('lunchEnd')}</span>
       <select className="ui-input" value={f.timeZone} onChange={(e) => setF({ ...f, timeZone: e.target.value })} aria-label="Часовой пояс">
-        {(ZONES.some(([z]) => z === f.timeZone) ? ZONES : [[f.timeZone, f.timeZone] as [string, string], ...ZONES]).map(([z, n]) => <option key={z} value={z}>{n}</option>)}
+        {(zoneList().some(([z]) => z === f.timeZone) ? zoneList() : [[f.timeZone, zoneName(f.timeZone)] as [string, string], ...zoneList()]).map(([z, n]) => <option key={z} value={z}>{n}</option>)}
       </select>
       <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => void save()}>Сохранить</button>
       <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setEdit(false)}>Отмена</button>
@@ -162,9 +175,12 @@ export function FirstRun({ prefs, week, onPrefs, onSkip, onConnected, onFix }: {
           </button>
           {/* #5259 п. 3: за рубежом — Google и Outlook, Яндекс последним и не выделенным */}
           {!RU && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>}
+          {/* #5347: за рубежом Яндекса нет — только если уже подключён */}
+          {(RU || prefs.connected.yandex) && (
           <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.yandex || !RU ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('yandex')}>
             {prefs.connected.yandex ? '✓ ' : ''}Яндекс Календарь
           </button>
+          )}
           {RU && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>}
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onSkip}>{prefs.connected.any ? 'Готово' : 'Пропустить'}</button>
         </div>

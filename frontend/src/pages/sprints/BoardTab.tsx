@@ -3,6 +3,7 @@ import { api, ApiError } from '../../lib/api';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { navigate } from '../../lib/router';
 import { Chart, dowOf, dueShort, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
+import { IS_EN } from '../../lib/locale';
 
 const STAGES: { key: string; name: string; match: (t: SprintTask) => boolean }[] = [
   { key: 'new', name: 'Новые', match: (t) => !t.done && (t.stage === 'backlog' || t.stage === 'todo' || t.stage === 'new' || !t.stage) },
@@ -60,7 +61,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <section className="spr-card spr-goal">
         <div>
-          <div className="dim">Цель {d.sprint.name.replace(/^Спринт/, 'спринта')}</div>
+          <div className="dim">{IS_EN ? 'Sprint goal' : <>Цель {d.sprint.name.replace(/^Спринт/, 'спринта')}</>}</div>
           {goalEdit ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <input className="input" value={goalEdit.goal} placeholder="Цель спринта" aria-label="Цель спринта" onChange={(e) => setGoalEdit({ ...goalEdit, goal: e.target.value })} />

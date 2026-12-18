@@ -1,3 +1,5 @@
+import { IS_EN } from '../lib/locale';
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const HOURS = Array.from({ length: 24 }, (_, i) => pad(i));
 const MINUTES = Array.from({ length: 60 }, (_, i) => pad(i));
@@ -26,7 +28,7 @@ export function TimeField({ value, onChange, onBlur, disabled, ariaLabel, classN
       <select className="input time-field-part" value={hh} disabled={disabled} aria-label={ariaLabel ? `${ariaLabel}: часы` : 'Часы'}
         onChange={(e) => set(e.target.value, mm)} onBlur={onBlur}>
         {!hh && <option value="">--</option>}
-        {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
+        {HOURS.map((h) => <option key={h} value={h}>{IS_EN ? `${Number(h) % 12 || 12} ${Number(h) < 12 ? 'AM' : 'PM'}` : h}</option>)}
       </select>
       <span aria-hidden="true">:</span>
       <select className="input time-field-part" value={mm} disabled={disabled} aria-label={ariaLabel ? `${ariaLabel}: минуты` : 'Минуты'}

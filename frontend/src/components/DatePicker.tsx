@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { TimeField } from './TimeField';
 import { useIsPhone } from '../hooks/useMediaQuery';
+import { IS_EN } from '../lib/locale';
 
 interface Props {
   /** «ГГГГ-ММ-ДД» или «ГГГГ-ММ-ДДTЧЧ:ММ» — тот же формат, что у нативного input, чтобы вызывающий код не менялся. */
@@ -134,10 +135,11 @@ export function DatePicker({ value, onChange, withTime = false, placeholder = '�
   };
 
   // #4685: дата в задачах — дд.мм.гг, а не «28 октября 2026» и не «10/28/2026» браузера
-  const label = selected
-    ? `${pad(selected.getDate())}.${pad(selected.getMonth() + 1)}.${String(selected.getFullYear()).slice(-2)}`
-      + (withTime ? `, ${pad(selected.getHours())}:${pad(selected.getMinutes())}` : '')
-    : placeholder;
+  // #5347: в английской версии — «Dec 18, 2026, 11:00 AM»
+  const label = !selected ? placeholder
+    : IS_EN ? selected.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) })
+    : `${pad(selected.getDate())}.${pad(selected.getMonth() + 1)}.${String(selected.getFullYear()).slice(-2)}`
+      + (withTime ? `, ${pad(selected.getHours())}:${pad(selected.getMinutes())}` : '');
 
   const popup = (
     <div

@@ -114,13 +114,15 @@ describe('TEAMCRM Этап 1 (e2e)', () => {
       .expect(201);
     expect(refreshed.body.data.accessToken).toBeTruthy();
 
-    // старый refresh уже отозван ротацией
-    await http.post('/api/auth/refresh').send({ refreshToken }).expect(401);
+    // #5341 п. 1: сменённый токен ещё минуту принимается — вторая вкладка, перезагрузка посреди обновления
+    const again = await http.post('/api/auth/refresh').send({ refreshToken }).expect(201);
+    expect(again.body.data.accessToken).toBeTruthy();
 
-    // новый refresh работает, затем logout его отзывает
+    // новый refresh работает, затем logout его отзывает — и окно старого закрывается
     const newRefresh = refreshed.body.data.refreshToken;
     await http.post('/api/auth/logout').send({ refreshToken: newRefresh }).expect(201);
     await http.post('/api/auth/refresh').send({ refreshToken: newRefresh }).expect(401);
+    await http.post('/api/auth/refresh').send({ refreshToken }).expect(401);
   });
 
   it('creates a project (owner) and seeds default board columns', async () => {

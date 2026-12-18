@@ -39,7 +39,8 @@ export function parseDueEn(raw: string, now: Date, tz: string, cal: WorkCalendar
   const at = (day: { y: number; m: number; d: number }, h = endH, mi = endM) => new Date(zonedToUtc(day.y, day.m, day.d, h, mi, tz));
 
   // время: «at 3 pm», «by 15:00», «before 10am»
-  const c = /\s(?:at|by|before|until)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s)/.exec(t);
+  // #5341 п. 3: и сразу после дня — «tomorrow 10 am», «today 3pm»
+  const c = /\s(?:at|by|before|until|tomorrow|today|tonight)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s)/.exec(t);
   let clock: [number, number] | null = null;
   if (c && (c[2] || c[3])) {
     let h = +c[1];
@@ -59,12 +60,12 @@ export function parseDueEn(raw: string, now: Date, tz: string, cal: WorkCalendar
     const days = m[2].startsWith('week') ? n * 7 : n;
     return withTime(shift(p.y, p.m, p.d, days), m[0].trim());
   }
-  if ((m = /\s(tomorrow)(?:\s+(morning|afternoon|evening|night))?(?=\s)/.exec(t))) {
+  if ((m = /\s(?:by\s+|before\s+|until\s+)?(tomorrow)(?:\s+(morning|afternoon|evening|night))?(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?(?=\s)/.exec(t))) {
     const part = m[2];
     const def: [number, number] | undefined = part === 'morning' ? [10, 0] : part === 'afternoon' ? [15, 0] : part === 'evening' || part === 'night' ? [19, 0] : undefined;
     return withTime(shift(p.y, p.m, p.d, 1), m[0].trim(), def);
   }
-  if ((m = /\s(today|tonight|eod|end of (?:the )?day|this (?:morning|afternoon|evening))(?=\s)/.exec(t))) {
+  if ((m = /\s(?:by\s+|before\s+|until\s+)?(today|tonight|eod|end of (?:the )?day|this (?:morning|afternoon|evening))(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?(?=\s)/.exec(t))) {
     const def: [number, number] | undefined = /morning/.test(m[1]) ? [12, 0] : /afternoon/.test(m[1]) ? [17, 0] : /tonight|evening/.test(m[1]) ? [20, 0] : undefined;
     return withTime(today, m[0].trim(), def);
   }

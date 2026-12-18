@@ -19,7 +19,14 @@ const MODEL = process.env.I18N_MODEL || 'gpt-4.1';
 const CHUNK = 9000;
 const CYR = /[А-Яа-яЁё]/;
 
-const SYSTEM_MD = `Translate this Markdown document of QEVO (team task manager / CRM with chats, calls, calendar and the AI assistant QEVO Bot) from Russian into natural US English. Keep Markdown structure, links, image paths, code, URLs and emoji exactly. Russian guillemets «…» become "…". Use: Постановщик → Reporter, Исполнитель → Assignee, Фокус дня → Daily Focus, Входящие → Inbox, Пульс команды → Team Pulse, Инфоцентр → Project Hub, Служба заботы → Care Team, Пространство → Workspace, Личный кабинет → My Account, На тестировании → In review. Answer with the translated document only.`;
+/*
+  #5341 п. 5: зарубежная версия (web.qevo.app, серверы в ЕС) — не дословный перевод, а адаптация:
+  российских сервисов и реквизитов там нет. Цены и оплату не трогаем — ждут решения владельца.
+  Правила поменялись — меняем DOCS_VERSION: справка переведётся заново один раз.
+*/
+const DOCS_VERSION = 'intl-2';
+const ADAPT = ` This is the INTERNATIONAL edition (web.qevo.app, data stored in the EU), so adapt, don't copy Russia-specific things: drop Telegram (the bot, notifications, forwarding) — say "the mobile app or email" where a channel is needed; drop Yandex (Calendar, Disk, Mail), Mail.ru and VK — keep Google and Outlook; Bitrix24 and YouGile imports → "import from Trello, Notion or CSV/Excel"; INN / TIN → "tax ID"; remove 152-FZ, Roskomnadzor, the Russian software registry, Russian holidays and the Labor Code; "Moscow time"/"MSK" → "your time zone"; app.qevo.one → web.qevo.app; Russian personal names in examples → Western ones (Gleb → Alex, Konstantin → Sam, Anna stays Anna, Sergey → Mark). Leave prices, currencies and payment methods exactly as in the source — they are decided by the owner. Never invent features.`;
+const SYSTEM_MD = `Translate this Markdown document of QEVO (team task manager / CRM with chats, calls, calendar and the AI assistant QEVO Bot) from Russian into natural US English. Keep Markdown structure, links, image paths, code, URLs and emoji exactly. Russian guillemets «…» become "…". Use: Постановщик → Reporter, Исполнитель → Assignee, Фокус дня → Daily Focus, Входящие → Inbox, Пульс команды → Team Pulse, Инфоцентр → Project Hub, Служба заботы → QEVO Care, Пространство → Workspace, Личный кабинет → Settings & integrations, На тестировании → In review. Answer with the translated document only.` + ADAPT;
 const SYSTEM_JSON = `Translate all Russian string VALUES in this JSON (a Q&A knowledge base of QEVO, a team task manager / CRM) into natural US English. Keep keys, structure, ids, URLs and non-Russian values exactly. Answer with valid JSON only.`;
 
 async function ask(system, text, attempt = 0) {
@@ -79,7 +86,7 @@ async function main() {
     for (const f of list(input)) {
       const rel = path.relative(base, f).replace(/\\/g, '/');
       const src = fs.readFileSync(f, 'utf8');
-      const h = crypto.createHash('sha256').update(src).digest('hex');
+      const h = crypto.createHash('sha256').update(DOCS_VERSION).update(src).digest('hex');
       const dst = path.join(outDir, rel);
       if (hashes[rel] === h && fs.existsSync(dst)) { skipped++; continue; }
       fs.mkdirSync(path.dirname(dst), { recursive: true });

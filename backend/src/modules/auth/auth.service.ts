@@ -71,6 +71,9 @@ export function cleanUtm(raw: unknown): Record<string, string> | null {
   return Object.keys(out).length ? out : null;
 }
 
+/** #5341 п. 1: сколько секунд сменённый refresh-токен ещё принимается (вторая вкладка, перезагрузка). */
+const REFRESH_GRACE_SEC = 60;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -425,7 +428,9 @@ export class AuthService {
     }
 
     const hash = this.sha256(refreshToken);
-    const row = await this.refreshTokens.findActiveByHash(hash);
+    const active = await this.refreshTokens.findActiveByHash(hash);
+    // #5341 п. 1: тот же токен из второй вкладки или после перезагрузки посреди обновления
+    const row = active ?? await this.refreshTokens.findGraceByHash(hash, REFRESH_GRACE_SEC);
     if (!row) throw AppException.unauthorized('Refresh token revoked or expired');
 
     const user = await this.users.findById(payload.tenantId, payload.sub);
@@ -448,8 +453,13 @@ export class AuthService {
       }
     }
 
-    await this.refreshTokens.revoke(row.id);
-    return this.issueTokens(user, meta, actorId);
+    const pair = await this.issueTokens(user, meta, actorId);
+    if (active) {
+      const sid = (this.jwt.decode(pair.accessToken) as { sid?: string } | null)?.sid;
+      if (sid) await this.refreshTokens.rotate(row.id, String(sid));
+      else await this.refreshTokens.revoke(row.id);
+    }
+    return pair;
   }
 
   async logout(refreshToken: string): Promise<void> {

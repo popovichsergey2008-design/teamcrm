@@ -2,6 +2,7 @@ import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { mainSiteHref } from '../../lib/router';
 import { initialsOf } from '../../lib/initials';
+import { en } from '../../lib/locale';
 
 /**
  * Шапка консоли техотдела.
@@ -36,8 +37,8 @@ export function ConsoleTopBar({
           <Avatar path={avatarPath} fallback={initialsOf(name)} className="avatar avatar-sm" />
           <span className="console-me-name">{name}</span>
         </span>
-        <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onLogout} title="Выйти">
-          <Icon name="logout" size={14} /> Выйти
+        <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onLogout} title={en('Выйти', 'Log out')}>
+          <Icon name="logout" size={14} /> {en('Выйти', 'Log out')}
         </button>
       </span>
     </header>

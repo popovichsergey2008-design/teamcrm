@@ -1,6 +1,7 @@
 import { Logo } from '../Logo';
 import { refreshAccess } from '../../lib/api';
 import MfaSettings from './MfaSettings';
+import { en } from '../../lib/locale';
 
 /**
  * Организация требует вход по коду (Настройки → Безопасность), а у человека он не включён.
@@ -24,7 +25,7 @@ export default function MfaGate({ onLogout }: { onLogout: () => void }) {
           и дальше QEVO откроется как обычно.
         </p>
         <MfaSettings onEnabled={done} />
-        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle" onClick={onLogout}>Выйти</button>
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle" onClick={onLogout}>{en('Выйти', 'Log out')}</button>
       </div>
     </div>
   );

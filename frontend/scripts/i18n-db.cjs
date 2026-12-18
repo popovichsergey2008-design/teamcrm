@@ -33,6 +33,17 @@ async function main() {
   const dictPath = path.resolve(process.argv[2]);
   const db = new Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
+  /*
+    #5341 п. 2, #5348 п. 3: за рубежом умолчания — не Москва и не русский. Пояс при регистрации
+    берётся из браузера (X-Client-Tz), приглашённые получают пояс компании; это — запасные значения.
+    Язык профиля следует языку интерфейса: в английской версии он один — en.
+  */
+  for (const q of [
+    `ALTER TABLE users ALTER COLUMN locale SET DEFAULT 'en'`,
+    `ALTER TABLE users ALTER COLUMN timezone SET DEFAULT 'America/New_York'`,
+    `ALTER TABLE tenants ALTER COLUMN timezone SET DEFAULT 'America/New_York'`,
+    `UPDATE users SET locale = 'en' WHERE locale <> 'en'`,
+  ]) await db.query(q).catch((e) => console.error(`умолчания: ${e.message}`));
   const rows = [];
   for (const t of TARGETS) {
     const key = t.key || 'id';

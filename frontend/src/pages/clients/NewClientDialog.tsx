@@ -9,8 +9,9 @@ import { useAuth } from '../../state/auth';
 import { navigate } from '../../lib/router';
 import { isRuBuild } from '../../lib/region';
 import { SOURCE, STATUS, STATUS_KEYS } from './labels';
+import { en } from '../../lib/locale';
 
-const MATCH: Record<string, string> = { email: 'почта', phone: 'телефон', domain: 'сайт', tax_id: 'ИНН', name: 'название' };
+const MATCH: Record<string, string> = { email: 'почта', phone: 'телефон', domain: 'сайт', tax_id: en('ИНН', 'tax ID'), name: 'название' };
 
 /**
  * Новый клиент за 20–30 секунд (п. 17): тип, название, ответственный, телефон, почта,
@@ -82,7 +83,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
         <div className="cl-type" role="radiogroup" aria-label="Тип клиента">
           {(['company', 'person'] as const).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={v.type === t} className={`cl-type-btn${v.type === t ? ' on' : ''}`} onClick={() => set('type', t)}>
-              <Icon name={t === 'person' ? 'user' : 'building'} size={15} /> {t === 'person' ? 'Частное лицо' : 'Компания'}
+              <Icon name={t === 'person' ? 'user' : 'building'} size={15} /> {t === 'person' ? 'Частное лицо' : en('Компания', 'Company')}
             </button>
           ))}
         </div>
@@ -96,7 +97,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
         )}
         <div className="cl-form-row">
           <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={isRuBuild() ? '+7 999 123-45-67' : '+1 555 123 4567'} /></Field>
-          <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder="ivan@acme.ru" /></Field>
+          <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder={en('ivan@acme.ru', 'john@acme.com')} /></Field>
         </div>
         <div className="cl-form-row">
           <Field label="Ответственный">
@@ -111,10 +112,10 @@ export function NewClientDialog({ onClose, onCreated, users }: {
             </OptionSelect>
           </Field>
         </div>
-        {!person && <Field label="Сайт"><input className="input" value={v.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder="acme.ru" /></Field>}
+        {!person && <Field label="Сайт"><input className="input" value={v.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder={en('acme.ru', 'acme.com')} /></Field>}
 
         <button type="button" className="cl-more" aria-expanded={more} onClick={() => setMore((x) => !x)}>
-          <Icon name={more ? 'chevron-up' : 'chevron-down'} size={13} /> Подробнее
+          <Icon name={more ? 'chevron-up' : 'chevron-down'} size={13} /> {en('Подробнее', 'More fields')}
         </button>
         {more && (
           <>
@@ -128,7 +129,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
             </div>
             {!person && <Field label="Юридическое название"><input className="input" value={v.legalName ?? ''} onChange={(e) => set('legalName', e.target.value)} /></Field>}
             <div className="cl-form-row">
-              <Field label="ИНН / налоговый номер"><input className="input" value={v.taxId ?? ''} onChange={(e) => set('taxId', e.target.value)} /></Field>
+              <Field label={en('ИНН / налоговый номер', 'Tax ID')}><input className="input" value={v.taxId ?? ''} onChange={(e) => set('taxId', e.target.value)} /></Field>
               <Field label="Город"><input className="input" value={v.city ?? ''} onChange={(e) => set('city', e.target.value)} /></Field>
             </div>
             <Field label="Telegram"><input className="input" value={v.telegram ?? ''} onChange={(e) => set('telegram', e.target.value)} placeholder="@username" /></Field>

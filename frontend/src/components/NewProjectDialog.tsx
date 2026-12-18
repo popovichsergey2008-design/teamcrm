@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dialog } from './ui/dialog';
 import { api, ApiError } from '../lib/api';
 import { PROJECTS_CHANGED } from './ProjectsNav';
+import { en } from '../lib/locale';
 
 /**
  * Новый проект (#1580): по описанию и ключевым словам ИИ узнаёт проект в переписке
@@ -40,13 +41,13 @@ export default function NewProjectDialog({ onClose, onCreated }: { onClose: () =
       <div className="projects-new-form">
         <label className="projects-new-field">
           <span>Название <b aria-hidden="true">*</b></span>
-          <input className="input" value={name} autoFocus maxLength={255} placeholder="Например: Alphabet"
+          <input className="input" value={name} autoFocus maxLength={255} placeholder={en('Например: Alphabet', 'e.g. Website redesign')}
             onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="projects-new-field">
           <span>Описание</span>
           <textarea className="ui-textarea" rows={3} value={about} maxLength={2000}
-            placeholder="О чём проект: продукт, клиент, чем занимаемся. Например: биржевой бот для криптовалюты, кошельки и стейкинг"
+            placeholder={en('О чём проект: продукт, клиент, чем занимаемся. Например: биржевой бот для криптовалюты, кошельки и стейкинг', 'What the project is about: product, client, what you do. For example: website redesign for a coffee shop')}
             onChange={(e) => setAbout(e.target.value)} />
         </label>
         <label className="projects-new-field">

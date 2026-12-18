@@ -78,10 +78,13 @@ export function NewSprintDialog({ space, lastEnd, users, onClose, onCreated }: {
 const DOWS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 
 /** Окно ⚙ «Настройки спринтов» (п. 0 и 12.1: переключатель «Режим Scrum» и всё, что он включает). */
-export function SettingsDialog({ space, users, projects, onClose, onSaved, onDisable }: {
+export function SettingsDialog({ space, users, projects, onClose, onSaved, onDisable, current }: {
   space: Space; users: User[]; projects: { id: string; name: string }[]; onClose: () => void; onSaved: (s: Space) => void; onDisable?: () => void;
+  /** #5348 п. 1: открытый спринт — его название меняется здесь же (шаблон — только для следующих) */
+  current?: { id: string; name: string } | null;
 }) {
   const [s, setS] = useState<Space>(space);
+  const [curName, setCurName] = useState(current?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (p: Partial<Space>) => setS((x) => ({ ...x, ...p }));
@@ -90,7 +93,10 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
   const userOpts = [{ value: '', label: 'не выбран' }, ...users.map((u) => ({ value: u.id, label: u.name || 'Без имени' })), ...extra];
   const save = async () => {
     setBusy(true); setErr('');
-    try { onSaved(await sprintsApi.updateSpace(space.id, s)); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); } finally { setBusy(false); }
+    try {
+      if (current && curName.trim() && curName.trim() !== current.name) await sprintsApi.update(current.id, { name: curName.trim() });
+      onSaved(await sprintsApi.updateSpace(space.id, s));
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); } finally { setBusy(false); }
   };
   // 01.12 (п. 6): включение Scrum длительность не трогает — раньше молча переключало на «2 недели»
   const toggleScrum = (on: boolean) => set(on && !s.scrum ? { scrum: true, scrumMasterId: s.scrumMasterId ?? s.plannerUserId } : { scrum: on });
@@ -117,8 +123,12 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
           <Select ariaLabel="День старта" value={String(s.startDow)} onValueChange={(x) => set({ startDow: Number(x) })} options={['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'].map((d, i) => ({ value: String(i + 1), label: d }))} />
           <input className="input" type="time" value={s.startTime} onChange={(e) => set({ startTime: e.target.value })} style={{ width: 110 }} />
         </div>
-        <label>Название</label>
-        <input className="input" value={s.nameTemplate} onChange={(e) => set({ nameTemplate: e.target.value })} />
+        {current && (<>
+          <label>Название этого спринта</label>
+          <input className="input" value={curName} maxLength={120} onChange={(e) => setCurName(e.target.value)} />
+        </>)}
+        <label>Название следующих спринтов</label>
+        <input className="input" value={s.nameTemplate} onChange={(e) => set({ nameTemplate: e.target.value })} title="{номер недели} — номер недели года" />
         <label>Следующий спринт</label>
         <label className="spr-inline"><input type="checkbox" checked={s.autoCreate} onChange={(e) => set({ autoCreate: e.target.checked })} /> создавать автоматически</label>
         <label>Незавершённые задачи</label>

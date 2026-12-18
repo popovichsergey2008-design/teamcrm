@@ -205,7 +205,8 @@ function applyFile(ts, file, dict, locale, stats) {
     const tr = dict[u.key];
     if (typeof tr !== 'string' || !tr.trim()) { stats.miss++; continue; }
     if (u.kind === 'tpl' && placeholders(tr) !== placeholders(u.key)) { stats.bad++; continue; }
-    edits.push({ ...u, tr });
+    // #5341 п. 4: в английских текстах адрес приложения — web.qevo.app (проверки домена в коде не трогаем)
+    edits.push({ ...u, tr: locale === 'en' ? enText(tr) : tr });
     stats.hit++;
   }
   edits.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -259,9 +260,32 @@ function applyFile(ts, file, dict, locale, stats) {
       .replace(/(\bhour12:\s*)false\b/g, '$1true')
       .replace(/(\bhour:\s*)(['"])2-digit\2/g, '$1$2numeric$2')}}`);
   }
+  /*
+    #5341 п. 2, #5348 п. 2: запасной пояс «Europe/Moscow» (когда у человека и компании пояс не
+    задан, в SQL-срезах по дням, в подписях времени) за рубежом — America/New_York. Только как
+    значение: ключи таблиц поясов ('Europe/Moscow': 'Мск') не трогаем.
+  */
+  if (locale === 'en') {
+    out = out.replace(/((?:\|\||\?\?|=>|\breturn|\btimeZone:|\btz:|AT TIME ZONE|[?:,=(])\s*)(['"])Europe\/Moscow\2(?!\s*:)/g, '$1$2America/New_York$2');
+    out = enTypography(out);
+  }
   out = out.replace(/(['"`])ru-RU\1/g, `$1${localeTag}$1`)
     .replace(/(toLocale(?:Date|Time)?String\(\s*|new Intl\.[A-Za-z]+\(\s*|Intl\.[A-Za-z]+\(\s*)(['"])ru\2/g, `$1$2${localeTag}$2`);
   if (out !== code) { fs.writeFileSync(file, out); stats.files++; }
+}
+
+/**
+ * #5340, #5341 п. 4, #5343 п. 2: английская типографика — кавычки “ ”, а не « », и номер «#5»,
+ * а не «№5». Во всём тексте сборки EN: подписи, ответы бота, шаблоны (и в регулярках — их
+ * входной текст в EN такой же).
+ */
+function enTypography(t) {
+  return t.replace(/«/g, '“').replace(/»/g, '”').replace(/№\s?/g, '#');
+}
+
+/** Переведённый текст для зарубежа: адрес приложения — web.qevo.app (и ссылка «скачать» — web.qevo.app/get). */
+function enText(t) {
+  return t.replace(/\bapp\.qevo\.one\b/g, 'web.qevo.app');
 }
 
 function apply(root, dictPath, locale = 'en') {
@@ -274,7 +298,7 @@ function apply(root, dictPath, locale = 'en') {
     const data = mapJson(JSON.parse(fs.readFileSync(f, 'utf8')), (t) => {
       if (!CYR.test(t)) return undefined;
       const tr = dict[t];
-      if (typeof tr === 'string' && tr.trim()) { stats.hit++; return tr; }
+      if (typeof tr === 'string' && tr.trim()) { stats.hit++; return locale === 'en' ? enTypography(enText(tr)) : tr; }
       stats.miss++;
       return undefined;
     });
@@ -292,7 +316,7 @@ function missing(sourcePath, dictPath) {
   return miss;
 }
 
-module.exports = { units, walkFiles, loadTs, extract, apply, missing };
+module.exports = { units, walkFiles, loadTs, extract, apply, missing, enTypography };
 
 if (require.main === module) {
   const [cmd, a, b, c] = process.argv.slice(2);

@@ -47,6 +47,29 @@ export class RefreshTokenRepository {
     );
   }
 
+  /**
+   * #5341 п. 1: токен сменён при обновлении входа — помечаем, кем и когда. Пока сменивший
+   * жив, старый ещё REFRESH_GRACE_SEC принимается: вторая вкладка или перезагрузка посреди
+   * обновления не выкидывают на форму входа.
+   */
+  rotate(id: string, replacedBy: string) {
+    return this.db.query(
+      `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()), rotated_at = now(), replaced_by = $2 WHERE id = $1`,
+      [id, replacedBy],
+    );
+  }
+
+  /** Сменённый только что токен, чей сменщик ещё действует (выход и отзыв сессии окно закрывают). */
+  findGraceByHash(tokenHash: string, seconds: number) {
+    return this.db.one<RefreshTokenRow>(
+      `SELECT r.* FROM refresh_tokens r
+         JOIN refresh_tokens n ON n.id = r.replaced_by
+        WHERE r.token_hash = $1 AND r.rotated_at > now() - make_interval(secs => $2)
+          AND r.expires_at > now() AND n.revoked_at IS NULL AND n.expires_at > now()`,
+      [tokenHash, seconds],
+    );
+  }
+
   revoke(id: string) {
     return this.db.query(
       `UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`,

@@ -8,6 +8,7 @@ import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
 import { navigate } from '../lib/router';
 import type { MemoryHit } from '../lib/api';
+import { IS_EN } from '../lib/locale';
 
 /** База знаний (Этап 5, K1): семантический поиск + регламенты + реиндекс. */
 export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onClose: () => void }) {
@@ -167,7 +168,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
         <div className="drawer-head"><h3><Icon name="book" size={18} /> База знаний</h3><button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button></div>
         <div className="dim" style={{ fontSize: 12 }}>
           В индексе: {stats?.chunks ?? '—'} фрагментов из {stats?.sources ?? '—'} источников (закрытые задачи, комментарии, регламенты).
-          {usage && <> · ИИ-вызовов: {usage.totalCalls}, из кэша: {Math.round(usage.cacheHitRatio * 100)}%</>}
+          {usage && <> · ИИ-вызовов: {usage.totalCalls}, из кэша: {Math.round(usage.cacheHitRatio * 100)}%{' · '}</>}
           {canManage && <button className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 8 }} onClick={reindex}>Переиндексировать всё</button>}
         </div>
         {canManage && (
@@ -317,7 +318,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
                       <span className="ui-badge ui-badge-neutral">{srcTypeLabel(s.sourceType)}</span>
                       {s.projectName && <span className="ui-badge ui-badge-neutral" title="Проект"><Icon name="folder" size={12} /> {s.projectName}</span>} {s.title || '—'}
                     </span>
-                    <span className="dim" style={{ fontSize: 12 }}>{open ? '▾' : '▸'} {s.chunks} фр.</span>
+                    <span className="dim" style={{ fontSize: 12 }}>{open ? '▾' : '▸'} {IS_EN ? `${s.chunks} ${s.chunks === 1 ? 'chunk' : 'chunks'}` : `${s.chunks} фр.`}</span>
                   </div>
                   {open ? (
                     <div className="dim" style={{ whiteSpace: 'pre-wrap', fontSize: 13, marginTop: 6, maxHeight: 320, overflow: 'auto' }}>

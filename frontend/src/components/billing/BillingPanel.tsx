@@ -10,6 +10,7 @@ import { openSupport } from '../support/SupportDock';
 import { isNativeShell } from '../../platform';
 import '../ai-plan.css';
 import './billing.css';
+import { en, IS_EN } from '../../lib/locale';
 
 const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -99,7 +100,7 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
             <div className="drawer-section">
               <div className="drawer-section-title">Подписка</div>
               <div className={v.status === 'READ_ONLY' || v.status === 'GRACE' ? 'error-text' : ''}>{statusLine(v)}</div>
-              <div className="dim bil-note">В команде сейчас {v.members} {people(v.members)} — вы и {Math.max(0, v.members - 1)} {colleagues(v.members - 1)}.{v.seats ? ` Оплачено мест: ${v.seats}.` : ''}</div>
+              <div className="dim bil-note">{IS_EN ? `Your team has ${v.members} ${v.members === 1 ? 'person' : 'people'}: you and ${Math.max(0, v.members - 1)} ${v.members - 1 === 1 ? 'member' : 'members'}.` : <>В команде сейчас {v.members} {people(v.members)} — вы и {Math.max(0, v.members - 1)} {colleagues(v.members - 1)}.</>}{v.seats ? (IS_EN ? ` Paid seats: ${v.seats}.` : ` Оплачено мест: ${v.seats}.`) : ''}</div>
               {v.testMode && <div className="dim bil-note">Тестовый режим ЮKassa: настоящие деньги не списываются.</div>}
             </div>
 
@@ -118,7 +119,7 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
                 <div className="dim bil-note">Скидка — только при оплате сразу за год. На 1–11 месяцев сумма — цена месяца × число месяцев.</div>
                 {/* #5194 п. 12: два способа — картой через ЮKassa и по счёту для компании */}
                 <div className="dim bil-note">
-                  Оплата картой через ЮKassa. Нужен счёт для компании?{" "}
+                  {en('Оплата картой через ЮKassa. Нужен счёт для компании?', 'Pay by card. Need an invoice for your company?')}{" "}
                   <button type="button" className="link-btn" onClick={() => openSupport(undefined, { text: "Нужен счёт на оплату QEVO для компании" })}>Запросить счёт</button>
                 </div>
                 {!v.configured && <div className="dim">Оплата скоро появится. Пока всё работает — напишите в поддержку, если нужен счёт.</div>}

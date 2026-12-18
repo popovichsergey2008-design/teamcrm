@@ -1,4 +1,5 @@
 import { api, request } from '../../lib/api';
+import { IS_EN } from '../../lib/locale';
 
 /** Спринты (#5079) и режим Scrum (#5078): клиент к /api/sprints. */
 export interface Space {
@@ -106,6 +107,12 @@ const d = (s: string) => new Date(`${s}T12:00:00Z`);
 /** «Спринт 48 · 23-27 нояб» / «23 нояб - 4 дек». */
 export function sprintLabel(s: { name: string; startsOn: string; endsOn: string }): string {
   const a = d(s.startsOn); const b = d(s.endsOn);
+  // #5343 п. 4: даты уже в названии («Sprint 1 — Dec 17–24») — второй раз не дописываем
+  if (/\d{1,2}\s*[–-]\s*\d{1,2}/.test(s.name)) return s.name;
+  if (IS_EN) {
+    const md = (x: Date) => x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return `${s.name} · ${a.getUTCMonth() === b.getUTCMonth() ? `${md(a)}–${b.getUTCDate()}` : `${md(a)} – ${md(b)}`}`;
+  }
   const range = a.getUTCMonth() === b.getUTCMonth()
     ? `${a.getUTCDate()}-${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`
     : `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} - ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`;

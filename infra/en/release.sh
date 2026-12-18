@@ -35,6 +35,8 @@ cp -f "$I18N/en.json" frontend/scripts/i18n-en.json
 cp -f "$I18N/en.json" backend/scripts/i18n-en.json
 cp -f frontend/scripts/i18n.cjs backend/scripts/i18n.cjs   # один инструмент на оба пакета
 cp -f "$I18N"/handbook/*.md backend/handbook/ 2>/dev/null || true
+# #5341 п. 4: английские кавычки и «#» вместо «№» и в справке бота
+sed -i 's/«/“/g; s/»/”/g; s/№ \?/#/g; s/app\.qevo\.one/web.qevo.app/g' backend/handbook/*.md 2>/dev/null || true
 
 say "сборка образов"
 docker compose build --pull en-api en-web

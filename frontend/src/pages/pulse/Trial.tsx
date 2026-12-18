@@ -2,6 +2,7 @@ import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
 import { navigate } from '../../lib/router';
 import type { TrialStepView } from './pulse-api';
+import { IS_EN } from '../../lib/locale';
 
 const GO: Record<TrialStepView['key'], () => void> = {
   invite: () => navigate({ section: 'settings', tab: 'team' }),
@@ -26,7 +27,7 @@ export function Trial({ steps, done, daysLeft }: { steps: TrialStepView[]; done:
   return (
     <section className="pulse-card pt-card" aria-label="Пульс включится через несколько шагов">
       <div className="pt-main">
-        <div className="pulse-cap">Пульс включится через {left} {left === 1 ? 'шаг' : left < 5 ? 'шага' : 'шагов'}{daysLeft != null ? ` · пробный период: ещё ${daysLeft} дн.` : ''}</div>
+        <div className="pulse-cap">{IS_EN ? `${left} ${left === 1 ? 'step' : 'steps'} to activate Team Pulse` : <>Пульс включится через {left} {left === 1 ? 'шаг' : left < 5 ? 'шага' : 'шагов'}</>}{daysLeft != null ? (IS_EN ? ` · trial: ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left` : ` · пробный период: ещё ${daysLeft} дн.`) : ''}</div>
         <div className="pulse-headline">Пока данных мало — вот что нужно, чтобы пульс заработал</div>
         <div className="pt-progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label="Сделано шагов">
           <span style={{ width: `${(done / steps.length) * 100}%` }} />

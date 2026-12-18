@@ -140,7 +140,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         {enableable.length ? (
           <EnableSprints projects={enableable} users={users} me={user?.id ? String(user.id) : undefined} full onEnabled={(s, sp) => void afterEnable(s, sp)}
             onCancel={spaces.length ? () => setDialog(null) : undefined} />
-        ) : <div className="spr-card dim">Все проекты уже работают спринтами.</div>}
+        ) : <div className="spr-card dim">{projects.length === 0 ? 'Проектов пока нет. Создайте проект — и в нём можно начать спринт.' : 'Все проекты уже работают спринтами.'}</div>}
         {!canManageAll && <p className="dim">Спринты для проекта включает руководитель или ответственный за проект.</p>}
       </div>
     );
@@ -181,7 +181,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
           onCreated={(id) => { setDialog(null); void loadSprints(space.id, id); pickTab('planning'); }} />
       )}
       {dialog === 'settings' && space && (
-        <SettingsDialog space={space} users={users} projects={projects} onClose={() => setDialog(null)}
+        <SettingsDialog space={space} users={users} projects={projects} current={d?.sprint ? { id: d.sprint.id, name: d.sprint.name } : null} onClose={() => setDialog(null)}
           onSaved={(s) => { setDialog(null); setSpaces((xs) => (xs ?? []).map((x) => (x.id === s.id ? s : x))); void reload(); toastSaved('Настройки спринтов сохранены'); }}
           onDisable={canManageAll ? async () => {
             if (!(await confirmAction({ title: `Выключить спринты для «${space.title}»?`, description: 'Задачи останутся в проекте, история спринтов сохранится.', confirmLabel: 'Выключить', danger: true }))) return;

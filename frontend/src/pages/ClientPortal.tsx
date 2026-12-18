@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { api } from '../lib/api';
 import { useAuth } from '../state/auth';
+import { en } from '../lib/locale';
 
 /** Клиентский портал «маржа-сейф»: прогресс/статусы/сроки своих проектов, без финансов. Read-only. */
 export function ClientPortal() {
@@ -39,7 +40,7 @@ export function ClientPortal() {
         </div>
         <div className="topbar-right">
           <span className="dim">{user?.fullName}</span>
-          <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={logout}>Выйти</button>
+          <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={logout}>{en('Выйти', 'Log out')}</button>
         </div>
       </header>
       <div className="board-layout">

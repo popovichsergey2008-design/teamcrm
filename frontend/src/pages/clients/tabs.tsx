@@ -18,6 +18,7 @@ import { CURRENCIES, dateRu, dateTimeRu, FILE_CATEGORY, MEMBER_ROLE, money, SOUR
 import { Linkify } from '../../components/Linkify';
 import { defaultCurrency } from '../../lib/region';
 import { DateInput } from '../../components/DateInput';
+import { en } from '../../lib/locale';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -516,7 +517,7 @@ export function ProfileTab({ card, canEdit, users, onSave, onTeam }: {
         </div>
         <div className="cl-form-row">
           <Field label="Сайт"><input className="input" disabled={dis} value={v.website} onChange={(e) => set('website', e.target.value)} /></Field>
-          <Field label="ИНН / налоговый номер"><input className="input" disabled={dis} value={v.taxId} onChange={(e) => set('taxId', e.target.value)} /></Field>
+          <Field label={en('ИНН / налоговый номер', 'Tax ID')}><input className="input" disabled={dis} value={v.taxId} onChange={(e) => set('taxId', e.target.value)} /></Field>
           <Field label="Рег. номер"><input className="input" disabled={dis} value={v.registrationNumber} onChange={(e) => set('registrationNumber', e.target.value)} /></Field>
         </div>
         <div className="cl-form-row">

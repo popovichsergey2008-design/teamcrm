@@ -12,6 +12,7 @@ import { OptionSelect } from '../ui/option-select';
 import { DateInput } from '../DateInput';
 import { fetchBlob } from '../AuthedMedia';
 import './secretary-docs.css';
+import { en } from '../../lib/locale';
 
 /**
  * Вкладка «Документы» AI-агента (#1476): то, что раньше держал в голове живой секретарь.
@@ -315,7 +316,7 @@ function ReceiptRow({ r, editing, onEdit, onSaved, onPatched, onRemove }: {
           </div>
           <div className="sd-row2">
             <label className="sd-field"><span>Продавец</span><input className="input" value={v.seller} maxLength={200} onChange={(e) => setV({ ...v, seller: e.target.value })} /></label>
-            <label className="sd-field"><span>ИНН продавца</span><input className="input" value={v.sellerInn} inputMode="numeric" maxLength={12} onChange={(e) => setV({ ...v, sellerInn: e.target.value })} /></label>
+            <label className="sd-field"><span>{en('ИНН продавца', 'Seller tax ID')}</span><input className="input" value={v.sellerInn} inputMode="numeric" maxLength={12} onChange={(e) => setV({ ...v, sellerInn: e.target.value })} /></label>
           </div>
           <div className="sd-row2">
             <label className="sd-field"><span>Сумма</span><input className="input" value={v.total} inputMode="decimal" placeholder="0,00" onChange={(e) => setV({ ...v, total: e.target.value })} /></label>

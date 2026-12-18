@@ -6,6 +6,7 @@
  * и дубли не должны появляться, когда человек вводит руками то, что уже отмечено
  * галочкой.
  */
+import { IS_EN } from './locale';
 
 /** Больше шести напоминаний на одну встречу — это уже не напоминание, а преследование. */
 export const MAX_REMINDERS = 6;
@@ -27,6 +28,13 @@ export function reminderLabel(minutes: number): string {
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
   const parts: string[] = [];
+  // #5340: «5 min before», «1 day before» — в английском слово «за» не переводится как «for»
+  if (IS_EN) {
+    if (days) parts.push(`${days} ${days === 1 ? 'day' : 'days'}`);
+    if (hours) parts.push(`${hours} h`);
+    if (mins) parts.push(`${mins} min`);
+    return `${parts.join(' ')} before`;
+  }
   if (days) parts.push(`${days} дн.`);
   if (hours) parts.push(`${hours} ч`);
   if (mins) parts.push(`${mins} мин`);

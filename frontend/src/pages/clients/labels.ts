@@ -48,6 +48,10 @@ export const CURRENCIES = isRuBuild() ? ['RUB', 'EUR', 'USD', 'KZT', 'BYN', 'UAH
 
 export function money(v: number | null | undefined, cur = defaultCurrency()): string {
   if (v == null) return '—';
+  // #5343 п. 7: за рубежом знак валюты впереди — «$12,000», а не «12,000 $»
+  if (!isRuBuild()) {
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(Math.round(v)); } catch { /* код валюты не знаком Intl — ниже по-старому */ }
+  }
   const sign = cur === 'RUB' ? '₽' : cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur;
   return `${new Intl.NumberFormat('ru-RU').format(Math.round(v))} ${sign}`;
 }

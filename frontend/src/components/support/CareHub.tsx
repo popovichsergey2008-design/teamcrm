@@ -236,6 +236,12 @@ export default function CareHub({ request }: { request: SupportOpen | null }) {
   const onDuty = engineers.filter((e) => e.status !== 'offline');
   const time = careShort(care?.estimate ?? null, care?.medianSec);
   const live = care?.estimate.kind === 'now' || care?.estimate.kind === 'queue';
+  // #5340: никого нет на связи — «· 30 сек» в меню прячем (меню слушает это событие)
+  const offline = care?.estimate.kind === 'offline';
+  useEffect(() => {
+    (window as unknown as { __qevoCareOffline?: boolean }).__qevoCareOffline = offline;
+    window.dispatchEvent(new CustomEvent('qevo:care-status', { detail: { offline } }));
+  }, [offline]);
   const lead = engineers[0];
   const tipText = careTooltip(care?.medianSec);
   const agentName = info?.agent ?? null;

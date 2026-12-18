@@ -524,7 +524,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         <header className="ui-modal-head">
           <div className="ui-modal-title-wrap">
             <h2 id="task-create-title" className="ui-modal-title">{parent ? 'Новая подзадача' : 'Новая задача'}</h2>
-            <span className="ui-modal-sub">{projectName ? `Проект «${projectName}» · ` : ''}колонка «{columnName}»{parent ? ` · подзадача к #${parent.id} «${parent.title.slice(0, 60)}»` : ''}</span>
+            <span className="ui-modal-sub">{projectName ? `Проект «${projectName}» · ` : ''}{`колонка «${columnName}»`}{parent ? ` · подзадача к #${parent.id} «${parent.title.slice(0, 60)}»` : ''}</span>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Закрыть"><Icon name="close" size={16} /></Button>
         </header>

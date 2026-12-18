@@ -620,7 +620,8 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
             </MenuItem>
             {/* #5259 п. 3: за рубежом Outlook раньше Яндекса */}
             {!isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>}
-            <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('yandex')}>Яндекс Календарь</MenuItem>
+            {/* #5347: за рубежом Яндекса нет вовсе */}
+            {isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('yandex')}>Яндекс Календарь</MenuItem>}
             {isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>}
             <MenuItem icon={<Icon name="clock" size={15} />} onSelect={() => { void calApi.savePrefs({ onboarded: false }).then(setPrefs); }}>Мои часы, обед и пояс</MenuItem>
             <MenuItem icon={<Icon name="download" size={15} />} onSelect={() => { void api.calendarExportLink().then((l) => { if (l.url) window.open(l.url, '_blank', 'noopener'); }); }}>Выгрузить мои события (.ics)</MenuItem>
@@ -699,7 +700,6 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
               <Icon name="plug" size={13} /> Connect{' '}
               <button className="cal-link" onClick={() => connect.start('google')}>Google Calendar</button> or{' '}
               <button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
-              {' · '}<button className="cal-link" onClick={() => connect.start('yandex')}>Yandex</button>
             </>
           )}
         </div>

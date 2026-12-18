@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import { AiLimitBar } from './AiLimitBar';
+import { en, IS_EN } from '../lib/locale';
 
 interface FeatureRow {
   feature: string;
@@ -115,7 +116,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="dim ai-usage-note">
-              Входящих {num(data.inputTokens)} · исходящих {num(data.outputTokens)}
+              {en('Входящих', 'Input')} {num(data.inputTokens)} · {en('исходящих', 'output')} {num(data.outputTokens)}
               {data.cacheHitRatio > 0 && ` · из кэша ${Math.round(data.cacheHitRatio * 100)}%`}
             </div>
 
@@ -169,7 +170,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
                         ) : (
                           <>
                             <span className="ai-usage-tokens">{num(f.tokens)}</span>
-                            <span className="dim">{f.calls} раз · {money(f.cost)}</span>
+                            <span className="dim">{IS_EN ? `${f.calls} ${f.calls === 1 ? 'time' : 'times'}` : `${f.calls} раз`} · {money(f.cost)}</span>
                             {f.mockCalls > 0 && <span className="ui-badge ui-badge-warn">демо</span>}
                           </>
                         )}

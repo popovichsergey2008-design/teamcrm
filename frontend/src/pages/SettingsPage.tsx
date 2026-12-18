@@ -27,6 +27,7 @@ import { lazy, Suspense, useState } from 'react';
 import { useAuth } from '../state/auth';
 import { confirmAction } from '../components/ui/dialog';
 import { enterQa } from '../lib/qa-switch';
+import { en } from '../lib/locale';
 
 /**
  * «Настройки и интеграции» — единая точка вместо кнопок, разбросанных по верхней панели.
@@ -64,7 +65,7 @@ const CARDS: Card[] = [
   {
     tab: 'integrations',
     title: 'Интеграции',
-    hint: 'Битрикс24 и YouGile, ключи ИИ, библиотека промптов, Telegram',
+    hint: en('Битрикс24 и YouGile, ключи ИИ, библиотека промптов, Telegram', 'Import from Trello, Notion, CSV and Excel; AI keys, prompt library'),
     icon: 'plug',
     roles: ['owner'],
   },
@@ -79,7 +80,7 @@ const CARDS: Card[] = [
   {
     tab: 'mail',
     title: 'Почта',
-    hint: 'Ваш ящик Gmail, Яндекс, Mail.ru, Outlook или свой: секретарь разбирает письма и готовит ответы',
+    hint: en('Ваш ящик Gmail, Яндекс, Mail.ru, Outlook или свой: секретарь разбирает письма и готовит ответы', 'Your Gmail, Outlook, iCloud or any IMAP mailbox: the assistant sorts emails and drafts replies'),
     icon: 'mail',
     roles: ['owner', 'manager', 'member'],
   },
