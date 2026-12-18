@@ -96,7 +96,7 @@ const CARDS: Card[] = [
     // мастер-план релиза, этап 4: подписка компании через ЮKassa
     tab: 'billing',
     title: 'Тариф и оплата',
-    hint: 'Пробный период, тариф, оплата картой через ЮKassa и история платежей',
+    hint: en('Пробный период, тариф, оплата картой через ЮKassa и история платежей', 'Trial, plan, card payment and payment history'),
     icon: 'building',
   },
   {

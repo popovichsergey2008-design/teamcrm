@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
 import { calApi, dayLabel, hhmm, PhrasePreview } from './cal-api';
+import { en } from '../../lib/locale';
 
 const REPEAT: Record<string, string> = {
   daily: 'каждый день', weekdays: 'по будням', weekly: 'каждую неделю', biweekly: 'раз в две недели', monthly: 'каждый месяц',
@@ -83,7 +84,7 @@ export function PhraseBar({ onCreated, onEdit }: {
         <input
           className="cal-phrase-input"
           value={text}
-          placeholder="Опишите событие: «завтра в 15 созвон с Глебом про CRM, 30 мин»…"
+          placeholder={en('Опишите событие: «завтра в 15 созвон с Глебом про CRM, 30 мин»…', 'Describe the event: “tomorrow at 3pm call with Alex about the launch, 30 min”…')}
           aria-label="Опишите событие"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
