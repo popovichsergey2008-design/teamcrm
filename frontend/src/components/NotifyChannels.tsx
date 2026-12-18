@@ -4,6 +4,7 @@ import { ApiError, request } from '../lib/api';
 import { notificationPermission, requestNotificationPermission } from '../lib/notifications';
 import { navigate } from '../lib/router';
 import { Icon } from './Icon';
+import { clock } from '../lib/region';
 
 interface Modes { mode: 'important' | 'all'; quietFrom: string | null; quietTo: string | null; telegramAll: boolean; timezone: string; telegram: boolean; phones: number }
 
@@ -89,7 +90,7 @@ export function NotifyChannels() {
             onChange={(e) => void save({ quietTo: e.target.value || null })} />
         </span>
       </div>
-      <div className="dim" style={{ fontSize: 12 }}>{m.quietFrom && m.quietTo ? `С ${m.quietFrom} до ${m.quietTo} по вашему времени уведомления молчат — всё ляжет во «Входящие».` : 'Не заданы — уведомления приходят в любое время.'}</div>
+      <div className="dim" style={{ fontSize: 12 }}>{m.quietFrom && m.quietTo ? `С ${clock(m.quietFrom)} до ${clock(m.quietTo)} по вашему времени уведомления молчат — всё ляжет во «Входящие».` : 'Не заданы — уведомления приходят в любое время.'}</div>
       {err && <div className="error-text">{err}</div>}
     </div>
   );
