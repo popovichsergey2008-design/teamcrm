@@ -247,11 +247,14 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
         ...(missedOpen ? { maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' } : {}),
       }}
     >
-      {shownCards.length >= 2 && (
+      {/* #5355: «Скрыть все» — от двух любых всплывашек, и «Задача создана» тоже: закрывать по одной неудобно */}
+      {(shownCards.length >= 2 || items.length >= 2) && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          {shownCards.length >= 2 && (
           <button className="ui-btn ui-btn-secondary ui-btn-sm" onClick={() => markRead(shownCards)}>
             <Icon name="check-check" size={14} /> Прочитать все
           </button>
+          )}
           <button className="ui-btn ui-btn-secondary ui-btn-sm" onClick={() => (missedOpen && !items.length ? setMissedOpen(false) : hideAll())}>
             <Icon name="close" size={14} /> Скрыть все
           </button>

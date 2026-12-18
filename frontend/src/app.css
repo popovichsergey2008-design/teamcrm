@@ -2353,7 +2353,6 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 .toasts.toasts-tab { right: 0; bottom: auto; top: 62%; }
 .toasts-tab .toast.toast-missed { border-radius: 999px 0 0 999px; }
 .toast-missed-n { font-size: var(--fs-sm); font-weight: 600; }
-.toast-missed .toast-close { display: none; }
 /* ноутбуки: карточки уже и ниже, чтобы закрывать меньше рабочей области */
 @media (min-width: 721px) and (max-width: 1440px), (min-width: 721px) and (max-height: 820px) {
   .toasts { max-width: min(300px, calc(100vw - 32px)); right: 12px; bottom: 12px; gap: 6px; }
