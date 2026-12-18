@@ -517,8 +517,10 @@ export function CallPanel({ meetingId, inviteUserIds = [], calleeLabel, guest, s
           onHostNotified: (ok) => setNotified(ok ? 'sent' : 'later'),
           onError: setErr,
           // #4907: отклонили все, кого звали, — вызов закончен; занят — тоже сразу
-          onDeclined: (uid) => {
+          onDeclined: (uid, busy) => {
             declinedBy.current.add(uid);
+            // отклонил с другого мита — «в другом созвоне», а не «отклонил»
+            if (busy && inviteUserIds.length <= 1) { setDial('busy'); return; }
             if (inviteUserIds.every((id) => declinedBy.current.has(String(id)))) setDial('declined');
           },
           onPeerBusy: () => { if (inviteUserIds.length <= 1) setDial('busy'); },

@@ -46,7 +46,7 @@ export interface MeetEvents {
   /** #4782: позвали человека в глубоком фокусе — вызов не ушёл, звонок попал в его сводку. */
   onPeerFocus?: (userId: string, until: string | null) => void;
   /** #4907: вызванный отклонил звонок или занят в другом созвоне — звонящему видно сразу. */
-  onDeclined?: (userId: string) => void;
+  onDeclined?: (userId: string, busy?: boolean) => void;
   onPeerBusy?: (userId: string) => void;
   onAiInvited?: () => void;
   /** Гостю: стучимся, ждём впуска (hostPresent — есть ли кому впускать). */
@@ -453,7 +453,7 @@ export class MeetClient {
         return;
 
       case 'meet.declined':
-        this.ev.onDeclined?.(String(p.user_id));
+        this.ev.onDeclined?.(String(p.user_id), p.busy === true);
         return;
 
       case 'meet.guest-waiting':

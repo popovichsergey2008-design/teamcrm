@@ -682,13 +682,12 @@ export class MeetGateway implements OnModuleInit {
         if (!room || !room.participants.has(c.userId) || !Array.isArray(p.user_ids)) return;
         for (const target of p.user_ids.slice(0, 50)) {
           if (String(target) === c.userId) continue;
-          // занятого не дёргаем: вызов поверх идущего разговора либо не виден,
-          // либо, если его примут, выбрасывает человека из текущей комнаты
-          if (this.media.isBusy(c.tenantId, String(target))) {
-            this.trace(c, 'invite.busy', { target: String(target) });
-            this.send(c.ws, 'meet.peer-busy', { meeting_id: room.id, user_id: String(target) });
-            continue;
-          }
+          if (room.participants.has(String(target))) continue; // уже здесь
+          // Уже на другом мите — вызов всё равно доходит, но тихой плашкой поверх созвона:
+          // «Перейти» выводит из текущего и заводит сюда, «Отклонить» — звонящий увидит
+          // «в другом созвоне». Раньше такого не дёргали вовсе, и приглашение терялось.
+          const busy = this.media.isBusy(c.tenantId, String(target));
+          if (busy) this.trace(c, 'invite.busy', { target: String(target) });
           /*
             #4782, п. 4: человек в глубоком фокусе — вызов не звонит и не открывает окно.
             Звонок попадает в его сообщение после фокуса, звонящий видит «В глубоком фокусе
@@ -710,8 +709,10 @@ export class MeetGateway implements OnModuleInit {
           (room.rang ??= new Set()).add(String(target));
           this.toUser(c.tenantId, String(target), 'meet.incoming-call', {
             meeting_id: room.id, project_id: room.projectId,
-            caller_id: c.userId, caller_name: c.displayName,
+            caller_id: c.userId, caller_name: c.displayName, busy,
           });
+          // человек в созвоне сидит в приложении — push и Telegram ему ни к чему
+          if (busy) continue;
           // Телефон в кармане: push с высоким приоритетом, по нажатию приложение откроется и
           // получит вызов заново через сокет (см. onConnect). Не ждём и не роняем приглашение.
           void this.push.callInvite({
@@ -729,7 +730,7 @@ export class MeetGateway implements OnModuleInit {
         if (!room || typeof p.caller_id !== 'string') return;
         this.ringing.stop(room.id, c.userId);
         (room.declined ??= new Set()).add(c.userId);
-        this.toUser(c.tenantId, p.caller_id, 'meet.declined', { meeting_id: room.id, user_id: c.userId });
+        this.toUser(c.tenantId, p.caller_id, 'meet.declined', { meeting_id: room.id, user_id: c.userId, busy: p.busy === true });
         return;
       }
 

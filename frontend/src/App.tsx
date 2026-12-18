@@ -16,7 +16,7 @@ import { TasksPage } from './pages/TasksPage';
 import { MY_SCOPE, toScope } from './lib/task-registry-view';
 import { ChatsPage } from './pages/chats-lazy';
 import { preloadWhenIdle } from './lib/lazy';
-import { IncomingCallDialog, useIncomingCalls } from './components/IncomingCall';
+import { IncomingCallBanner, IncomingCallDialog, useIncomingCalls } from './components/IncomingCall';
 import { GuestHostCallCard, useGuestHostCalls } from './components/GuestHostCall';
 import { useCalendarReminders } from './hooks/useCalendarReminders';
 import { useChatNotifications } from './hooks/useChatNotifications';
@@ -745,7 +745,7 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [user]);
   const counters = useNavCounters(crmAlive, route.section);
-  const { incoming, accept, decline } = useIncomingCalls(crmAlive);
+  const { incoming, accept, decline } = useIncomingCalls(crmAlive, !!callId);
   // гость ждёт за дверью, а в комнате никого — зов с кнопкой «Войти» в любом разделе
   const hostCall = useGuestHostCalls(crmAlive);
   // напоминания о встречах приходят в любой раздел: календарь для этого открывать не нужно
@@ -862,6 +862,7 @@ export function App() {
         */}
         {callId && (
           <Suspense fallback={null}><CallPanel
+            key={callId}
             meetingId={callId}
             inviteUserIds={callInvite} calleeLabel={callLabel}
             withCamera={callCamera}
@@ -1124,6 +1125,7 @@ export function App() {
       )}
       {callId && (
         <Suspense fallback={null}><CallPanel
+          key={callId}
           meetingId={callId}
           inviteUserIds={callInvite} calleeLabel={callLabel}
           withCamera={callCamera}
@@ -1149,6 +1151,14 @@ export function App() {
         <IncomingCallDialog
           call={incoming}
           onAccept={() => { const id = accept(); if (id) { setCallInvite([]); setCallId(id); } }}
+          onDecline={decline}
+        />
+      )}
+      {/* уже на мите, а зовут на другой: «Перейти» — CallPanel с новым key выходит из прежней комнаты */}
+      {incoming && callId && callId !== incoming.meetingId && (
+        <IncomingCallBanner
+          call={incoming}
+          onAccept={() => { const id = accept(); if (id) { setCallInvite([]); setCallCamera(false); setCallLabel(undefined); setCallId(id); } }}
           onDecline={decline}
         />
       )}

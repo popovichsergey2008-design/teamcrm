@@ -18,13 +18,16 @@ export interface Incoming {
  * в системе: без него позвонить конкретному сотруднику невозможно — он просто
  * не узнает о звонке. В комнату это соединение не входит, только слушает.
  */
-export function useIncomingCalls(enabled: boolean): { incoming: Incoming | null; accept: () => string | null; decline: () => void } {
+export function useIncomingCalls(enabled: boolean, inCall = false): { incoming: Incoming | null; accept: () => string | null; decline: () => void } {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const ws = useRef<WebSocket | null>(null);
   // что показано прямо сейчас: обработчик сокета живёт в замыкании и состояния не видит,
   // а погасить нужно ИМЕННО тот звонок, который отменили, а не любой
   const shown = useRef<Incoming | null>(null);
   const show = (call: Incoming | null) => { shown.current = call; setIncoming(call); };
+  // уже на другом мите: вызов показываем плашкой, но без звонка — идёт разговор
+  const busy = useRef(inCall);
+  busy.current = inCall;
 
   useEffect(() => {
     if (!enabled || !tokens.access) return;
@@ -52,9 +55,9 @@ export function useIncomingCalls(enabled: boolean): { incoming: Incoming | null;
           });
           // звонок слышно, даже когда вкладка свёрнута: окно вызова человек попросту не увидит.
           // #4782, п. 8: «На созвоне» и «Обед / перерыв» — окно есть, но без звука
-          if (!quietFor()) startRingtone();
+          if (!quietFor() && !busy.current) startRingtone();
           // …а в оболочке свёрнутое приложение ещё и показывает уведомление ОС (волна 12)
-          if (document.hidden) void platform.calls.reportIncoming({ id: String(msg.payload?.meeting_id), title: msg.payload?.caller_name ?? 'Коллега', video: false });
+          if (document.hidden && !busy.current) void platform.calls.reportIncoming({ id: String(msg.payload?.meeting_id), title: msg.payload?.caller_name ?? 'Коллега', video: false });
         }
         // ответили с другого устройства — гасим окно здесь
         if (msg.type === 'meet.call-answered-elsewhere') { show(null); stopRingtone(); void platform.calls.reportEnded(String(msg.payload?.meeting_id ?? '')); }
@@ -90,7 +93,7 @@ export function useIncomingCalls(enabled: boolean): { incoming: Incoming | null;
     if (incoming && ws.current?.readyState === WebSocket.OPEN) {
       ws.current.send(JSON.stringify({
         type: 'meet.decline',
-        payload: { meeting_id: incoming.meetingId, caller_id: incoming.callerId },
+        payload: { meeting_id: incoming.meetingId, caller_id: incoming.callerId, busy: busy.current },
       }));
     }
     show(null);
@@ -129,6 +132,32 @@ export function IncomingCallDialog({ call, onAccept, onDecline }: {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Позвали на другой мит, пока человек уже в созвоне. Не окно по центру — оно закрыло бы
+ * идущий разговор, — а плашка сверху без звука. «Перейти» выводит из текущего мита и
+ * сразу заводит в новый; «Отклонить» — звонящий увидит «Собеседник в другом созвоне».
+ */
+export function IncomingCallBanner({ call, onAccept, onDecline }: {
+  call: Incoming; onAccept: () => void; onDecline: () => void;
+}) {
+  return (
+    <div role="alertdialog" aria-label={`${call.callerName} зовёт на другой мит`} style={{
+      position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 2147483000,
+      display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center',
+      maxWidth: 'calc(100vw - 24px)', padding: '10px 12px', borderRadius: 12,
+      background: 'var(--bg-elev)', color: 'var(--text)', border: '1px solid var(--border)',
+      boxShadow: '0 8px 28px rgba(0,0,0,.28)',
+    }}>
+      <Icon name="phone" size={16} />
+      <span style={{ fontWeight: 600 }}>{`${call.callerName} зовёт вас на другой мит`}</span>
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button className="ui-btn ui-btn-outline ui-btn-sm incoming-accept" onClick={onAccept}>Перейти</button>
+        <button className="ui-btn ui-btn-outline ui-btn-sm incoming-decline" onClick={onDecline}>Отклонить</button>
+      </span>
     </div>
   );
 }

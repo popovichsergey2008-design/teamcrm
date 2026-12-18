@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { DbService } from '../../database/db.service';
 import { CalendarRepository, EventRow } from './calendar.repository';
@@ -19,6 +20,7 @@ export class CalendarMailService {
     private readonly db: DbService,
     private readonly repo: CalendarRepository,
     private readonly config: ConfigService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   private baseUrl(): string {
@@ -119,6 +121,51 @@ export class CalendarMailService {
   /** Приглашение или сообщение об изменении: письмо + .ics, который кладётся в любой календарь. */
   async sendInvites(event: EventRow, onlyUserIds?: string[]): Promise<void> {
     await this.send(event, 'invite', onlyUserIds);
+  }
+
+  /**
+   * Ссылка на созвон встречи — ещё и в личный чат организатора с каждым участником.
+   *
+   * Письмо читают не все и не сразу, а в чат заглядывают весь день: ссылка должна быть
+   * там, где человек её будет искать перед встречей. Пишем от имени организатора — это
+   * его приглашение. Только у встреч с созвоном: без него и ссылки нет.
+   * `invite` — позвали (при создании или добавили позже), `update` — перенесли время,
+   * `cancel` — отменили. Ошибка не роняет встречу: она уже сохранена.
+   */
+  async sendChat(event: EventRow, kind: 'invite' | 'update' | 'cancel', onlyUserIds?: string[]): Promise<void> {
+    try {
+      if (!event.is_call || event.all_day) return;
+      const url = this.meetUrl(event.public_id);
+      if (!url && kind !== 'cancel') return;
+      const people = await this.repo.participantContacts(event.tenant_id, event.id);
+      const organizerId = String(people.find((p) => p.is_organizer)?.user_id ?? event.owner_id ?? '');
+      if (!organizerId) return;
+      const targets = people.filter((p) => String(p.user_id) !== organizerId
+        && (!onlyUserIds || onlyUserIds.map(String).includes(String(p.user_id))));
+      if (!targets.length) return;
+      const tz = await this.tzOf(String(event.tenant_id));
+      const when = this.when(event, tz);
+      const text = kind === 'cancel'
+        ? `Встреча «${event.title}» отменена (${when}).`
+        : kind === 'update'
+          ? [`Встреча «${event.title}» перенесена: ${when}.`, `Ссылка на созвон прежняя: ${url}`].join('\n')
+          : [`Приглашаю на встречу «${event.title}»: ${when}.`, `Ссылка на созвон: ${url}`].join('\n');
+      // require внутри: модуль чатов тянет за собой полприложения, кольцевой импорт не нужен
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { ChatsService } = require('../chats/chats.service');
+      const chats = this.moduleRef.get(ChatsService, { strict: false });
+      const author = { userId: organizerId, role: 'member' };
+      for (const p of targets) {
+        try {
+          const dm = await chats.openDm(String(event.tenant_id), organizerId, String(p.user_id));
+          await chats.send(String(event.tenant_id), String(dm.id), author, text, null);
+        } catch (e) {
+          this.log.warn(`ссылка на встречу ${event.id} в чат не ушла: ${(e as Error).message}`);
+        }
+      }
+    } catch (e) {
+      this.log.warn(`сообщения по встрече ${event.id} не ушли: ${(e as Error).message}`);
+    }
   }
 
   /** Отмена: тот же UID и METHOD:CANCEL — внешний календарь уберёт встречу сам. */

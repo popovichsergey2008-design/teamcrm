@@ -229,7 +229,12 @@ export class CalendarService {
     });
     await this.repo.setReminders(row.id, this.cleanReminders(dto.reminders));
     // письма не ждём: встреча уже создана и видна на экране, почта догонит
-    void this.mail.sendInvites(row);
+    // строка вставки не знает постоянной ссылки встречи (она в meet_guest_links) — перечитываем,
+    // иначе в письме и в чате не будет ссылки на созвон
+    const full = (await this.repo.byId(tenantId, row.id).catch(() => null)) ?? row;
+    void this.mail.sendInvites(full);
+    // и ссылку на созвон — в личный чат каждому участнику
+    void this.mail.sendChat(full, 'invite');
     // копия в Google Календарь участников, кто его подключил (#1565) — тоже не ждём
     void emitCalendarChange(tenantId, String(row.id), 'saved');
     return this.details(tenantId, user, row.id);
@@ -252,6 +257,8 @@ export class CalendarService {
     if (dto.startsAt || dto.endsAt || dto.participantIds) {
       await this.assertFree(tenantId, checkIds, startsAt, endsAt, id, dto.allDay ?? event.all_day);
     }
+    // кто был позван до правки: новым — приглашение со ссылкой, прежним — только о переносе
+    const before = new Set((await this.repo.participantContacts(tenantId, id)).map((p) => String(p.user_id)));
     await this.repo.update(tenantId, id, {
       title: dto.title?.trim()?.slice(0, 255),
       description: dto.description === undefined ? undefined : (dto.description?.trim() || null),
@@ -277,14 +284,27 @@ export class CalendarService {
     if (updated && (timeChanged || dto.participantIds)) void this.mail.sendInvites(updated);
     // гостям со стороны — «время изменено» с их же ссылкой
     if (updated && timeChanged) void this.notifyGuests(updated, 'update');
+    if (updated) void this.chatAfterUpdate(tenantId, event, updated, before, timeChanged);
     void emitCalendarChange(tenantId, String(id), 'saved');
     return this.details(tenantId, user, id);
+  }
+
+  /** Личные чаты после правки встречи: новым участникам — ссылка, прежним — «перенесена». */
+  private async chatAfterUpdate(tenantId: string, event: EventRow, updated: EventRow, before: Set<string>, timeChanged: boolean) {
+    const now = (await this.repo.participantContacts(tenantId, String(updated.id))).map((p) => String(p.user_id));
+    // созвон у встречи появился только сейчас — ссылку ещё никто не получал
+    const callAdded = !!updated.is_call && !event.is_call;
+    const added = callAdded ? now : now.filter((u) => !before.has(u));
+    const stayed = callAdded ? [] : now.filter((u) => before.has(u));
+    if (added.length) await this.mail.sendChat(updated, 'invite', added);
+    if (timeChanged && stayed.length) await this.mail.sendChat(updated, 'update', stayed);
   }
 
   async remove(tenantId: string, user: { userId: string; role: string }, id: string) {
     const event = await this.mine(tenantId, user, id);
     // письмо об отмене собираем ДО удаления: после него список участников уже не прочитать
     await this.mail.sendCancel(event);
+    await this.mail.sendChat(event, 'cancel');
     await this.notifyGuests(event, 'cancel');
     // из Google убираем ДО удаления: после него связи «встреча → событие Google» уже нет
     await emitCalendarChange(tenantId, String(id), 'removed');
