@@ -1,4 +1,5 @@
 import { ScreenBoundary } from './components/ScreenBoundary';
+import { en } from './lib/locale';
 import { Icon } from './components/Icon';
 import { lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CLIENTS_ENABLED } from './config';
@@ -498,7 +499,7 @@ export function App() {
       const name = await promptText({
         title: 'Новая организация',
         description: 'Отдельное пространство со своими проектами, людьми и чатами. Переключаться между ними — в меню профиля.',
-        placeholder: 'Например: ООО «Вектор»',
+        placeholder: en('Например: ООО «Вектор»', 'For example: Acme Inc.'),
         confirmLabel: 'Создать',
         singleLine: true,
       });

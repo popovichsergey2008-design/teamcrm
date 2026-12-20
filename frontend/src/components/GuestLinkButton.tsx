@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { en } from '../lib/locale';
 import { Icon } from './Icon';
 import { api, ApiError } from '../lib/api';
 import { OptionSelect } from './ui/option-select';
@@ -121,7 +122,7 @@ export function GuestLinkButton({ chats = [], chatId, compact, label: caption, o
                 className="input"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="Для кого — например, «ООО Вектор»"
+                placeholder={en('Для кого — например, «ООО Вектор»', 'For whom — e.g., Acme Inc.')}
                 maxLength={120}
                 autoFocus
               />

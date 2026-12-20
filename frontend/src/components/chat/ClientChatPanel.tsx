@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { en } from '../../lib/locale';
 import { Icon } from '../Icon';
 import { ApiError } from '../../lib/api';
 import { overlayProps } from '../../lib/overlay';
@@ -55,7 +56,7 @@ export default function ClientChatPanel({ chatId }: { chatId: string }) {
       <p className="dim ccp-note">Клиент входит по ссылке без регистрации: видит только этот чат и статусы открытых ему задач, может позвонить.</p>
 
       <div className="ccp-row">
-        <input className="input ccp-grow" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="Для кого: «ООО Вектор»" aria-label="Для кого ссылка" />
+        <input className="input ccp-grow" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder={en('Для кого: «ООО Вектор»', 'For whom: Acme Inc.')} aria-label="Для кого ссылка" />
         <select className="input" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Срок ссылки">
           {DAYS.map((d) => <option key={d} value={d}>{d === 365 ? 'год' : `${d} дн.`}</option>)}
         </select>

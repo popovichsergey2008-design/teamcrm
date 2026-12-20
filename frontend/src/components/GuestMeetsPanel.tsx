@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { en } from '../lib/locale';
 import { Icon } from './Icon';
 import { api, ApiError } from '../lib/api';
 import { OptionSelect } from './ui/option-select';
@@ -102,7 +103,7 @@ export function GuestMeetsPanel({ onEnter }: { onEnter: (roomId: string) => void
           className="input"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          placeholder="Для кого — например, «ООО Вектор»"
+          placeholder={en('Для кого — например, «ООО Вектор»', 'For whom — e.g., Acme Inc.')}
           maxLength={120}
         />
         <OptionSelect className="input" value={ttl} onChange={(e) => setTtl(e.target.value)} aria-label="Срок действия">

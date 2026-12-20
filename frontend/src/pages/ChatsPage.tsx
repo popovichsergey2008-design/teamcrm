@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { en } from '../lib/locale';
 import './chat-notes.css';
 import { QevoBotMark } from '../components/QevoBotMark';
 import { Avatar } from '../components/Avatar';
@@ -2651,7 +2652,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
             <MenuItem
               icon={<Icon name="handshake" size={15} />}
               onSelect={async () => {
-                const title = await promptText({ title: 'Внешний разговор', description: 'С кем разговор? Например, «ООО Вектор».', placeholder: 'Название компании или имя', confirmLabel: 'Создать' });
+                const title = await promptText({ title: 'Внешний разговор', description: en('С кем разговор? Например, «ООО Вектор».', 'Who is the conversation with? For example, Acme Inc.'), placeholder: 'Название компании или имя', confirmLabel: 'Создать' });
                 if (!title?.trim()) return;
                 try {
                   const chat = await api.createExternalChat({ title: title.trim() });
