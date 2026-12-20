@@ -554,6 +554,9 @@ export class AnthillService {
       this.log.warn(`answer: ${(e as Error).message}`);
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
+    // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
+    const clean = dropOrphanRefs(answer, uniq.length);
+    if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({
       tenantId, sessionId, role: 'assistant', content: answer, citations: cited, tools: used,
@@ -1416,6 +1419,11 @@ function dedupeSources(list: Source[]): Source[] {
   const seen = new Set<string>(); const out: Source[] = [];
   for (const s of list) { const k = `${s.kind}:${s.id}`; if (!seen.has(k)) { seen.add(k); out.push(s); } }
   return out.slice(0, 40);
+}
+
+/** #5341: «[n]» без источника под этим номером — убрать (вместе с пробелом перед ним). */
+export function dropOrphanRefs(answer: string, sources: number): string {
+  return answer.replace(/\s?\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sources ? m : ''));
 }
 
 /** Из ответа берём только те источники, на которые модель сослалась номером [n]; без ссылок — первые пять. */
