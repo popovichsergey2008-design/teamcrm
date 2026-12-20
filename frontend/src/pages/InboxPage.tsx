@@ -30,6 +30,50 @@ const KIND_ICON: Record<InboxKind, Parameters<typeof Icon>[0]['name']> = {
 };
 
 /** Решения из очереди, отложенные «Готово» до новой версии (объект не меняется). */
+/**
+ * #5394: «Создано N задач со созвона» — список задач, у каждой «Отменить» (задача уходит в
+ * корзину, вернуть можно оттуда). Одно уведомление вместо россыпи, отмена — без удаления руками.
+ */
+type CreatedTask = { id: string; title: string; projectId: string | null; assignee: string | null };
+function CreatedTasks({ tasks }: { tasks: CreatedTask[] }) {
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const cancel = async (t: CreatedTask) => {
+    setBusy(t.id);
+    try {
+      await api.deleteTask(t.id).catch((e) => {
+        // за задачей есть учтённое время — спрашиваем ещё раз, как в карточке
+        if (e instanceof ApiError && /врем/i.test(e.message) && window.confirm(`${e.message}\nВсё равно отменить?`)) return api.deleteTask(t.id, true);
+        throw e;
+      });
+      setGone((s) => new Set(s).add(t.id));
+      toastSaved('Задача отменена', `«${t.title}» — в корзине, вернуть можно оттуда`);
+    } catch (e) {
+      // уже удалена раньше — считаем отменённой
+      if (e instanceof ApiError && /не найден/i.test(e.message)) setGone((s) => new Set(s).add(t.id));
+      else toastSaved('Не получилось отменить', e instanceof ApiError ? e.message : '');
+    } finally { setBusy(null); }
+  };
+  return (
+    <ul style={{ listStyle: 'none', margin: '6px 0', padding: 0, display: 'grid', gap: 4 }} onClick={(e) => e.stopPropagation()}>
+      {tasks.map((t) => (
+        <li key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="link-btn" style={{ textAlign: 'left', textDecoration: gone.has(t.id) ? 'line-through' : undefined }}
+            disabled={gone.has(t.id)} onClick={() => t.projectId && navigate({ section: 'projects', projectId: t.projectId, taskId: t.id })}>
+            #{t.id} {t.title}
+          </button>
+          {t.assignee && <span className="dim" style={{ fontSize: 12 }}>{t.assignee}</span>}
+          {gone.has(t.id)
+            ? <span className="dim" style={{ fontSize: 12 }}>отменена</span>
+            : <Button size="sm" variant="outline" disabled={busy === t.id} onClick={() => void cancel(t)}>Отменить</Button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+const createdOf = (it: InboxItem): CreatedTask[] | null =>
+  it.eventKey === 'meeting.tasks_created' && Array.isArray(it.details?.tasks) ? it.details!.tasks as CreatedTask[] : null;
+
 const HIDDEN_KEY = 'qevo.inbox.hiddenDecisions';
 const readHidden = (): string[] => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]; } catch { return []; } };
 
@@ -233,6 +277,8 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
           {it.actors.length > 0 && it.count > 1 ? ` · ${it.actors.slice(0, 3).join(', ')}` : ''}
           {tab === 'snoozed' && it.snoozedUntil ? ` · до ${new Date(it.snoozedUntil).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
         </div>
+        {/* #5394: на телефоне превью нет — список задач с «Отменить» прямо в строке */}
+        {!wide && createdOf(it) && <CreatedTasks tasks={createdOf(it)!} />}
         <div className="ib-acts">{quick(it, true)}</div>
       </div>
       <span className="ib-time">{dayOf(it.createdAt) === 'Сегодня' ? hm(it.createdAt) : new Date(it.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span>
@@ -326,7 +372,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
               <div className="dim">{current.it.task ? `#${current.it.task.id}` : ''} {dayOf(current.it.createdAt)} · {hm(current.it.createdAt)}</div>
               <h2>{current.it.task?.title || current.it.title}</h2>
               <p className="ib-pv-title">{current.it.title}</p>
-              {current.it.body && <p className="ib-pv-body">{current.it.body}</p>}
+              {createdOf(current.it) ? <CreatedTasks tasks={createdOf(current.it)!} /> : current.it.body && <p className="ib-pv-body">{current.it.body}</p>}
               {Array.isArray(current.it.details?.fields) && (
                 <dl className="ib-pv-fields">
                   {(current.it.details!.fields as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

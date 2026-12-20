@@ -922,10 +922,25 @@ ${PRIVACY_PROMPT_RULE}`, input.transcript, 'meeting_analyze_sandbox', {
     if (answer.degraded) throw new AiUnavailableError();
     const parsed = parseModelJson(answer.text);
     const { value, errors } = validateMeetingAnalysis(parsed, { tz: await this.repo.timezoneOf(tenantId).catch(() => 'Europe/Moscow') });
+    /*
+      #5394: исполнитель — тем же правилом, что в настоящем разборе: названный по имени, иначе в
+      созвоне вдвоём — второй участник (#5302). Раньше песочница показывала сырой ответ модели, и
+      задача без имени выглядела «без исполнителя», хотя после созвона исполнитель у неё был бы.
+    */
+    const team = input.team;
+    const speakerIds = replies.map((r) => matchTeamMember(team, r.speaker ?? ''));
+    const nameOf = (id: string | null) => (id ? team.find((u) => String(u.id) === String(id))?.full_name ?? null : null);
+    const tasks = (value?.tasks ?? []).map((t) => {
+      const at = speakerAt(replies, t.sec, t.quote);
+      const authorId = matchTeamMember(team, t.authorHint) ?? at.speakerUserId ?? matchTeamMember(team, at.speaker ?? '');
+      const named = matchTeamMember(team, t.assigneeHint);
+      const assigneeId = named ?? otherOfTwo(speakerIds, authorId);
+      return { ...t, assigneeId, assignee: nameOf(assigneeId), assigneeBy: named ? 'name' : assigneeId ? 'two_person' : null };
+    });
     return {
       ms: Date.now() - t0, promptVersionId: prompt.versionId, override: !!overrideBody,
       ok: !!value && !errors.length, checks: errors, raw: String(answer.text ?? '').slice(0, 20_000),
-      tasks: value?.tasks ?? [], decisions: value?.decisions ?? [], questions: value?.questions ?? [], summary: value?.summary ?? null,
+      tasks, decisions: value?.decisions ?? [], questions: value?.questions ?? [], summary: value?.summary ?? null,
     };
   }
 
@@ -1175,7 +1190,7 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
       ]);
       if (settings.mode === 'off') return; // ассистент выключен — молчим и ничего не создаём
 
-      const created: { title: string; assigneeId: string | null }[] = [];
+      const created: { title: string; assigneeId: string | null; taskId?: string; projectId?: string | null }[] = [];
       const maxAuto = this.botTexts ? await this.botTexts.setting('meeting.max_auto_tasks', tenantId, MAX_AUTO_TASKS) : MAX_AUTO_TASKS;
       if (settings.autoTasks) {
         const actor = meeting?.created_by ?? null;
@@ -1192,12 +1207,20 @@ ${PRIVACY_PROMPT_RULE}`, transcript, 'meeting_analyze', {
           }
           try {
             // тем же путём, что и руками: постановщик — тот, кто поручил на встрече
-            await this.applyDraft(tenantId, String(actor ?? d.assignee_id), d.id, undefined, { auto: true });
-            created.push({ title: d.title, assigneeId: d.assignee_id });
+            const task = await this.applyDraft(tenantId, String(actor ?? d.assignee_id), d.id, undefined, { auto: true }) as unknown as { id: string | number; project_id?: string | number | null };
+            created.push({ title: d.title, assigneeId: d.assignee_id, taskId: String(task.id), projectId: task.project_id != null ? String(task.project_id) : null });
           } catch (e) {
             this.log.warn(`встреча ${meetingId}: черновик ${d.id} не применён — ${(e as Error).message}`);
           }
         }
+      }
+
+      // #5394: организатору — ОДНО уведомление «Создано N задач» со списком и кнопкой «Отменить» у каждой
+      if (created.length && meeting?.created_by) {
+        await this.repo.notifyTasksCreated(tenantId, String(meeting.created_by), String(meetingId), meeting.title ?? 'Встреча', created.filter((c) => c.taskId)
+          .map((c) => ({ id: c.taskId!, title: c.title, projectId: c.projectId ?? null, assigneeId: c.assigneeId })))
+          .then((id) => { if (id) this.realtime.emitToUsers(tenantId, [String(meeting.created_by)], 'inbox.item', { id, eventKey: 'meeting.tasks_created', title: `Создано задач со созвона: ${created.length}`, toast: true }); })
+          .catch((e) => this.log.warn(`уведомление о задачах встречи ${meetingId}: ${(e as Error).message}`));
       }
 
       const pending = (await this.repo.drafts(tenantId, meetingId)).filter((d) => d.status === 'pending').length;

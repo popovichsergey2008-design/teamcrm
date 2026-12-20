@@ -371,6 +371,29 @@ export class MeetingsRepository {
     );
   }
 
+  /**
+   * #5394: одно уведомление организатору — «Создано N задач» со списком; у каждой задачи во
+   * «Входящих» кнопка «Отменить». Повторный разбор той же встречи второго не создаёт.
+   */
+  async notifyTasksCreated(tenantId: string, userId: string, meetingId: string, title: string,
+    tasks: { id: string; title: string; projectId: string | null; assigneeId: string | null }[]): Promise<string | null> {
+    if (!tasks.length) return null;
+    const names = await this.db.many<{ id: string; full_name: string }>(
+      `SELECT id::text, full_name FROM users WHERE tenant_id=$1 AND id = ANY($2::bigint[])`,
+      [tenantId, tasks.map((t) => t.assigneeId).filter(Boolean)]).catch(() => []);
+    const list = tasks.map((t) => ({ ...t, assignee: names.find((n) => n.id === String(t.assigneeId))?.full_name ?? null }));
+    const n = list.length;
+    const word = n % 10 === 1 && n % 100 !== 11 ? 'задача' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'задачи' : 'задач';
+    const row = await this.db.one<{ id: string }>(
+      `INSERT INTO notification_inbox (tenant_id, user_id, event_key, title, body, path, actor_id, task_id, details, dedup_key)
+       VALUES ($1, $2, 'meeting.tasks_created', $3, $4, $5, NULL, NULL, $6::jsonb, $7)
+       ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING RETURNING id::text`,
+      [tenantId, userId, `Создано ${n} ${word} со созвона «${title}»`.slice(0, 255),
+        list.map((t) => `• ${t.title}${t.assignee ? ` — ${t.assignee}` : ''}`).join('\n').slice(0, 2000),
+        `/meetings/${meetingId}`, JSON.stringify({ meetingId, tasks: list }), `meeting.tasks_created:${meetingId}`]);
+    return row?.id ?? null;
+  }
+
   /** Черновики пересоздаются при повторном разборе — но уже применённые не трогаем. */
   async replaceDrafts(tenantId: string, meetingId: string, drafts: {
     title: string; description: string | null; assigneeId: string | null; assigneeHint: string | null;
