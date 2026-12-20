@@ -146,6 +146,9 @@ function nounAgreement(s: string): string | null {
   return m[1].replace(/у$/, 'а').replace(/ю$/, 'я');
 }
 
+/** Объект, с которым поручения не бывает: «напиши да», «скажи привет», «ответь что-нибудь». */
+const TRIVIAL_OBJ = /^(?:да|нет|неа|ок|окей|ага|угу|ну|ладно|привет|пока|спасибо|плиз|пожалуйста|что-нибудь|что-то|чтонибудь|хоть|что|чего|тест|тестово|\+|\d{1,3}|ха|хаха|лол)$/;
+
 const QUESTION_WORD = /^(?:а\s+)?(?:кто|что|зачем|почему|когда|где|как|какой|какая|какие|сколько|чей|чья)(?:\s|$)/;
 
 export function detectAgreements(text: string, ctx: DetectContext): Agreement[] {
@@ -194,6 +197,11 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
     if (self && !due && plain.split(' ').length <= 2) continue;
     if (ctx.strict && (!(assigneeId || candidates.length) || !due || uncertain)) continue;
     const title = act ? titleOf(sentRaw, act.verb, act.inf, due, ctx.members) : cap(nounTitle!);
+    // #5316: «напиши да», «скажи привет» — шутка или реплика, а не поручение: объект пустяковый
+    if (act) {
+      const obj = title.slice(act.inf.length).trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (obj.length && obj.length <= 2 && obj.every((w) => TRIVIAL_OBJ.test(w))) continue;
+    }
     out.push({ title, assigneeId, candidates, self, due, uncertain, quote: sentRaw.slice(0, 500) });
     if (out.length >= 3) break;
   }

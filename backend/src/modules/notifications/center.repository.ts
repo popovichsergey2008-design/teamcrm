@@ -73,6 +73,9 @@ const FROM = `
     LEFT JOIN tasks t ON t.id = n.task_id AND t.tenant_id = n.tenant_id
     LEFT JOIN projects p ON p.id = t.project_id`;
 
+/** #5316: сколько дней подсказки ИИ живут во вкладке «От QEVO» — как карточки Ловца (ТЗ #5228, А3). */
+const AI_FRESH_DAYS = 3;
+
 const boss = (v: CenterViewer) => v.role === 'owner' || v.role === 'manager';
 
 @Injectable()
@@ -211,7 +214,8 @@ export class CenterRepository {
       return `(n.event_key = ANY($${params.length}::text[])${meetings ? " OR n.event_key LIKE 'meeting.%'" : ''})`;
     };
     if (tab === 'important') return `${live} AND ${keys(keysOfKinds(IMPORTANT_KINDS), true)}`;
-    if (tab === 'ai') return `${live} AND ${keys(keysOfKinds(['ai']))}`;
+    // #5316: «От QEVO» — только свежее; старше трёх дней лежит во «Всех», а не копится счётчиком в 198
+    if (tab === 'ai') return `${live} AND ${keys(keysOfKinds(['ai']))} AND n.created_at > now() - interval '${AI_FRESH_DAYS} days'`;
     if (tab === 'snoozed') return 'n.done_at IS NULL AND n.snoozed_until > now()';
     // «Готово» хранится 90 дней (6.5, п. 7)
     if (tab === 'done') return "n.done_at > now() - interval '90 days'";
@@ -244,7 +248,7 @@ export class CenterRepository {
               count(*) FILTER (WHERE n.event_key = ANY($5::text[]))::text AS assigned,
               count(*) FILTER (WHERE n.event_key = ANY($6::text[]))::text AS decisions,
               count(*) FILTER (WHERE n.event_key LIKE 'meeting.%')::text AS meetings,
-              count(*) FILTER (WHERE n.event_key = ANY($7::text[]))::text AS ai
+              count(*) FILTER (WHERE n.event_key = ANY($7::text[]) AND n.created_at > now() - interval '${AI_FRESH_DAYS} days')::text AS ai
          ${FROM}
         WHERE ${VISIBLE} AND n.read_at IS NULL AND n.done_at IS NULL AND ${offSql}
           AND (n.snoozed_until IS NULL OR n.snoozed_until <= now())`,

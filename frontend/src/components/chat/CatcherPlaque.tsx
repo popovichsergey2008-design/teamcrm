@@ -16,6 +16,8 @@ export interface CatcherCard {
   assignee: { id: string; name: string | null } | null;
   candidates: { id: string; name: string | null }[];
   dueAt: string | null; dueLabel: string | null;
+  /** #5316: пояс профиля — время срока показываем по нему */
+  tz?: string | null;
   project: { id: string; name: string | null; guess: boolean } | null;
   similar: { id: string; title: string } | null;
   role: 'author' | 'assignee';
@@ -23,7 +25,7 @@ export interface CatcherCard {
 }
 
 export const catcherApi = {
-  list: (chatId: string) => request<{ items: CatcherCard[] }>('GET', `/catcher/chats/${chatId}`),
+  list: (chatId: string) => request<{ items: CatcherCard[]; enabled?: boolean }>('GET', `/catcher/chats/${chatId}`),
   accept: (id: string, body: { take?: boolean; assigneeId?: string }) => request<{ taskId: string; already: boolean }>('POST', `/catcher/${id}/accept`, body),
   dismiss: (id: string, reason?: string) => request<{ askLess: boolean }>('POST', `/catcher/${id}/dismiss`, reason ? { reason } : {}),
   restore: (id: string) => request<{ ok: boolean }>('POST', `/catcher/${id}/restore`, {}),
@@ -38,7 +40,9 @@ const REASONS: [string, string][] = [
 function dueText(c: CatcherCard): string {
   if (!c.dueAt) return 'срок?';
   const d = new Date(c.dueAt);
-  return d.toLocaleString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  try { if (c.tz) return d.toLocaleString('ru-RU', { ...opts, timeZone: c.tz }); } catch { /* неизвестный пояс — по часам устройства */ }
+  return d.toLocaleString('ru-RU', opts);
 }
 
 const box: React.CSSProperties = {

@@ -61,7 +61,7 @@ function openSource(s: Source) {
 const sourceLabel = (s: Source) => (s.kind === 'task' ? `#${s.id} «${s.title}»` : s.kind === 'meeting' ? `встреча «${s.title}»`
   : s.kind === 'message' ? 'сообщение в чате' : `файл «${s.title}»`);
 
-export default function MessageActions({ messageId, body, isAi, createdAt, mine, meId, mode, onClose }: {
+export default function MessageActions({ messageId, body, isAi, createdAt, mine, meId, mode, onClose, noAutoTasks }: {
   messageId: string;
   body: string;
   isAi?: boolean;
@@ -72,9 +72,11 @@ export default function MessageActions({ messageId, body, isAi, createdAt, mine,
   /** Открыто из меню сообщения: «Поручения → задачи» или «Спросить про контекст». */
   mode: 'tasks' | 'ask' | null;
   onClose: () => void;
+  /** #5316: в пространстве работает Ловец — сам по себе карточку поручений не показываем, у Ловца своя плашка. */
+  noAutoTasks?: boolean;
 }) {
   const recent = !createdAt || Date.now() - new Date(createdAt).getTime() < RECENT_MS;
-  const autoTasks = !isAi && recent && ASSIGN_HINT.test(body);
+  const autoTasks = !noAutoTasks && !isAi && recent && ASSIGN_HINT.test(body);
   const askHint = !isAi && QUESTION_HINT.test(body);
   const [card, setCard] = useState<Card | null>(null);
   const [cardBusy, setCardBusy] = useState(false);

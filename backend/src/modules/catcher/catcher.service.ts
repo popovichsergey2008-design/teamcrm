@@ -110,16 +110,18 @@ export class CatcherService implements OnModuleInit {
   }
 
   /**
-   * #5244: пояс устройства автора (X-Client-Tz последнего сообщения). В профиле часто стоит
+   * #5316: сроки — по поясу ИЗ ПРОФИЛЯ, как обещано в «Настройки → ИИ-помощь»: так плашка,
+   * задача и уведомления совпадают у всех участников. Пояс устройства — только если в профиле пусто.
+   * (Раньше, #5244: пояс устройства автора (X-Client-Tz последнего сообщения). В профиле часто стоит
    * «Москва» по умолчанию, а человек живёт в другом поясе: «утром» считали по Москве, а плашка
    * показывала время по часам компьютера (10:00 МСК → 13:00 у человека на МСК+3). Голосовые и
-   * правки приходят без пояса — для них берём запомненный.
+   * правки приходят без пояса — для них берём запомненный.)
    */
   private readonly deviceTz = new Map<string, string>();
   private tzOf(tenantId: string, userId: string, device: string | null | undefined, profile: string | null | undefined): string {
     const key = `${tenantId}:${userId}`;
     if (device) { this.deviceTz.set(key, device); if (this.deviceTz.size > 5000) this.deviceTz.delete(this.deviceTz.keys().next().value as string); }
-    return device || this.deviceTz.get(key) || profile || 'Europe/Moscow';
+    return profile || device || this.deviceTz.get(key) || 'Europe/Moscow';
   }
 
   private async onText(m: ChatText): Promise<void> {
@@ -311,7 +313,9 @@ export class CatcherService implements OnModuleInit {
         WHERE tenant_id=$1 AND chat_id=$2 AND status IN ('open','dismissed') AND created_at > now() - interval '14 days'
           AND (author_id=$3 OR assignee_id=$3 OR $3 = ANY(candidates) OR $3 = ANY(watchers))
         ORDER BY message_id, seq`, [tenantId, chatId, viewer.userId]);
-    return { items: await this.views(tenantId, rows.filter((r) => r.dismiss_reason !== 'model'), viewer) };
+    // enabled: Ловец работает в этом пространстве — старую строку «Похоже на поручение…» (#4902) не показываем,
+    // вместо неё полная плашка по ТЗ Б1 (#5316)
+    return { items: await this.views(tenantId, rows.filter((r) => r.dismiss_reason !== 'model'), viewer), enabled: this.pilot(tenantId) };
   }
 
   private async views(tenantId: string, rows: FactRow[], viewer: Viewer) {
@@ -324,6 +328,8 @@ export class CatcherService implements OnModuleInit {
       tids.length ? this.db.many<{ id: string; title: string }>(`SELECT id::text, title FROM tasks WHERE tenant_id=$1 AND id = ANY($2::bigint[]) AND closed_at IS NULL AND deleted_at IS NULL`, [tenantId, tids]) : [],
     ]);
     const name = (id: string | null) => (id ? people.find((p) => p.id === id)?.name ?? null : null);
+    // #5316: время в плашке — по поясу профиля смотрящего, а не по часам устройства
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, viewer.userId]).catch(() => null))?.tz ?? null;
     const totals = new Map<string, number>();
     for (const r of rows) if (r.status === 'open') totals.set(r.message_id, (totals.get(r.message_id) ?? 0) + 1);
     return rows.map((r) => {
@@ -335,7 +341,7 @@ export class CatcherService implements OnModuleInit {
         author: r.author_id ? { id: r.author_id, name: name(r.author_id) } : null,
         assignee: r.assignee_id ? { id: r.assignee_id, name: name(r.assignee_id) } : null,
         candidates: r.candidates.map((id) => ({ id, name: name(id) })),
-        dueAt: r.due_at, dueLabel: r.due_label,
+        dueAt: r.due_at, dueLabel: r.due_label, tz,
         project: r.project_id ? { id: r.project_id, name: projects.find((p) => p.id === r.project_id)?.name ?? null, guess: r.project_guess } : null,
         similar: sim ? { id: sim.id, title: sim.title } : null,
         // автор — «Создать задачу», исполнитель — «Взять себе»

@@ -139,3 +139,15 @@ describe('#5244: время по поясу автора', () => {
     expect(local(parseDue('завтра утром по Москве', wed, omsk)?.at)).toBe('2026-12-10 10:00');
   });
 });
+
+describe('#5316: ложные плашки', () => {
+  const dm = { ...ctx, members: members.slice(0, 2), dm: true };
+  it('«напиши да», «скажи привет» — не поручение', () => {
+    expect(detectAgreements('напиши да', dm)).toEqual([]);
+    expect(detectAgreements('Вась, скажи привет', ctx)).toEqual([]);
+    expect(detectAgreements('ну напиши что-нибудь', dm)).toEqual([]);
+  });
+  it('настоящее поручение остаётся', () => {
+    expect(detectAgreements('напиши договор до пятницы', dm)[0]?.title).toBe('Написать договор');
+  });
+});

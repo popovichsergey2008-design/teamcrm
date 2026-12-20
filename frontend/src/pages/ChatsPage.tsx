@@ -1512,9 +1512,11 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   }, [activeId, thread]);
 
   // #5228: плашки Ловца — при открытии чата и по событиям (новая плашка, принята, скрыта, источник удалён)
+  // #5316: Ловец включён в пространстве — старая строка-подсказка о поручении не нужна
+  const [catcherOn, setCatcherOn] = useState(false);
   const loadCatcher = useCallback((chatId: string | null) => {
     if (!chatId) { setCatcher([]); return; }
-    catcherApi.list(chatId).then((r) => { if (activeIdRef.current === chatId) setCatcher(r.items); }).catch(() => setCatcher([]));
+    catcherApi.list(chatId).then((r) => { if (activeIdRef.current === chatId) { setCatcher(r.items); setCatcherOn(!!r.enabled); } }).catch(() => setCatcher([]));
   }, []);
   useEffect(() => {
     loadCatcher(activeId);
@@ -3570,7 +3572,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                           <Suspense fallback={null}><MessageActions
                             messageId={String(m.id)} body={String(m.body)} isAi={!!m.is_ai} createdAt={m.created_at}
                             mine={String(m.author_id) === String(user?.id)} meId={String(user?.id ?? '')}
-                            mode={actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)}
+                            mode={actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)} noAutoTasks={catcherOn}
                           /></Suspense>
                         )}
                         {/* Правка своего сообщения — прямо в пузыре: уводить человека
@@ -4232,7 +4234,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                       <Suspense fallback={null}><MessageActions
                         messageId={String(m.id)} body={String(m.body)} isAi={!!m.is_ai} createdAt={m.created_at}
                         mine={String(m.author_id) === String(user?.id)} meId={String(user?.id ?? '')}
-                        mode={i > 0 && actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)}
+                        mode={i > 0 && actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)} noAutoTasks={catcherOn}
                       /></Suspense>
                     )}
                     {/*

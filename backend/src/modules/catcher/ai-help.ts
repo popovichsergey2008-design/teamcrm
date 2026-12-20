@@ -56,12 +56,16 @@ export async function qevoInbox(db: DbService, tenantId: string, userId: string)
        SELECT 'fact'::text AS kind, f.id::text AS id, f.due_at AS due
          FROM ai_facts f
         WHERE f.tenant_id=$1 AND f.status='open' AND f.source_kind='message' AND f.created_at < now() - interval '1 day'
+          AND f.created_at > now() - interval '4 days'
           AND $3::boolean AND (f.author_id=$2 OR f.assignee_id=$2 OR $2 = ANY(f.candidates) OR $2 = ANY(f.watchers))
        UNION ALL
-       SELECT 'mdraft', d.id::text, d.deadline_at
+       -- #5316 (Б4): одинаковые договорённости одного созвона — одной карточкой
+       SELECT kind, id, due FROM (SELECT DISTINCT ON (d.meeting_id, lower(regexp_replace(d.title, '[^[:alnum:]]+', ' ', 'g')))
+              'mdraft'::text AS kind, d.id::text AS id, d.deadline_at AS due
          FROM meeting_task_drafts d JOIN meetings m ON m.id = d.meeting_id AND m.tenant_id = d.tenant_id
         WHERE d.tenant_id=$1 AND d.status='pending' AND m.created_by=$2 AND m.protocol_opened_at IS NULL
-          AND d.created_at < now() - interval '1 day' AND d.created_at > now() - interval '30 days' AND $4::boolean
+          AND d.created_at < now() - interval '1 day' AND d.created_at > now() - interval '4 days' AND $4::boolean
+        ORDER BY d.meeting_id, lower(regexp_replace(d.title, '[^[:alnum:]]+', ' ', 'g')), (d.assignee_id IS NULL), d.id) md
      ) c
      WHERE NOT EXISTS (SELECT 1 FROM ai_inbox_shown s WHERE s.user_id=$2 AND s.kind=c.kind AND s.ref_id=c.id::bigint)
      ORDER BY c.due NULLS LAST, c.id LIMIT 50`,
@@ -74,18 +78,26 @@ export async function qevoInbox(db: DbService, tenantId: string, userId: string)
     await db.query(`INSERT INTO ai_inbox_shown (tenant_id, user_id, kind, ref_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [tenantId, userId, c.kind, c.id]);
   }
   // показанные и всё ещё ждущие решения
-  const rows = await db.many<{ kind: 'fact' | 'mdraft'; id: string; shown_at: Date }>(
-    `SELECT s.kind, s.ref_id::text AS id, s.shown_at FROM ai_inbox_shown s
+  // #5316: в архив — и показанное 3 дня назад, и всё, что появилось больше 1 + 3 дней назад
+  // (договорённости созвонов от 17.11 висели в декабре: показаны впервые недавно)
+  const rows = await db.many<{ kind: 'fact' | 'mdraft'; id: string; shown_at: Date; born: Date | null }>(
+    `SELECT s.kind, s.ref_id::text AS id, s.shown_at,
+            CASE WHEN s.kind='fact' THEN (SELECT f.created_at FROM ai_facts f WHERE f.id=s.ref_id)
+                 ELSE (SELECT d.created_at FROM meeting_task_drafts d WHERE d.id=s.ref_id) END AS born
+       FROM ai_inbox_shown s
       WHERE s.tenant_id=$1 AND s.user_id=$2 AND (
         (s.kind='fact' AND EXISTS (SELECT 1 FROM ai_facts f WHERE f.id=s.ref_id AND f.status='open'))
         OR (s.kind='mdraft' AND EXISTS (SELECT 1 FROM meeting_task_drafts d JOIN meetings m ON m.id=d.meeting_id
               WHERE d.id=s.ref_id AND d.status='pending' AND m.protocol_opened_at IS NULL)))
       ORDER BY s.shown_at DESC`, [tenantId, userId]);
   const edge = Date.now() - INBOX_ARCHIVE_DAYS * 86_400_000;
+  const bornEdge = edge - 86_400_000;
   const map = (r: { kind: 'fact' | 'mdraft'; id: string; shown_at: Date }): InboxRef => ({ kind: r.kind, id: r.id, shownAt: r.shown_at });
+  const fresh2 = (r: { shown_at: Date; born: Date | null }) =>
+    new Date(r.shown_at).getTime() >= edge && (!r.born || new Date(r.born).getTime() >= bornEdge);
   return {
-    active: rows.filter((r) => new Date(r.shown_at).getTime() >= edge).map(map),
-    archive: rows.filter((r) => new Date(r.shown_at).getTime() < edge).map(map),
+    active: rows.filter(fresh2).map(map),
+    archive: rows.filter((r) => !fresh2(r)).map(map),
   };
 }
 

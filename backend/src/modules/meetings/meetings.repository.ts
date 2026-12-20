@@ -1,3 +1,4 @@
+import { mergeDuplicateDrafts } from './draft-dedupe';
 import { meetingVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
@@ -381,7 +382,7 @@ export class MeetingsRepository {
   }[]): Promise<void> {
     await this.db.withTransaction(async (c) => {
       await c.query(`DELETE FROM meeting_task_drafts WHERE meeting_id=$1 AND status='pending'`, [meetingId]);
-      for (const d of drafts) {
+      for (const d of mergeDuplicateDrafts(drafts.map((x) => ({ ...x })))) {
         await c.query(
           `INSERT INTO meeting_task_drafts
              (tenant_id, meeting_id, title, description, assignee_id, assignee_hint,
