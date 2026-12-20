@@ -33,6 +33,8 @@ import { pulseApi } from './pulse/pulse-api';
 import { Replan } from './focus/Replan';
 import { Agreements } from './focus/Agreements';
 import { FirstDay } from './focus/FirstDay';
+import { NewbieStart } from './focus/NewbieStart';
+import { useNewbie } from '../lib/newbie';
 import { HabitSettings, WeekCard } from './focus/Habit';
 import { bookedFrom, dur, focusApi, perTasks, PlusDay } from './focus/focus-api';
 import { useAuth } from '../state/auth';
@@ -94,6 +96,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   active?: boolean;
 }) {
   const { user } = useAuth();
+  // #5325 / #5326: новичок без единой задачи — вместо «Фокуса дня» блок QEVO-бота
+  const newbie = useNewbie(!!user && user.role !== 'client');
   const [day, setDay] = useState<Day>(initial);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -716,6 +720,26 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       <Button variant={phase === 'evening' ? 'primary' : 'outline'} onClick={() => setClosing(true)}><Icon name="moon" size={15} /> Завершить день и подвести итоги</Button>
     </section>
   ) : null;
+
+  /*
+    #5325 / #5326: новичок (в пространстве ещё ни одной задачи) — наверху один блок QEVO-бота
+    «Создать первую задачу», без пунктов «Фокуса дня», выходного, первого дня и прочего: сначала
+    первая задача, потом всё остальное. Путь настройки — ниже, как был.
+  */
+  if (newbie) {
+    return (
+      <div className="focus-page fd-page">
+        <header className="fd-head">
+          <div>
+            <div className="focus-hello">{greeting()}{helloName(user) ? `, ${helloName(user)}` : ''}!</div>
+            <div className="dim">{DATE_FMT.format(new Date())}</div>
+          </div>
+        </header>
+        <NewbieStart />
+        <div className="fd-secondary fd-stack"><OnboardingCard /></div>
+      </div>
+    );
+  }
 
   return (
     <div className={`focus-page fd-page${zen ? ' fd-zen' : ''}`}>

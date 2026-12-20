@@ -13,7 +13,7 @@ import { UsersRepository } from '../users/users.repository';
 import { AccountsRepository } from './accounts.repository';
 import { AuthSecurityRepository } from './auth-security.repository';
 import { AuthThrottleService, RULES } from './auth-throttle.service';
-import { verifyEmailLetter } from './auth-letters';
+import { verifyEmailLetter, verifyReminderLetter } from './auth-letters';
 
 const VERIFY_TTL_MS = 48 * 60 * 60 * 1000;
 /** Сколько живёт незавершённая настройка второго фактора (секрет показан, код ещё не введён). */
@@ -101,6 +101,22 @@ export class AccountSecurityService {
     const id = await this.repo.createVerification(accountId, acc.email, this.sha256(token), new Date(Date.now() + VERIFY_TTL_MS));
     const letter = verifyEmailLetter(acc.full_name, `${this.base()}/?verify=${token}`);
     await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, eventKey: 'auth.verify-email', dedupKey: `auth.verify:${id}` });
+    return { sent: true };
+  }
+
+  /**
+   * #5325: одно напоминание «Остался один шаг» через 15 минут после регистрации, если почта не
+   * подтверждена. Ключ письма — по аккаунту: второй раз очередь его не примет.
+   */
+  async sendVerifyReminder(accountId: string): Promise<{ sent: boolean }> {
+    const acc = await this.repo.account(accountId);
+    if (!acc || acc.email_verified_at || isServiceEmail(acc.email)) return { sent: false };
+    const tenantId = await this.repo.homeTenant(accountId);
+    if (!tenantId) return { sent: false };
+    const token = randomBytes(24).toString('hex');
+    await this.repo.createVerification(accountId, acc.email, this.sha256(token), new Date(Date.now() + VERIFY_TTL_MS));
+    const letter = verifyReminderLetter(acc.full_name, `${this.base()}/?verify=${token}`);
+    await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, eventKey: 'auth.verify-remind', dedupKey: `auth.verify-remind:${accountId}` });
     return { sent: true };
   }
 

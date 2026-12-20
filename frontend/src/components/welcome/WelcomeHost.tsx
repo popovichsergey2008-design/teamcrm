@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
+import { useNewbie } from '../../lib/newbie';
 import { Icon } from '../Icon';
 import { GuideBot } from './GuideBot';
 import { initial, restore, type BotState } from './flow';
@@ -48,8 +49,12 @@ export default function WelcomeHost({ resume = false }: {
   const [botOn, setBotOn] = useState(!!start);
   const saved = useRef(!!start);
   const lastBot = useRef<BotState | null>(start);
+  const newbie = useNewbie(!!user && user.role !== 'client' && !user.platformStaff);
 
   if (!user || user.role === 'client' || user.platformStaff) return null;
+  // #5325: новичку сначала «Создать первую задачу», слайды и выбор пути — после неё, не поверх.
+  // Пока не знаем или пока задачи нет — обучение тоже ждёт (маркер).
+  if (newbie !== false && phase === 'slides') return <i data-tour-hold hidden />;
 
   const shown = () => {
     if (saved.current) return;

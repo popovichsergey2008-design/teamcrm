@@ -56,6 +56,17 @@ export function verifyEmailLetter(name: string, url: string): AuthLetter {
   };
 }
 
+/** #5325: одно напоминание через 15 минут, если почту так и не подтвердили. */
+export function verifyReminderLetter(name: string, url: string): AuthLetter {
+  const lead = `${name ? `${name}, ` : ''}вы начали регистрацию в QEVO. Остался один шаг: подтвердите почту — и сразу попадёте в своё пространство, оно уже готово.`;
+  const note = 'Ссылка действует 48 часов и срабатывает один раз. Если вы не регистрировались — просто не нажимайте.';
+  return {
+    subject: 'Остался один шаг — подтвердите почту',
+    text: ['Остался один шаг', '', lead, '', url, '', note].join('\n'),
+    html: shell({ preheader: 'Подтвердите почту и войдите в QEVO', title: 'Остался один шаг', lead, button: 'Подтвердить и войти', url, note }),
+  };
+}
+
 export function resetPasswordLetter(name: string, url: string): AuthLetter {
   const lead = `${name ? `${name}, ` : ''}кто-то (надеемся, вы) попросил сменить пароль от QEVO. Нажмите кнопку и придумайте новый.`;
   const note = 'Ссылка действует 1 час и срабатывает один раз. После смены пароля все ваши сеансы на других устройствах завершатся. Если вы не просили — ничего не делайте, пароль останется прежним.';

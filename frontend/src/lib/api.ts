@@ -1449,7 +1449,7 @@ export const api = {
     coAssigneeIds?: string[]; watcherIds?: string[];
   }) =>
     // #5039: цель Метрики first_task — только для пространства, зарегистрированного здесь, один раз
-    request<Task>('POST', '/tasks', b).then((t) => { funnelGoalActive('first_task'); return t; }),
+    request<Task>('POST', '/tasks', b).then((t) => { funnelGoalActive('first_task'); window.dispatchEvent(new Event('qevo:task-created')); return t; }),
   /**
    * Правка полей задачи. `version` — на какую версию правили: сервер сверит (If-Match)
    * и при расхождении ответит 409 с текущей задачей. Без сети — в очередь.
