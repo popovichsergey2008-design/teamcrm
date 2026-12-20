@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, request } from '../../lib/api';
 
 /**
@@ -25,6 +25,23 @@ export function LibrarianToggle({ projectId, initial, onDone }: {
       onDone(e instanceof ApiError ? e.message : 'Не удалось изменить', true);
     } finally { setBusy(false); }
   };
+  // #5339: время утреннего обхода и кому слать сводку — у проекта свои
+  const [hour, setHour] = useState<number | null>(null);
+  const [to, setTo] = useState<string>('');
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    void request<{ project: { hubLibrarianHour?: number; hubSummaryTo?: string | null }; team?: { members?: { userId: string; name?: string }[] } }>('GET', `/projects/${projectId}/hub`)
+      .then((r) => {
+        setHour(r.project.hubLibrarianHour ?? 6); setTo(r.project.hubSummaryTo ?? '');
+        setPeople((r.team?.members ?? []).map((m) => ({ id: String(m.userId), name: m.name ?? '' })).filter((m) => m.name));
+      }).catch(() => setHour(6));
+  }, [projectId]);
+  const saveMore = async (patch: { hubLibrarianHour?: number; hubSummaryTo?: string | null }) => {
+    try {
+      await request('PATCH', `/projects/${projectId}/hub/passport`, patch);
+      onDone(patch.hubLibrarianHour !== undefined ? `Обход — каждое утро в ${patch.hubLibrarianHour}:00` : 'Получатель утренней сводки сохранён');
+    } catch (e) { onDone(e instanceof ApiError ? e.message : 'Не удалось сохранить', true); }
+  };
   return (
     <div className="drawer-section">
       <div className="drawer-section-title">Инфоцентр</div>
@@ -32,7 +49,22 @@ export function LibrarianToggle({ projectId, initial, onDone }: {
         <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
         ИИ-библиотекарь — каждое утро собирает ссылки, файлы и решения в Инфоцентр
       </label>
-      <p className="dim">В 8:00 по времени компании разбирает созвоны, чаты и закрытые задачи за сутки. Добавленное помечено «ИИ» и снимается одним нажатием.</p>
+      <p className="dim">Каждое утро по времени компании разбирает созвоны, чаты, задачи и вложения за сутки, кладёт новое в базу знаний с пометкой «изучен ботом» и присылает сводку. Добавленное помечено «ИИ» и снимается одним нажатием.</p>
+      {on && hour !== null && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Обход в
+            <select className="input" value={hour} disabled={busy} onChange={(e) => { const h = Number(e.target.value); setHour(h); void saveMore({ hubLibrarianHour: h }); }} aria-label="Час утреннего обхода">
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Сводку слать
+            <select className="input" value={to} disabled={busy} onChange={(e) => { setTo(e.target.value); void saveMore({ hubSummaryTo: e.target.value || null }); }} aria-label="Кому слать утреннюю сводку">
+              <option value="">ответственному за проект</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
     </div>
   );
 }

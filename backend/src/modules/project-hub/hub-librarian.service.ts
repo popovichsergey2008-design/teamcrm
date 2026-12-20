@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { AppException } from '../../common/http/app-exception';
 import { AiPlanService } from '../ai-plan/ai-plan.service';
 import { AiService } from '../ai/ai.service';
@@ -14,8 +15,8 @@ import { decisionOut, HubUser, itemOut, ProjectHubService, runOut } from './proj
 const DAY_MS = 24 * 3600_000;
 /** Первый сбор проекта — за месяц: иначе новый Инфоцентр пуст, пока не накопится свежее. */
 const FIRST_DAYS = 30;
-/** Местный час утреннего прогона (ТЗ: «каждое утро в 08:00»). */
-const MORNING_HOUR = 8;
+/** Местный час утреннего прогона по умолчанию (#5339: 06:00, до начала рабочего дня); у проекта — свой. */
+const MORNING_HOUR = 6;
 /** Сколько проектов за один тик: остальные дождутся следующего, через 5 минут. */
 const PER_TICK = 50;
 
@@ -60,6 +61,7 @@ export class HubLibrarianService {
     private readonly aiPlan: AiPlanService,
     private readonly prompts: PromptsService,
     private readonly knowledge: KnowledgeService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   /** Утренний проход: проекты, у которых наступило утро; утро занимается строкой ДО работы. */
@@ -70,9 +72,60 @@ export class HubLibrarianService {
       const runId = await this.repo.claimAuto(p.tenant_id, p.project_id, p.local_date, from, now);
       if (!runId) continue; // занял другой экземпляр
       await this.process(p.tenant_id, p.project_id, runId, from, now);
+      // #5339: утренняя сводка руководителю — одно сообщение; нечего сказать — молчим
+      await this.morningSummary(p.tenant_id, p.project_id, runId, from).catch((e) => this.log.warn(`сводка, проект ${p.project_id}: ${(e as Error).message}`));
       done++;
     }
     return done;
+  }
+
+  /**
+   * #5339: утренняя сводка руководителю проекта (или тому, кого указали в паспорте): что нового
+   * изучено, ТЗ без исполнителя или срока, вопросы исполнителей без ответа. Приходит одним
+   * сообщением в «Заметки» и уведомлением от QEVO Bot; если нового нет — не приходит.
+   */
+  async morningSummary(tenantId: string, projectId: string, runId: string, from: Date): Promise<boolean> {
+    const project = await this.repo.project(tenantId, projectId);
+    if (!project) return false;
+    const to = project.hub_summary_to || project.owner_user_id;
+    if (!to) return false;
+    const [items, specs, questions] = await Promise.all([
+      this.repo.runAdded(runId), this.repo.specsWithoutOwner(tenantId, projectId, from), this.repo.openQuestions(tenantId, projectId, from),
+    ]);
+    if (!items.length && !specs.length && !questions.length) return false;
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    const lines: string[] = [`Утренний обход Инфоцентра · «${project.name}»`];
+    if (items.length) {
+      lines.push('', `Изучено нового: ${items.length}`);
+      for (const it of items.slice(0, 10)) lines.push(`• ${it.title}${it.url ? ` — ${it.url}` : ''}`);
+      if (items.length > 10) lines.push(`…и ещё ${items.length - 10}`);
+    }
+    if (specs.length) {
+      lines.push('', 'Без исполнителя или срока:');
+      for (const t of specs.slice(0, 8)) lines.push(`• #${t.id} ${t.title} — ${[t.no_assignee && 'нет исполнителя', t.no_deadline && 'нет срока'].filter(Boolean).join(', ')} ${base}/projects/${projectId}/task/${t.id}`);
+    }
+    if (questions.length) {
+      lines.push('', 'Вопросы без ответа:');
+      for (const q of questions.slice(0, 6)) lines.push(`• ${q.author} в #${q.task_id}: «${q.body.replace(/\s+/g, ' ').slice(0, 120)}» ${base}/projects/${projectId}/task/${q.task_id}`);
+    }
+    lines.push('', `Инфоцентр проекта: ${base}/projects/${projectId}?hub=1`);
+    const text = lines.join('\n');
+    // require внутри: чаты и бот тянут полприложения — кольцевой импорт не нужен
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { ChatsService } = require('../chats/chats.service');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { BotDelivery } = require('../anthill/bot-delivery.service');
+    const chats = this.moduleRef.get(ChatsService, { strict: false });
+    const role = (await this.repo.roleOf(tenantId, String(to)).catch(() => null)) ?? 'member';
+    const user = { userId: String(to), role };
+    const self = await chats.selfChat(tenantId, user);
+    await chats.send(tenantId, String(self.id), user, `🐜 ${text}`.slice(0, 3900), null);
+    try {
+      const delivery = this.moduleRef.get(BotDelivery, { strict: false });
+      await delivery.send(tenantId, String(to), { eventKey: 'hub.morning', title: `QEVO Bot: утренний обход «${project.name}»`, body: text.slice(0, 1000), path: `/chat/${self.id}` });
+    } catch { /* уведомление — дополнительно; сообщение в «Заметках» уже есть */ }
+    await this.repo.markSummary(runId, String(to));
+    return true;
   }
 
   /** До какого момента быстрый проход уже посмотрел (в памяти процесса). */

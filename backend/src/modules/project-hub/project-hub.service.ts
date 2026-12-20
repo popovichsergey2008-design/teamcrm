@@ -151,7 +151,7 @@ export class ProjectHubService {
       project: {
         id: String(p.id), name: p.name, mission: p.mission, audience: p.audience, description: p.description ?? '',
         aliases: p.aliases ?? [], targetDate: p.target_date, clientId: p.client_id, clientName: p.client_name,
-        hubLibrarian: !!p.hub_librarian,
+        hubLibrarian: !!p.hub_librarian, hubLibrarianHour: p.hub_librarian_hour ?? 6, hubSummaryTo: p.hub_summary_to ?? null,
       },
       passport: by('passport'),
       knowledge: by('knowledge'),
@@ -188,7 +188,7 @@ export class ProjectHubService {
 
   async patchPassport(u: HubUser, projectId: string, dto: PassportDto) {
     const p = await this.access(u, projectId);
-    if (dto.hubLibrarian !== undefined && !this.isBoss(u, p)) {
+    if ((dto.hubLibrarian !== undefined || dto.hubLibrarianHour !== undefined || dto.hubSummaryTo !== undefined) && !this.isBoss(u, p)) {
       throw AppException.forbidden('Библиотекаря включает и выключает руководство или ответственный за проект');
     }
     await this.repo.patchPassport(u.tenantId, projectId, {
@@ -196,6 +196,8 @@ export class ProjectHubService {
       audience: dto.audience !== undefined ? clean(dto.audience) : undefined,
       description: dto.description !== undefined ? dto.description.trim() : undefined,
       hubLibrarian: dto.hubLibrarian,
+      hubLibrarianHour: dto.hubLibrarianHour,
+      hubSummaryTo: dto.hubSummaryTo === undefined ? undefined : (dto.hubSummaryTo || null),
     });
     // паспорт — в память заново: ответ «для кого мы делаем X» должен знать новую аудиторию
     if (dto.mission !== undefined || dto.audience !== undefined || dto.description !== undefined) {
@@ -206,7 +208,7 @@ export class ProjectHubService {
     return {
       id: String(fresh.id), name: fresh.name, mission: fresh.mission, audience: fresh.audience, description: fresh.description ?? '',
       aliases: fresh.aliases ?? [], targetDate: fresh.target_date, clientId: fresh.client_id, clientName: fresh.client_name,
-      hubLibrarian: !!fresh.hub_librarian,
+      hubLibrarian: !!fresh.hub_librarian, hubLibrarianHour: fresh.hub_librarian_hour ?? 6, hubSummaryTo: fresh.hub_summary_to ?? null,
     };
   }
 

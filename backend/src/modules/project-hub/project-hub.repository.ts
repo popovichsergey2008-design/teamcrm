@@ -10,6 +10,7 @@ export interface HubProjectRow {
   id: string; name: string; mission: string | null; audience: string | null; description: string | null;
   aliases: string[] | null; target_date: string | null; client_id: string | null; client_name: string | null;
   hub_librarian: boolean; owner_user_id: string | null; status: string;
+  hub_librarian_hour?: number; hub_summary_to?: string | null;
 }
 
 export interface HubItemRow {
@@ -65,20 +66,23 @@ export class ProjectHubRepository {
   project(tenantId: string, id: string): Promise<HubProjectRow | null> {
     return this.db.one<HubProjectRow>(
       `SELECT p.id::text, p.name, p.mission, p.audience, p.description, p.aliases, p.target_date::text,
-              p.client_id::text, c.name AS client_name, p.hub_librarian, p.owner_user_id::text, p.status
+              p.client_id::text, c.name AS client_name, p.hub_librarian, p.owner_user_id::text, p.status,
+              p.hub_librarian_hour, p.hub_summary_to::text
          FROM projects p LEFT JOIN clients c ON c.id = p.client_id
         WHERE p.tenant_id = $1 AND p.id = $2`,
       [tenantId, id],
     );
   }
 
-  async patchPassport(tenantId: string, id: string, p: { mission?: string | null; audience?: string | null; description?: string; hubLibrarian?: boolean }): Promise<void> {
+  async patchPassport(tenantId: string, id: string, p: { mission?: string | null; audience?: string | null; description?: string; hubLibrarian?: boolean; hubLibrarianHour?: number; hubSummaryTo?: string | null }): Promise<void> {
     const set: string[] = [];
     const vals: unknown[] = [tenantId, id];
     if (p.mission !== undefined) { vals.push(p.mission); set.push(`mission = $${vals.length}`); }
     if (p.audience !== undefined) { vals.push(p.audience); set.push(`audience = $${vals.length}`); }
     if (p.description !== undefined) { vals.push(p.description); set.push(`description = $${vals.length}`); }
     if (p.hubLibrarian !== undefined) { vals.push(p.hubLibrarian); set.push(`hub_librarian = $${vals.length}`); }
+    if (p.hubLibrarianHour !== undefined) { vals.push(p.hubLibrarianHour); set.push(`hub_librarian_hour = $${vals.length}`); }
+    if (p.hubSummaryTo !== undefined) { vals.push(p.hubSummaryTo); set.push(`hub_summary_to = $${vals.length}::bigint`); }
     if (!set.length) return;
     await this.db.query(`UPDATE projects SET ${set.join(', ')}, updated_at = now() WHERE tenant_id = $1 AND id = $2`, vals);
   }
@@ -346,7 +350,7 @@ export class ProjectHubRepository {
       `SELECT p.tenant_id::text, p.id::text AS project_id, ${local}::date::text AS local_date
          FROM projects p JOIN tenants t ON t.id = p.tenant_id
         WHERE p.status <> 'archived' AND p.hub_librarian
-          AND EXTRACT(HOUR FROM ${local}) >= $2
+          AND EXTRACT(HOUR FROM ${local}) >= COALESCE(p.hub_librarian_hour, $2)
           AND NOT EXISTS (SELECT 1 FROM hub_librarian_runs r
                            WHERE r.project_id = p.id AND r.trigger = 'auto' AND r.run_date = ${local}::date)
           AND (EXISTS (SELECT 1 FROM chat_messages m JOIN chats c ON c.id = m.chat_id
@@ -569,5 +573,51 @@ export class ProjectHubRepository {
       [tenantId],
     );
     return rows.reduce((sum, r) => sum + Math.max(Number(r.usd) || 0, estimateCost(r.model, Number(r.inp) || 0, Number(r.out) || 0)), 0);
+  }
+
+  // ── #5339: утренняя сводка руководителю ──
+
+  /** Что этот прогон положил в Инфоцентр (без убранного) — для утренней сводки. */
+  runAdded(runId: string) {
+    return this.db.many<{ id: string; title: string; url: string | null; kind: string; section: string; category: string | null }>(
+      `SELECT id::text, title, url, kind, section, category FROM project_hub_items WHERE run_id = $1 AND removed_at IS NULL ORDER BY id LIMIT 30`, [runId]);
+  }
+
+  /** Новые ТЗ и задачи за окно без исполнителя или без срока (открытые). */
+  specsWithoutOwner(tenantId: string, projectId: string, from: Date) {
+    return this.db.many<{ id: string; title: string; no_assignee: boolean; no_deadline: boolean }>(
+      `SELECT id::text, title, assignee_id IS NULL AS no_assignee, deadline_at IS NULL AS no_deadline
+         FROM tasks WHERE tenant_id = $1 AND project_id = $2 AND created_at >= $3 AND deleted_at IS NULL AND closed_at IS NULL
+          AND (assignee_id IS NULL OR deadline_at IS NULL)
+        ORDER BY id LIMIT 15`, [tenantId, projectId, from]);
+  }
+
+  /** Вопросы исполнителей без ответа: комментарий с «?» за окно, после которого в задаче никто не писал. */
+  openQuestions(tenantId: string, projectId: string, from: Date) {
+    return this.db.many<{ task_id: string; title: string; author: string; body: string }>(
+      `SELECT t.id::text AS task_id, t.title, u.full_name AS author, left(c.body, 200) AS body
+         FROM task_comments c JOIN tasks t ON t.id = c.task_id JOIN users u ON u.id = c.author_id
+        WHERE t.tenant_id = $1 AND t.project_id = $2 AND c.created_at >= $3 AND t.deleted_at IS NULL AND t.closed_at IS NULL
+          AND c.body LIKE '%?%'
+          AND NOT EXISTS (SELECT 1 FROM task_comments n WHERE n.task_id = c.task_id AND n.created_at > c.created_at)
+        ORDER BY c.created_at DESC LIMIT 10`, [tenantId, projectId, from]);
+  }
+
+  markSummary(runId: string, userId: string) {
+    return this.db.query(`UPDATE hub_librarian_runs SET summary_to = $2::bigint WHERE id = $1`, [runId, userId]);
+  }
+
+  /** Журнал обхода для консоли владельца: все пространства, свежие сверху. */
+  runsLog(limit = 100) {
+    return this.db.many<{ id: string; tenant: string; project: string; project_id: string; trigger: string; status: string; started_at: Date; finished_at: Date | null; added: unknown; used_model: boolean; error: string | null; summary_to: string | null }>(
+      `SELECT r.id::text, t.name AS tenant, p.name AS project, p.id::text AS project_id, r.trigger, r.status, r.started_at, r.finished_at,
+              r.added, r.used_model, r.error, r.summary_to::text
+         FROM hub_librarian_runs r JOIN projects p ON p.id = r.project_id JOIN tenants t ON t.id = r.tenant_id
+        ORDER BY r.started_at DESC LIMIT $1`, [Math.min(500, Math.max(1, limit))]);
+  }
+
+  roleOf(tenantId: string, userId: string): Promise<string | null> {
+    return this.db.one<{ code: string }>(`SELECT r.code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.tenant_id = $1 AND u.id = $2`, [tenantId, userId])
+      .then((r) => r?.code ?? null);
   }
 }

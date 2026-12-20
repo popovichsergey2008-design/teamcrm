@@ -179,6 +179,8 @@ export class AgentStudioController {
   // #5239 п. 5: «База знаний для всех». Менять — только человек с кодом из приложения: файл сразу читают все компании
   // #5228, Б8: качество Ловца договорённостей — недельный отчёт для разработки (обезличенно)
   @Get('catcher') catcher(@Query('days') days?: string) { return this.studio.catcherReport(Number(days) || 7); }
+  // #5339, п. 7: журнал утреннего обхода Инфоцентра — когда прошёл, сколько изучено, ошибки, кому ушла сводка
+  @Get('hub-runs') hubRuns(@Query('limit') limit?: string) { return this.studio.hubRuns(Number(limit) || 100); }
   @Get('kb') kbList() { return this.studio.kbList(); }
   @Get('kb/:slug') kbVersions(@Param('slug') slug: string) { return this.studio.kbVersions(slug); }
   @Get('kb/:slug/file') kbFile(@Param('slug') slug: string, @Query('version') v?: string) { return this.studio.kbFile(slug, v ? Number(v) : undefined); }

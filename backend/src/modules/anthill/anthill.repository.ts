@@ -860,4 +860,28 @@ export class AnthillRepository {
       `SELECT id, full_name FROM users WHERE tenant_id=$1 AND is_active ORDER BY full_name`, [tenantId],
     );
   }
+
+  /**
+   * #5339: что нового появилось в Инфоцентре проектов с момента since — ТЗ, файлы, ссылки,
+   * заметки (утренний обход и ручные добавления) плюс задачи, где за это время поменяли описание.
+   * Только видимые спрашивающему проекты.
+   */
+  async hubNews(tenantId: string, viewer: ProjectViewer, projectQuery: string | null, since: Date) {
+    const [u, all, client] = viewerParams(viewer);
+    const vis = projectVisibleSql('p.id', { user: '$4', all: '$5', client: '$6' });
+    const items = await this.db.many<{ project_id: string; project: string; title: string; url: string | null; kind: string; section: string; category: string | null; created_at: Date; source: string }>(
+      `SELECT p.id::text AS project_id, p.name AS project, i.title, i.url, i.kind, i.section, i.category, i.created_at, i.source
+         FROM project_hub_items i JOIN projects p ON p.id = i.project_id
+        WHERE i.tenant_id = $1 AND i.removed_at IS NULL AND i.created_at >= $2
+          AND ($3::text IS NULL OR p.name ILIKE '%' || $3 || '%') AND ${vis}
+        ORDER BY p.name, i.created_at DESC LIMIT 60`, [tenantId, since, projectQuery, u, all, client]);
+    const tasks = await this.db.many<{ project_id: string; project: string; id: string; title: string }>(
+      `SELECT p.id::text AS project_id, p.name AS project, t.id::text, t.title
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+        WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND COALESCE(t.description, '') <> ''
+          AND (t.created_at >= $2 OR t.updated_at >= $2)
+          AND ($3::text IS NULL OR p.name ILIKE '%' || $3 || '%') AND ${vis}
+        ORDER BY t.updated_at DESC LIMIT 20`, [tenantId, since, projectQuery, u, all, client]);
+    return { items, tasks };
+  }
 }

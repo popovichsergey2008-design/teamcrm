@@ -1,7 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested,
-} from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { KINDS, SECTIONS } from './hub-rules';
 
 /** Паспорт: миссия, аудитория, описание (то же поле, что в настройках проекта). */
@@ -11,6 +9,10 @@ export class PassportDto {
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   /** Выключатель библиотекаря проекта — руководство и ответственный. */
   @IsOptional() @IsBoolean() hubLibrarian?: boolean;
+  /** #5339: час утреннего обхода по поясу компании (0–23) */
+  @IsOptional() @IsInt() @Min(0) @Max(23) hubLibrarianHour?: number;
+  /** #5339: кому слать утреннюю сводку (id сотрудника); null — ответственному за проект */
+  @IsOptional() @IsString() hubSummaryTo?: string | null;
 }
 
 export class ContactDto {

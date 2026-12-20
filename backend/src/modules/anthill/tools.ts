@@ -1303,6 +1303,33 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       },
     },
     {
+      // #5339, п. 5: «что нового в ТЗ по Tokenalphabet за вчера» — по утреннему обходу Инфоцентра
+      name: 'hub_news', kind: 'read',
+      description: 'Что нового изучено в Инфоцентре проектов за период: ТЗ, файлы, ссылки (Google Docs, Диск), заметки и задачи, где поменяли описание, — со ссылками. Для «что нового в ТЗ по проекту X за вчера», «что появилось в Инфоцентре», «какие новые материалы по проекту». project — часть названия проекта (необязательно), period — вчера (по умолчанию) | сегодня | неделя.',
+      params: { project: 'часть названия проекта (необязательно)', period: 'вчера | сегодня | неделя' },
+      async run(ctx, p) {
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ctx.now);
+        const [y, m, d] = today.split('-').map(Number);
+        const startToday = new Date(toUtcDay(y, m, d, tz));
+        const per = str(p.period, 20).toLowerCase();
+        const since = /недел/.test(per) ? new Date(startToday.getTime() - 7 * 86_400_000) : /сегодн/.test(per) ? startToday : new Date(startToday.getTime() - 86_400_000);
+        const q = str(p.project, 80) || null;
+        const { items, tasks } = await repo.hubNews(ctx.tenantId, { userId: ctx.user.userId, role: ctx.user.role } as never, q, since);
+        const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+        const label = /недел/.test(per) ? 'за неделю' : /сегодн/.test(per) ? 'за сегодня' : 'со вчерашнего дня';
+        if (!items.length && !tasks.length) return { text: `В Инфоцентре${q ? ` проекта «${q}»` : ''} ${label} нового нет.`, sources: [] };
+        const byProject = new Map<string, string[]>();
+        for (const it of items) {
+          const kind = it.category === 'spec' ? 'ТЗ' : it.kind === 'file' ? 'файл' : it.kind === 'link' ? 'ссылка' : it.kind === 'note' ? 'заметка' : it.kind;
+          (byProject.get(it.project) ?? byProject.set(it.project, []).get(it.project)!).push(`• ${kind}: ${it.title}${it.url ? ` — ${it.url}` : ''}`);
+        }
+        for (const t of tasks) (byProject.get(t.project) ?? byProject.set(t.project, []).get(t.project)!).push(`• задача #${t.id} «${t.title}» — описание новое или изменено: ${base}/projects/${t.project_id}/task/${t.id}`);
+        const text = [`Новое в Инфоцентре ${label}:`, ...[...byProject].flatMap(([name, lines]) => ['', `«${name}»`, ...lines.slice(0, 15)])].join('\n');
+        return { text, sources: [] };
+      },
+    },
+    {
       // #5406, п. 9: учёт времени по таймеру задач — тем же отчётом, что «Отчёты → Время» (права те же)
       name: 'time_spent', kind: 'read',
       description: 'Сколько часов потрачено по таймеру задач за период: всего, по сотрудникам, проектам или задачам. Для «сколько часов команда потратила на проект X за неделю», «сколько времени ушло на задачу», «кто сколько работал в этом месяце». period — сегодня | вчера | неделя | прошлая неделя | месяц | прошлый месяц (или from/to в формате ГГГГ-ММ-ДД), project — часть названия проекта, person — имя сотрудника, group — user | project | task. Сотрудник видит только своё время.',

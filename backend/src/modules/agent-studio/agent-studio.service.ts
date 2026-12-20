@@ -575,6 +575,15 @@ export class AgentStudioService {
     return this.meetings.sandboxAnalyze(sandbox.tenantId, { meetingId: dto.meetingId ?? null, transcript: dto.transcript ?? null }, override);
   }
 
+  /** #5339: журнал обхода Инфоцентра по всем пространствам (без содержимого — только числа и ошибки). */
+  hubRuns(limit = 100) {
+    return this.db.many<{ id: string; tenant: string; project: string; trigger: string; status: string; started_at: Date; finished_at: Date | null; added: Record<string, number> | null; used_model: boolean; error: string | null; summary: boolean }>(
+      `SELECT r.id::text, t.name AS tenant, p.name AS project, r.trigger, r.status, r.started_at, r.finished_at,
+              r.added, r.used_model, r.error, (r.summary_to IS NOT NULL) AS summary
+         FROM hub_librarian_runs r JOIN projects p ON p.id = r.project_id JOIN tenants t ON t.id = r.tenant_id
+        ORDER BY r.started_at DESC LIMIT $1`, [Math.min(500, Math.max(1, limit))]);
+  }
+
   /** Встречи пространства песочницы со стенограммой — что можно прогнать. */
   async sandboxMeetings(limit = 30) {
     const sandbox = await this.sandbox();

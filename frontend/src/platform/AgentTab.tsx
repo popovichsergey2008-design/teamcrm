@@ -6,9 +6,9 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
  * Промпты здесь глобальные (для всех компаний); проверка — в песочнице (пространство
  * платформы); включить для всех и откатить — только человек, с кодом из приложения.
  */
-type Pane = 'overview' | 'kb' | 'catcher' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
+type Pane = 'overview' | 'kb' | 'catcher' | 'hub' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
 const PANES: [Pane, string][] = [
-  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['catcher', 'Ловец: качество'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
+  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['catcher', 'Ловец: качество'], ['hub', 'Обход Инфоцентра'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
@@ -32,6 +32,7 @@ export default function AgentTab() {
       {pane === 'overview' && <OverviewPane />}
       {pane === 'kb' && <KbPane />}
       {pane === 'catcher' && <CatcherPane />}
+      {pane === 'hub' && <HubRunsPane />}
       {pane === 'prompts' && <PromptsPane onTry={(key, body) => { setSandboxSeed({ key, body }); setPane('sandbox'); }} />}
       {pane === 'sandbox' && <SandboxPane seed={sandboxSeed} />}
       {pane === 'log' && <LogPane />}
@@ -562,6 +563,42 @@ interface CatcherReport {
   errors: { quote: string; title: string; reason: string | null; mode: string; hadDue: boolean; hadAssignee: boolean }[];
 }
 const REASON: Record<string, string> = { not_agreement: 'Это не договорённость', wrong_person: 'Не тот человек', wrong_due: 'Не тот срок', has_task: 'Уже есть задача', skip: 'Пропустить' };
+/** #5339, п. 7: журнал утреннего обхода Инфоцентра — по всем пространствам. */
+interface HubRun { id: string; tenant: string; project: string; trigger: string; status: string; started_at: string; finished_at: string | null; added: Record<string, number> | null; used_model: boolean; error: string | null; summary: boolean }
+function HubRunsPane() {
+  const [rows, setRows] = useState<HubRun[] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { pc<HubRun[]>('GET', '/pc/agent/hub-runs?limit=150').then(setRows).catch((e) => setErr(errText(e, 'Не загрузилось'))); }, []);
+  const total = (a: HubRun['added']) => (a ? Object.values(a).reduce((n, x) => n + (Number(x) || 0), 0) : 0);
+  return (
+    <>
+      <p className="dim">Каждое утро (по умолчанию в 06:00 по поясу компании, у проекта можно поменять) библиотекарь обходит Инфоцентр каждого проекта, где за сутки что-то было: чаты, созвоны, задачи, вложения. Здесь — когда прошёл, сколько изучено, ошибки чтения и ушла ли сводка руководителю.</p>
+      {err && <p className="pc-err">{err}</p>}
+      {rows && (
+        <div className="pc-table-wrap pc-gap">
+          <table className="pc-table">
+            <thead><tr><th>Когда</th><th>Компания · проект</th><th>Запуск</th><th>Итог</th><th>Изучено</th><th>Сводка</th><th>Ошибка</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{fmtDate(r.started_at)}</td>
+                  <td>{r.tenant} · {r.project}</td>
+                  <td>{r.trigger === 'auto' ? 'утро' : 'вручную'}{r.used_model ? ' · ИИ' : ''}</td>
+                  <td>{r.status === 'done' ? 'готово' : r.status === 'failed' ? 'ошибка' : r.status}</td>
+                  <td>{total(r.added)}{r.added ? ` (ссылок ${r.added.links ?? 0}, файлов ${r.added.files ?? 0}, заметок ${r.added.notes ?? 0})` : ''}</td>
+                  <td>{r.summary ? 'отправлена' : '—'}</td>
+                  <td className="dim">{r.error ?? ''}</td>
+                </tr>
+              ))}
+              {!rows.length && <tr><td colSpan={7} className="dim">Обходов ещё не было.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 function CatcherPane() {
   const [days, setDays] = useState(7);
   const [r, setR] = useState<CatcherReport | null>(null);
