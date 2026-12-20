@@ -65,7 +65,7 @@ export function TimeReport({ from, to, projectId, userId, canManage }: { from: s
       {r && r.rows.length > 0 && (
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, opacity: loading ? 0.6 : 1 }}>
           <thead><tr className="dim" style={{ textAlign: 'left' }}>
-            <th style={{ padding: '4px 6px' }}>{GROUPS.find((g) => g.key === r.group)?.label.replace('По ', '')}</th>
+            <th style={{ padding: '4px 6px' }}>{({ user: 'Сотрудник', project: 'Проект', task: 'Задача', tag: 'Тег', client: 'Клиент' } as const)[r.group]}</th>
             <th style={{ padding: '4px 6px', width: '40%' }} />
             <th style={{ padding: '4px 6px', textAlign: 'right' }}>Часы</th>
             <th style={{ padding: '4px 6px', textAlign: 'right' }}>Задач</th>
