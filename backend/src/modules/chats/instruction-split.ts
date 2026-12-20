@@ -31,8 +31,38 @@ export function splitInstructions(text: string): string[] {
   return parts.map((p) => p.replace(/[.!?]+$/, '').trim()).filter((p) => p.length >= 4).slice(0, 6);
 }
 
-/** Название поручения: с заглавной, без точки в конце. */
+/** Частые глаголы, у которых правило ниже ошибается. */
+const IRREGULAR: Record<string, string> = {
+  пришли: 'прислать', пошли: 'послать', вышли: 'выслать', найди: 'найти', зайди: 'зайти', приди: 'прийти', сходи: 'сходить',
+  возьми: 'взять', дай: 'дать', отдай: 'отдать', создай: 'создать', передай: 'передать', посмотри: 'посмотреть', глянь: 'глянуть',
+  проверь: 'проверить', напомни: 'напомнить', позвони: 'позвонить', звони: 'звонить', пиши: 'писать', жди: 'ждать', подожди: 'подождать',
+  скинь: 'скинуть', кинь: 'кинуть', верни: 'вернуть', начни: 'начать', сними: 'снять', прими: 'принять', займись: 'заняться',
+};
+/** «обнови» → «обновить», «напиши» → «написать», «сделайте» → «сделать»: задача называется действием. */
+export function toInfinitive(word: string): string {
+  const w = word.toLowerCase();
+  const base = w.endsWith('йте') || w.endsWith('ите') || w.endsWith('ьте') ? w.slice(0, -2) : w;
+  const refl = /(?:ся|сь)$/.test(base) ? 'ся' : '';
+  const core = refl ? base.slice(0, -2) : base;
+  if (IRREGULAR[core]) return IRREGULAR[core] + (refl && !IRREGULAR[core].endsWith('ся') ? 'ся' : '');
+  let inf: string;
+  if (/уй$/.test(core)) inf = core.replace(/уй$/, 'овать');
+  else if (/[ая]й$/.test(core)) inf = core.replace(/й$/, 'ть');
+  else if (/ей$/.test(core)) inf = core.replace(/й$/, 'ть');
+  else if (/ши$/.test(core)) inf = core.replace(/ши$/, 'сать');
+  else if (/жи$/.test(core)) inf = core.replace(/жи$/, 'зать');
+  else if (/ь$/.test(core)) inf = core.replace(/ь$/, 'ить');
+  else if (/и$/.test(core)) inf = core.replace(/и$/, 'ить');
+  else return word;
+  return inf + refl;
+}
+
+/** Название поручения: глагол — в начальную форму, с заглавной, без точки в конце. */
 export function instructionTitle(part: string): string {
   const t = part.replace(/^пожалуйста\s+/i, '').replace(/[.!?]+$/, '').trim();
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+  if (!t) return '';
+  const [first, ...rest] = t.split(' ');
+  const head = isImperativeStart(first) ? toInfinitive(first) : first;
+  const out = [head, ...rest].join(' ');
+  return out.charAt(0).toUpperCase() + out.slice(1);
 }
