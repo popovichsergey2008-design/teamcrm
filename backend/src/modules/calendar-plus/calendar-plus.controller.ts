@@ -67,6 +67,11 @@ class ProposeDto {
 class VoteDto {
   @IsInt() @Min(0) @Max(5) index!: number;
 }
+/** #5336: «Другое время» — точные дата и время (хоть 10:35) и длительность. */
+class ScheduleDto extends VoteDto {
+  @IsOptional() @IsDateString() startsAt?: string;
+  @IsOptional() @IsInt() @Min(5) @Max(720) minutes?: number;
+}
 class RangeDto {
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
@@ -255,7 +260,9 @@ export class CalendarPlusController {
   vote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.vote(u.tenantId, u.userId, id, dto.index, u.clientTz ?? null); }
 
   @Post('proposals/:id/schedule')
-  schedule(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: VoteDto) { return this.chat.schedule(u.tenantId, u.userId, id, dto.index, false, u.clientTz ?? null); }
+  schedule(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: ScheduleDto) {
+    return this.chat.schedule(u.tenantId, u.userId, id, dto.index, false, u.clientTz ?? null, dto.startsAt ? { startsAt: dto.startsAt, minutes: dto.minutes } : undefined);
+  }
 
   @Post('proposals/mute')
   mute(@CurrentUser() u: AuthUser, @Body() dto: ProposeDto) { return this.chat.mute(u.tenantId, u.userId, dto.chatId); }

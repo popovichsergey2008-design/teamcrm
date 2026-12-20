@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
+import { DatePicker } from '../DatePicker';
 import { ApiError, request } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import { navigate } from '../../lib/router';
@@ -17,10 +18,19 @@ interface Proposal {
  * голосуют кнопками — видно число голосов. Ответили все или автор нажал «Назначить» —
  * встреча создаётся, и в чат приходит подтверждение со ссылкой в календарь.
  */
+/** ISO → «YYYY-MM-DDTHH:mm» в часах устройства — формат поля DatePicker. */
+const localValue = (iso: string) => {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export default function ProposalCard({ id, body }: { id: string; body: string }) {
   const [p, setP] = useState<Proposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // #5336: «Другое время» — точные дата и время (не только предложенные слоты) и длительность
+  const [own, setOwn] = useState<{ at: string; minutes: number } | null>(null);
   const load = useCallback(() => request<Proposal>('GET', `/calendar/plus/proposals/${id}`).then(setP).catch(() => undefined), [id]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -30,9 +40,9 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
     return () => { s.off('chat.proposal', on); };
   }, [id, load]);
 
-  const act = async (path: string, index: number) => {
+  const act = async (path: string, index: number, extra?: Record<string, unknown>) => {
     setBusy(true); setErr('');
-    try { setP(await request<Proposal>('POST', `/calendar/plus/proposals/${id}/${path}`, { index })); }
+    try { setP(await request<Proposal>('POST', `/calendar/plus/proposals/${id}/${path}`, { index, ...extra })); setOwn(null); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось'); }
     finally { setBusy(false); }
   };
@@ -79,6 +89,24 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
               {p.slots.map((s) => (
                 <button key={s.index} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void act('schedule', s.index)}>{s.label}</button>
               ))}
+              <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} aria-expanded={!!own}
+                onClick={() => setOwn(own ? null : { at: p.slots[0]?.startsAt ? localValue(p.slots[0].startsAt) : '', minutes: p.minutes })}>
+                Другое время
+              </button>
+              {own && (
+                <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, width: '100%' }}>
+                  <DatePicker withTime value={own.at} onChange={(v) => setOwn({ ...own, at: v })} ariaLabel="Дата и время встречи" />
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input type="number" className="ui-input" min={5} max={720} step={5} value={own.minutes} style={{ width: 76 }}
+                      aria-label="Длительность, минут" onChange={(e) => setOwn({ ...own, minutes: Number(e.target.value) || 0 })} />
+                    мин
+                  </label>
+                  <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy || !own.at || own.minutes < 5}
+                    onClick={() => void act('schedule', 0, { startsAt: new Date(own.at).toISOString(), minutes: own.minutes })}>
+                    Назначить
+                  </button>
+                </span>
+              )}
               <button type="button" className="prop-link" onClick={() => void request('POST', '/calendar/plus/proposals/mute', { chatId: p.chatId }).then(() => setErr('Больше не предложу в этом чате. Вызвать вручную — /встреча'))}>
                 не предлагать в этом чате
               </button>

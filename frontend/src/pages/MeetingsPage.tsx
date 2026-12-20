@@ -38,6 +38,21 @@ const stamp = (sec: number) => {
  * Встречи: загрузили запись → получили стенограмму, сводку и черновики задач.
  * Задачи создаются только по подтверждению — ИИ ничего не заводит молча.
  */
+/**
+ * #5337: начало встречи для списка — «18 дек, 14:05». У записанного созвона happened_at —
+ * момент, когда запись закончилась, поэтому начало = конец минус длительность.
+ */
+function meetingStart(m: { happened_at?: string | null; created_at?: string; duration_sec?: number | null; source?: string }): string {
+  const at = m.happened_at ?? m.created_at;
+  if (!at) return '';
+  let t = new Date(at).getTime();
+  if (Number.isNaN(t)) return '';
+  if (m.source === 'call' && m.duration_sec) t -= m.duration_sec * 1000;
+  const d = new Date(t);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: '2-digit', minute: '2-digit' });
+}
+
 export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inCall }: {
   onEnterGuestMeet: (roomId: string) => void;
   openMeetingId?: string;
@@ -177,7 +192,9 @@ export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inC
                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(openId === m.id ? null : m.id); } }}>
               <div className="list-main">
                 <span className="list-title">{m.title}</span>
-                {m.duration_sec > 0 && <span className="ui-badge ui-badge-neutral">{Math.round(m.duration_sec / 60)} мин</span>}
+                {/* #5337: когда начался и сколько шёл — у созвона время записи стоит на его конце */}
+                {meetingStart(m) && <span className="ui-badge ui-badge-neutral" title="Начало встречи">{meetingStart(m)}</span>}
+                {m.duration_sec > 0 && <span className="ui-badge ui-badge-neutral" title="Длительность">{Math.max(1, Math.round(m.duration_sec / 60))} мин</span>}
                 {m.source === 'transcript' && <span className="ui-badge ui-badge-neutral" title="Загружены готовые субтитры">с именами</span>}
               </div>
               <div className="list-side">

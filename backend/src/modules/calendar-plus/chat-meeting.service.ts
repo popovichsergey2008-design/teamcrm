@@ -203,11 +203,20 @@ export class ChatMeetingService implements OnModuleInit {
   }
 
   /** «Назначить» — автор, или сами, когда проголосовали все. Встреча создаётся ровно один раз. */
-  async schedule(tenantId: string, userId: string, id: string, index: number, auto = false, viewerTz: string | null = null) {
+  async schedule(tenantId: string, userId: string, id: string, index: number, auto = false, viewerTz: string | null = null,
+    custom?: { startsAt: string; minutes?: number }) {
     const p = await this.repo.proposal(tenantId, id);
     if (!p || !p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
     if (!auto && String(p.author_id) !== String(userId)) throw AppException.forbidden('Назначает тот, кто предложил встречу, — или когда проголосуют все');
-    const slot = p.slots[index];
+    // #5336: автор может назначить своё время вместо предложенных — с точностью до минуты
+    let slot = p.slots[index];
+    if (custom) {
+      const start = new Date(custom.startsAt);
+      if (Number.isNaN(start.getTime())) throw AppException.validation('Не понял время встречи');
+      if (start.getTime() < Date.now() - 5 * 60_000) throw AppException.validation('Это время уже прошло');
+      const minutes = Math.round(custom.minutes ?? p.minutes ?? 30);
+      slot = { ...(slot ?? {}), startsAt: start.toISOString(), endsAt: new Date(start.getTime() + minutes * 60_000).toISOString() } as typeof slot;
+    }
     if (!slot) throw AppException.validation('Нет такого варианта');
     if (!(await this.repo.claimSchedule(id))) throw AppException.conflict('Встреча уже назначена');
     const author = await this.db.one<{ role_code: string; full_name: string }>(`SELECT r.code AS role_code, u.full_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`, [p.author_id]);
