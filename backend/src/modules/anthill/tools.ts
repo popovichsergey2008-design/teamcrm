@@ -1,3 +1,4 @@
+import type { TimeTrackingService } from '../timetracking/timetracking.service';
 import type { SprintsService } from '../sprints/sprints.service';
 import type { SprintsAiService } from '../sprints/sprints-ai.service';
 import { askCalendarAgent } from '../../common/calendar-agent-hook';
@@ -148,6 +149,8 @@ export interface ToolDeps {
   /** #5079, п. 2.2: «Спланируй спринт 48 под цель…» — состав спринта; добавление — с подтверждением. */
   sprints?: SprintsService;
   sprintsAi?: SprintsAiService;
+  /** #5406: отчёт «Время» — часы по людям, проектам, задачам за период. */
+  timeTracking?: TimeTrackingService;
 }
 
 /** Сколько знаков прочитанной страницы отдаём модели: суть статьи, а не весь сайт. */
@@ -1297,6 +1300,58 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const kind = p.kind === 'evening' ? 'evening' : 'morning';
         const r = await briefs.preview(ctx.tenantId, ctx.user.userId, kind, ctx.timezone ?? null);
         return { text: r.text, sources: [] };
+      },
+    },
+    {
+      // #5406, п. 9: учёт времени по таймеру задач — тем же отчётом, что «Отчёты → Время» (права те же)
+      name: 'time_spent', kind: 'read',
+      description: 'Сколько часов потрачено по таймеру задач за период: всего, по сотрудникам, проектам или задачам. Для «сколько часов команда потратила на проект X за неделю», «сколько времени ушло на задачу», «кто сколько работал в этом месяце». period — сегодня | вчера | неделя | прошлая неделя | месяц | прошлый месяц (или from/to в формате ГГГГ-ММ-ДД), project — часть названия проекта, person — имя сотрудника, group — user | project | task. Сотрудник видит только своё время.',
+      params: { period: 'неделя', project: 'часть названия проекта (необязательно)', person: 'имя (необязательно)', group: 'user | project | task', from: 'ГГГГ-ММ-ДД', to: 'ГГГГ-ММ-ДД' },
+      async run(ctx, p) {
+        if (!deps.timeTracking) return { text: 'Учёт времени сейчас недоступен.', sources: [] };
+        const tz = ctx.timezone || 'Europe/Moscow';
+        const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+        const today = new Date(`${day(ctx.now)}T12:00:00Z`);
+        const shift = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+        const iso = (d: Date) => d.toISOString().slice(0, 10);
+        const per = str(p.period, 40).toLowerCase();
+        let from = /^\d{4}-\d{2}-\d{2}$/.test(str(p.from, 10)) ? str(p.from, 10) : '';
+        let to = /^\d{4}-\d{2}-\d{2}$/.test(str(p.to, 10)) ? str(p.to, 10) : '';
+        if (!from || !to) {
+          const dow = (today.getUTCDay() + 6) % 7; const monday = shift(today, -dow);
+          const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+          if (/вчера/.test(per)) { from = to = iso(shift(today, -1)); }
+          else if (/сегодн/.test(per)) { from = to = iso(today); }
+          else if (/прошл\S* недел/.test(per)) { from = iso(shift(monday, -7)); to = iso(shift(monday, -1)); }
+          else if (/прошл\S* месяц/.test(per)) { const pf = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() - 1, 1)); from = iso(pf); to = iso(shift(first, -1)); }
+          else if (/месяц/.test(per)) { from = iso(first); to = iso(today); }
+          else { from = iso(monday); to = iso(today); }
+        }
+        const who = ctx.user as { tenantId?: string; userId: string; role: string };
+        const u = { tenantId: ctx.tenantId, userId: who.userId, role: who.role };
+        const fmtH = (sec: number) => { const h = Math.floor(sec / 3600); const m = Math.round((sec % 3600) / 60); return h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
+        const want = str(p.project, 80).toLowerCase();
+        const person = str(p.person, 80).toLowerCase();
+        let projectId: string | undefined;
+        let projectName = '';
+        if (want) {
+          const byProject = await deps.timeTracking.report(u, { from, to, group: 'project' });
+          const hit = byProject.rows.find((r) => r.label.toLowerCase().includes(want));
+          if (!hit) return { text: `За ${from} — ${to} по проекту «${str(p.project, 80)}» времени не записано${byProject.rows.length ? `. Есть время по: ${byProject.rows.slice(0, 5).map((r) => r.label).join(', ')}` : ''}.`, sources: [] };
+          projectId = hit.key; projectName = hit.label;
+        }
+        let userId: string | undefined;
+        if (person && (who.role === 'owner' || who.role === 'manager')) {
+          const byUser = await deps.timeTracking.report(u, { from, to, group: 'user', projectId });
+          const hit = byUser.rows.find((r) => r.label.toLowerCase().includes(person));
+          if (hit) userId = hit.key;
+        }
+        const group = (['user', 'project', 'task'] as const).includes(str(p.group, 10) as 'user') ? str(p.group, 10) : projectId ? 'user' : (who.role === 'owner' || who.role === 'manager') ? 'user' : 'project';
+        const r = await deps.timeTracking.report(u, { from, to, group, projectId, userId });
+        const scope = [projectName && `проект «${projectName}»`, r.team ? '' : 'только ваше время'].filter(Boolean).join(', ');
+        if (!r.totalSec) return { text: `За ${from} — ${to}${scope ? ` (${scope})` : ''} по таймеру задач времени не записано.`, sources: [] };
+        const lines = r.rows.slice(0, 12).map((x) => `• ${x.label} — ${fmtH(x.sec)}`);
+        return { text: `Время по таймеру задач за ${from} — ${to}${scope ? ` (${scope})` : ''}: всего ${fmtH(r.totalSec)}.\n${lines.join('\n')}\nПодробно и выгрузка в Excel — «Личный кабинет → Отчёты → Время».`, sources: [] };
       },
     },
     {

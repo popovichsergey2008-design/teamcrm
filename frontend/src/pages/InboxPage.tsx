@@ -236,6 +236,13 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
       <Button key={label} size="sm" variant={primary && !inList ? 'primary' : 'outline'} disabled={busy} onClick={(e) => { e.stopPropagation(); fn(); }}>{label}</Button>
     );
     if (tab === 'done') return [b('Вернуть в список', () => void inboxApi.undone(it.id).then((r) => { setItems((l) => (l ?? []).filter((x) => x.id !== it.id)); changed(r.counters); }))];
+    // #5406: таймер забыли выключить — остановить прямо отсюда
+    if (it.eventKey === 'time.still_running') {
+      const taskId = String((it.details as { taskId?: string } | null)?.taskId ?? it.task?.id ?? '');
+      return [b('Остановить таймер', () => void api.stopTimer(taskId)
+        .then(() => { toastSaved('Таймер остановлен', ''); void act(it.ids, 'done'); })
+        .catch((e) => toastSaved('Не получилось', e instanceof ApiError ? e.message : 'Таймер уже остановлен')), true), b('Открыть задачу', () => open(it))];
+    }
     switch (it.kind) {
       case 'mention': case 'comment': return [b('Ответить', () => open(it), true), b('Открыть', () => open(it))];
       case 'assigned': return [b('Принять в работу', () => void takeToWork(it), true), b('Открыть', () => open(it))];

@@ -6,6 +6,7 @@ import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import { platform } from '../platform';
 import { OptionSelect } from './ui/option-select';
+import { TimeReport } from './TimeReport';
 
 type Preset = 'week' | 'prevweek' | 'month' | 'prevmonth' | 'quarter' | 'prevquarter' | 'year' | 'custom';
 
@@ -67,6 +68,8 @@ function kpiDelta(k: ReportKpi): { text: string; tone: string } | null {
  */
 export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClose: () => void }) {
   useEscape(onClose);
+  // #5406: второй отчёт — «Время» по таймеру задач (период и фильтры общие)
+  const [kind, setKind] = useState<'tasks' | 'time'>('tasks');
   const [preset, setPreset] = useState<Preset>('prevmonth');
   const initial = presetRange('prevmonth')!;
   const [from, setFrom] = useState(initial.from);
@@ -141,11 +144,22 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>
 
+        <div className="reports-presets" role="tablist" aria-label="Какой отчёт" style={{ marginBottom: 8 }}>
+          <button className={`chip-btn${kind === 'tasks' ? ' active' : ''}`} role="tab" aria-selected={kind === 'tasks'} onClick={() => setKind('tasks')}>Задачи (PDF)</button>
+          <button className={`chip-btn${kind === 'time' ? ' active' : ''}`} role="tab" aria-selected={kind === 'time'} onClick={() => setKind('time')}>Время</button>
+        </div>
+        {kind === 'time' ? (
+          <p className="dim reports-lead">
+            Сколько часов учтено таймером задач (и вручную) за период: по сотрудникам, проектам, задачам, тегам или клиентам.
+            Выгрузка в Excel и CSV. {canManage ? 'Вы видите время всей команды.' : 'Вы видите своё время.'}
+          </p>
+        ) : (
         <p className="dim reports-lead">
           PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам
           и {canManage ? 'исполнителям' : 'вашим задачам'}, просроченное и под риском, затраченное время —
           со сравнением с прошлым таким же периодом.
         </p>
+        )}
 
         <div className="drawer-section-title">Период</div>
         <div className="reports-presets" role="radiogroup" aria-label="Период отчёта">
@@ -193,6 +207,8 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
           )}
         </div>
 
+        {kind === 'time' && <><div className="drawer-section-title">Время</div><TimeReport from={from} to={to} projectId={projectId || undefined} userId={userId || undefined} canManage={canManage} /></>}
+        {kind === 'tasks' && <>
         <div className="drawer-section-title">
           Что будет в отчёте{summary ? <span className="dim"> · {summary.periodLabel} · {summary.scopeLabel}</span> : null}
         </div>
@@ -232,6 +248,7 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
           </button>
           <span className="dim">Собирается за несколько секунд</span>
         </div>
+        </>}
       </aside>
     </div>
   );

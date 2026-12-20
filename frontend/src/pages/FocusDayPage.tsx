@@ -305,6 +305,16 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   };
 
   /** Войти в глубокий фокус по действию плана: сначала — нет ли встречи раньше конца. */
+  // #5406: какой задаче сейчас идёт таймер — кнопка «Таймер / Стоп» у задач тройки
+  const [timerTask, setTimerTask] = useState<string | null>(null);
+  useEffect(() => { void api.myTimer().then((t) => setTimerTask(t?.taskId ? String(t.taskId) : null)).catch(() => undefined); }, []);
+  const toggleTimer = async (taskId: string) => {
+    try {
+      if (timerTask === taskId) { await api.stopTimer(taskId); setTimerTask(null); toastSaved('Таймер остановлен', ''); }
+      else { await api.startTimer(taskId); setTimerTask(taskId); toastSaved('Таймер запущен', 'Время пишется в задачу. Остановить — здесь же или в карточке.'); }
+    } catch (e) { toastSaved('Не получилось', e instanceof ApiError ? e.message : ''); }
+  };
+
   const startFocus = async (item: FocusItem, minutes = focusMin, skipCheck = false) => {
     setErr('');
     if (!skipCheck) {
@@ -479,6 +489,13 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
                 #1563: глубокий фокус — и для проверки чужой работы. У руководителя тройка дня
                 бывает целиком из «Проверить и принять», и кнопки фокуса у него не было вовсе.
               */}
+              {/* #5406, п. 8: таймер задачи прямо из «Фокуса дня» (и на телефоне) — учёт времени, а не сессия фокуса */}
+              {item.kind === 'task' && !done && item.taskId && (
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => void toggleTimer(String(item.taskId))}
+                  aria-label={timerTask === String(item.taskId) ? 'Остановить таймер задачи' : 'Запустить таймер задачи'}>
+                  <Icon name={timerTask === String(item.taskId) ? 'pause' : 'play'} size={13} /> {timerTask === String(item.taskId) ? 'Стоп таймер' : 'Таймер'}
+                </Button>
+              )}
               {(item.kind === 'task' || item.kind === 'review') && !done && item.taskId && !session && (
                 <span className="fd-focus-start">
                   <Button

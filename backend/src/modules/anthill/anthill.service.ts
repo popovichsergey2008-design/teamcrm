@@ -1,3 +1,4 @@
+import { TimeTrackingService } from '../timetracking/timetracking.service';
 import { SprintsService } from '../sprints/sprints.service';
 import { SprintsAiService } from '../sprints/sprints-ai.service';
 import { sharedSecret } from '../shared-secrets/secrets-registry';
@@ -153,9 +154,11 @@ export class AnthillService {
     @Optional() aiSettings?: AiSettingsService,
     @Optional() platformKb?: PlatformKbService,
       @Optional() private readonly botTexts?: BotTextsService,
+    // #5406, п. 9: «сколько часов команда потратила на проект X за неделю»
+    @Optional() timeTracking?: TimeTrackingService,
   ) {
     this.tools = [
-      ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi, platformKb }),
+      ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi, platformKb, timeTracking }),
       // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
       // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
       ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search, focusSessions, pulse, aiSettings }),

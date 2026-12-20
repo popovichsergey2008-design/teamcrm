@@ -42,6 +42,7 @@ import { useTitleHint } from '../lib/page-title';
 import { feedback, feedback as fx } from '../lib/feedback';
 import { INBOX_CHANGED, inboxApi } from '../lib/inbox-api';
 // «Послушать контекст · 15 сек» (ТЗ-25) — отдельным куском, только у задач со встречи
+const TimeEntries = lazy(() => import('./task/TimeEntries'));
 const TaskAudioProof = lazy(() => import('./meetings/TaskAudioProof'));
 // «Было/стало» (#4657) — своим куском и со своим CSS: отчёт смотрят после сдачи, не в каждой карточке
 const BeforeAfterTab = lazy(() => import('./before-after/BeforeAfterTab'));
@@ -1366,6 +1367,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       <span className="ts-k">Потрачено</span>
                       <span>{spentWords(time.totalSec)} · {timerActive ? 'таймер идёт' : 'таймер остановлен'}</span>
                     </div>
+                    {/* #5406: план/факт, кто сколько, ручные отрезки */}
+                    <Suspense fallback={null}><TimeEntries taskId={String(task.id)} estimate={estimate} refreshKey={time.totalSec} /></Suspense>
                     <div className="ts-row">
                       <span className="ts-k">Запланировать время</span>
                       <span>
