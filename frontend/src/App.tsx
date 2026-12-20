@@ -71,6 +71,12 @@ import { BOT_PANEL_OPEN, STICKER_NEW, stickerTaskCreated } from './lib/stickers-
   то, без чего первый экран обходится: созвон (с mediasoup), календарь, встречи,
   настройки, консоль, гостевые страницы. Пока кусок едет, на его месте крутилка.
 */
+/**
+ * #5345: ссылка из личного сообщения «зову на мит» — /call/<id комнаты>. Читаем адрес
+ * при загрузке, до того как роутер заменит незнакомый путь на «Фокус дня».
+ */
+const CALL_LINK = typeof window === 'undefined' ? null
+  : (/^\/call\/([0-9a-f-]{36})\/?$/i.exec(window.location.pathname)?.[1] ?? null);
 const GuestMeetPage = lazy(() => import('./pages/GuestMeetPage').then((m) => ({ default: m.GuestMeetPage })));
 const OperatorCallPage = lazy(() => import('./pages/OperatorCallPage'));
 // открывают по Ctrl+K и по кнопке — первому экрану они не нужны (бюджет, 02.11)
@@ -310,6 +316,15 @@ export function App() {
   const [callLabel, setCallLabel] = useState<string | undefined>(undefined);
   /** Видеозвонок: камера включается сразу. Комната та же — разница только в этом. */
   const [callCamera, setCallCamera] = useState(false);
+  // #5345: пришли по ссылке на мит — сразу входим (позванного сервер пускает без стука)
+  const callLinkUsed = useRef(false);
+  useEffect(() => {
+    if (!crmAlive || !CALL_LINK || callLinkUsed.current) return;
+    callLinkUsed.current = true;
+    setCallInvite([]);
+    setCallId(CALL_LINK);
+    navigate('/chat', { replace: true });
+  }, [crmAlive]);
   // Идёт созвон — ОС не должна усыпить приложение (ТЗ-9, волна 7); в браузере это ничего не делает.
   useEffect(() => {
     if (!callId) return;

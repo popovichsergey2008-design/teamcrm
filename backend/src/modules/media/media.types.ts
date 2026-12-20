@@ -117,6 +117,8 @@ export interface MeetingRoom {
   /** #4907: кого звали из этой комнаты и кто отклонил — для записи «пропущенный / отклонён». */
   rang?: Set<string>;
   declined?: Set<string>;
+  /** #5345: кому ссылка на этот мит уже ушла в личку — второй раз не шлём. */
+  dmInvited?: Set<string>;
   router: MsRouter;
   participants: Map<string, Participant>;
   startedAt: number;

@@ -20599,5 +20599,7 @@
  "Встреча «{0}» перенесена: {1}.": "Meeting “{0}” has been moved: {1}.",
  "Ссылка на созвон прежняя: {0}": "The call link stays the same: {0}",
  "Приглашаю на встречу «{0}»: {1}.": "You’re invited to the meeting “{0}”: {1}.",
- "Ссылка на созвон: {0}": "Call link: {0}"
+ "Ссылка на созвон: {0}": "Call link: {0}",
+ "Зову вас на мит — вы были на другом. Войти: {0}": "Inviting you to a meeting — you were in another one. Join: {0}",
+ "Звонил вам — зову на мит, он ещё идёт. Войти: {0}": "I called you — join the meeting, it’s still going on: {0}"
 }

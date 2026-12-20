@@ -2,7 +2,7 @@ import { CallLogService } from './call-log.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { TRIAL_CALL_SEC, TRIAL_TEXT, TrialLimitsService } from '../billing/trial-limits.service';
 import { ConfigService } from '@nestjs/config';
-import { HttpAdapterHost } from '@nestjs/core';
+import { HttpAdapterHost, ModuleRef } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IncomingMessage } from 'http';
 import { Duplex } from 'stream';
@@ -111,7 +111,35 @@ export class MeetGateway implements OnModuleInit {
     private readonly callLog: CallLogService,
     // #4902 п. 12: «Кратко до сих пор»
     private readonly memory: MeetingMemoryService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * #5345: приглашение на мит — ещё и личным сообщением от пригласившего, со ссылкой,
+   * которая сразу заводит в этот мит. Занятому другим митом — сразу (вызов поверх
+   * разговора легко пропустить), не ответившему — через минуту, если мит ещё идёт.
+   * Каждому — один раз на мит.
+   */
+  private async inviteToDm(room: MeetingRoom, fromId: string, toId: string, why: 'busy' | 'missed'): Promise<void> {
+    const sent = (room.dmInvited ??= new Set<string>());
+    if (sent.has(toId)) return;
+    sent.add(toId);
+    try {
+      // require внутри: модуль чатов тянет полприложения, кольцевой импорт не нужен
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { ChatsService } = require('../chats/chats.service');
+      const chats = this.moduleRef.get(ChatsService, { strict: false });
+      const base = (this.config.get<string>('APP_BASE_URL') || 'https://app.qevo.one').replace(/\/+$/, '');
+      const url = `${base}/call/${room.id}`;
+      const text = why === 'busy'
+        ? `Зову вас на мит — вы были на другом. Войти: ${url}`
+        : `Звонил вам — зову на мит, он ещё идёт. Войти: ${url}`;
+      const dm = await chats.openDm(room.tenantId, fromId, toId);
+      await chats.send(room.tenantId, String(dm.id), { userId: fromId, role: 'member' }, text, null);
+    } catch (e) {
+      this.log.warn(`ссылка на мит ${room.id} в личку не ушла: ${(e as Error).message}`);
+    }
+  }
 
   /**
    * Гости, которые постучались, но их ещё не впустили: roomId → gid → соединение.
@@ -711,8 +739,17 @@ export class MeetGateway implements OnModuleInit {
             meeting_id: room.id, project_id: room.projectId,
             caller_id: c.userId, caller_name: c.displayName, busy,
           });
-          // человек в созвоне сидит в приложении — push и Telegram ему ни к чему
-          if (busy) continue;
+          // человек в созвоне сидит в приложении — push и Telegram ему ни к чему,
+          // а вот ссылка в личке останется, даже если плашку он не заметил (#5345)
+          if (busy) { void this.inviteToDm(room, c.userId, String(target), 'busy'); continue; }
+          // не ответил за минуту, а мит ещё идёт — ссылка в личку (#5345)
+          const inviter = c.userId, who = String(target), roomId = room.id;
+          setTimeout(() => {
+            const live = this.media.getRoom(roomId);
+            if (!live || !live.participants.size || live.participants.has(who)) return;
+            if (!this.ringing.waiting(roomId).includes(who)) return; // отклонил или ответил
+            void this.inviteToDm(live, inviter, who, 'missed');
+          }, 60_000).unref?.();
           // Телефон в кармане: push с высоким приоритетом, по нажатию приложение откроется и
           // получит вызов заново через сокет (см. onConnect). Не ждём и не роняем приглашение.
           void this.push.callInvite({
