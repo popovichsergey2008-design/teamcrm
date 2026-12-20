@@ -54,10 +54,12 @@ const HandoffDialog = lazyComponent(() => import('../components/task-flow/Handof
 const RulesDialog = lazyComponent(() => import('../components/board/RulesDialog').then((m) => m.RulesDialog));
 
 /** Личный вид доски: ширина колонок, плотность карточек, свёрнутые колонки (#4798 §14, §20). */
-interface BoardUi { w: 'narrow' | 'normal' | 'wide'; detail: boolean; col: Record<string, string[]>; sort: BoardSort }
+interface BoardUi { w: 'narrow' | 'normal' | 'wide'; detail: boolean; col: Record<string, string[]>; sort: BoardSort; /** #5391: порядок выбран после смены умолчания */ sv?: number }
 /** Порядок карточек в колонке (#4798 §14): вручную (как перетащили) или по признаку — только показ. */
-type BoardSort = 'manual' | 'deadline' | 'priority' | 'updated';
+type BoardSort = 'urgency' | 'manual' | 'deadline' | 'priority' | 'updated';
 const SORTS: { key: BoardSort; label: string }[] = [
+  // #5391: по умолчанию — срочные сверху, при одинаковой срочности от старых к новым
+  { key: 'urgency', label: 'Порядок: срочные сверху' },
   { key: 'manual', label: 'Порядок: как расставили' },
   { key: 'deadline', label: 'Порядок: по сроку' },
   { key: 'priority', label: 'Порядок: по приоритету' },
@@ -69,6 +71,8 @@ function sortTasks(tasks: Task[], sort: BoardSort): Task[] {
   const time = (s?: string | null) => (s ? new Date(s).getTime() : Number.POSITIVE_INFINITY);
   const by: Record<Exclude<BoardSort, 'manual'>, (a: Task, b: Task) => number> = {
     deadline: (a, b) => time(a.deadline_at) - time(b.deadline_at),
+    urgency: (a, b) => (PRIO_RANK[a.priority ?? 'normal'] ?? 2) - (PRIO_RANK[b.priority ?? 'normal'] ?? 2)
+      || time(a.created_at) - time(b.created_at) || Number(a.id) - Number(b.id),
     priority: (a, b) => (PRIO_RANK[a.priority ?? 'normal'] ?? 2) - (PRIO_RANK[b.priority ?? 'normal'] ?? 2) || time(a.deadline_at) - time(b.deadline_at),
     // свежие сверху, задачи без событий — внизу
     updated: (a, b) => (b.last_activity_at ? new Date(b.last_activity_at).getTime() : 0) - (a.last_activity_at ? new Date(a.last_activity_at).getTime() : 0),
@@ -79,10 +83,13 @@ const uiKey = (uid: string) => `qevo.board.ui:${uid}`;
 function readUi(uid: string): BoardUi {
   try {
     const s = JSON.parse(localStorage.getItem(uiKey(uid)) ?? '{}') as Partial<BoardUi>;
-    const sort = SORTS.some((x) => x.key === s.sort) ? s.sort! : 'manual';
+    // #5391: умолчание сменилось на «срочные сверху» — сохранённое раньше «как расставили» считаем
+    // умолчанием старой версии; выбор, сделанный после смены (sv = 2), уважаем
+    const sort = s.sv === 2 && SORTS.some((x) => x.key === s.sort) ? s.sort!
+      : s.sort && s.sort !== 'manual' && SORTS.some((x) => x.key === s.sort) ? s.sort : 'urgency';
     // #4807 §4: по умолчанию компактные карточки; «Подробно» — выбор человека
-    return { w: s.w === 'narrow' || s.w === 'wide' ? s.w : 'normal', detail: !!s.detail, col: s.col ?? {}, sort };
-  } catch { return { w: 'normal', detail: false, col: {}, sort: 'manual' }; }
+    return { w: s.w === 'narrow' || s.w === 'wide' ? s.w : 'normal', detail: !!s.detail, col: s.col ?? {}, sort, sv: s.sv };
+  } catch { return { w: 'normal', detail: false, col: {}, sort: 'urgency' }; }
 }
 /** #4807 §3: «Готово» и «В планах» свёрнуты, пока человек сам не развернёт (выбор запоминается). */
 function defaultCollapsed(columns: { id: string; name: string; stage_type?: string | null }[]): string[] {
@@ -1025,7 +1032,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
                       ))}
                       <MenuSeparator />
                       {SORTS.map((x) => (
-                        <MenuItem key={x.key} onSelect={() => setUi({ sort: x.key })} icon={<Icon name={ui.sort === x.key ? 'check' : 'sort'} size={15} />}>
+                        <MenuItem key={x.key} onSelect={() => setUi({ sort: x.key, sv: 2 })} icon={<Icon name={ui.sort === x.key ? 'check' : 'sort'} size={15} />}>
                           {x.label}
                         </MenuItem>
                       ))}

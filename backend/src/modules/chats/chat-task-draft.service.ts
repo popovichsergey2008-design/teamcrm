@@ -13,6 +13,7 @@ import { ProjectResolverService } from '../nl/project-resolver.service';
 import { matchUserInText } from '../nl/nl.match';
 import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
+import { instructionTitle, splitInstructions } from './instruction-split';
 import { ChatsRepository } from './chats.repository';
 import { ChatTaskDraftRepository, DraftRow } from './chat-task-draft.repository';
 
@@ -573,7 +574,9 @@ export class ChatTaskDraftService {
       на каждое сообщение был бы лишним расходом.
     */
     let split: SplitItem[] = [];
-    if (splitDemoPhrase(base).length >= 2) {
+    // #5399: «обнови …, поправь … и напиши …» — правила видят поручения и через запятую
+    const ruleParts = splitInstructions(base);
+    if (splitDemoPhrase(base).length >= 2 || ruleParts.length >= 2) {
       try {
         const many = await this.nl.parseMany(tenantId, userId, forParse, projectId);
         split = many.filter((m) => m.task?.title).slice(0, 6).map((m) => ({
@@ -582,6 +585,13 @@ export class ChatTaskDraftService {
           checklist: (m.task!.checklist ?? []).map(String).slice(0, 12), priority: m.task!.priority ?? 'normal',
         }));
       } catch { split = []; }
+      // модель вернула одну задачу (или не ответила), а правила видят несколько — берём их
+      if (split.length < 2 && ruleParts.length >= 2) {
+        split = ruleParts.map((p) => ({
+          title: instructionTitle(p).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: null,
+          checklist: [], priority: 'normal',
+        }));
+      }
       if (split.length < 2) split = [];
     }
 

@@ -234,7 +234,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
       edits.current = {};
       take(r); setWish('');
       feedback('ai.completed', { el: document.querySelector('.mtt-drawer') });
-      if ((r.draft?.split?.length ?? 0) >= 2) setMode('split');
+      // #5399: по умолчанию «одна задача без чек-листа», даже если поручений несколько — выбор за человеком
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось поправить'); }
     finally { setBusy(false); }
   };
