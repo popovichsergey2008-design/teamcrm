@@ -11,6 +11,7 @@ import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { OrgService } from '../org/org.service';
 import { orgLines } from '../org/org-rules';
 import { Readable } from 'stream';
+import { ModuleRef } from '@nestjs/core';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
 import { FilesService } from '../files/files.service';
@@ -135,6 +136,8 @@ export class MeetingsService implements OnModuleInit {
     private readonly tags: TagsService,
     /** #4779, п. 5: предложенные следующие встречи (meeting_next_events). */
     private readonly db: DbService,
+    /** #5338: созвону выбрали проект — в Инфоцентр сразу (ленивый вызов библиотекаря). */
+    private readonly moduleRef: ModuleRef,
     /** #4615, 23.10: структура компании — модели в разбор и подбор «руководителю дизайна». */
     @Optional() private readonly org?: OrgService,
     /** #4749: договорились о следующей встрече — ставим её в календарь. */
@@ -582,6 +585,27 @@ export class MeetingsService implements OnModuleInit {
   }
 
   /** Повторная обработка — после сбоя или когда появился ключ распознавания. */
+  /** #5338 п. 2: проект созвона; итоги — сразу в Инфоцентр этого проекта (если включён). */
+  async setProject(tenantId: string, id: string, projectId: string | null, viewer: { userId: string; role: string }) {
+    if (projectId) {
+      const ok = await this.db.one<{ ok: boolean }>(
+        `SELECT TRUE AS ok FROM projects p WHERE p.tenant_id = $1 AND p.id = $2 AND p.status <> 'archived'
+            AND ($3 IN ('owner', 'admin') OR p.visibility = 'all'
+                 OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $4::bigint))`,
+        [tenantId, projectId, viewer.role, viewer.userId]).catch(() => null);
+      if (!ok) throw AppException.notFound('Проект не найден');
+    }
+    await this.db.query(`UPDATE meetings SET project_id = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, [tenantId, id, projectId]);
+    if (projectId) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { HubLibrarianService } = require('../project-hub/hub-librarian.service');
+        await this.moduleRef.get(HubLibrarianService, { strict: false }).meetingToHub(tenantId, id);
+      } catch (e) { this.log.warn(`созвон ${id} → Инфоцентр: ${(e as Error).message}`); }
+    }
+    return { projectId };
+  }
+
   async retry(tenantId: string, id: string) {
     const meeting = await this.repo.get(tenantId, id);
     if (!meeting) throw AppException.notFound('Встреча не найдена');

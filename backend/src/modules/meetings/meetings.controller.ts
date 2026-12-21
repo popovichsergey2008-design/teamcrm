@@ -18,6 +18,10 @@ class CreateMeetingDto {
   @IsOptional() @IsString() chatId?: string;
 }
 
+class MeetingProjectDto {
+  @IsOptional() @IsString() @MaxLength(20) projectId?: string | null;
+}
+
 class SummaryAddDto {
   @IsString() @MinLength(3) @MaxLength(6000) text!: string;
 }
@@ -162,6 +166,13 @@ export class MeetingsController {
   async retry(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     await this.meetings.assertVisible(u.tenantId, id, { userId: u.userId, role: u.role });
     return this.meetings.retry(u.tenantId, id);
+  }
+
+  /** #5338 п. 2: проект созвона — тогда его итоги и расшифровка попадают в Инфоцентр проекта. */
+  @Post(':id/project')
+  async setProject(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: MeetingProjectDto) {
+    await this.meetings.assertVisible(u.tenantId, id, { userId: u.userId, role: u.role });
+    return this.meetings.setProject(u.tenantId, id, dto.projectId ?? null, { userId: u.userId, role: u.role });
   }
 
   /** Дополнить сводку голосом или текстом (19.11.2026): то, что ИИ пропустил. */

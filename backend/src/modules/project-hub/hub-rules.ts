@@ -16,7 +16,8 @@ export const KINDS: HubKind[] = ['link', 'file', 'contact', 'note'];
 /** Допустимые категории по разделам — одна проверка для людей и для модели. */
 export const CATEGORIES: Record<HubSection, string[]> = {
   passport: ['site', 'app', 'admin', 'social', 'bot', 'doc', 'other'],
-  knowledge: ['spec', 'brand', 'design', 'repo', 'api', 'regulation', 'doc', 'meeting', 'other'],
+  // #5338: итоги рабочих чатов и «Вопросы и ответы» из задач
+  knowledge: ['spec', 'brand', 'design', 'repo', 'api', 'regulation', 'doc', 'meeting', 'chat', 'qa', 'other'],
   team: ['contractor', 'client', 'other'],
 };
 

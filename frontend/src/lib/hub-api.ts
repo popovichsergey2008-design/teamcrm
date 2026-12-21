@@ -26,7 +26,7 @@ export interface HubItemInput {
 export interface HubMember { userId: string; name: string; avatarUrl: string | null; roleTitle: string | null; responsibility: string | null; isOwner: boolean }
 export interface HubPerson { id: string; name: string; avatarUrl?: string | null }
 export interface HubDecision {
-  id: string; text: string; decidedAt: string; source: 'meeting' | 'chat'; meetingId: string | null; chatId: string | null;
+  id: string; text: string; decidedAt: string; source: 'meeting' | 'chat' | 'task'; meetingId: string | null; chatId: string | null;
   sourceSec: number | null; speaker: string | null; link: string | null;
 }
 export interface HubAdded { links: number; files: number; contacts: number; notes: number; decisions: number }

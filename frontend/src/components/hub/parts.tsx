@@ -159,7 +159,7 @@ export function DecisionRow({ d, clamp }: { d: HubDecision; clamp?: boolean }) {
       <span className={`hub-decision-text${clamp ? ' hub-clamp' : ''}`}>{d.text}</span>
       {d.link && (
         <button type="button" className="hub-linkish hub-decision-src" onClick={() => navigate(d.link!)}>
-          {d.source === 'meeting' ? 'из созвона' : 'из чата'} <Icon name="chevron-right" size={12} />
+          {d.source === 'meeting' ? 'из созвона' : d.source === 'task' ? 'из задачи' : 'из чата'} <Icon name="chevron-right" size={12} />
         </button>
       )}
     </li>

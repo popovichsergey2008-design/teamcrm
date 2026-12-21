@@ -72,6 +72,8 @@ export class HubLibrarianService {
       const runId = await this.repo.claimAuto(p.tenant_id, p.project_id, p.local_date, from, now);
       if (!runId) continue; // занял другой экземпляр
       await this.process(p.tenant_id, p.project_id, runId, from, now);
+      // #5338 п. 3: итог рабочих чатов за сутки — до сводки, чтобы он в неё попал
+      await this.chatSummaries(p.tenant_id, p.project_id, runId, new Date(now.getTime() - DAY_MS), now).catch((e) => this.log.warn(`итог чатов, проект ${p.project_id}: ${(e as Error).message}`));
       // #5339: утренняя сводка руководителю — одно сообщение; нечего сказать — молчим
       await this.morningSummary(p.tenant_id, p.project_id, runId, from).catch((e) => this.log.warn(`сводка, проект ${p.project_id}: ${(e as Error).message}`));
       done++;
@@ -110,22 +112,27 @@ export class HubLibrarianService {
     }
     lines.push('', `Инфоцентр проекта: ${base}/projects/${projectId}?hub=1`);
     const text = lines.join('\n');
+    await this.botNote(tenantId, String(to), `QEVO Bot: утренний обход «${project.name}»`, text, 'hub.morning');
+    await this.repo.markSummary(runId, String(to));
+    return true;
+  }
+
+  /** Сообщение от QEVO Bot человеку: в «Заметки» и уведомлением (бот, push, Telegram — как настроено). */
+  private async botNote(tenantId: string, userId: string, title: string, text: string, eventKey: string): Promise<void> {
     // require внутри: чаты и бот тянут полприложения — кольцевой импорт не нужен
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { ChatsService } = require('../chats/chats.service');
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { BotDelivery } = require('../anthill/bot-delivery.service');
     const chats = this.moduleRef.get(ChatsService, { strict: false });
-    const role = (await this.repo.roleOf(tenantId, String(to)).catch(() => null)) ?? 'member';
-    const user = { userId: String(to), role };
+    const role = (await this.repo.roleOf(tenantId, userId).catch(() => null)) ?? 'member';
+    const user = { userId, role };
     const self = await chats.selfChat(tenantId, user);
     await chats.send(tenantId, String(self.id), user, `🐜 ${text}`.slice(0, 3900), null);
     try {
       const delivery = this.moduleRef.get(BotDelivery, { strict: false });
-      await delivery.send(tenantId, String(to), { eventKey: 'hub.morning', title: `QEVO Bot: утренний обход «${project.name}»`, body: text.slice(0, 1000), path: `/chat/${self.id}` });
+      await delivery.send(tenantId, userId, { eventKey, title, body: text.slice(0, 1000), path: `/chat/${self.id}` });
     } catch { /* уведомление — дополнительно; сообщение в «Заметках» уже есть */ }
-    await this.repo.markSummary(runId, String(to));
-    return true;
   }
 
   /** До какого момента быстрый проход уже посмотрел (в памяти процесса). */
@@ -149,7 +156,12 @@ export class HubLibrarianService {
     }
     const meetFrom = first ? new Date(now.getTime() - FIRST_DAYS * DAY_MS) : from;
     for (const m of await this.repo.summarizedMeetings(meetFrom, now)) {
-      if (!m.project_id) continue;
+      // #5338 п. 2: созвон без проекта — проект, где больше всего работает его создатель; не нашли — спросить
+      if (!m.project_id && m.created_by) m.project_id = await this.repo.creatorProject(m.tenant_id, m.created_by).catch(() => null);
+      if (!m.project_id) {
+        if (!first) await this.askMeetingProject(m).catch(() => undefined);
+        continue;
+      }
       n += await this.fastMeeting(m).catch((e) => {
         this.log.warn(`быстрый проход, созвон ${m.id}: ${(e as Error).message}`);
         return 0;
@@ -158,7 +170,14 @@ export class HubLibrarianService {
     if (first) {
       // текст ТЗ из Google-документов — в базу знаний: раньше там лежали только названия
       for (const it of await this.repo.recentGoogleItems(90)) void this.knowledge.enqueue(it.tenant_id, 'hub', it.id);
+      // #5338 п. 1: ТЗ открытых задач за два месяца — догрузить (раньше попадали только из закрытых)
+      for (const t of await this.repo.openTasksSince(60)) n += await this.taskSpec(t.tenant_id, t.project_id, t).catch(() => 0);
     }
+    // #5338 п. 4: вопрос исполнителя и ответ постановщика — раздел «Вопросы и ответы»
+    const qaFrom = first ? new Date(now.getTime() - 60 * DAY_MS) : from;
+    n += await this.fastQa(qaFrom, now).catch((e) => { this.log.warn(`вопросы и ответы: ${(e as Error).message}`); return 0; });
+    // #5338 п. 5: решения из задач — комментарий постановщика «решили / договорились / итог: …»
+    n += await this.fastTaskDecisions(qaFrom, now).catch((e) => { this.log.warn(`решения из задач: ${(e as Error).message}`); return 0; });
     this.fastFrom = now;
     return n;
   }
@@ -196,8 +215,110 @@ export class HubLibrarianService {
       n++;
       void this.knowledge.enqueue(tenantId, 'hub', id);
     }
+    // #5338 п. 1: ТЗ прямо в описании задачи (а их большинство) — сразу при постановке, и открытой задачи тоже
+    for (const t of tasks) n += await this.taskSpec(tenantId, projectId, t).catch(() => 0);
     if (n) this.hub.changed(tenantId, projectId);
     return n;
+  }
+
+  /**
+   * ТЗ из описания задачи: ссылка на задачу, текст ТЗ — в базу знаний (бот читает его целиком).
+   * Описание поменяли — запись обновляется («новая версия заменяет старую»), дубля нет.
+   */
+  private async taskSpec(tenantId: string, projectId: string, t: { id: string; title: string; description: string | null }): Promise<number> {
+    if (!isSpecText(t.description)) return 0;
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    const r = await this.repo.upsertAiItem({
+      tenantId, projectId, category: 'spec', title: `ТЗ: #${t.id} ${t.title}`.slice(0, 200),
+      url: `${base}/projects/${projectId}/task/${t.id}`, body: String(t.description).slice(0, 8000),
+      origin: { type: 'task', id: String(t.id), taskId: String(t.id) },
+    });
+    if (!r?.changed) return 0;
+    void this.knowledge.enqueue(tenantId, 'hub', r.id);
+    this.hub.changed(tenantId, projectId);
+    return 1;
+  }
+
+  /** «Вопросы и ответы» (#5338 п. 4): вопрос исполнителя и ответ постановщика, с номером задачи. */
+  private async fastQa(from: Date, to: Date): Promise<number> {
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    let n = 0;
+    for (const q of await this.repo.qaPairs(null, null, from, to)) {
+      const question = clean(q.question).slice(0, 1500);
+      const answer = clean(q.answer).slice(0, 1500);
+      if (!question || !answer) continue;
+      const r = await this.repo.upsertAiItem({
+        tenantId: q.tenant_id, projectId: q.project_id, category: 'qa',
+        title: `#${q.task_id}: ${question.replace(/\s+/g, ' ').slice(0, 150)}`,
+        url: `${base}/projects/${q.project_id}/task/${q.task_id}?qa=${q.q_id}`,
+        body: `Задача #${q.task_id} «${q.title}»\nВопрос (${q.q_author}): ${question}\nОтвет (${q.a_author}): ${answer}`,
+        origin: { type: 'task_comment', id: q.q_id, taskId: q.task_id },
+      });
+      if (!r?.changed) continue;
+      n++;
+      void this.knowledge.enqueue(q.tenant_id, 'hub', r.id);
+      this.hub.changed(q.tenant_id, q.project_id);
+    }
+    return n;
+  }
+
+  /** Решения из задач (#5338 п. 5): «Решили: …» в комментарии — в «Решения» проекта. */
+  private async fastTaskDecisions(from: Date, to: Date): Promise<number> {
+    let n = 0;
+    for (const c of await this.repo.taskDecisionCandidates(from, to)) {
+      const text = decisionText(c.body);
+      if (!text) continue;
+      await this.repo.insertTaskDecision({ tenantId: c.tenant_id, projectId: c.project_id, taskId: c.task_id, commentId: c.comment_id, authorId: c.author_id, text, at: c.at });
+      this.hub.changed(c.tenant_id, c.project_id);
+      n++;
+    }
+    return n;
+  }
+
+  /** Созвон без проекта: один раз спросить создателя, куда его положить (#5338 п. 2). */
+  private readonly asked = new Set<string>();
+  private async askMeetingProject(m: { tenant_id: string; id: string; title: string; created_by: string | null }): Promise<void> {
+    if (!m.created_by || this.asked.has(m.id)) return;
+    this.asked.add(m.id);
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    await this.botNote(m.tenant_id, m.created_by, `QEVO Bot: в какой проект положить созвон «${m.title}»?`,
+      `Созвон «${m.title}» без проекта — его итоги и расшифровка пока не в Инфоцентре. Откройте созвон и выберите проект: ${base}/meetings/${m.id}`,
+      'hub.meeting_project');
+  }
+
+  /**
+   * Итог рабочих чатов проекта за сутки (#5338 п. 3): что решили и что поручили, без переписки.
+   * Личные чаты не трогаем. Нечего сказать — записи нет.
+   */
+  async chatSummaries(tenantId: string, projectId: string, runId: string | null, from: Date, to: Date): Promise<number> {
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    const day = new Date(to.getTime() - 3600_000).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' });
+    const dayKey = to.toISOString().slice(0, 10);
+    let n = 0;
+    for (const c of await this.repo.projectChatsActive(tenantId, projectId, from, to)) {
+      const { decided, agreed } = await this.repo.chatDay(tenantId, c.id, from, to);
+      if (!decided.length && !agreed.length) continue;
+      const body = [
+        `Сообщений за день: ${c.n}.`,
+        decided.length ? `Решили:\n${decided.map((d) => `• ${d}`).join('\n')}` : null,
+        agreed.length ? `Поручили:\n${agreed.map((a) => `• ${a.title}${a.who ? ` — ${a.who}` : ''}${a.due_at ? `, срок ${new Date(a.due_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' })}` : ''}`).join('\n')}` : null,
+      ].filter(Boolean).join('\n\n');
+      const r = await this.repo.upsertAiItem({
+        tenantId, projectId, category: 'chat', title: `Итог чата «${c.title ?? 'Чат проекта'}» за ${day}`,
+        url: `${base}/chat/${c.id}?day=${dayKey}`, body, origin: { type: 'chat', id: c.id, chatId: c.id }, runId,
+      });
+      if (!r?.changed) continue;
+      n++;
+      void this.knowledge.enqueue(tenantId, 'hub', r.id);
+    }
+    if (n) this.hub.changed(tenantId, projectId);
+    return n;
+  }
+
+  /** #5338 п. 2: созвону выбрали проект — итоги и расшифровка в Инфоцентр сразу. */
+  async meetingToHub(tenantId: string, meetingId: string): Promise<number> {
+    const m = await this.repo.summarizedMeeting(tenantId, meetingId);
+    return m?.project_id ? this.fastMeeting(m) : 0;
   }
 
   /** Итоги и расшифровка созвона — в Инфоцентр его проекта; решения — в Хронику. */
@@ -431,4 +552,24 @@ function specOf(c: Candidate, p: Placement, task: string): Placement {
   if (!gdoc && !docFile && p.category !== 'spec') return p;
   const title = gdoc ? `ТЗ: ${task || p.title}` : `${c.fileName} — ТЗ к задаче «${task}»`;
   return { section: 'knowledge', category: 'spec', title: title.slice(0, 200) };
+}
+
+/** #5338 п. 1: описание задачи — это ТЗ, если оно развёрнутое: длинное или со структурой (пункты, «Что сделать»). */
+export function isSpecText(d: string | null | undefined): boolean {
+  const t = String(d ?? '').trim();
+  if (t.length < 200) return false;
+  return t.length >= 400 || /(что сделать|готово, когда|требовани|критери|\bтз\b|задача:|\n\s*(?:\d+[.)]|[-—•])\s)/i.test(t);
+}
+
+/** Текст комментария без разметки ссылок и лишних пробелов. */
+function clean(s: string | null | undefined): string {
+  return String(s ?? '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[ \t]+/g, ' ').trim();
+}
+
+/** «Решили: делаем так-то» → «делаем так-то»; без сути после слова — не решение. */
+export function decisionText(body: string): string | null {
+  const t = clean(body);
+  const m = /(?:^|\n|\s)(?:решили|договорились|утвердили|утверждаю|согласовано|итог\s*:|решение\s*:|делаем так)\s*[:,—-]?\s*([\s\S]{6,})/i.exec(t);
+  const text = (m ? m[1] : '').split(/\n{2,}/)[0].trim();
+  return text.length >= 6 ? text.slice(0, 600) : null;
 }

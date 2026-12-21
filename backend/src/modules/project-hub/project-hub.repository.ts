@@ -28,6 +28,7 @@ export interface HubMemberRow {
 export interface HubDecisionRow {
   id: string; text: string; decided_at: Date; chat_id: string | null; meeting_id: string | null;
   source_message_id: string | null; source_sec: string | null; speaker: string | null;
+  task_id?: string | null; project_id?: string | null;
 }
 
 export interface HubRunRow {
@@ -266,7 +267,7 @@ export class ProjectHubRepository {
     const [items, total] = await Promise.all([
       this.db.many<HubDecisionRow>(
         `SELECT d.id::text, d.text, d.decided_at, d.chat_id::text, d.meeting_id::text, d.source_message_id::text,
-                d.source_sec::text, d.speaker
+                d.source_sec::text, d.speaker, d.task_id::text, d.project_id::text
            FROM ${from}
           WHERE ${where}
             AND ($8::bigint IS NULL OR (d.decided_at, d.id) < (SELECT b.decided_at, b.id FROM decisions b WHERE b.tenant_id = $1 AND b.id = $8::bigint))
@@ -499,10 +500,10 @@ export class ProjectHubRepository {
    * проектный, или задачи из созвона ставились в проект (большинством).
    */
   summarizedMeetings(from: Date, to: Date): Promise<{
-    tenant_id: string; id: string; title: string; at: Date; summary: string; decisions: unknown; project_id: string | null;
+    tenant_id: string; id: string; title: string; at: Date; summary: string; decisions: unknown; project_id: string | null; created_by: string | null;
   }[]> {
     return this.db.many(
-      `SELECT m.tenant_id::text, m.id::text, m.title, COALESCE(m.happened_at, m.created_at) AS at, s.summary, s.decisions,
+      `SELECT m.tenant_id::text, m.id::text, m.title, COALESCE(m.happened_at, m.created_at) AS at, s.summary, s.decisions, m.created_by::text,
               COALESCE(m.project_id,
                        (SELECT CASE WHEN c.project_id IS NOT NULL THEN c.project_id
                                     WHEN c.is_private = FALSE AND c.kind IN ('group', 'channel') THEN c.linked_project_id END
@@ -515,6 +516,17 @@ export class ProjectHubRepository {
         ORDER BY s.created_at
         LIMIT 200`,
       [from, to],
+    );
+  }
+
+  /** Один созвон с итогами (#5338: проект выбрали вручную — сразу в Инфоцентр). */
+  summarizedMeeting(tenantId: string, meetingId: string) {
+    return this.db.one<{ tenant_id: string; id: string; title: string; at: Date; summary: string; decisions: unknown; project_id: string | null; created_by: string | null }>(
+      `SELECT m.tenant_id::text, m.id::text, m.title, COALESCE(m.happened_at, m.created_at) AS at, s.summary, s.decisions,
+              m.project_id::text, m.created_by::text
+         FROM meetings m JOIN meeting_summaries s ON s.meeting_id = m.id
+        WHERE m.tenant_id = $1 AND m.id = $2 AND m.status = 'done'`,
+      [tenantId, meetingId],
     );
   }
 
@@ -563,6 +575,140 @@ export class ProjectHubRepository {
       [tenantId],
     );
     return rows.reduce((sum, r) => sum + Math.max(Number(r.usd) || 0, estimateCost(r.model, Number(r.inp) || 0, Number(r.out) || 0)), 0);
+  }
+
+  // ── #5338: ТЗ открытых задач, вопросы и ответы, итоги чатов, решения из задач ──
+
+  /**
+   * ТЗ задачи по ссылке на задачу: новая запись или новая версия поверх старой (запись ИИ, которую
+   * человек не правил). Возвращает id и было ли изменение.
+   */
+  async upsertAiItem(i: {
+    tenantId: string; projectId: string; category: string; title: string; url: string; body: string | null;
+    origin: Record<string, unknown>; runId?: string | null;
+  }): Promise<{ id: string; changed: boolean } | null> {
+    const upd = await this.db.one<{ id: string; changed: boolean }>(
+      `UPDATE project_hub_items SET title = $4, body = $5, updated_at = now()
+        WHERE tenant_id = $1 AND project_id = $2 AND url = $3 AND removed_at IS NULL AND source = 'ai'
+          AND (title IS DISTINCT FROM $4 OR body IS DISTINCT FROM $5)
+        RETURNING id::text, TRUE AS changed`,
+      [i.tenantId, i.projectId, i.url, i.title.slice(0, 200), i.body],
+    );
+    if (upd) return upd;
+    const id = await this.insertItem({
+      tenantId: i.tenantId, projectId: i.projectId, section: 'knowledge', kind: 'link', category: i.category,
+      title: i.title.slice(0, 200), url: i.url, fileId: null, body: i.body, contact: null, source: 'ai',
+      origin: i.origin, runId: i.runId ?? null, createdBy: null,
+    });
+    return id ? { id, changed: true } : null;
+  }
+
+  /** Открытые задачи проекта за последние дни — догрузить их ТЗ в Инфоцентр (первый проход). */
+  openTasksSince(days: number): Promise<{ tenant_id: string; project_id: string; id: string; title: string; description: string | null }[]> {
+    return this.db.many(
+      `SELECT t.tenant_id::text, t.project_id::text, t.id::text, t.title, t.description
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+        WHERE p.hub_librarian AND p.status <> 'archived' AND t.deleted_at IS NULL AND t.closed_at IS NULL
+          AND t.created_at > now() - make_interval(days => $1) AND length(COALESCE(t.description, '')) >= 200
+        ORDER BY t.id DESC LIMIT 1000`,
+      [days],
+    );
+  }
+
+  /**
+   * Вопрос исполнителя в задаче и ответ постановщика: комментарий с «?» не от постановщика и
+   * первый после него комментарий постановщика (ответ — в окне).
+   */
+  qaPairs(tenantId: string | null, projectId: string | null, from: Date, to: Date) {
+    return this.db.many<{
+      tenant_id: string; project_id: string; task_id: string; title: string; q_id: string; q_author: string; question: string;
+      a_author: string; answer: string; a_at: Date;
+    }>(
+      `SELECT t.tenant_id::text, t.project_id::text, t.id::text AS task_id, t.title, q.id::text AS q_id, qu.full_name AS q_author,
+              q.body AS question, au.full_name AS a_author, a.body AS answer, a.created_at AS a_at
+         FROM task_comments q
+         JOIN tasks t ON t.id = q.task_id
+         JOIN projects p ON p.id = t.project_id
+         JOIN LATERAL (SELECT c.* FROM task_comments c
+                        WHERE c.task_id = q.task_id AND c.created_at > q.created_at AND c.author_id = t.created_by
+                          AND NOT c.is_ai AND NOT COALESCE(c.is_system, FALSE) AND length(COALESCE(c.body, '')) >= 2
+                        ORDER BY c.created_at LIMIT 1) a ON TRUE
+         JOIN users qu ON qu.id = q.author_id
+         JOIN users au ON au.id = a.author_id
+        WHERE ($1::bigint IS NULL OR t.tenant_id = $1::bigint) AND ($2::bigint IS NULL OR t.project_id = $2::bigint)
+          AND p.hub_librarian AND p.status <> 'archived' AND t.deleted_at IS NULL
+          AND q.author_id IS DISTINCT FROM t.created_by AND NOT q.is_ai AND NOT COALESCE(q.is_system, FALSE)
+          AND q.body LIKE '%?%' AND length(q.body) BETWEEN 8 AND 1500
+          AND a.created_at >= $3 AND a.created_at < $4
+        ORDER BY a.created_at DESC
+        LIMIT 500`,
+      [tenantId, projectId, from, to],
+    );
+  }
+
+  /** Рабочие чаты проекта (не личные) с перепиской за окно — для итога дня. */
+  projectChatsActive(tenantId: string, projectId: string, from: Date, to: Date, minMessages = 5) {
+    return this.db.many<{ id: string; title: string | null; n: number }>(
+      `SELECT c.id::text, c.title, count(m.id)::int AS n
+         FROM chats c JOIN chat_messages m ON m.chat_id = c.id
+        WHERE m.tenant_id = $1 AND ${PROJECT_CHAT('c', '$2::bigint')}
+          AND c.kind <> 'dm' AND m.created_at >= $3 AND m.created_at < $4 AND m.deleted_at IS NULL
+        GROUP BY c.id, c.title
+       HAVING count(m.id) >= $5
+        ORDER BY count(m.id) DESC LIMIT 10`,
+      [tenantId, projectId, from, to, minMessages],
+    );
+  }
+
+  /** Что решили и что поручили в чате за окно: решения, договорённости Ловца, задачи из сообщений. */
+  async chatDay(tenantId: string, chatId: string, from: Date, to: Date) {
+    const [decided, agreed] = await Promise.all([
+      this.db.many<{ text: string }>(
+        `SELECT text FROM decisions WHERE tenant_id = $1 AND chat_id = $2 AND revoked_at IS NULL
+            AND decided_at >= $3 AND decided_at < $4 ORDER BY decided_at LIMIT 15`, [tenantId, chatId, from, to]),
+      this.db.many<{ title: string; who: string | null; due_at: Date | null; status: string }>(
+        `SELECT f.title, u.full_name AS who, f.due_at, f.status
+           FROM ai_facts f LEFT JOIN users u ON u.id = f.assignee_id
+          WHERE f.tenant_id = $1 AND f.chat_id = $2 AND f.created_at >= $3 AND f.created_at < $4
+            AND f.status <> 'dismissed'
+          ORDER BY f.created_at LIMIT 20`, [tenantId, chatId, from, to]).catch(() => [] as { title: string; who: string | null; due_at: Date | null; status: string }[]),
+    ]);
+    return { decided: decided.map((d) => d.text), agreed };
+  }
+
+  /** Решение из задачи (#5338 п. 5): комментарий постановщика «решили / договорились / итог: …». */
+  taskDecisionCandidates(from: Date, to: Date) {
+    return this.db.many<{ tenant_id: string; project_id: string; task_id: string; comment_id: string; author_id: string; body: string; at: Date }>(
+      `SELECT t.tenant_id::text, t.project_id::text, t.id::text AS task_id, c.id::text AS comment_id, c.author_id::text, c.body, c.created_at AS at
+         FROM task_comments c JOIN tasks t ON t.id = c.task_id JOIN projects p ON p.id = t.project_id
+        WHERE c.created_at >= $1 AND c.created_at < $2 AND p.hub_librarian AND t.deleted_at IS NULL
+          AND NOT c.is_ai AND NOT COALESCE(c.is_system, FALSE)
+          AND c.body ~* '(^|\n|\s)(решили|договорились|утвердили|утверждаю|согласовано|итог\s*:|решение\s*:|делаем так)'
+          AND length(c.body) BETWEEN 10 AND 1200
+          AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.task_id = t.id AND d.decided_at = c.created_at)
+        ORDER BY c.id LIMIT 200`,
+      [from, to],
+    );
+  }
+
+  async insertTaskDecision(d: { tenantId: string; projectId: string; taskId: string; commentId: string; authorId: string; text: string; at: Date }) {
+    await this.db.query(
+      `INSERT INTO decisions (tenant_id, project_id, task_id, text, details, participants, decided_at, created_by)
+       VALUES ($1, $2, $3::bigint, $4, $7::text, ARRAY[$5::bigint], $6, $5::bigint)`,
+      [d.tenantId, d.projectId, d.taskId, d.text.slice(0, 1000), d.authorId, d.at, `Из задачи #${d.taskId}`],
+    );
+  }
+
+  /** Созвон без проекта: проект, где создатель созвона больше всего работал за месяц. */
+  async creatorProject(tenantId: string, userId: string): Promise<string | null> {
+    const row = await this.db.one<{ project_id: string }>(
+      `SELECT t.project_id::text FROM tasks t JOIN projects p ON p.id = t.project_id
+        WHERE t.tenant_id = $1 AND (t.created_by = $2 OR t.assignee_id = $2) AND t.deleted_at IS NULL
+          AND p.status <> 'archived' AND p.hub_librarian AND t.updated_at > now() - interval '30 days'
+        GROUP BY t.project_id ORDER BY count(*) DESC LIMIT 1`,
+      [tenantId, userId],
+    );
+    return row?.project_id ?? null;
   }
 
   // ── #5339: утренняя сводка руководителю ──

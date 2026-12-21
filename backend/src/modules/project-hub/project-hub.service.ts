@@ -42,7 +42,12 @@ export function learnedOf(r: HubItemRow, st: { chunks: number; at: Date; chars: 
 
 export function decisionOut(d: HubDecisionRow) {
   const sec = d.source_sec != null ? Number(d.source_sec) : null;
-  const source: 'meeting' | 'chat' = d.meeting_id ? 'meeting' : 'chat';
+  // #5338 п. 5: решение из задачи — без чата и созвона
+  const source: 'meeting' | 'chat' | 'task' = d.meeting_id ? 'meeting' : d.chat_id ? 'chat' : 'task';
+  if (source === 'task') {
+    return { id: String(d.id), text: d.text, decidedAt: d.decided_at, source, meetingId: null, chatId: null, sourceSec: null, speaker: d.speaker,
+      taskId: d.task_id, projectId: d.project_id, link: d.task_id && d.project_id ? `/projects/${d.project_id}/task/${d.task_id}` : null };
+  }
   return {
     id: String(d.id), text: d.text, decidedAt: d.decided_at, source,
     meetingId: d.meeting_id, chatId: d.chat_id, sourceSec: sec, speaker: d.speaker,

@@ -400,6 +400,19 @@ function MeetingDetails({ id, projects, users, onChanged, seek = null }: {
 
   return (
     <div ref={boxRef} data-meeting-id={id} className={`invite-box${busyStatus ? ' ai-working' : ''}`} style={{ marginBottom: 10 }}>
+      {/* #5338 п. 2: проект созвона — по нему итоги и расшифровка ложатся в Инфоцентр */}
+      <label className="dim" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, marginBottom: 8 }}>
+        Проект
+        <select className="ui-input ui-input-sm" style={{ maxWidth: 260 }} value={meeting.project_id ? String(meeting.project_id) : ''} aria-label="Проект созвона"
+          onChange={async (e) => {
+            setErr('');
+            try { await api.setMeetingProject(id, e.target.value || null); await load(); onChanged(); }
+            catch (er) { setErr(er instanceof ApiError ? er.message : 'Не удалось сменить проект'); }
+          }}>
+          <option value="">без проекта</option>
+          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
       {meeting.status === 'error' && (
         <div className="error-text" style={{ fontSize: 12 }}>
           {meeting.error}

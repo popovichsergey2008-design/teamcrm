@@ -1,3 +1,4 @@
+import { decisionText, isSpecText } from './hub-librarian.service';
 import {
   addedLabel, addedTotal, buildCandidates, classifyFile, contextTitle, classifyUrl, extractUrls, isJunkFile, isJunkUrl,
   normalizeUrl, parseJsonLoose, phoneInText, placeByRules, telegramInText, validateModelAnswer, validCategory,
@@ -218,5 +219,16 @@ describe('Инфоцентр: правки 26.10 (проект QEVO)', () => {
     const long = contextTitle('Очень длинное название задачи про то, как всё должно работать в мобильном приложении и на сайте');
     expect(long.length).toBeLessThanOrEqual(70);
     expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+describe('#5338: ТЗ из описания и решения из задач', () => {
+  it('развёрнутое описание — ТЗ, короткое — нет', () => {
+    expect(isSpecText('Поправить кнопку')).toBe(false);
+    expect(isSpecText(`Что сделать:\n1. Сверстать главную\n2. Подключить формы\n${'Подробности. '.repeat(15)}`)).toBe(true);
+  });
+  it('«Решили: …» — суть решения', () => {
+    expect(decisionText('Решили: оставляем тёмную тему по умолчанию')).toBe('оставляем тёмную тему по умолчанию');
+    expect(decisionText('договорились')).toBeNull();
   });
 });

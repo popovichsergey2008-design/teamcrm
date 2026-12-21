@@ -2962,6 +2962,8 @@ export const api = {
     return env.data;
   },
   retryMeeting: (id: string) => request<any>('POST', `/meetings/${id}/retry`),
+  /** #5338 п. 2: проект созвона — итоги и расшифровка попадут в Инфоцентр проекта. */
+  setMeetingProject: (id: string, projectId: string | null) => request<{ projectId: string | null }>('POST', `/meetings/${id}/project`, { projectId }),
   /** Итоги и задачи заново по готовой стенограмме — без повторного распознавания (13.10). */
   reanalyzeMeeting: (id: string) => request<{ restarted: boolean; mode?: string }>('POST', `/meetings/${id}/reanalyze`),
   /** Дополнить сводку встречи (голосом или текстом): ИИ встраивает, ничего не удаляя. */
