@@ -1,3 +1,4 @@
+import { whenHuman } from '../../common/time/human';
 import { Injectable, Logger } from '@nestjs/common';
 import { projectVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
 import { AppException } from '../../common/http/app-exception';
@@ -199,6 +200,11 @@ export class TaskAiReplyService {
     tenantId: string, task: TaskRow, messages: ReplyMessage[], me: { id: string; name: string | null },
     kind: AiReplyKind, addressee: string | null, target: ReplyTarget | null,
   ) {
+    // #5417 п. 1, #5419: срок — уже в поясе профиля и в формате интерфейса; сырой UTC модель пересчитывала как попало
+    const tzRow = await this.db.one<{ tz: string | null }>(
+      `SELECT COALESCE(u.timezone, t.timezone) AS tz FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = $1 AND u.id = $2`,
+      [tenantId, me.id]).catch(() => null);
+    const tz = tzRow?.tz || 'Europe/Moscow';
     const [checklist, files, history] = await Promise.all([
       this.db.many<{ text: string; is_done: boolean }>(
         `SELECT text, is_done FROM task_checklist_items WHERE tenant_id = $1 AND task_id = $2 ORDER BY position`,
@@ -229,7 +235,8 @@ export class TaskAiReplyService {
         status: task.column_name,
         closed: !!task.closed_at,
         priority: task.priority,
-        deadline: task.deadline_at,
+        deadline: task.deadline_at ? whenHuman(task.deadline_at, tz) : null,
+        time_zone: tz,
         creator: task.creator_name,
         assignee: task.assignee_name,
         checklist: checklist.map((c) => ({ text: c.text, done: c.is_done })),
