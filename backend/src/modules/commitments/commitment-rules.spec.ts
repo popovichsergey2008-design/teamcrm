@@ -111,3 +111,14 @@ describe('#4895: обещание результата и опечатки', () 
     expect(d?.deadline && d.deadline.kind === 'local' ? d.deadline.date : null).toBe('2026-11-12');
   });
 });
+
+describe('#5416 п. 1: просьба к собеседнику — не обещание автора', () => {
+  const local = { date: '2026-12-19', hour: 12, minute: 0, isoDow: 6 };
+  it('«Переведи на проверку, я протестирую» — не обещание', () => {
+    expect(detectCommitment('Переведи на проверку, я протестирую', local)).toBeNull();
+    expect(detectCommitment('скинь макет, я посмотрю вечером', local)).toBeNull();
+  });
+  it('обычное обещание остаётся', () => {
+    expect(detectCommitment('я протестирую завтра', local)).not.toBeNull();
+  });
+});

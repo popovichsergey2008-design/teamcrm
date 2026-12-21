@@ -112,6 +112,26 @@ export class ProactiveRepository {
     );
   }
 
+  /**
+   * #5416 п. 2: обновить открытую карточку с тем же отпечатком (новые цифры и задача) вместо
+   * второй такой же. true — обновили; false — открытой нет (новая создастся или уже решена).
+   */
+  async refreshOpen(tenantId: string, userId: string, fingerprint: string, c: {
+    title: string; summary: string; recommend: string; actions: unknown[]; payload: unknown;
+    sourceId: string; sourceLabel: string; sourceLink: string;
+  }): Promise<boolean> {
+    const row = await this.db.one<{ id: string }>(
+      `UPDATE assistant_proposals
+          SET title = $4, summary = $5, recommend = $6, actions = $7, payload = $8,
+              source_id = $9, source_label = $10, source_link = $11, source_at = now()
+        WHERE tenant_id = $1 AND user_id = $2 AND fingerprint = $3 AND status IN ('new', 'seen', 'snoozed')
+        RETURNING id`,
+      [tenantId, userId, fingerprint, c.title.slice(0, 200), c.summary, c.recommend, JSON.stringify(c.actions), JSON.stringify(c.payload ?? {}),
+        c.sourceId, c.sourceLabel.slice(0, 200), c.sourceLink.slice(0, 500)],
+    );
+    return !!row;
+  }
+
   async muted(tenantId: string, userId: string, skill: string, kind: string): Promise<boolean> {
     const row = await this.db.one<{ ok: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM assistant_proposal_mutes

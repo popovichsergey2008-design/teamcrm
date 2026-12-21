@@ -56,6 +56,19 @@ const FIRST: Record<string, string> = {
   'пришлем': 'прислать', 'сделаем': 'сделать', 'подготовим': 'подготовить', 'отправим': 'отправить',
   'закончу': 'закончить', 'завершу': 'завершить', 'покажу': 'показать', 'распечатаю': 'распечатать',
   'внедрю': 'внедрить', 'выложим': 'выложить', 'напишем': 'написать', 'проверим': 'проверить', 'созвонимся': 'созвониться',
+  // #5323: свои обещания из размеченного набора
+  'закрою': 'закрыть', 'подтяну': 'подтянуть', 'уберу': 'убрать', 'доделаю': 'доделать', 'допишу': 'дописать', 'перекину': 'перекинуть',
+  'поставлю': 'поставить', 'выведу': 'вывести', 'поменяю': 'поменять', 'удалю': 'удалить', 'протестирую': 'протестировать',
+  'отвечу': 'ответить', 'отпишусь': 'отписаться', 'переключу': 'переключить', 'перенесу': 'перенести', 'переведу': 'перевести',
+  'заведу': 'завести', 'вынесу': 'вынести', 'верну': 'вернуть', 'напомню': 'напомнить', 'обсудим': 'обсудить', 'сверстаем': 'сверстать',
+  'разберемся': 'разобраться', 'поправим': 'поправить', 'исправим': 'исправить', 'обновим': 'обновить', 'закроем': 'закрыть',
+};
+/** #5323: «Сергей вернётся, скинет инфу» — третье лицо с названным человеком: исполнитель он. */
+const THIRD: Record<string, string> = {
+  'скинет': 'скинуть', 'сделает': 'сделать', 'пришлет': 'прислать', 'отправит': 'отправить', 'подготовит': 'подготовить',
+  'проверит': 'проверить', 'напишет': 'написать', 'поправит': 'поправить', 'исправит': 'исправить', 'посмотрит': 'посмотреть',
+  'глянет': 'глянуть', 'выложит': 'выложить', 'добавит': 'добавить', 'настроит': 'настроить', 'починит': 'починить',
+  'закроет': 'закрыть', 'обновит': 'обновить', 'подключит': 'подключить', 'доделает': 'доделать', 'займется': 'заняться',
 };
 /**
  * Поручение вопросом во втором лице: «сделаешь сегодня?», «скинешь к пятнице?» — исполнитель
@@ -82,11 +95,38 @@ const IMPER: Record<string, string> = {
   'подключи': 'подключить', 'выставь': 'выставить', 'оплати': 'оплатить', 'передай': 'передать',
   'уточни': 'уточнить', 'узнай': 'узнать', 'разберись': 'разобраться', 'опубликуй': 'опубликовать', 'покажи': 'показать',
   'закончи': 'закончить', 'заверши': 'завершить', 'подумай': 'подумать', 'распечатай': 'распечатать', 'сгенерируй': 'сгенерировать',
+  // #5323: просьбы из размеченного набора
+  'выдели': 'выделить', 'ставь': 'поставить', 'поставь': 'поставить', 'дай': 'дать', 'кинь': 'кинуть', 'зарегай': 'зарегистрировать',
+  'выведи': 'вывести', 'вынеси': 'вынести', 'поменяй': 'поменять', 'удали': 'удалить', 'убери': 'убрать', 'напомни': 'напомнить',
+  'протестируй': 'протестировать', 'ответь': 'ответить', 'отпишись': 'отписаться', 'подтяни': 'подтянуть', 'переведи': 'перевести',
+  'перенеси': 'перенести', 'перекинь': 'перекинуть', 'доделай': 'доделать', 'допиши': 'дописать', 'подтверди': 'подтвердить',
+  'пиши': 'написать', 'зайди': 'зайти', 'сообщи': 'сообщить', 'верни': 'вернуть', 'заведи': 'завести', 'залогинься': 'залогиниться',
 };
-// между «надо/можешь» и глаголом бывает слово-два: «можешь сегодня выложить», «надо там поправить»
-const MODAL = /(?:^|\s)(?:надо|нужно|необходимо|прошу|просьба|можешь|сможешь|можете|сможете|не забудь|не забудьте)\s+(?:(?:тебе|вам|нам|мне|сегодня|завтра|тут|там|еще|ещё|пожалуйста|плиз|по\s+\S+)\s+){0,2}([а-я]+(?:ть|ти|чь)(?:ся)?)(?=\s|$)/;
+/*
+  Модальное слово и глагол: «можешь сегодня выложить», «надо там поправить». #5323: между ними
+  бывает до шести слов — «надо еще чат бот на сайте починить же», «нужно её доделать»,
+  «срочно надо доступы на все соцсети и зарегать их».
+*/
+const MODAL_WORD = /(?:^|\s)(надо|нужно|нужен|нужна|необходимо|прошу|просьба|можешь|сможешь|можете|сможете|не забудь|не забудьте)(?=\s|$)/;
+/** Просьба к собеседнику, а не общее «надо»: без имени и срока — тоже договорённость («кому?»). */
+const ASK_WORD = /^(?:прошу|просьба|можешь|сможешь|можете|сможете|не забудь|не забудьте)$/;
+/** Слова на -ть, которые не глагол: «часть», «сеть», «скорость»… */
+const NOT_INF = /(?:ость|есть|сть|ать)$|^(?:сеть|часть|путь|мать|дверь|тетрадь|площадь|память|связь|роль|цель|ночь|речь|помощь|мощь|дочь|печь|вещь)$/;
+const INF = /^[а-я]{3,}(?:ть|ти|чь)(?:ся)?$/;
+function modalVerb(s: string): { word: string; inf: string | null; tail: string } | null {
+  const m = MODAL_WORD.exec(s);
+  if (!m) return null;
+  const tail = s.slice(m.index + m[0].length).trim();
+  const words = tail.split(' ').slice(0, 7);
+  for (const w of words) {
+    const x = w.replace(/[^а-я-]/g, '');
+    if (INF.test(x) && (!NOT_INF.test(x) || /(?:ать|ять)$/.test(x) && x.length > 4 && !/(?:ость|есть)$/.test(x))) return { word: m[1], inf: x, tail };
+  }
+  return { word: m[1], inf: null, tail };
+}
 const PAST = /(?:^|\s)(?:сделал|сделала|сделали|сделано|отправил|отправила|отправлено|скинул|скинула|скинули|подготовил|подготовила|написал|написала|готово|выложил|залил|проверил|проверила|исправил|исправила|поправил|поправила|закончил|закончила)(?:\s|$)/;
-const UNSURE = /(?:^|\s)(?:может|можно было бы|возможно|наверное|наверно|посмотрим|если будет время|если успею|если получится|попробую|постараюсь|не обещаю|как-нибудь|когда-нибудь|по возможности|не знаю|вряд ли|хотелось бы|было бы неплохо)(?:\s|$)/;
+// #5323: «надо бы», «надо было» и условие «если …» («если да, то скинуть») — не договорённость; «если что» — да
+const UNSURE = /(?:^|\s)(?:может|можно было бы|возможно|наверное|наверно|посмотрим|если(?!\s+что(?:\s|$))|попробую|постараюсь|не обещаю|как-нибудь|когда-нибудь|по возможности|не знаю|вряд ли|хотелось бы|было бы неплохо|надо бы|нужно бы|хорошо бы|надо было|нужно было)(?:\s|$)/;
 const JOKE = /^(?:ха+|ах+а*|лол|ору|ахах\S*|хех\S*|ок|окей|ага|угу|да|нет|спасибо|спс|понял|поняла|принято)$/;
 /** «ок?», «договорились?», «успеешь?» — вопрос-согласование, а не вопрос без поручения */
 const TAG_Q = /(?:ок|окей|хорошо|договорились|норм|успеешь|успеете|сможешь|сможете|можешь|можете|да|идет|го)\s*\?/;
@@ -101,28 +141,62 @@ function sentences(text: string): string[] {
   return text.split(/(?<=[.!;])\s+|\n+/).map((s) => s.trim()).filter((s) => s.length > 2);
 }
 
-function actionOf(s: string): { inf: string; verb: string; self: boolean } | null {
-  for (const raw of s.split(/\s+/)) {
-    const w = raw.replace(/[^а-я-]/g, '');
+function actionOf(s: string): { inf: string; verb: string; self: boolean; ask?: boolean; third?: boolean; ready?: boolean } | null {
+  const words = s.split(/\s+/);
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k].replace(/[^а-я-]/g, '');
     if (FIRST[w]) return { inf: FIRST[w], verb: w, self: true };
     const base = w.endsWith('те') && IMPER[w.slice(0, -2)] ? w.slice(0, -2) : w;
-    if (IMPER[base]) return { inf: IMPER[base], verb: w, self: false };
-    if (SECOND[w]) return { inf: SECOND[w], verb: w, self: false };
+    if (IMPER[base]) return { inf: IMPER[base], verb: w, self: false, ask: true };
+    if (SECOND[w]) return { inf: SECOND[w], verb: w, self: false, ask: true };
+    if (THIRD[w]) return { inf: THIRD[w], verb: w, self: false, third: true };
+    // #5323: «буду делать», «сегодня буду закрывать» — своё обещание
+    if ((w === 'буду' || w === 'будем') && words[k + 1] && INF.test(words[k + 1].replace(/[^а-я-]/g, ''))) {
+      const inf = words[k + 1].replace(/[^а-я-]/g, '');
+      return { inf, verb: `${w} ${inf}`, self: true };
+    }
   }
-  const m = MODAL.exec(s);
-  if (m) {
+  // «будут готовы несколько сегодня» — обещание результата (только со сроком — проверяется ниже)
+  const ready = /(?:^|\s)(?:будет|будут)\s+(?:\S+\s+)?(готов\S*)/.exec(s);
+  if (ready) return { inf: 'подготовить', verb: ready[1], self: true, ready: true };
+  // «Подготовить баннер …, срок до воскресенья» — постановка задачи неопределённой формой в начале
+  const first = (words[0] ?? '').replace(/[^а-я-]/g, '');
+  if (INF.test(first) && (Object.values(IMPER).includes(first) || Object.values(FIRST).includes(first))) return { inf: first, verb: first, self: false };
+  const mv = modalVerb(s);
+  if (mv?.inf) {
     const self = /(?:^|\s)(?:мне надо|мне нужно|я должен|я должна)(?:\s|$)/.test(s);
-    return { inf: m[1], verb: m[1], self };
+    return { inf: mv.inf, verb: mv.inf, self, ask: ASK_WORD.test(mv.word) };
   }
   if (/(?:^|\s)(?:беру на себя|за мной|это на мне)(?:\s|$)/.test(s)) return { inf: 'взять в работу', verb: 'беру', self: true };
   return null;
 }
+
+/** #5323: «@Сергей надо подтверждение почты», «нужно согласование» — поручение существительным. */
+function modalNoun(s: string): string | null {
+  const mv = modalVerb(s);
+  if (!mv || mv.inf || !/^(?:надо|нужно|нужен|нужна|необходимо)$/.test(mv.word)) return null;
+  // первое слово после «надо» — предмет, а не служебное: «где надо и где не надо» — не поручение
+  if (/^(?:и|а|но|где|когда|что|чтобы|бы|в|на|не|ли|же|как|то|это|было)(?:\s|$)/.test(mv.tail)) return null;
+  let obj = mv.tail.replace(/@\S+/g, ' ').replace(/(?:^|\s)(?:еще|ещё|же|бы|тоже|срочно|обязательно|тогда|просто)(?=\s|$)/g, ' ').replace(/[?!.,;:]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
+  obj = dropTail(obj);
+  if (obj.split(' ').length < 1 || obj.length < 4 || /^(?:мне|тебе|вам|нам|время|подумать)\b/.test(obj)) return null;
+  return obj;
+}
+
+/** #5323: хвосты без смысла — «… на», «… же», «… срок» (имя или ссылка убраны, а предлог остался). */
+const dropTail = (x: string) => x.replace(/(?:(?:^|\s+)(?:на|в|во|к|до|для|по|с|со|о|об|же|бы|срок|надо|нужно|там|тут|точно))+$/u, '').trim();
 
 /** Название: глагол и объект без имён, вежливости и срока. */
 export function titleOf(sentence: string, verb: string, inf: string, due: Due | null, members: Person[]): string {
   const s = clean(sentence);
   const i = s.indexOf(verb);
   let obj = i >= 0 ? s.slice(i + verb.length) : s;
+  // объект — до запятой или до своей реплики («задачи ставь, я их закрою»)
+  obj = obj.split(/[,;]|\s(?:я|а я|и я)\s/)[0];
+  // «можешь тут правки сделать» — предмет стоит перед глаголом
+  if (i > 0 && !obj.replace(/[^а-яa-z0-9]/g, '')) {
+    obj = s.slice(0, i).split(/[,;]/).pop()!.replace(MODAL_WORD, ' ').replace(/(?:^|\s)(?:привет|слушай|смотри|а|и|ну)(?=\s|$)/g, ' ');
+  }
   if (due?.phrase) obj = obj.replace(due.phrase, ' ');
   obj = obj
     .replace(/(?:^|\s)(?:к|до|в|во|на|через|после)\s+(?:понедельник\S*|вторник\S*|сред\S|четверг\S*|пятниц\S|суббот\S|воскресень\S|обеда|конц\S* \S+|\d{1,2}(?::\d{2})?)(?=\s|$)/g, ' ')
@@ -130,6 +204,7 @@ export function titleOf(sentence: string, verb: string, inf: string, due: Due | 
     .replace(/@\S+/g, ' ')
     .replace(/[?!.,;:«»"()]/g, ' ');
   obj = obj.split(/\s+/).filter((w) => w && !PRONOUN.test(w) && !members.some((p) => wordIsPerson(w, p))).join(' ').trim();
+  obj = dropTail(obj);
   // слова — как написал человек («отчёт», а не «отчет»): ё и регистр аббревиатур («КП») сохраняем
   const orig = new Map(sentence.split(/[^А-Яа-яЁёA-Za-z0-9-]+/).filter(Boolean).map((w) => [clean(w), w === w.toUpperCase() && w.length <= 5 ? w : w.toLowerCase()]));
   obj = obj.split(' ').map((w) => orig.get(w) ?? w).join(' ');
@@ -155,13 +230,16 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
   const raw = String(text ?? '').trim();
   if (!raw || raw.length > 1500) return [];
   const out: Agreement[] = [];
-  // ссылка на задачу QEVO — договорённость уже стала задачей, вторая не нужна (Б4)
-  if (/app\.qevo\.one\/(?:projects\/\d+\/)?task\/\d+|\[#\d+\s/.test(raw)) return [];
+  // ссылка на задачу QEVO — договорённость уже стала задачей (Б4), если в сообщении нет новой просьбы
+  // к ней: «@Глеб надо обновить политики [#4950 …]» — поручение (#5323, №11, 99)
+  const taskLink = /app\.qevo\.one\/(?:projects\/\d+\/)?task\/\d+|\[#\d+\s/.test(raw);
   // #5259 п. 6: английская фраза — английские правила (web.qevo.app)
   if (isEnglish(raw)) return detectAgreementsEn(raw, ctx);
   // длинное сообщение — отчёт, план или рассуждение: в тестовом наборе такие давали только ложные плашки
   if (raw.replace(/https?:\/\/\S+/g, '').length > 350) return [];
-  for (const sentRaw of sentences(raw).slice(0, 8)) {
+  for (const sentFull of sentences(raw).slice(0, 8)) {
+    // текст ссылки на задачу («[#4672 Нужно создать сайт · QEVO](…)») — название той задачи, не новая просьба
+    const sentRaw = sentFull.replace(/\[#\d+[^\]]*\](?:\([^)]*\))?/g, ' ').replace(/\s+/g, ' ').trim();
     // договорённость — короткая фраза: длинный абзац — отчёт или рассуждение (тестовый набор 14.12)
     if (sentRaw.length > 220) continue;
     // цитата — чужие слова, а не поручение: «в ответе стоит "напиши сам"» (тестовый набор 14.12)
@@ -169,11 +247,16 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
     const plain = clean(sentRaw).replace(/https?:\/\/\S+/g, ' ').replace(/[^а-яa-z0-9@?:\- ]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!plain || JOKE.test(plain) || plain.split(' ').length < 2) continue;
     if (PERSONAL.test(` ${plain} `)) continue;
-    if (PAST.test(` ${plain} `)) continue;
     if (UNSURE.test(` ${plain} `)) continue;
     const act = actionOf(plain);
-    const nounTitle = act ? null : nounAgreement(plain);
+    // прошлое («сделал», «отправил») — отчёт; но «…сделал и перекинул на Глеба, нужно её доделать» —
+    // новая просьба после отчёта (#5323, №11): прошлое не считается, если действие идёт после него
+    const past = PAST.exec(` ${plain} `);
+    if (past && !(act && plain.indexOf(act.verb.split(' ')[0]) > past.index)) continue;
+    const named0 = peopleNamed(sentRaw, ctx.members.filter((p) => p.id !== String(ctx.authorId)));
+    const nounTitle = act ? null : nounAgreement(plain) ?? (named0.length || ctx.dm ? modalNoun(plain) : null);
     if (!act && !nounTitle) continue;
+    if (taskLink && !act) continue;
     // вопрос без поручения: «а кто делал макет?» — нет; «скинешь к пятнице, ок?» — да
     if (plain.includes('?') && QUESTION_WORD.test(plain) && !TAG_Q.test(plain)) continue;
 
@@ -192,11 +275,16 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
         uncertain = true;
       } else if (ctx.dm && others.length === 1 && act) assigneeId = others[0].id;
     }
-    if (!assigneeId && !due && !candidates.length) continue;
+    // #5323: «проверь», «можете скинуть» без имени — просьба к собеседнику: плашка с «кому?»
+    if (!assigneeId && !due && !candidates.length && !act?.ask) continue;
+    // «скинет инфу» — только про названного человека
+    if (act?.third && !assigneeId && !candidates.length) continue;
+    // «будут готовы» — только со сроком
+    if (act?.ready && !due) continue;
     // голое «сделаю» без объекта и срока — ответ на просьбу, а не новая договорённость
     if (self && !due && plain.split(' ').length <= 2) continue;
     if (ctx.strict && (!(assigneeId || candidates.length) || !due || uncertain)) continue;
-    const title = act ? titleOf(sentRaw, act.verb, act.inf, due, ctx.members) : cap(nounTitle!);
+    const title = act ? titleOf(sentRaw, act.verb.split(' ').pop()!, act.inf, due, ctx.members) : cap(nounTitle!);
     // #5316: «напиши да», «скажи привет» — шутка или реплика, а не поручение: объект пустяковый
     if (act) {
       const obj = title.slice(act.inf.length).trim().toLowerCase().split(/\s+/).filter(Boolean);

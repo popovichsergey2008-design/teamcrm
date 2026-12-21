@@ -102,7 +102,10 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
   const nowMin = p.hh * 60 + p.mm;
   // время, названное явно: «к 15:00», «до 12», «в 16 30»
   // #5244: «в 10 утра», «завтра в 10» в конце фразы и «в 10 по мск» — тоже время
-  const clock = /(?:^|\s)(?:к|до|в|на)\s+(\d{1,2})(?::|\s)(\d{2})(?:\s|$)/.exec(t)
+  // #5416 п. 3: «до завтра 10:00», «завтра 10 утра», «в пятницу 15:30» — время после дня тоже время;
+  // «после 19:00» — тоже
+  const clock = /(?:^|\s)(?:к|до|в|на|после)\s+(\d{1,2})(?::|\s)(\d{2})(?:\s|$)/.exec(t)
+    ?? /(?:завтра|сегодня|послезавтра|понедельник\S*|вторник\S*|сред\S|четверг\S*|пятниц\S|суббот\S|воскресень\S)\s+(?:в\s+|к\s+|до\s+)?(\d{1,2})(?:\s(\d{2})|\s+(?:час\S*|утра|дня|вечера))(?:\s|$)/.exec(t)
     ?? /(?:^|\s)(?:к|до|в)\s+(\d{1,2})\s+(?:час\S*|утра|дня|вечера)(?:\s|$)/.exec(t)
     ?? /(?:^|\s)(?:к|до|в)\s+(\d{1,2})(?:\s+по\s+(?:мск|москве|московскому))?\s*$/.exec(t);
   const named = (): [number, number] | null => {
@@ -122,8 +125,13 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
   if ((m = /(?:в течение|за|через)\s+(\d{1,2})\s+рабоч\S+\s+дн\S*/.exec(t))) {
     return withTime(addWorkdays(p.y, p.m, p.d, +m[1], cal), m[0].trim());
   }
-  if (/(?:^|\s)(?:до конца дня|к концу дня|сегодня|сейчас|прямо сейчас)(?:\s|$)/.test(t)) {
-    const phrase = /до конца дня|к концу дня/.exec(t)?.[0] ?? 'сегодня';
+  // #5323: «щас скину», «сейчас сделаю» — через полчаса, а не к концу дня
+  if (/(?:^|\s)(?:сейчас|прямо сейчас|щас|ща)(?:\s|$)/.test(t) && !/(?:^|\s)(?:сегодня|завтра|послезавтра|до конца дня|к концу дня)(?:\s|$)/.test(t) && !named()) {
+    return { at: new Date(now.getTime() + 30 * 60_000), phrase: /прямо сейчас|сейчас|щас|ща/.exec(t)![0], uncertain: false };
+  }
+  // #5323: «в течение дня», «срочно» — сегодня
+  if (/(?:^|\s)(?:до конца дня|к концу дня|в течение дня|сегодня|сейчас|прямо сейчас|щас|ща|срочно)(?:\s|$)/.test(t)) {
+    const phrase = /до конца дня|к концу дня|в течение дня|срочно/.exec(t)?.[0] ?? 'сегодня';
     if (/(?:^|\s)утром(?:\s|$)/.test(t)) return withTime(today, phrase, false, [10, 0]);
     if (/после обеда/.test(t)) return withTime(today, phrase, false, [15, 0]);
     return withTime(today, phrase);
@@ -131,7 +139,8 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
   if (/после обеда/.test(t) && !/завтра|послезавтра/.test(t)) return withTime(today, 'после обеда', false, [15, 0]);
   if ((m = /(?:^|\s)(послезавтра|завтра)(?:\s+(утром|после обеда|вечером))?(?:\s|$)/.exec(t))) {
     const day = shift(p.y, p.m, p.d, m[1] === 'послезавтра' ? 2 : 1);
-    const def: [number, number] | undefined = m[2] === 'утром' ? [10, 0] : m[2] === 'после обеда' ? [15, 0] : undefined;
+    // «завтра обсудим утром» — «утром» может стоять и не рядом с «завтра»
+    const def: [number, number] | undefined = m[2] === 'утром' || /(?:^|\s)утром(?:\s|$)/.test(t) ? [10, 0] : m[2] === 'после обеда' ? [15, 0] : undefined;
     return withTime(day, m[0].trim(), false, def);
   }
   if (/(?:до|к) конц\S* недели|на этой неделе/.test(t)) {
@@ -150,7 +159,12 @@ export function parseDue(raw: string, now: Date, tz: string, cal: WorkCalendar =
     const min = m[1] === 'полчаса' ? 30 : m[1] === 'полтора часа' ? 90 : 60;
     return { at: new Date(now.getTime() + min * 60_000), phrase: m[0].trim(), uncertain: false };
   }
-  if ((m = /через\s+(\d{1,2}|пару|неделю|месяц|день)\s*(дн\S*|недел\S*|час\S*)?/.exec(t))) {
+  // #5323 (№28): «через 20 минут» — от сейчас; раньше число без «дней» считалось днями (срок через 20 дней)
+  if ((m = /через\s+(\d{1,3}|пару|пять|десять)\s*мин\S*/.exec(t))) {
+    const n = m[1] === 'пару' ? 2 : m[1] === 'пять' ? 5 : m[1] === 'десять' ? 10 : +m[1];
+    if (n > 0 && n <= 600) return { at: new Date(now.getTime() + n * 60_000), phrase: m[0].trim(), uncertain: false };
+  }
+  if ((m = /через\s+(\d{1,2}|пару|неделю|месяц|день)\s*(дн\S*|недел\S*|час\S*)?/.exec(t)) && (m[2] || !/^\d/.test(m[1]))) {
     const nRaw = m[1];
     if (/час/.test(m[2] ?? '')) {
       const n = nRaw === 'пару' ? 2 : +nRaw || 1;

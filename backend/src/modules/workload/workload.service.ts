@@ -177,25 +177,39 @@ export class WorkloadGuardService {
       if (!a?.warn) return;
       const alt = a.alternatives[0];
       const altDeadline = a.alternativeDate ? await this.alternativeDeadline(actor.tenantId, a.alternativeDate) : null;
-      const altDay = a.alternativeDate ? dayWord(a.alternativeDate, localParts(new Date(), await this.tz(actor.tenantId)).date) : null;
-      await this.proactive.propose({
-        tenantId: actor.tenantId, userId: actor.userId, skill: 'workload', kind: `user:${task.assignee_id}`,
-        sourceType: 'task', sourceId: String(task.id), sourceAt: new Date(),
-        sourceLabel: `Задача #${task.id} «${task.title}»`, sourceLink: `/projects/${task.project_id}/task/${task.id}`,
+      const day = localParts(new Date(), await this.tz(actor.tenantId)).date;
+      const altDay = a.alternativeDate ? dayWord(a.alternativeDate, day) : null;
+      /*
+        #5416 п. 2: одна карточка «риск перегруза» на человека в день. Новая задача того же дня
+        обновляет открытую карточку (процент, задача, кнопки), а не создаёт ещё одну —
+        раньше приходило 3–4 карточки с 408 %, 425 %, 442 %.
+      */
+      const fp = fingerprint({ skill: 'workload', sourceType: 'user', sourceId: `${task.assignee_id}:${day}` });
+      const card = {
         title: `${a.assigneeName}: риск перегруза (${a.after}%)`,
         summary: a.hint ?? a.reasons.join(' '),
-        why: 'Задача уже поставлена из разговора или встречи — решите, оставить ли её так.',
         recommend: [altDay ? `поставить дедлайн ${altDay} 15:00` : null, alt ? `передать ${alt.name} (станет ${alt.after}%)` : null].filter(Boolean).join(' или ') || 'оставить как есть',
-        effect: 'Изменится срок или исполнитель задачи; исполнитель получит уведомление, как при обычной правке.',
-        priority: a.level === 'overloaded' ? 1 : 2,
-        confidence: 0.9,
         actions: [
           ...(altDeadline ? [{ key: 'move_deadline', label: a.moveLabel ?? 'Перенести срок', risk: 'high_write', primary: true }] : []),
           ...(alt ? [{ key: 'reassign', label: a.reassignLabel ?? `Передать: ${alt.name}`, risk: 'high_write' }] : []),
           { key: 'keep', label: 'Оставить как есть', risk: 'low_write' },
         ],
         payload: { taskId: String(task.id), alternativeDeadline: altDeadline, alternativeAssignee: alt?.id ?? null, before: a.before, after: a.after },
-        fingerprint: fingerprint({ skill: 'workload', sourceType: 'task', sourceId: String(task.id) }),
+        sourceId: String(task.id), sourceLabel: `Задача #${task.id} «${task.title}»`, sourceLink: `/projects/${task.project_id}/task/${task.id}`,
+      };
+      if (await this.proactiveRepo.refreshOpen(actor.tenantId, actor.userId, fp, card)) return;
+      await this.proactive.propose({
+        tenantId: actor.tenantId, userId: actor.userId, skill: 'workload', kind: `user:${task.assignee_id}`,
+        sourceType: 'task', sourceId: card.sourceId, sourceAt: new Date(), sourceLabel: card.sourceLabel, sourceLink: card.sourceLink,
+        title: card.title, summary: card.summary,
+        why: 'Задача уже поставлена из разговора или встречи — решите, оставить ли её так.',
+        recommend: card.recommend,
+        effect: 'Изменится срок или исполнитель задачи; исполнитель получит уведомление, как при обычной правке.',
+        priority: a.level === 'overloaded' ? 1 : 2,
+        confidence: 0.9,
+        actions: card.actions as never,
+        payload: card.payload,
+        fingerprint: fp,
         expiresAt: new Date(Date.now() + 3 * 24 * 3600_000),
       });
     } catch (e) {
