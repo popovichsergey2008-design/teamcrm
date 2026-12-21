@@ -1,3 +1,4 @@
+import { en } from '../../lib/locale';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../Icon';
 import { Avatar } from '../Avatar';
@@ -78,7 +79,7 @@ export function HubPassport({ projectId, view, reload, initialTab = 'passport', 
           value={tab}
           onValueChange={(t) => { setErr(''); setTab(t); }}
           items={[
-            { value: 'passport', label: 'Паспорт' },
+            { value: 'passport', label: en('Паспорт', 'Project profile') },
             { value: 'team', label: 'Команда', count: team },
             { value: 'knowledge', label: 'База знаний', count: view.knowledge.length },
             { value: 'decisions', label: 'Решения', count: view.decisions.total },
