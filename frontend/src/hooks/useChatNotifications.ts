@@ -1,3 +1,4 @@
+import { everyVisible } from '../lib/every-visible';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dmPushOn } from '../lib/device-prefs';
 import { isNativeShell } from '../platform';
@@ -98,14 +99,14 @@ export function useChatNotifications(enabled: boolean, meId: string | null, open
     socket.on('chat.seen', onSeenElsewhere);
     window.addEventListener(CHATS_CHANGED, refresh);
     // страховка на случай пропущенного события: раз в минуту сверяемся с сервером
-    const timer = setInterval(refresh, 60_000);
+    const stopPoll = everyVisible(refresh, 60_000); // #5435 п. 3: в фоне не ходим
 
     return () => {
       socket.off('chat.message', onMessage);
       socket.off('chat.seen', onSeenElsewhere);
       unsub();
       window.removeEventListener(CHATS_CHANGED, refresh);
-      clearInterval(timer);
+      stopPoll();
     };
   }, [enabled, refresh, recount]);
 

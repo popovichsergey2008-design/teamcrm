@@ -59,7 +59,18 @@ export function AuthedMedia({ fileId, name, mime, className, onOpen, bare, fallb
 }
 
 /** Скачивание с токеном живёт здесь же: два места делали одно и то же по-разному. */
+/**
+ * #5435 п. 4: один и тот же файл за сессию качаем один раз — аватар в меню, в списке чатов
+ * и в карточке раньше тянулся заново в каждом месте (по 100+ КБ). Небольшие файлы держим
+ * в памяти (до 60 штук); ошибку не запоминаем.
+ */
+const blobCache = new Map<string, Promise<Blob>>();
 export async function fetchBlob(fileId: string): Promise<Blob> {
-  const { api } = await import('../lib/api');
-  return api.authedBlob(`/api/files/${fileId}`);
+  const hit = blobCache.get(fileId);
+  if (hit) { blobCache.delete(fileId); blobCache.set(fileId, hit); return hit; }
+  const p = import('../lib/api').then(({ api }) => api.authedBlob(`/api/files/${fileId}`));
+  blobCache.set(fileId, p);
+  p.then((b) => { if (b.size > 2_000_000) blobCache.delete(fileId); }, () => blobCache.delete(fileId));
+  while (blobCache.size > 60) blobCache.delete(blobCache.keys().next().value as string);
+  return p;
 }

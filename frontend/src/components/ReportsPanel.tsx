@@ -8,9 +8,12 @@ import { platform } from '../platform';
 import { OptionSelect } from './ui/option-select';
 import { TimeReport } from './TimeReport';
 
-type Preset = 'week' | 'prevweek' | 'month' | 'prevmonth' | 'quarter' | 'prevquarter' | 'year' | 'custom';
+type Preset = 'today' | 'yesterday' | 'week' | 'prevweek' | 'month' | 'prevmonth' | 'quarter' | 'prevquarter' | 'year' | 'custom';
 
 const PRESETS: { key: Preset; label: string }[] = [
+  // #5421 п. 3: период «День» — сегодня и вчера
+  { key: 'today', label: 'Сегодня' },
+  { key: 'yesterday', label: 'Вчера' },
   { key: 'week', label: 'Эта неделя' },
   { key: 'prevweek', label: 'Прошлая неделя' },
   { key: 'month', label: 'Этот месяц' },
@@ -30,6 +33,8 @@ function presetRange(p: Preset, now = new Date()): { from: string; to: string } 
   const monday = new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7));
   const q = Math.floor(m / 3) * 3;
   switch (p) {
+    case 'today': return { from: iso(now), to: iso(now) };
+    case 'yesterday': { const d = new Date(y, m, now.getDate() - 1); return { from: iso(d), to: iso(d) }; }
     case 'week': return { from: iso(monday), to: iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)) };
     case 'prevweek': {
       const s = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7);

@@ -11,10 +11,13 @@ const hm = (sec: number) => { const h = Math.floor(sec / 3600); const m = Math.r
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const timeOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dayShort = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
 const when = (s: string, e: string | null) => {
   const a = new Date(s);
-  const d = a.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-  return `${d}, ${timeOf(a)}–${e ? timeOf(new Date(e)) : 'идёт'}`;
+  if (!e) return `${dayShort(a)}, ${timeOf(a)} — идёт`;
+  const b = new Date(e);
+  // #5421: отрезок через полночь — с датой конца, иначе «2 нояб., 15:42–09:19» читалось как один день
+  return dayIso(a) === dayIso(b) ? `${dayShort(a)}, ${timeOf(a)}–${timeOf(b)}` : `${dayShort(a)}, ${timeOf(a)} — ${dayShort(b)}, ${timeOf(b)}`;
 };
 
 /**
@@ -54,9 +57,10 @@ export default function TimeEntries({ taskId, estimate, refreshKey }: { taskId: 
   const edit = (e: Entry) => { const a = new Date(e.start); const b = e.end ? new Date(e.end) : new Date(); setErr(''); setForm({ id: e.id, date: dayIso(a), from: timeOf(a), to: timeOf(b), note: e.note ?? '' }); };
   const add = () => { const now = new Date(); const back = new Date(now.getTime() - 3600_000); setErr(''); setForm({ date: dayIso(back), from: timeOf(back), to: timeOf(now), note: '' }); };
 
-  const small: React.CSSProperties = { fontSize: 12 };
+  const small: React.CSSProperties = { fontSize: 13 };
+  const entries = d?.entries ?? [];
   return (
-    <div style={{ display: 'grid', gap: 8, margin: '4px 0 8px' }}>
+    <>
       {est > 0 && (
         <div className="ts-row">
           <span className="ts-k">План / факт</span>
@@ -66,43 +70,52 @@ export default function TimeEntries({ taskId, estimate, refreshKey }: { taskId: 
           </span>
         </div>
       )}
+      {/* #5421 п. 1: кто сколько — по строке на человека */}
       {d && d.byUser.length > 0 && (
         <div className="ts-row">
           <span className="ts-k">Кто сколько</span>
-          <span>{d.byUser.map((u) => `${u.name.split(' ')[0]} — ${hm(u.sec)}`).join(' · ')}</span>
+          <span className="te-people">
+            {d.byUser.map((u) => <span key={u.userId}>{u.name} — <b>{hm(u.sec)}</b></span>)}
+          </span>
         </div>
       )}
-      <div style={{ display: 'grid', gap: 4 }}>
-        {(d?.entries ?? []).slice(0, 30).map((e) => (
-          <div key={e.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', ...small }}>
-            <span>{when(e.start, e.end)}</span>
-            <b>{hm(e.sec)}</b>
-            {d?.canSeeTeam && <span className="dim">{e.name}</span>}
-            {e.manual && <span className="dim" title={e.editedAt ? `правлено ${new Date(e.editedAt).toLocaleString('ru-RU')}` : ''}>вручную</span>}
-            {e.note && <span className="dim">· {e.note}</span>}
-            {e.mine && e.end && (
-              <>
-                <button type="button" className="ts-link" onClick={() => edit(e)} aria-label="Исправить отрезок"><Icon name="edit" size={12} /></button>
-                <button type="button" className="ts-link" onClick={() => void remove(e)} aria-label="Удалить отрезок"><Icon name="trash" size={12} /></button>
-              </>
-            )}
-          </div>
-        ))}
+      <div className="ts-row te-block">
+        <span className="ts-k">Отрезки{entries.length ? ` · ${entries.length}` : ''}</span>
+        <div className="te-list">
+          {!entries.length && <span className="dim" style={small}>Пока нет — запустите таймер или добавьте время вручную.</span>}
+          {entries.slice(0, 50).map((e) => (
+            <div key={e.id} className="te-item">
+              <span className="te-when">{when(e.start, e.end)}</span>
+              <b>{hm(e.sec)}</b>
+              {d?.canSeeTeam && <span className="dim">{e.name}</span>}
+              {e.manual && <span className="te-tag" title={e.editedAt ? `правлено ${new Date(e.editedAt).toLocaleString('ru-RU')}` : 'добавлено вручную'}>вручную</span>}
+              {e.note && <span className="dim">· {e.note}</span>}
+              {e.mine && e.end && (
+                <span className="te-acts">
+                  <button type="button" className="ts-link" onClick={() => edit(e)}><Icon name="edit" size={13} /> Исправить</button>
+                  <button type="button" className="ts-link" onClick={() => void remove(e)}><Icon name="trash" size={13} /> Удалить</button>
+                </span>
+              )}
+            </div>
+          ))}
+          {/* #5421 п. 2: одна строка — дата, с, по */}
+          {form ? (
+            <div className="te-form">
+              <label className="te-f"><span>Дата</span><input type="date" className="ui-input ui-input-sm" value={form.date} max={dayIso(new Date())} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+              <label className="te-f"><span>с</span><input type="time" className="ui-input ui-input-sm" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></label>
+              <label className="te-f"><span>по</span><input type="time" className="ui-input ui-input-sm" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></label>
+              <input className="ui-input ui-input-sm te-note" value={form.note} maxLength={500} placeholder="что делали (необязательно)" onChange={(e) => setForm({ ...form, note: e.target.value })} aria-label="Комментарий" />
+              <span className="te-form-btns">
+                <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy} onClick={() => void save()}>{form.id ? 'Сохранить' : 'Добавить'}</button>
+                <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setForm(null)}>Отмена</button>
+              </span>
+              {err && <span className="error-text" style={small}>{err}</span>}
+            </div>
+          ) : (
+            <div><button type="button" className="ts-link" onClick={add}><Icon name="plus" size={13} /> Добавить время вручную</button></div>
+          )}
+        </div>
       </div>
-      {form ? (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input type="date" className="ui-input ui-input-sm" value={form.date} max={dayIso(new Date())} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="Дата" />
-          <input type="time" className="ui-input ui-input-sm" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} aria-label="С" />
-          <span className="dim">—</span>
-          <input type="time" className="ui-input ui-input-sm" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} aria-label="По" />
-          <input className="ui-input ui-input-sm" value={form.note} maxLength={500} placeholder="что делали (необязательно)" onChange={(e) => setForm({ ...form, note: e.target.value })} aria-label="Комментарий" style={{ minWidth: 160, flex: 1 }} />
-          <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy} onClick={() => void save()}>{form.id ? 'Сохранить' : 'Добавить'}</button>
-          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setForm(null)}>Отмена</button>
-          {err && <span className="error-text" style={small}>{err}</span>}
-        </div>
-      ) : (
-        <div><button type="button" className="ts-link" onClick={add}><Icon name="plus" size={13} /> Добавить время вручную</button></div>
-      )}
-    </div>
+    </>
   );
 }

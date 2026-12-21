@@ -6,6 +6,9 @@ import { TimeEntry, TimeGroup, TimeLogRow, TimeTrackingRepository } from './time
 import { buildCsv, buildXlsx, Cell } from '../../common/files/xlsx';
 import { FocusService } from '../focus/focus.service';
 
+/** #5421: отрезок длиннее — почти наверняка забытый таймер; столько же таймер идёт до автоостановки. */
+const LONG_SEC = 10 * 3600;
+
 @Injectable()
 export class TimeTrackingService {
   constructor(
@@ -178,7 +181,10 @@ export class TimeTrackingService {
     const rows = [...map.values()].sort((a, b) => b.sec - a.sec)
       .map((g) => ({ key: g.key, label: g.label, sec: g.sec, hours: Math.round(g.sec / 36) / 100, tasks: g.tasks.size, people: g.people.size }));
     const totalSec = entries.reduce((n, e) => n + e.sec, 0);
-    return { group, from: q.from, to: q.to, tz, team, rows, totalSec, totalHours: Math.round(totalSec / 36) / 100, entries };
+    // #5421 п. 4, 7: отрезки длиннее 10 часов — почти всегда забытый таймер; показываем их отдельно
+    const long = entries.filter((e) => (e.fullSec ?? e.sec) > LONG_SEC)
+      .map((e) => ({ id: e.id, taskId: e.task_id, title: e.task_title, projectId: e.project_id, user: e.user_name, start: e.start, end: e.end, sec: e.fullSec ?? e.sec, inPeriodSec: e.sec }));
+    return { group, from: q.from, to: q.to, tz, team, rows, totalSec, totalHours: Math.round(totalSec / 36) / 100, entries, long };
   }
 
   /** Выгрузка: xlsx — «Итоги» и «Записи»; csv — записи. */
@@ -199,6 +205,24 @@ export class TimeTrackingService {
       ]),
       fileName: `${base}.xlsx`, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     };
+  }
+
+  /** #5421 п. 7: таймер дольше 10 часов подряд останавливается сам, человеку — уведомление. */
+  async autoStopLongTimers(): Promise<number> {
+    let n = 0;
+    for (const r of await this.repo.autoStopLong()) {
+      n += 1;
+      this.realtime.emit(r.tenant_id, r.project_id, 'time.stopped', { taskId: r.task_id, userId: r.user_id, timeLogId: r.id, stoppedAt: r.timestamp_end });
+      await this.focus.fromTaskStop(r.tenant_id, r.user_id, r.task_id).catch(() => undefined);
+      await this.enqueueRecompute(r.tenant_id, r.task_id).catch(() => undefined);
+      const row = await this.repo.notifyAutoStopped(r).catch(() => null);
+      if (row) {
+        this.realtime.emitToUsers(r.tenant_id, [r.user_id], 'inbox.item', {
+          id: row.id, eventKey: 'time.auto_stopped', title: 'Таймер шёл 10 часов, проверьте время', body: `#${r.task_id} ${r.title}`, path: `/projects/${r.project_id}/task/${r.task_id}`, toast: true,
+        });
+      }
+    }
+    return n;
   }
 
   /** Напоминание «таймер всё ещё идёт» — одно на запись (планировщик раз в 10 минут). */

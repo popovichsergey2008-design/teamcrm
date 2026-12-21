@@ -17,6 +17,8 @@ export type TimeGroup = 'user' | 'project' | 'task' | 'tag' | 'client';
 export interface TimeEntry {
   id: string; task_id: string; task_title: string; project_id: string; project_name: string | null;
   user_id: string; user_name: string; start: Date; end: Date | null; sec: number; manual: boolean; edited_at: Date | null; note: string | null;
+  /** Длина всего отрезка, а не только части внутри периода (#5421: отрезки длиннее 10 ч). */
+  fullSec?: number;
 }
 
 @Injectable()
@@ -153,24 +155,32 @@ export class TimeTrackingRepository {
   /**
    * Записи за период (дни — по поясу пространства). Идущий таймер считается до «сейчас».
    * onlyUserId — сотрудник видит только своё; руководитель — любого или всех.
+   *
+   * #5421 п. 4: то же правило, что у PDF-отчёта — в период попадает время ВНУТРИ периода:
+   * отрезок, начатый до него или закончившийся после, обрезается по границам. Раньше «Время»
+   * брал отрезки, НАЧАТЫЕ в периоде, целиком, а PDF — пересечение: за ноябрь 281 ч против 936 ч
+   * (забытые с октября таймеры). Удалённые и объединённые задачи не считаются — как в PDF.
    */
   entries(tenantId: string, q: { from: string; to: string; tz: string; userId?: string | null; projectId?: string | null }): Promise<TimeEntry[]> {
-    return this.db.many<TimeEntry & { sec: string }>(
-      `SELECT l.id::text, l.task_id::text, t.title AS task_title, t.project_id::text, p.name AS project_name,
+    return this.db.many<TimeEntry & { sec: string; full_sec: string }>(
+      `WITH b AS (SELECT ($2::date)::timestamp AT TIME ZONE $4 AS s, ($3::date + 1)::timestamp AT TIME ZONE $4 AS e)
+       SELECT l.id::text, l.task_id::text, t.title AS task_title, t.project_id::text, p.name AS project_name,
               l.user_id::text, u.full_name AS user_name, l.timestamp_start AS start, l.timestamp_end AS "end",
-              EXTRACT(EPOCH FROM (COALESCE(l.timestamp_end, now()) - l.timestamp_start))::bigint AS sec,
+              GREATEST(0, EXTRACT(EPOCH FROM (LEAST(COALESCE(l.timestamp_end, now()), b.e) - GREATEST(l.timestamp_start, b.s))))::bigint AS sec,
+              EXTRACT(EPOCH FROM (COALESCE(l.timestamp_end, now()) - l.timestamp_start))::bigint AS full_sec,
               l.manual, l.edited_at, l.note
          FROM time_logs l
-         JOIN tasks t ON t.id = l.task_id AND t.tenant_id = l.tenant_id
+         CROSS JOIN b
+         JOIN tasks t ON t.id = l.task_id AND t.tenant_id = l.tenant_id AND t.deleted_at IS NULL AND t.merged_into_id IS NULL
          LEFT JOIN projects p ON p.id = t.project_id
          JOIN users u ON u.id = l.user_id
         WHERE l.tenant_id = $1
-          AND (l.timestamp_start AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
+          AND l.timestamp_start < b.e AND COALESCE(l.timestamp_end, now()) > b.s
           AND ($5::bigint IS NULL OR l.user_id = $5::bigint)
           AND ($6::bigint IS NULL OR t.project_id = $6::bigint)
         ORDER BY l.timestamp_start`,
       [tenantId, q.from, q.to, q.tz, q.userId || null, q.projectId || null],
-    ).then((rows) => rows.map((r) => ({ ...r, sec: Number(r.sec) })));
+    ).then((rows) => rows.map((r) => ({ ...r, sec: Number(r.sec), fullSec: Number(r.full_sec) })));
   }
 
   /** Теги и клиенты задач — для группировки отчёта. */
@@ -220,5 +230,28 @@ export class TimeTrackingRepository {
       [r.tenant_id, r.user_id, `#${r.task_id} ${r.title} — рабочий день уже закончился. Остановить таймер?`.slice(0, 500),
         `/projects/${r.project_id}/task/${r.task_id}`, r.task_id, JSON.stringify({ timeLogId: r.id, taskId: r.task_id }),
         `time.still_running:${r.id}`]);
+  }
+
+  /**
+   * #5421 п. 7: таймер идёт больше 10 часов подряд — останавливаем на отметке «начало + 10 ч»
+   * (а не «сейчас»: лишние часы забытого таймера в учёт не идут) и помечаем, что остановил сам.
+   */
+  autoStopLong() {
+    return this.db.many<{ id: string; tenant_id: string; user_id: string; task_id: string; title: string; project_id: string; timestamp_end: Date }>(
+      `UPDATE time_logs l SET timestamp_end = l.timestamp_start + interval '10 hours',
+              note = COALESCE(NULLIF(l.note, ''), 'таймер остановлен сам через 10 часов')
+         FROM tasks t
+        WHERE t.id = l.task_id AND l.timestamp_end IS NULL AND now() - l.timestamp_start > interval '10 hours'
+        RETURNING l.id::text, l.tenant_id::text, l.user_id::text, l.task_id::text, t.title, t.project_id::text, l.timestamp_end`);
+  }
+
+  notifyAutoStopped(r: { tenant_id: string; user_id: string; task_id: string; project_id: string; title: string; id: string }) {
+    return this.db.one<{ id: string }>(
+      `INSERT INTO notification_inbox (tenant_id, user_id, event_key, title, body, path, actor_id, task_id, details, dedup_key)
+       VALUES ($1, $2, 'time.auto_stopped', 'Таймер шёл 10 часов, проверьте время', $3, $4, NULL, $5, $6::jsonb, $7)
+       ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING RETURNING id::text`,
+      [r.tenant_id, r.user_id, `#${r.task_id} ${r.title} — таймер остановлен сам. Если работали меньше, исправьте отрезок во вкладке «Время».`.slice(0, 500),
+        `/projects/${r.project_id}/task/${r.task_id}`, r.task_id, JSON.stringify({ timeLogId: r.id, taskId: r.task_id }),
+        `time.auto_stopped:${r.id}`]);
   }
 }

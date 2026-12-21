@@ -1,3 +1,4 @@
+import { everyVisible } from '../lib/every-visible';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { api } from '../lib/api';
@@ -41,10 +42,10 @@ export function MeetingAgenda({ onJoin }: { onJoin: (roomId: string) => void }) 
     load();
     window.addEventListener(AGENDA_EVENT, load);
     // время до начала идёт: «через 5 мин» через минуту должно стать «через 4 мин»
-    const timer = setInterval(load, 60_000);
+    const stopPoll = everyVisible(load, 60_000); // #5435 п. 3: в фоне не ходим
     return () => {
       window.removeEventListener(AGENDA_EVENT, load);
-      clearInterval(timer);
+      stopPoll();
     };
   }, [load]);
 

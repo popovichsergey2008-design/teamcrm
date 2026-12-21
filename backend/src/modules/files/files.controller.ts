@@ -109,6 +109,13 @@ export class FilesController {
       'Content-Disposition',
       `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(file.file_name)}"`,
     );
+    // #5435 п. 4: файл под своим номером не меняется — картинки (аватары, логотипы) браузер
+    // держит у себя, а не качает заново на каждом экране. Только этому человеку (private) и
+    // только с тем же токеном (Vary): чужая вкладка в том же браузере копию не получит.
+    if (file.content_type.startsWith('image/')) {
+      res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+      res.setHeader('Vary', 'Authorization');
+    }
     stream.on('error', () => res.destroy());
     stream.pipe(res);
   }

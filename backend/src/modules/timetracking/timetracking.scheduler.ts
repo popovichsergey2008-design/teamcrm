@@ -22,6 +22,7 @@ export class TimeTrackingScheduler implements OnModuleInit, OnModuleDestroy {
   async tick(): Promise<number> {
     if (this.busy) return 0;
     this.busy = true;
-    try { return await this.service.remindLongTimers(); } catch (e) { this.log.warn(`проход не удался: ${(e as Error).message}`); return 0; } finally { this.busy = false; }
+    // #5421 п. 7: сначала останавливаем идущие дольше 10 часов, потом напоминаем про остальные
+    try { await this.service.autoStopLongTimers(); return await this.service.remindLongTimers(); } catch (e) { this.log.warn(`проход не удался: ${(e as Error).message}`); return 0; } finally { this.busy = false; }
   }
 }

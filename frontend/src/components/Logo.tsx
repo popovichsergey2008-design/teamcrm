@@ -13,7 +13,8 @@ export function Logo({ size = 32, withWord = false }: { size?: number; withWord?
   const mark = (
     <img
       className="logo-mark"
-      src="/logo-mark.png?v=3"
+      // #5435 п. 4: до 64 px — уменьшенный знак (4,6 КБ вместо 168 КБ), он грузится сразу
+      src={size <= 64 ? '/logo-mark-128.png?v=1' : '/logo-mark.png?v=3'}
       width={size}
       height={size}
       alt=""

@@ -840,7 +840,39 @@ async function upload<T>(
 }
 
 /** Наружу — для редких ленивых кусков (первый запуск, #4620): их ручки не утяжеляют `api` первого экрана. */
+/*
+  #5421 п. 8, #5435: склейка одинаковых GET.
+
+  При открытии приложения одно и то же спрашивали по многу раз: «Фокус дня» — 77 запросов,
+  /presence — 9 раз (меню, строка статуса, чат-бар), /me — 3, /onboarding — 4: на телефоне
+  с медленной сетью это секунды. Одинаковый GET, ушедший одновременно или в пределах
+  1,5 с, получает тот же ответ (каждому — своя копия). Любое изменение (POST/PATCH/DELETE)
+  сбрасывает запомненное — после действия данные всегда свежие.
+*/
+const GET_SHARE_MS = 1500;
+/** Только то, что разные блоки экрана спрашивают одновременно при открытии; ленты чатов и задач — всегда заново. */
+const SHARED_GET = /^\/(me|me\/timer|presence|onboarding|onboarding\/ai-call|users|billing|sprints\/nav|ai\/stats|media\/rooms|nav\/counters[^/]*|inbox\/(counters|prefs)|notifications\/center\/unread|system\/notice|assistant\/(agendas|pings)|focus\/(me|today|workday|sessions\/current)|tasks\/my\/leftovers[^/]*|mobile\/(focus|sync[^/]*)|auth\/organizations)$/;
+const getShared = new Map<string, { at: number; p: Promise<unknown> }>();
+const copyOf = <T,>(v: T): T => {
+  if (v === null || typeof v !== 'object') return v;
+  try { return structuredClone(v); } catch { return v; }
+};
+
 export async function request<T>(method: string, path: string, body?: unknown, extra?: RequestExtra): Promise<T> {
+  if (method !== 'GET') { getShared.clear(); return requestNow<T>(method, path, body, extra); }
+  if (!SHARED_GET.test(path.split('?')[0]) && !/^\/(nav\/counters|tasks\/my\/leftovers|mobile\/sync)\?/.test(path)) return requestNow<T>(method, path, body, extra);
+  const key = `${tokens.access ?? ''}|${path}`;
+  const hit = getShared.get(key);
+  if (hit && Date.now() - hit.at < GET_SHARE_MS) return copyOf(await (hit.p as Promise<T>));
+  const p = requestNow<T>(method, path, body, extra);
+  getShared.set(key, { at: Date.now(), p });
+  // ошибку не запоминаем: следующий вызов спросит заново
+  p.catch(() => { if (getShared.get(key)?.p === p) getShared.delete(key); });
+  if (getShared.size > 200) for (const [k, v] of getShared) if (Date.now() - v.at > GET_SHARE_MS) getShared.delete(k);
+  return copyOf(await p);
+}
+
+async function requestNow<T>(method: string, path: string, body?: unknown, extra?: RequestExtra): Promise<T> {
   // запоминаем, с каким токеном шли: по нему видно, обновил ли его кто-то параллельно
   const access = tokens.access;
   const retries = method === 'GET' ? 2 : 0;

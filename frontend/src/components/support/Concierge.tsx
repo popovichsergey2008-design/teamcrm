@@ -1,3 +1,4 @@
+import { everyVisible } from '../../lib/every-visible';
 import { useCallback, useEffect, useState } from 'react';
 import './concierge.css';
 import { Icon } from '../Icon';
@@ -34,11 +35,11 @@ export function ConciergeHead({ onHelpNow, compact = false }: {
   }, []);
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 30_000);
+    const stopPoll = everyVisible(load, 90_000); // #5435 п. 3: реже и только на виду
     const socket = getSocket();
     const ready = () => { load(); feedback('support.engineerJoined'); };
     socket.on('support.callback.ready', ready);
-    return () => { window.clearInterval(t); socket.off('support.callback.ready', ready); };
+    return () => { stopPoll(); socket.off('support.callback.ready', ready); };
   }, [load]);
 
   if (!d) return null;

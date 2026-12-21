@@ -4,17 +4,21 @@ import { ApiError, request, tokens } from '../lib/api';
 import { apiUrl } from '../lib/origin';
 import { platform } from '../platform';
 import { OptionSelect } from './ui/option-select';
+import { navigate } from '../lib/router';
 
 type Group = 'user' | 'project' | 'task' | 'tag' | 'client';
 interface Report {
   group: Group; from: string; to: string; team: boolean; totalSec: number; totalHours: number; entries: number;
   rows: { key: string; label: string; sec: number; hours: number; tasks: number; people: number }[];
+  /** #5421: отрезки длиннее 10 часов — похоже на забытый таймер. */
+  long?: { id: string; taskId: string; title: string; projectId: string; user: string; start: string; end: string | null; sec: number; inPeriodSec: number }[];
 }
 const GROUPS: { key: Group; label: string }[] = [
   { key: 'user', label: 'По сотрудникам' }, { key: 'project', label: 'По проектам' }, { key: 'task', label: 'По задачам' },
   { key: 'tag', label: 'По тегам' }, { key: 'client', label: 'По клиентам' },
 ];
-const hm = (sec: number) => { const h = Math.floor(sec / 3600); const m = Math.round((sec % 3600) / 60); return `${h} ч ${String(m).padStart(2, '0')} мин`; };
+// #5421 п. 5: «161 ч 38 мин», а не «161,63»
+const hm = (sec: number) => { let h = Math.floor(sec / 3600); let m = Math.round((sec % 3600) / 60); if (m === 60) { h += 1; m = 0; } return h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
 
 /**
  * #5406: отчёт «Время» — часы по таймеру задач за период с группировкой и выгрузкой.
@@ -67,20 +71,34 @@ export function TimeReport({ from, to, projectId, userId, canManage }: { from: s
           <thead><tr className="dim" style={{ textAlign: 'left' }}>
             <th style={{ padding: '4px 6px' }}>{({ user: 'Сотрудник', project: 'Проект', task: 'Задача', tag: 'Тег', client: 'Клиент' } as const)[r.group]}</th>
             <th style={{ padding: '4px 6px', width: '40%' }} />
-            <th style={{ padding: '4px 6px', textAlign: 'right' }}>Часы</th>
-            <th style={{ padding: '4px 6px', textAlign: 'right' }}>Задач</th>
+            <th style={{ padding: '4px 6px', textAlign: 'right' }}>Время</th>
+            {/* #5421 п. 6: по задачам «Задач» всегда 1 — колонка не нужна */}
+            {r.group !== 'task' && <th style={{ padding: '4px 6px', textAlign: 'right' }}>Задач</th>}
           </tr></thead>
           <tbody>
             {r.rows.slice(0, 100).map((x) => (
               <tr key={x.key} style={{ borderTop: '1px solid var(--border)' }}>
                 <td style={{ padding: '5px 6px' }}>{x.label}</td>
                 <td style={{ padding: '5px 6px' }}><div style={{ height: 8, borderRadius: 4, background: 'var(--accent)', width: `${Math.max(2, (x.sec / max) * 100)}%` }} /></td>
-                <td style={{ padding: '5px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{String(x.hours).replace('.', ',')}</td>
-                <td style={{ padding: '5px 6px', textAlign: 'right' }}>{x.tasks}</td>
+                <td style={{ padding: '5px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{hm(x.sec)}</td>
+                {r.group !== 'task' && <td style={{ padding: '5px 6px', textAlign: 'right' }}>{x.tasks}</td>}
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {/* #5421 п. 4: откуда «лишние» часы — отрезки длиннее 10 часов, почти всегда забытый таймер */}
+      {r && !!r.long?.length && (
+        <div className="tv2-callout tv2-callout-warn tv2-callout-block" role="note">
+          <div className="tv2-callout-head"><Icon name="alert" size={15} /> Отрезков длиннее 10 часов: {r.long.length}, в периоде это {hm(r.long.reduce((n, x) => n + x.inPeriodSec, 0))} — похоже, таймер забыли выключить</div>
+          {r.long.slice(0, 8).map((x) => (
+            <div key={x.id} style={{ fontSize: 13 }}>
+              <button type="button" className="link-btn" onClick={() => navigate({ section: 'projects', projectId: x.projectId, taskId: x.taskId })}>#{x.taskId} {x.title}</button>{' '}
+              <span className="dim">· {x.user} · {new Date(x.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — {x.end ? new Date(x.end).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : 'идёт'} · {hm(x.sec)}</span>
+            </div>
+          ))}
+          <div className="dim" style={{ fontSize: 12 }}>Исправить — в карточке задачи, вкладка «Время». С 21.12 таймер сам останавливается через 10 часов.</div>
+        </div>
       )}
       {err && <div className="error-text">{err}</div>}
       <div className="reports-actions">

@@ -1,3 +1,4 @@
+import { everyVisible } from './lib/every-visible';
 import { ScreenBoundary } from './components/ScreenBoundary';
 import { en } from './lib/locale';
 import { Icon } from './components/Icon';
@@ -563,7 +564,8 @@ export function App() {
       for (const c of calls) for (const p of c.participants) if (p.userId) inCall.set(String(p.userId), true);
     }).catch(() => undefined);
     poll();
-    const t = setInterval(poll, 15_000);
+    // #5435 п. 3: созвоны приходят событиями; опрос — страховка, реже и только на виду
+    const stopPoll = everyVisible(poll, 45_000);
     let soon: number | undefined;
     const later = () => { window.clearTimeout(soon); soon = window.setTimeout(poll, 400); };
     /*
@@ -583,7 +585,7 @@ export function App() {
     socket.on('presence.updated', onPresence);
     socket.on('connect', later); // сокет переподключился — что-то могли пропустить
     return () => {
-      clearInterval(t); window.clearTimeout(soon);
+      stopPoll(); window.clearTimeout(soon);
       socket.off('presence.updated', onPresence); socket.off('connect', later);
     };
   }, [crmAlive]);

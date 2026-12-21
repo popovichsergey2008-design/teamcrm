@@ -166,6 +166,13 @@ function FocusCard({ task, side, onOpen, onPlan }: {
 
 /** Прогрев по наведению на пункт меню: к клику данные уже здесь. */
 export function prefetchFocus() {
+  // новый «Фокус дня» включён (флаг с прошлого входа) — греем его данные, а не прежнего экрана
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? '';
+      if (k.startsWith('teamcrm.focusV2.') && localStorage.getItem(k) === '1') { void api.focusToday().catch(() => undefined); return; }
+    }
+  } catch { /* приватное окно */ }
   cached('focus:all', () => api.mobileFocus());
 }
 
@@ -179,9 +186,6 @@ type FocusProps = {
 
 /** Включён ли у организации новый фокус — помним, чтобы не мелькал старый экран. */
 const flagKey = (tenantId?: string) => `teamcrm.focusV2.${tenantId ?? ''}`;
-function readFlag(tenantId?: string): boolean {
-  try { return localStorage.getItem(flagKey(tenantId)) === '1'; } catch { return false; }
-}
 function writeFlag(tenantId: string | undefined, on: boolean) {
   try { if (on) localStorage.setItem(flagKey(tenantId), '1'); else localStorage.removeItem(flagKey(tenantId)); } catch { /* приватное окно */ }
 }
@@ -193,7 +197,6 @@ function writeFlag(tenantId: string | undefined, on: boolean) {
 export function FocusPage(props: FocusProps) {
   const { user } = useAuth();
   const [day, setDay] = useState<FocusToday | null>(null);
-  const expectNew = readFlag(user?.tenantId);
 
   useEffect(() => {
     if (!props.active) return;
@@ -205,7 +208,9 @@ export function FocusPage(props: FocusProps) {
   }, [props.active, user?.tenantId]);
 
   if (day?.enabled) return <FocusDayPage initial={day} {...props} />;
-  if (!day && expectNew) return <div className="focus-page"><SkeletonList rows={4} /></div>;
+  // #5435: пока не знаем, какой экран, — заготовка. Раньше на первом входе успевал
+  // смонтироваться прежний экран и тянул свои 700 КБ задач, которые новому не нужны.
+  if (!day) return <div className="focus-page"><SkeletonList rows={4} /></div>;
   return <LegacyFocusPage {...props} />;
 }
 
