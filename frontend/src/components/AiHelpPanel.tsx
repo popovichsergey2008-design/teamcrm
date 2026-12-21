@@ -1,3 +1,4 @@
+import { tzHuman } from '../lib/timezones';
 import { useEffect, useState } from 'react';
 import { api, ApiError, request } from '../lib/api';
 import { overlayProps } from '../lib/overlay';
@@ -63,7 +64,7 @@ export function AiHelpPanel({ canManage, onClose }: { canManage: boolean; onClos
 
   return (
     <div className="drawer-overlay" {...overlayProps(onClose)}>
-      <aside className="drawer drawer-wide" onClick={(e) => e.stopPropagation()}>
+      <aside className="drawer drawer-wide ai-help-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
           <h3><Icon name="sparkles" size={18} /> ИИ-помощь</h3>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
@@ -93,7 +94,7 @@ export function AiHelpPanel({ canManage, onClose }: { canManage: boolean; onClos
               </div>
               <div style={row}>
                 <span>Часовой пояс</span>
-                <b>{mine.timezone}</b>
+                <b>{tzHuman(mine.timezone)}</b>
                 <button type="button" className="link-btn" onClick={() => navigate({ section: 'profile' })}>изменить в профиле</button>
               </div>
               <div className="dim" style={{ fontSize: 12 }}>Все сроки в ИИ-функциях считаются по поясу из профиля — в плашке, задаче и уведомлениях одинаково.</div>

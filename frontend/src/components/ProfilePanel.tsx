@@ -1,3 +1,4 @@
+import { navigate } from '../lib/router';
 import { IS_EN } from '../lib/locale';
 import { TimezonePicker } from './TimezonePicker';
 import { useEffect, useRef, useMemo, useState } from 'react';
@@ -203,6 +204,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
   const [lockPolicy, setLockPolicy] = useState<LockPolicy>(() => readLockPolicy());
   const loadSessions = () => api.listSessions().then(setSessions).catch(() => undefined);
   useEffect(() => { if (tab === 'security') loadSessions(); }, [tab]);
+  // #5431 п. 6: на телефоне лента вкладок прокручивается к активной
+  useEffect(() => { document.querySelector('.profile-nav button.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [tab]);
   const changePw = async () => {
     if (pw.newPassword.length < 8) return flash('Пароль не короче 8 символов');
     try { await api.changePassword(pw); setPw({ currentPassword: '', newPassword: '' }); flash('Пароль изменён, прочие сессии завершены'); loadSessions(); }
@@ -363,7 +366,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 <span>
                   Переводить сообщения коллег на мой язык
                   <span className="dim" style={{ display: 'block', fontSize: 12 }}>
-                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. Нужна нейросеть компании (Настройки → Интеграции → ИИ).
+                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. Нужна нейросеть компании: {/* #5431 п. 4: прямая ссылка, а не путь словами */}<button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
                   </span>
                 </span>
               </label>
@@ -379,7 +382,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 Рядовому сотруднику этот экран не показывается, поэтому и поле ему не нужно. */}
             {(me.role === 'owner' || me.role === 'manager') && (
               <div className="field">
-                <label>Считать зависшим на проверке через, часов</label>
+                <label>Через сколько часов считать задачу зависшей на проверке</label>
                 <input
                   className="input"
                   type="number"
@@ -405,7 +408,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               Не ставить мне встречи на занятое время
             </label>
 
-            <button className="ui-btn ui-btn-primary ui-btn-md" style={{ width: '100%', opacity: profileSave === 'saving' ? 0.6 : undefined }}
+            {/* #5431 п. 8: на телефоне «Сохранить» закреплена внизу экрана (pnl-save-sticky в mobile.css) */}
+            <button className="ui-btn ui-btn-primary ui-btn-md pnl-save-sticky" style={{ width: '100%', opacity: profileSave === 'saving' ? 0.6 : undefined }}
               onClick={saveProfile} disabled={profileSave === 'saving'} aria-busy={profileSave === 'saving'}>
               {profileSave === 'saving' ? 'Сохраняю…' : profileSave === 'saved' ? <><Icon name="check" size={15} /> Сохранено</> : 'Сохранить'}
             </button>

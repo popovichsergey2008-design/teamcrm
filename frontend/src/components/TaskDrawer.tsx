@@ -1003,6 +1003,12 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
 
         {/* a-1. Шапка: номер, проект, статус-метка, звёздочка; справа ссылка, меню, закрыть */}
         <div className="tv2-crumbs ts-top">
+          {/* #5430 п. 11: на телефоне чат задачи — и кнопкой в шапке карточки */}
+          {!chatOpen && (
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm ts-mchat-top" onClick={() => setChatOpen(true)} aria-label="Чат задачи">
+              <Icon name="chat" size={14} /> Чат{Number(task.unread ?? 0) > 0 ? ` (${task.unread})` : ''}
+            </button>
+          )}
           {/* Номер нужен человеку, а не системе: по нему задачу называют боту в отчёте
               и в переписке. Клик копирует — переписывать цифры с экрана никто не должен. */}
           <button
@@ -1487,10 +1493,13 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
             остаётся, а кнопка сохраняет сразу и подтверждает: так спокойнее, чем гадать */}
         {!chatOpen && (
           <div className="ts-savebar">
-            <span className="dim" role="status" style={{ fontSize: 'var(--fs-xs)' }}>{saving ? 'Сохраняю…' : 'Правки сохраняются сами'}</span>
-            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={saving} onClick={() => { void saveAll(false, false); }}>
-              <Icon name="check" size={14} /> Сохранить
-            </button>
+            {/* #5430 п. 10: при автосохранении — статус «Сохранено ✓»; кнопка — только когда есть несохранённые правки */}
+            <span className="dim" role="status" style={{ fontSize: 'var(--fs-xs)' }}>{saving ? 'Сохраняю…' : dirty ? 'Правки сохранятся сами' : 'Сохранено ✓'}</span>
+            {(dirty || saving) && (
+              <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={saving} onClick={() => { void saveAll(false, false); }}>
+                <Icon name="check" size={14} /> Сохранить
+              </button>
+            )}
           </div>
         )}
         </div>

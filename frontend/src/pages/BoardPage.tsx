@@ -237,7 +237,10 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     // #5118 п. 1: «доска списком» из бота — ?mode=list; иначе как запомнили
     const mode = new URLSearchParams(window.location.search).get('mode');
     if (mode === 'list' || mode === 'board') return mode;
-    return localStorage.getItem('teamcrm.boardView') === 'list' ? 'list' : 'board';
+    const saved = localStorage.getItem('teamcrm.boardView');
+    // #5430 п. 8: на телефоне по умолчанию «Список» — доска с двойной прокруткой там тесна
+    if (!saved && window.matchMedia('(max-width: 720px)').matches) return 'list';
+    return saved === 'list' ? 'list' : 'board';
   });
   const switchView = (v: 'board' | 'list') => { setView(v); localStorage.setItem('teamcrm.boardView', v); };
   useDragEdgeScroll(columnsRef, view === 'board');

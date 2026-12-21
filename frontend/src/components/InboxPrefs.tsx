@@ -1,8 +1,9 @@
+import { en } from '../lib/locale';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../lib/api';
 import { INBOX_CHANGED, inboxApi, setInboxModes, type InboxMode, type InboxPref } from '../lib/inbox-api';
 
-const LABEL: Record<InboxMode, string> = { push: 'Входящие и push', inbox: 'Только входящие', off: 'Не показывать' };
+const LABEL: Record<InboxMode, string> = { push: en('Входящие и уведомление на телефон', 'Inbox and push'), inbox: 'Только входящие', off: 'Не показывать' };
 
 /**
  * «Входящие» по типам (#4807 §6.5, п. 6): «Входящие и push» / «Только входящие» /
@@ -32,7 +33,7 @@ export function InboxPrefs() {
     <div className="drawer-section">
       <div className="drawer-section-title">Входящие</div>
       <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>
-        Что попадает во «Входящие» и что приходит push-уведомлением и в Telegram. В глубоком
+        Что попадает во «Входящие» и что приходит уведомлением на телефон и в Telegram. В глубоком
         фокусе всё копится без звука — после придёт одна сводка.
       </div>
       {prefs === null && <div className="dim">Загружаю…</div>}

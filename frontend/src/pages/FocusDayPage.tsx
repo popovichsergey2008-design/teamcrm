@@ -1,3 +1,6 @@
+import { useIsPhone } from '../hooks/useMediaQuery';
+/** «5 ч 35 мин» для строки плана */
+const hoursLabel = (m: number) => { const h = Math.floor(m / 60); const r = Math.round(m % 60); return h ? `${h} ч${r ? ` ${r} мин` : ''}` : `${r} мин`; };
 import { zonedParts } from '../lib/app-tz';
 import { pcs } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
@@ -162,6 +165,9 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   // #4891, п. 12: мягкая серия, настройки плана утром, итоги недели (пятница или ?week=1)
   const [streak, setStreak] = useState(0);
   const [habitOpen, setHabitOpen] = useState(false);
+  const phonePlan = useIsPhone();
+  const [actsOpen, setActsOpen] = useState<Set<string>>(new Set());
+  const [planOpen, setPlanOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState(() => { const z = zonedParts(new Date()); return z.dow === 5 && z.h >= 15; });
   const [wantReview, setWantReview] = useState(false);
   useEffect(() => { if (active) void focusApi.streak().then((r) => setStreak(r.days)).catch(() => undefined); }, [active, day.plan.status]);
@@ -401,7 +407,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
     return (
       <article
         key={item.id}
-        className={`fd-card${isMission ? ' fd-mission' : ''}${done ? ' fd-done' : ''}${item.unavailable ? ' fd-gone' : ''}`}
+        className={`fd-card${isMission ? ' fd-mission' : ''}${done ? ' fd-done' : ''}${item.unavailable ? ' fd-gone' : ''}${actsOpen.has(item.id) ? ' acts-open' : ''}`}
         aria-label={`#${item.rank} ${RANK_LABEL[item.rank]}`}
       >
         <div className="fd-card-top">
@@ -525,7 +531,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
                 </span>
               )}
               {item.kind === 'task' && !done && item.taskId && !item.startedAt && (
-                <Button variant="outline" size="sm" disabled={busy} title="Задача — в «В работе», статус — «работаю над задачей». Таймер не запускается." onClick={() => void takeToWork(item)}>
+                <Button variant="outline" size="sm" className="fd-take" disabled={busy} title="Задача — в «В работе», статус — «работаю над задачей». Таймер не запускается." onClick={() => void takeToWork(item)}>
                   <Icon name="play" size={13} /> Взять в работу
                 </Button>
               )}
@@ -538,6 +544,13 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
               {item.reasons.length > 0 && (
                 <Button variant="ghost" size="sm" aria-expanded={showWhy} onClick={() => toggleWhy(item.id)}>
                   <Icon name="sparkles" size={13} /> Почему эта задача?
+                </Button>
+              )}
+              {/* #5429 п. 7: на телефоне одна главная кнопка, остальное — по «⋯» (CSS прячет до раскрытия) */}
+              {!done && (
+                <Button variant="ghost" size="sm" className="fd-more-btn" aria-expanded={actsOpen.has(item.id)} aria-label="Ещё действия"
+                  onClick={() => setActsOpen((cur) => { const n = new Set(cur); if (n.has(item.id)) n.delete(item.id); else n.add(item.id); return n; })}>
+                  <Icon name={actsOpen.has(item.id) ? 'close' : 'more'} size={16} />
                 </Button>
               )}
             </div>
@@ -822,7 +835,14 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           onDay={(d) => { setPlus(d); void reload(); }}
           onPick={() => { if (day.backlogCount > 0) setBacklogOpen('all'); else navigate({ section: 'tasks' }); }} />
       )}
-      {plus && (phase === 'morning' || proposed || plus.dayOff) && (
+      {/* #5429 п. 4: на телефоне план свёрнут в одну строку — главные задачи сразу под приветствием */}
+      {plus && phonePlan && !planOpen && (phase === 'morning' || proposed || plus.dayOff) && (
+        <button type="button" className="fd-row fd-secondary" onClick={() => setPlanOpen(true)} aria-expanded={false}>
+          <Icon name="calendar" size={15} /> План: {plus.timeline.filter((t) => t.kind === 'task').length} {plural(plus.timeline.filter((t) => t.kind === 'task').length, 'задача', 'задачи', 'задач')}{plus.capacity.reserveMin > 0 ? `, резерв ${hoursLabel(plus.capacity.reserveMin)}` : ''}
+          <Icon name="chevron-down" size={14} />
+        </button>
+      )}
+      {plus && (!phonePlan || planOpen) && (phase === 'morning' || proposed || plus.dayOff) && (
         <div className="fd-secondary">
           <MorningPlan day={plus} accepted={!proposed} busy={busy} onDay={(d) => { setPlus(d); void reload(); }}
             onEdit={() => setEditing(true)} onRefresh={() => void run(async () => { const r = await api.focusRefresh(); void loadPlus(); return r; })} onReload={() => void loadPlus()} />

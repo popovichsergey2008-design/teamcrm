@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon } from './Icon';
 import { stampLabel } from '../lib/chat-text';
 import type { SessionInfo } from '../lib/api';
@@ -21,10 +22,23 @@ export function SessionsList({ sessions, onRevoke, busy }: {
   onRevoke: (id: string) => void;
   busy?: boolean;
 }) {
+  const [all, setAll] = useState(false);
   if (!sessions.length) return <p className="dim">Активных сессий нет.</p>;
+  /*
+    #5431 п. 13: одинаковые сессии (то же устройство и та же минута) — одной строкой; сначала
+    пять последних, остальное — по «Показать все».
+  */
+  const seen = new Set<string>();
+  const uniq = sessions.filter((s) => {
+    if (s.current) return true;
+    const key = `${sessionLabel(s)}|${String(s.lastUsedAt ?? s.createdAt).slice(0, 16)}`;
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+  const shown = all ? uniq : uniq.slice(0, 5);
   return (
     <div className="sessions-list">
-      {sessions.map((s) => (
+      {shown.map((s) => (
         <div key={s.id} className="team-row team-head sessions-row">
           <span className="sessions-main">
             <Icon name={s.device ? 'phone' : 'building'} size={14} />
@@ -40,6 +54,11 @@ export function SessionsList({ sessions, onRevoke, busy }: {
           )}
         </div>
       ))}
+      {uniq.length > 5 && (
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setAll((v) => !v)}>
+          {all ? 'Свернуть' : `Показать все (${uniq.length})`}
+        </button>
+      )}
     </div>
   );
 }

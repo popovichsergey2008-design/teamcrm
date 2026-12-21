@@ -43,3 +43,64 @@
   /* #5429 п. 10: вкладки «Входящих» — затухание у края */
   .inbox-tabs, .ui-tabs-list { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); overflow-x: auto; }
 }
+
+@media (max-width: 720px) {
+  /* #5429 п. 7: карточка задачи «Фокуса» — «Взять в работу» на всю ширину, остальное по «⋯» */
+  .fd-card:not(.acts-open) .fd-actions > :not(.fd-take):not(.fd-more-btn):not(.fd-started) { display: none; }
+  .fd-card:not(.acts-open) .fd-change { display: none; }
+  .fd-card .fd-actions .fd-take { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .fd-card .fd-actions .fd-more-btn { min-width: 44px; min-height: 44px; margin-left: auto; }
+  /* #5429 пп. 5–6: текст от 14 px, подписи и чипы от 13 px, кнопки 44 px */
+  .fd-card, .fd-row { font-size: 15px; }
+  .fd-card .ui-badge, .fd-chip, .fd-secondary .dim { font-size: 13px; }
+  .fd-card .ui-btn, .fd-row .ui-btn { min-height: 44px; }
+  /* #5429 п. 14: «Пульс» — обновлено под заголовком, иконки 44×44 */
+  .pulse-head { flex-wrap: wrap; }
+  .pulse-head .ui-btn { min-width: 44px; min-height: 44px; }
+}
+
+@media (max-width: 720px) {
+  /* #5429 п. 8: «Входящие» — название до двух строк, «ждёт N дней» переносится */
+  .ib-title { flex-wrap: wrap; row-gap: 4px; }
+  .ib-title b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ib-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ib-acts .ui-btn { min-height: 44px; }
+  /* #5429 п. 11, 16: мелкие ссылки — 44 px */
+  .ib-settings, .pp-num, .pulse-link, .pulse-num { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
+@media (max-width: 720px) {
+  /* #5430 п. 4: у кнопки фильтров подпись и число активных */
+  .bb-filters-btn .bb-lbl { display: inline; }
+  /* #5430 пп. 5–7: поиск 44 px, элементы управления и чипы колонок 40–44 px */
+  .bb-search { min-height: 44px; }
+  .bb-chip, .bb-row .ui-btn, .bb-stage, .kv2-seg-btn { min-height: 40px; }
+  .bb-stage { padding: 6px 10px; font-size: 13px; }
+  /* #5430 п. 12: карточка задачи — подписи от 13 px, поля 44 px */
+  .ts3 .ts-row > label, .ts3 .ts-row .dim { font-size: 13px; }
+  .ts3 .ts-row .ui-btn, .ts3 .ts-row select, .ts3 .ts-row input { min-height: 44px; }
+}
+
+@media (max-width: 720px) {
+  /* #5431 п. 3: настройки — компактные строки 56 px: иконка, название, подсказка в одну строку */
+  .settings-grid { gap: 6px; }
+  .settings-card { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; min-height: 56px; padding: 8px 12px; align-items: center; }
+  .settings-card .settings-card-icon { grid-row: span 2; width: 36px; height: 36px; }
+  .settings-card .settings-card-title { margin: 0; font-size: 15px; }
+  .settings-card .settings-card-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  /* #5431 п. 6: вкладки профиля — лента с затуханием у края */
+  .profile-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .profile-nav button { min-height: 44px; }
+  /* #5431 п. 7: тема — три кнопки по трети ширины */
+  .theme-switch.theme-switch-wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .theme-switch.theme-switch-wide .theme-option { min-width: 0; min-height: 44px; font-size: 13px; padding: 0 4px; justify-content: center; }
+  /* #5431 п. 8: «Сохранить» профиля закреплена внизу */
+  .pnl-save-sticky { position: sticky; bottom: calc(var(--bottom-nav-h, 0px) + 8px); z-index: 5; box-shadow: var(--shadow-lg); min-height: 48px; }
+  /* #5431 п. 9: промо в «Команде» — не на телефоне (список людей сразу) */
+  .team-panel .care-team, .team-panel .care-card, .team-panel .care-wrap { display: none; }
+  /* #5431 п. 15: вкладки команды листаются, кнопка «Добавить людей» на всю ширину */
+  .team-tabs, .team-panel .ui-tabs-list { flex-wrap: nowrap; overflow-x: auto; }
+  .team-panel .team-add-btn { width: 100%; justify-content: center; min-height: 44px; }
+  /* #5431 п. 16: «ИИ-помощь» — вся строка кликабельна, 44 px */
+  .ai-help-panel label { min-height: 44px; display: flex; align-items: center; gap: 10px; }
+}

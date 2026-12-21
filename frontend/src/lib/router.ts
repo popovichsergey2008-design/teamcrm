@@ -130,6 +130,8 @@ export function parsePath(pathname: string): Route {
   if (seg[0] === 'onboarding' && seg[1] === 'ai-call') return { section: 'focus', view: 'ai-call' };
   if (seg[0] === 'meetings' && seg[1] && seg[2] === 'postcall') return { section: 'chat', view: 'postcall', meetingId: seg[1] };
   if (seg[0] === 'postcall' && seg[1] === 'room' && seg[2]) return { section: 'chat', view: 'postcall', roomId: seg[2] };
+  // #5429 п. 13: «Пульс команды» по адресу /pulse — тот же раздел, что /radar
+  if (seg[0] === 'pulse') return { section: 'radar' as Section };
   if (seg[0] === 'meetings') return seg[1] ? { section: 'chat', view: 'meetings', meetingId: seg[1] } : { section: 'chat', view: 'meetings' };
   const section = SECTIONS.includes(seg[0] as Section) ? (seg[0] as Section) : null;
   if (!section) return { section: 'focus' };

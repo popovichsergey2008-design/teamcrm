@@ -1,3 +1,5 @@
+import { tzHuman } from '../lib/timezones';
+import { useAuth } from '../state/auth';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import { DatePicker } from './DatePicker';
@@ -35,6 +37,7 @@ const DEFAULT_WORK: Work = { workStart: '09:00', workEnd: '18:00', weekendDays: 
 
 export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; onClose: () => void }) {
   useEscape(onClose);
+  const myTz = useAuth().user?.timezone ?? null;
   const [work, setWork] = useState<Work | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -111,13 +114,14 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
 
         <div className="dim gate-panel-hint">
           По этим часам календарь приглушает нерабочее время, а ассистент молчит: напоминания
-          не приходят ночью, в выходной и в праздник. Часы считаются по поясу того, кому пишут.
+          не приходят ночью, в выходной и в праздник. Часы считаются по поясу каждого человека из его профиля{myTz ? ` — у вас ${tzHuman(myTz)}` : ''}.
         </div>
 
         {err && <div className="error-text">{err}</div>}
         {ok && <div className="dim work-saved"><Icon name="check" size={13} /> Сохранено</div>}
 
         <div className="drawer-section-title">Рабочий день</div>
+        {!canManage && <div className="dim" style={{ fontSize: 13, marginBottom: 6 }}>Меняет владелец пространства</div>}
         <div className="work-hours">
           <label>
             <span className="dim">с</span>
@@ -169,6 +173,8 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
         </div>
 
         <div className="drawer-section-title">Выходные дни</div>
+        {/* #5431 п. 17: почему кнопки неактивны */}
+        {!canManage && <div className="dim" style={{ fontSize: 13, marginBottom: 6 }}>Меняет владелец пространства</div>}
         <div className="chip-row">
           {WEEK_DAYS.map((d) => (
             <button

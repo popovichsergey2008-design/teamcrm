@@ -366,3 +366,7 @@
 @media (max-width: 720px) {
   .fd-row.fd-row-static > .ui-btn-outline { flex: 1 1 100%; justify-content: center; }
 }
+
+/* #5429 п. 7: «⋯» у карточки — только на телефоне */
+.fd-more-btn { display: none; }
+@media (max-width: 720px) { .fd-more-btn { display: inline-flex; } }

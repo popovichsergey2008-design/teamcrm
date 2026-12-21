@@ -328,6 +328,7 @@
   margin: 0 -28px; padding: 10px 28px; background: var(--bg-elev); border-top: 1px solid var(--border);
 }
 .ts3 .ts-mchat { display: none; }
+.ts3 .ts-mchat-top { display: none; }
 .ts3 .tf-panel:empty { display: none; }
 
 /* ── адаптив (п. 8) ── */
@@ -362,6 +363,7 @@
   .ts3 .ts-ev { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .ts3 .ts-progress { width: 90px; }
   .ts3 .ts-savebar { margin: 0 -16px; padding: 10px 16px; }
+  .ts3 .ts-mchat-top { display: inline-flex; order: 99; margin-left: auto; min-height: 40px; }
   .ts3 .ts-mchat {
     display: flex; position: sticky; bottom: 62px; z-index: 3; align-self: stretch; height: 46px; border: 0; border-radius: 12px;
     background: #0a6bb0; color: #fff; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600;

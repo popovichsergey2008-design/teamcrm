@@ -146,7 +146,8 @@ export function shortTitle(t: string, max = 60): string {
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
   const sp = cut.lastIndexOf(' ');
-  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[,;:\s—-]+$/, '');
+  // #5429 п. 2: обрезанное название — с многоточием, а не посреди фразы
+  return `${(sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[,;:\s—-]+$/, '')}…`;
 }
 
 export const hours = (min: number) => {

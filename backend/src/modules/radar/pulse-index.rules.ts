@@ -151,11 +151,11 @@ export function zoneOf(score: number): Zone {
 export const ZONE_TITLE: Record<Zone, string> = { healthy: 'здорово', normal: 'норма', risk: 'зона риска', help: 'нужна помощь' };
 
 const GOOD: Record<ComponentKey, string> = {
-  velocity: 'Команда разгоняется', delivery: 'Закрываете больше, чем приходит', deadlines: 'Просрочек меньше обычного',
+  velocity: 'Команда разгоняется', delivery: 'Команда закрывает больше задач, чем приходит', deadlines: 'Просрочек меньше обычного',
   flow: 'Проверка идёт быстрее обычного', capacity: 'Нагрузка ровнее обычного',
 };
 const BAD: Record<ComponentKey, string> = {
-  velocity: 'темп ниже обычного', delivery: 'копится бэклог', deadlines: 'мешают просрочки', flow: 'тормозит проверка', capacity: 'перекос нагрузки',
+  velocity: 'темп ниже обычного', delivery: 'копится бэклог', deadlines: 'мешают просрочки', flow: 'тормозит проверка', capacity: 'нагрузка распределена неровно',
 };
 const BAD_FIRST: Record<ComponentKey, string> = {
   velocity: 'Темп ниже обычного', delivery: 'Копится бэклог', deadlines: 'Мешают просрочки', flow: 'Тормозит проверка', capacity: 'Перекос нагрузки',
@@ -168,7 +168,8 @@ export function headlineOf(r: IndexResult): string {
   const worst = [...COMPONENTS].sort((a, b) => r.components[a] - r.components[b])[0];
   const good = r.parts[best].dynamics >= 55 ? GOOD[best] : null;
   const bad = r.components[worst] < 55 ? worst : null;
-  if (good && bad && bad !== best) return `${good}, ${BAD[bad]}`;
+  // #5429 п. 15: фраза с подлежащим — «Команда закрывает больше задач, чем приходит, но нагрузка распределена неровно»
+  if (good && bad && bad !== best) return `${good}, но ${BAD[bad]}`;
   if (good) return `${good}, серьёзных тормозов нет`;
   if (bad) return `${BAD_FIRST[bad]} — с неё и начните`;
   return 'Команда работает в обычном темпе';

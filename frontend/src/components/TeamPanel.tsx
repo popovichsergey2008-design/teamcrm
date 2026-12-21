@@ -279,7 +279,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="drawer-overlay" {...overlayProps(onClose)}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+      <aside className="drawer team-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head"><h3><Icon name="users" size={18} /> Команда</h3><button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button></div>
         {/*
           Кто здесь распоряжается — сказано прямо.
@@ -342,7 +342,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
             )}
             <div className="panel-toolbar">
               <div className="drawer-section-title" style={{ margin: 0 }}>Сотрудники ({users.length})</div>
-              <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => setShowAdd((v) => !v)}>{showAdd ? 'Скрыть' : '＋ Добавить людей'}</button>
+              <button className="ui-btn ui-btn-primary ui-btn-sm team-add-btn" onClick={() => setShowAdd((v) => !v)}>{showAdd ? 'Скрыть' : '＋ Добавить людей'}</button>
             </div>
 
             {showAdd && (

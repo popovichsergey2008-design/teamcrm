@@ -36,6 +36,17 @@ export function perTasksRu(min: number, n: number): string {
   return `${time} на ${n} ${word(n, 'задачу', 'задачи', 'задач')}`;
 }
 
+/** #5429 п. 2: сколько решений ждут и сколько времени нужно на разбор — без «27 — 20 минут». */
+export function decisionsLine(n: number, minutes: number, at: string | null): string {
+  const word = (x: number, a: string, b: string, c: string) => { const t = x % 100; const u = x % 10; return t > 10 && t < 20 ? c : u === 1 ? a : u >= 2 && u <= 4 ? b : c; };
+  const take = Math.min(n, 10);
+  const m = Math.max(1, Math.round(minutes)); const h = Math.floor(m / 60); const r = m % 60;
+  const time = h ? `${h} ч${r ? ` ${r} ${word(r, 'минута', 'минуты', 'минут')}` : ''}` : `${m} ${word(m, 'минута', 'минуты', 'минут')}`;
+  const head = `${n} ${word(n, 'задача ждёт', 'задачи ждут', 'задач ждут')} вашего решения.`;
+  const part = n > take ? `На ${take} самых старых нужно около ${time}` : `На ${n === 1 ? 'неё' : 'них'} нужно около ${time}`;
+  return `${head} ${part}${at ? `, время забронировано с ${at}` : ''}.`;
+}
+
 @Injectable()
 export class FocusPlusService {
   private readonly log = new Logger('FocusPlus');
@@ -110,7 +121,8 @@ export class FocusPlusService {
       mission ? `Начните с «${shortTitle(mission.title ?? '')}» — это главный результат дня.` : 'Главный результат дня не выбран — выберите задачу.',
       // #4890, п. 13: то же число, что в счётчике и в Пульсе
       // #5265: тем же языком, что в блоках (#5073): «20 минут на 10 задач, забронировано время с 15:00»
-      decisions ? `Ждут вашего решения: ${decisions} — ${perTasksRu(reviewsMinutes(Math.min(decisions, 10)), Math.min(decisions, 10))}${reviewsSlot ? `, забронировано время с ${tf(reviewsSlot.start)}` : ''}.` : '',
+      // #5429 п. 2: «27 задач ждут вашего решения. На 10 самых старых нужно около 20 минут, время забронировано с 18:00»
+      decisions ? decisionsLine(decisions, reviewsMinutes(Math.min(decisions, 10)), reviewsSlot ? tf(reviewsSlot.start) : null) : '',
     ].filter(Boolean).join(' ');
     // что не вошло: задачи без окна и просроченные вне плана
     const overdue = (await this.overdueOutside(v, [...topTaskIds])).map((o) => ({ ...o, title: shortTitle(o.title) }));
@@ -135,7 +147,7 @@ export class FocusPlusService {
       decisions, waitingReview: t.waitingReview ?? 0,
       why: top.filter((i) => i.status !== 'done').map((i) => ({
         rank: i.rank, title: shortTitle(i.title ?? ''), taskId: i.taskId ?? null, reasons: i.reasons.slice(0, 3),
-        deadline: i.deadlineAt ? `срок из задачи #${i.taskId}: ${new Date(i.deadlineAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz })} (${tz === 'Europe/Moscow' ? 'МСК' : tz})` : 'срока у задачи нет',
+        deadline: i.deadlineAt ? `срок из задачи #${i.taskId}: ${new Date(i.deadlineAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz })}` : 'срока у задачи нет', // #5424: время по поясу профиля — без приписки пояса
       })),
       notIncluded: [
         ...plan.unplaced.map((id) => ({ title: shortTitle(top.find((i) => i.id === id)?.title ?? ''), taskId: top.find((i) => i.id === id)?.taskId ?? null, why: 'не поместилось в свободное время дня' })),

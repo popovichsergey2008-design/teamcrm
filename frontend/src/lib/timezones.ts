@@ -146,3 +146,14 @@ export function browserTimezone(): string {
   // #5419: настоящий пояс устройства — Intl.DateTimeFormat() после входа отдаёт пояс профиля
   return deviceTimeZone();
 }
+
+/** #5431 пп. 5, 11, 18: пояс одной строкой — «Москва (UTC+3)», «Нью-Йорк — восточное время (UTC−5)». */
+export function tzHuman(id: string | null | undefined, at: Date = new Date()): string {
+  if (!id) return '';
+  const off = offsetMinutes(id, at);
+  const h = Math.trunc(Math.abs(off) / 60); const m = Math.abs(off) % 60;
+  const utc = `UTC${off < 0 ? '−' : '+'}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
+  const city = id.split('/').slice(1).join(' / ').replace(/_/g, ' ') || id;
+  const name = (RU_NAMES[id] ?? (FOREIGN ? city : null))?.split(',')[0];
+  return `${name ?? city} (${utc})`;
+}

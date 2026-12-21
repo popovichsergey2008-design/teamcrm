@@ -1,3 +1,4 @@
+import { navigate } from '../lib/router';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { EmptyState } from './EmptyState';
@@ -125,7 +126,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             {data.mockCalls > 0 && (
               <div className="error-text ai-usage-mock">
                 <Icon name="alert" size={13} /> {num(data.mockCalls)} обращений ушли в демо-режим:
-                модель не отвечала, работал встроенный заменитель. Проверьте ключи в «Интеграции → ИИ».
+                модель не отвечала, работал встроенный заменитель. Проверьте ключи: <button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
               </div>
             )}
 

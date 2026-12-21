@@ -260,9 +260,10 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
         <div className="ib-title"><b>{q.handoff?.author ?? q.assignee_name ?? 'Исполнитель'} сдал результат</b>{q.submitted_at && <span className="ib-wait">{waiting(q.submitted_at)}</span>}</div>
         <div className="ib-sub">#{q.id} {q.title}{q.handoff ? ` · версия ${q.handoff.version}` : ''} · {q.project_name}</div>
         <div className="ib-acts">
-          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setSel(`d${q.id}`); if (!wide) openTask(q); }}>Принять</Button>
-          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setSel(`d${q.id}`); if (!wide) openTask(q); }}>Вернуть</Button>
-          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); hideDecision(q); }}>Готово</Button>
+          <Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); setSel(`d${q.id}`); if (!wide) openTask(q); }}>Принять</Button>
+          {/* #5429 п. 9: понятные подписи — «Вернуть на доработку», «Скрыть» */}
+          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSel(`d${q.id}`); if (!wide) openTask(q); }}>Вернуть на доработку</Button>
+          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); hideDecision(q); }}>Скрыть</Button>
         </div>
       </div>
       <span className="ib-time">{q.submitted_at ? hm(q.submitted_at) : ''}</span>
