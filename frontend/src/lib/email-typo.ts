@@ -8,7 +8,7 @@ const KNOWN = ['gmail.com', 'mail.ru', 'mail.com', 'gmx.com', 'aol.com', 'me.com
 const FIXED: Record<string, string> = {
   'gmail.ru': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.cm': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.om': 'gmail.com',
   'mail.ruy': 'mail.ru', 'mail.ri': 'mail.ru', 'mail.rи': 'mail.ru', 'mail.com.ru': 'mail.ru',
-  'yandex.ry': 'yandex.ru', 'yandex.r': 'yandex.ru', 'yandex.com.ru': 'yandex.ru', 'yandx.ru': 'yandex.ru',
+  'yandex.ry': 'yandex.ru', 'yandex.ri': 'yandex.ru', 'yandex.r': 'yandex.ru', 'mail.ry': 'mail.ru', 'yandex.com.ru': 'yandex.ru', 'yandx.ru': 'yandex.ru',
 };
 
 function distance(a: string, b: string): number {

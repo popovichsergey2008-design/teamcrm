@@ -44,6 +44,7 @@ export function LoginPage() {
   const [email, setEmail] = useState(pre?.email ?? '');
   const [typoFix, setTypoFix] = useState<string | null>(null);
   const [typoAsked, setTypoAsked] = useState(false);
+  const typoTimer = useRef<number | null>(null);
   const [password, setPassword] = useState(pre?.password ?? '');
   const formRef = useRef<HTMLFormElement>(null);
   /** Поле-ловушка для ботов: скрыто от людей, бот заполняет его вместе со всеми. */
@@ -175,11 +176,22 @@ export function LoginPage() {
 
         <div className="field">
           <label>Email</label>
-          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setTypoFix(null); setTypoAsked(false); }} required />
+          <input
+            className="input" type="email" autoComplete="email" value={email} required
+            onChange={(e) => {
+              const v = e.target.value;
+              setEmail(v); setTypoFix(null); setTypoAsked(false);
+              // #5445: подсказка — сразу, как человек перестал печатать, а не только при отправке
+              if (typoTimer.current) window.clearTimeout(typoTimer.current);
+              if (mode === 'register') typoTimer.current = window.setTimeout(() => { const f = emailTypo(v); if (f) { setTypoFix(f); setTypoAsked(true); } }, 700);
+            }}
+            onBlur={() => { if (mode === 'register') { const f = emailTypo(email); if (f) { setTypoFix(f); setTypoAsked(true); } } }}
+          />
           {typoFix && (
-            <div className="dim" role="alert" style={{ fontSize: 13, marginTop: 6 }}>
-              Вы имели в виду <button type="button" className="link-btn" onClick={() => { setEmail(typoFix); setTypoFix(null); }}><b>{typoFix}</b></button>?
-              {' '}Если адрес верный — нажмите кнопку ещё раз.
+            <div className="dim" role="alert" style={{ fontSize: 14, marginTop: 6 }}>
+              Возможно, вы имели в виду{' '}
+              <button type="button" className="link-btn" style={{ minHeight: 32 }} onClick={() => { setEmail(typoFix); setTypoFix(null); }}><b>{typoFix}</b></button>?
+              {' '}Если адрес верный — просто продолжайте.
             </div>
           )}
         </div>
