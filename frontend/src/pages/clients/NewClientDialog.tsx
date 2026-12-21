@@ -88,7 +88,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
           ))}
         </div>
         <Field label={person ? 'Имя' : 'Название'}>
-          <input className="input" autoFocus value={v.name ?? ''} onChange={(e) => set('name', e.target.value)} placeholder={person ? 'Иван Петров' : 'Acme GmbH'} />
+          <input className="input" autoFocus value={v.name ?? ''} onChange={(e) => set('name', e.target.value)} placeholder={person ? 'Иван Петров' : en('ООО «Ромашка»', 'Acme Inc.')} />
         </Field>
         {!person && (
           <Field label="Контактное лицо">
@@ -97,7 +97,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
         )}
         <div className="cl-form-row">
           <Field label="Телефон"><input className="input" type="tel" value={v.phone ?? ''} onChange={(e) => set('phone', e.target.value)} placeholder={isRuBuild() ? '+7 999 123-45-67' : '+1 555 123 4567'} /></Field>
-          <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder={en('ivan@acme.ru', 'john@acme.com')} /></Field>
+          <Field label="Почта"><input className="input" type="email" value={v.email ?? ''} onChange={(e) => set('email', e.target.value)} placeholder={en('ivan@romashka.ru', 'john@acme.com')} /></Field>
         </div>
         <div className="cl-form-row">
           <Field label="Ответственный">
@@ -112,7 +112,7 @@ export function NewClientDialog({ onClose, onCreated, users }: {
             </OptionSelect>
           </Field>
         </div>
-        {!person && <Field label="Сайт"><input className="input" value={v.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder={en('acme.ru', 'acme.com')} /></Field>}
+        {!person && <Field label="Сайт"><input className="input" value={v.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder={en('romashka.ru', 'acme.com')} /></Field>}
 
         <button type="button" className="cl-more" aria-expanded={more} onClick={() => setMore((x) => !x)}>
           <Icon name={more ? 'chevron-up' : 'chevron-down'} size={13} /> {en('Подробнее', 'More fields')}

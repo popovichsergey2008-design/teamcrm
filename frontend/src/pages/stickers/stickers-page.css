@@ -86,3 +86,8 @@
   .stk-page { padding: 12px 12px 100px; }
   .stk-search { min-width: 0; flex: 1; }
 }
+
+/* #5434 п. 3: на телефоне поиск — отдельной строкой на всю ширину (схлопывался в «Г») */
+@media (max-width: 720px) {
+  .stk-bar .stk-search { order: 10; flex: 1 1 100%; min-width: 0; height: 44px; }
+}

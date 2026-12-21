@@ -1172,3 +1172,28 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .auth-logo .logo-word { font-size: 26px; }
 .nav-secretary-waiting { color: var(--accent); font-weight: 600; }
 .input-ghost::placeholder { color: var(--text-dim); font-style: italic; opacity: .85; }
+
+/* #5430 п. 2: «Все задачи» на телефоне — карточка в две строки: название на всю ширину (до 2 строк), под ним номер, приоритет и срок */
+@media (max-width: 720px) {
+  .tasks-v2-row:not(.ui-row-head) { grid-template-columns: minmax(0, 1fr); row-gap: 4px; align-items: start; }
+  .tasks-v2-row .tasks-v2-title { flex-wrap: wrap; row-gap: 4px; }
+  .tasks-v2-row .tasks-v2-name {
+    flex: 1 1 100%; min-width: 0; white-space: normal; overflow: hidden; text-overflow: clip;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3;
+  }
+  .tasks-v2-row > *:nth-child(5) { justify-self: start; }
+}
+/* #5434 п. 2: на телефоне окна (кроме коротких подтверждений) — во весь экран, кнопки закреплены внизу и всегда видны */
+@media (max-width: 720px) {
+  .ui-dialog.ui-dialog-md, .ui-dialog.ui-dialog-lg {
+    top: 0; left: 0; transform: none; width: 100vw; max-width: none; height: var(--app-h, 100dvh); max-height: none;
+    border-radius: 0; border: 0; padding: calc(var(--safe-top, 0px) + 14px) 16px 0; overflow: hidden;
+  }
+  .ui-dialog.ui-dialog-md[data-starting-style], .ui-dialog.ui-dialog-md[data-ending-style],
+  .ui-dialog.ui-dialog-lg[data-starting-style], .ui-dialog.ui-dialog-lg[data-ending-style] { transform: translateY(12px); }
+  .ui-dialog.ui-dialog-md .ui-dialog-body, .ui-dialog.ui-dialog-lg .ui-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .ui-dialog.ui-dialog-md .ui-dialog-foot, .ui-dialog.ui-dialog-lg .ui-dialog-foot {
+    margin: 0 -16px; padding: 10px 16px calc(var(--safe-bottom, 0px) + 10px); border-top: 1px solid var(--border); background: var(--bg-elev);
+  }
+  .ui-dialog .ui-dialog-foot .ui-btn { min-height: 44px; }
+}

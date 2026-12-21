@@ -39,6 +39,7 @@ export function ClientsPage({ clientId }: { clientId?: string }) {
 
 function ClientsList() {
   const [view, setView] = useState<View>('all');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [q, setQ] = useState('');
   const [qLive, setQLive] = useState('');
   const [filters, setFilters] = useState<Filters>(EMPTY);
@@ -137,10 +138,12 @@ function ClientsList() {
     <div className="page cl-page">
       <div className="page-head cl-head">
         <h2><Icon name="building" size={18} /> Клиенты</h2>
-        <div className="page-head-actions">
-          {can?.export && <Button variant="ghost" size="sm" onClick={() => void exportCsv()}><Icon name="download" size={14} /> Выгрузить</Button>}
-          {can?.create && <Button variant="outline" size="sm" onClick={() => setImporting(true)}><Icon name="upload" size={14} /> Импорт</Button>}
+        <div className={`page-head-actions${moreOpen ? ' cl-more-open' : ''}`}>
+          {/* #5434 п. 1, 9: на телефоне одна главная кнопка, «Выгрузить» и «Импорт» — в «⋯»; «Выгрузить» — только когда есть клиенты */}
+          {can?.export && (data?.total ?? 0) > 0 && <Button variant="ghost" size="sm" className="cl-secondary" onClick={() => { setMoreOpen(false); void exportCsv(); }}><Icon name="download" size={14} /> Выгрузить</Button>}
+          {can?.create && <Button variant="outline" size="sm" className="cl-secondary" onClick={() => { setMoreOpen(false); setImporting(true); }}><Icon name="upload" size={14} /> Импорт</Button>}
           {can?.create && <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Icon name="plus" size={14} /> Новый клиент</Button>}
+          {can?.create && <Button variant="ghost" size="sm" className="cl-more" aria-label="Ещё действия" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}><Icon name="more" size={16} /></Button>}
         </div>
       </div>
 

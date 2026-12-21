@@ -229,7 +229,6 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
       </div>
 
       <div className="settings-grid">
-        <QaSwitchCard />
         {CARDS.filter((c) => !c.roles || c.roles.includes(role)).map((c) => (
           <button
             key={c.tab}
@@ -245,6 +244,8 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
             <span className="settings-card-hint">{c.hint}</span>
           </button>
         ))}
+        {/* #5431 п. 1: служебная кнопка проверки — в конце списка и не на телефоне */}
+        <QaSwitchCard />
       </div>
 
       {route.tab === 'team' && canManage && <TeamPanel onClose={close} />}
@@ -300,7 +301,9 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
 function QaSwitchCard() {
   const qa = useAuth().user?.qaSwitch;
   const [error, setError] = useState('');
-  if (!qa?.canSwitch || !qa.targetName) return null;
+  // #5431 п. 1: на телефоне служебной кнопки нет
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
+  if (!qa?.canSwitch || !qa.targetName || phone) return null;
   const name = qa.targetName;
   const go = async () => {
     const ok = await confirmAction({
@@ -313,7 +316,7 @@ function QaSwitchCard() {
     try { await enterQa(qa.targetId); } catch (e) { setError((e as Error).message || 'Не удалось переключиться'); }
   };
   return (
-    <button className="settings-card" onClick={go} data-testid="qa-switch">
+    <button className="settings-card settings-card-qa" onClick={go} data-testid="qa-switch">
       <span className="settings-card-icon"><Icon name="user" size={20} /></span>
       <span className="settings-card-title">Войти как {name}</span>
       <span className="settings-card-hint">{error || 'Тестовый сотрудник для проверки интерфейса — временно'}</span>

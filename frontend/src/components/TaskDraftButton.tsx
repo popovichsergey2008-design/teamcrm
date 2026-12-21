@@ -39,6 +39,14 @@ export function TaskDraftButton() {
   const draft = drafts[0];
   // #4715: на компьютере черновики — в сайдбаре («Черновики»); плашка внизу — только на телефоне,
   // где сайдбар спрятан
+  /*
+    #5425 пп. 1–3: на телефоне плавающая плашка закрывала «Отправить», чат задачи и низ меню.
+    Теперь — только точка на кнопке меню; черновики — в меню «Ещё → Черновики» и в форме задачи.
+  */
+  if (draft && phone) {
+    return <span aria-label={`Черновиков: ${drafts.length}`} title="Есть черновик — Меню → Ещё → Черновики"
+      style={{ position: 'fixed', zIndex: 46, top: 'calc(var(--safe-top, 0px) + 12px)', left: 42, width: 10, height: 10, borderRadius: 5, background: 'var(--accent)', border: '2px solid var(--bg-elev)', pointerEvents: 'none' }} />;
+  }
   if (!draft || hidden || !phone) return null;
   const open = (d: TaskDraft) => { setListOpen(false); openDraft(d, (projectId) => navigate({ section: 'projects', projectId })); };
 

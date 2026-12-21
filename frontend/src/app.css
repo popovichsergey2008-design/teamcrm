@@ -163,10 +163,11 @@
   /* ниже шторок и окон (у них 50+): открытая карточка задачи не прячет крестик под значком */
   .notif-bell-float {
     /* #5025: закреплён и прижат к правому краю «язычком» — не перекрывает прокрутку и содержимое */
-    display: grid; position: fixed; z-index: 45; top: calc(var(--safe-top, 0px) + 10px); right: 0;
-    width: 40px; height: 34px; border-radius: 10px 0 0 10px; background: var(--bg-elev); border: 1px solid var(--border-2); border-right: 0; color: var(--text);
+    display: grid; place-items: center; position: fixed; z-index: 45; top: calc(var(--safe-top, 0px) + 6px); right: 10px;
+    width: 44px; height: 44px; border-radius: 10px; background: var(--bg-elev); border: 1px solid var(--border-2); color: var(--text);
   }
-  .notif-bell-float .notif-bell-badge { right: 1px; top: -4px; }
+  /* #5425 п. 7: бейдж внутри видимой области */
+  .notif-bell-float .notif-bell-badge { right: 2px; top: 2px; }
 }
 
 .nav-search {
@@ -520,7 +521,13 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
   /* Оболочка приложения начинается под часами; её фон продолжается под ними как своя строка состояния. */
   .shell, .app-shell { padding-top: var(--safe-top); }
   /* шапка смартфона под островок «Забота 24/7» (ТЗ-34, п. 4.1) — место держим сразу, без прыжка */
-  .shell:not(.console-shell) { padding-top: calc(var(--safe-top) + 34px); }
+  /* #5425 п. 7: сплошная шапка 56 px — бургер и колокольчик на ней, контент не уезжает под кнопки */
+  .shell:not(.console-shell) { padding-top: calc(var(--safe-top) + 56px); }
+  .notif-bell-float { border: 0 !important; background: transparent !important; }
+  .shell:not(.console-shell)::before {
+    content: ''; position: fixed; left: 0; right: 0; top: 0; z-index: 44; height: calc(var(--safe-top) + 56px);
+    background: var(--bg-elev); border-bottom: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, .08); pointer-events: none;
+  }
   /* Всё, что стоит поверх и упирается в верх экрана. */
   .nav-sidebar { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
   .chat-overlay { padding-top: var(--safe-top); }
@@ -2351,6 +2358,8 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 .toast.toast-missed { align-self: flex-end; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; user-select: none; }
 /* #5025: только свёрнутый язычок — прижат к правой кромке выше поля ввода, кнопку «Отправить» не закрывает */
 .toasts.toasts-tab { right: 0; bottom: auto; top: 62%; }
+/* #5425 пп. 4–5, 8: на телефоне пропущенные — только на колокольчике (там тот же счётчик), без плавающей «18 ×» и стопки поверх экрана */
+@media (max-width: 720px) { .toasts.toasts-tab { display: none; } }
 .toasts-tab .toast.toast-missed { border-radius: 999px 0 0 999px; }
 .toast-missed-n { font-size: var(--fs-sm); font-weight: 600; }
 /* ноутбуки: карточки уже и ниже, чтобы закрывать меньше рабочей области */
@@ -5997,6 +6006,14 @@ body.is-dragging { user-select: none; cursor: grabbing; }
 /* 10.11, телефон: текст тега — по центру плашки */
 .label-chip { display: inline-flex; align-items: center; }
 .chat-view-head.is-hidden { display: none; }
+/* #5426 п. 2: телефон, открытый чат — одна строка шапки (← имя, звонок, поиск, сведения), без верхнего ряда и нижнего меню */
+.chat-head-call { display: none; }
+@media (max-width: 720px) {
+  .chat-view-head.has-active { display: none; }
+  .chat-head-call { display: inline-flex; }
+  body.m-chat-open { --bottom-nav-h: var(--safe-bottom); }
+  body.m-chat-open .bottom-nav { display: none; }
+}
 @media (max-width: 720px) { .app-update-row { padding: 4px 8px; } }
 .app-update-title { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
 

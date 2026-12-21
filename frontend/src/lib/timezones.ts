@@ -104,6 +104,18 @@ export type TimezoneOption = { id: string; label: string; offset: number };
 const FOREIGN = typeof document !== 'undefined' && !isRuBuild();
 const POPULAR = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'UTC'];
 const popularRank = (id: string) => { const i = POPULAR.indexOf(id); return i < 0 ? POPULAR.length : i; };
+/** #5431 п. 2: популярные пояса России и СНГ — сверху списка в RU. */
+export const RU_POPULAR = ['Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk', 'Asia/Novosibirsk',
+  'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Vladivostok', 'Europe/Minsk', 'Europe/Kyiv', 'Asia/Almaty', 'Asia/Tashkent', 'Asia/Bishkek'];
+const ruRank = (id: string) => { const i = RU_POPULAR.indexOf(id); return i < 0 ? RU_POPULAR.length : i; };
+/** Русское имя пояса от браузера: «Центральная Европа (Paris)»; не знает — город как есть. */
+function ruZoneName(id: string, city: string): string {
+  try {
+    const n = new Intl.DateTimeFormat('ru-RU', { timeZone: id, timeZoneName: 'longGeneric' }).formatToParts(new Date())
+      .find((p) => p.type === 'timeZoneName')?.value;
+    return n && !/^GMT|^UTC/.test(n) ? `${n} (${city})` : city;
+  } catch { return city; }
+}
 
 export function listTimezones(at: Date = new Date()): TimezoneOption[] {
   const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
@@ -119,12 +131,14 @@ export function listTimezones(at: Date = new Date()): TimezoneOption[] {
     .map((id) => {
       const offset = offsetMinutes(id, at);
       // «Europe/Moscow» → «Москва…», «America/New_York» → «New York», «UTC» → «UTC»
-      const name = RU_NAMES[id] ?? (id.split('/').slice(1).join(' / ').replace(/_/g, ' ') || id);
+      const city = id.split('/').slice(1).join(' / ').replace(/_/g, ' ') || id;
+      // #5431 п. 2: в RU всё по-русски — свои названия городов, остальным — русское имя пояса от браузера
+      const name = RU_NAMES[id] ?? (FOREIGN ? city : ruZoneName(id, city));
       return { id, offset, label: `(UTC${formatOffset(offset)}) ${name}` };
     })
     .sort((a, b) => a.offset - b.offset || a.label.localeCompare(b.label, 'ru'))
-    // #5275 п. 14: за рубежом сверху популярные пояса США и Европы, остальное — по смещению
-    .sort((a, b) => (FOREIGN ? popularRank(a.id) - popularRank(b.id) : 0));
+    // #5275 п. 14: за рубежом сверху популярные пояса США и Европы; #5431 п. 2: в RU — России и СНГ
+    .sort((a, b) => (FOREIGN ? popularRank(a.id) - popularRank(b.id) : ruRank(a.id) - ruRank(b.id)));
 }
 
 /** Пояс из настроек компьютера — им заполняем поле по кнопке. */

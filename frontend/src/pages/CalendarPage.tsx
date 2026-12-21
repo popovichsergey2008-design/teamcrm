@@ -19,7 +19,7 @@ import {
   addDays, daysOf, DaySegment, DUE_LABEL, dueMark, isDayOff, layoutDay, rangeTitle, splitByDay,
   startOfDay, timeToFraction, atTime, dayNum, monthOf, yearOf,
 } from '../lib/calendar-grid';
-import { fromZonedInput, toZonedInput } from '../lib/app-tz';
+import { fromZonedInput, toZonedInput, zonedParts } from '../lib/app-tz';
 import type { User } from '../types';
 import { overlayProps } from '../lib/overlay';
 import { toastSaved } from '../lib/notifications';
@@ -728,7 +728,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
           {view === 'list' ? (
             <ListView days={days} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond} />
           ) : view === 'month' ? (
-            <MonthGrid days={days} events={events} tasks={showTasks ? tasks : []} work={work} anchor={anchor} onOpen={setEditing} onCreate={(d) => createAt(d, 10)} />
+            <MonthGrid days={days} events={events} tasks={showTasks ? tasks : []} work={work} anchor={anchor} onOpen={setEditing} onCreate={(d) => createAt(d, 10)} onPickDay={(d) => { setAnchor(d); setView('day'); }} />
           ) : (
             <TimeGrid
               days={days}
@@ -893,7 +893,13 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
     const el = scrollRef.current;
     if (!el) return;
     // #4892, п. 0: открываемся ровно на начале рабочего дня, ночь — прокруткой
-    el.scrollTop = Math.max(0, timeToFraction(work.workStart) * 24 * HOUR_HEIGHT - 4);
+    // #5433 п. 1: на телефоне — с текущего часа, если сегодня в виде
+    const phone = window.matchMedia('(max-width: 720px)').matches;
+    const nowH = zonedParts(new Date()).h;
+    const hasToday = days.some((d) => startOfDay(d).getTime() === startOfDay(new Date()).getTime());
+    el.scrollTop = phone && hasToday
+      ? Math.max(0, (nowH - 1) * HOUR_HEIGHT)
+      : Math.max(0, timeToFraction(work.workStart) * 24 * HOUR_HEIGHT - 4);
   }, [work.workStart, days.length]);
 
   // колонок ровно столько, сколько дней в виде: одна в дне, семь в неделе
@@ -1049,9 +1055,10 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
 }
 
 /** Месяц: только факт занятости дня — время в такой клетке всё равно не прочитать. */
-function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate }: {
+function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate, onPickDay }: {
   days: Date[]; events: CalEvent[]; tasks: CalTask[]; work: Work; anchor: Date;
   onOpen: (e: CalEvent) => void; onCreate: (d: Date) => void;
+  onPickDay?: (d: Date) => void;
 }) {
   const today = startOfDay(new Date()).getTime();
   return (
@@ -1065,8 +1072,16 @@ function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate }: {
             key={d.getTime()}
             className={`cal-month-cell ${monthOf(d) !== monthOf(anchor) ? 'other' : ''} ${isDayOff(d, work) ? 'off' : ''} ${startOfDay(d).getTime() === today ? 'today' : ''}`}
             onDoubleClick={() => onCreate(d)}
+            // #5433 п. 2: на телефоне тап по дню — этот день целиком (в клетке только число и точки)
+            onClick={(ev) => { if (onPickDay && window.matchMedia('(max-width: 720px)').matches && !(ev.target as HTMLElement).closest('button')) onPickDay(d); }}
           >
             <span className="cal-month-num">{dayNum(d)}</span>
+            {(dayEvents.length + dayTasks.length) > 0 && (
+              <span className="cal-month-dots" aria-label={`Событий: ${dayEvents.length + dayTasks.length}`}>
+                {Array.from({ length: Math.min(3, dayEvents.length + dayTasks.length) }, (_, i) => <i key={i} />)}
+                {dayEvents.length + dayTasks.length > 3 && <b>+{dayEvents.length + dayTasks.length - 3}</b>}
+              </span>
+            )}
             {/*
               Сколько плашек показать, решает высота клетки, а не число: раньше три
               события и два срока растягивали клетку, и сетка месяца ехала. Теперь

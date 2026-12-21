@@ -2360,6 +2360,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   };
 
   const active = chats.find((c) => String(c.id) === String(activeId)) ?? null;
+  // #5426 п. 2: на телефоне в открытом чате нижнее меню прячем — место переписке (CSS по body.m-chat-open)
+  useEffect(() => {
+    const on = !!active && view !== 'anthill';
+    document.body.classList.toggle('m-chat-open', on);
+    return () => document.body.classList.remove('m-chat-open');
+  }, [active, view]);
   useTitleHint(active ? `chat:${active.id}` : null, active?.title);
   /*
     Группировка списка: избранное, каналы, потом всё остальное.
@@ -2833,7 +2839,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
           там, где нужна скорость.
         */}
         {/* у QEVO Bot ссылка гостю и созвон не нужны — на телефоне эта строка ломала его шапку */}
-        <div className={`chat-view-head${view === 'anthill' ? ' is-hidden' : ''}`}>
+        <div className={`chat-view-head${view === 'anthill' ? ' is-hidden' : ''}${active ? ' has-active' : ''}`}>
           {/* #4902 (Борис): «Встречи» — рядом со «Ссылка» и «Созвон», чтобы в меню хватало одного пункта */}
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => navigate({ section: 'chat', view: 'meetings' })} title="Встречи: записи, протоколы, задачи после созвонов">
             <Icon name="record" size={15} /> Встречи
@@ -3234,6 +3240,20 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                   </>
                 )}
                 {active.kind === 'project' && !ctx?.project_id && <span className="ui-badge ui-badge-neutral" style={{ marginLeft: 6 }}>проект</span>}
+                {/* #5426 п. 2: на телефоне звонок — в этой же строке (верхний ряд «Встречи / Ссылка / Созвон» спрятан) */}
+                <button
+                  className="ui-btn ui-btn-ghost ui-btn-sm chat-head-call"
+                  disabled={!!inCall}
+                  title="Начать созвон"
+                  aria-label="Начать созвон"
+                  onClick={async () => {
+                    const ids = active.kind === 'dm' ? (active.peerId ? [String(active.peerId)] : [])
+                      : await api.chatMembers(String(active.id)).then((r) => r.members.map((m: { userId: string | number }) => String(m.userId)).filter((id: string) => id !== String(user?.id ?? ''))).catch(() => [] as string[]);
+                    onCall({ id: String(active.id), title: active.title ?? 'Созвон', memberIds: ids, projectId: active.projectId, withAi: false });
+                  }}
+                >
+                  <Icon name="phone" size={15} />
+                </button>
                 {/* Лупа: поиск по этому разговору. */}
                 <button
                   className="ui-btn ui-btn-ghost ui-btn-sm"

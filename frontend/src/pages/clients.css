@@ -163,3 +163,18 @@
   .cl-report-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cl-map-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* #5434 п. 1: шапка на телефоне — название и одна главная кнопка, остальное в «⋯» */
+.cl-more { display: none; }
+@media (max-width: 720px) {
+  .cl-head { flex-wrap: nowrap; gap: 8px; }
+  .cl-head .page-head-actions { flex-wrap: nowrap; position: relative; }
+  .cl-head .cl-more { display: inline-flex; min-width: 44px; min-height: 44px; justify-content: center; }
+  .cl-head .cl-secondary { display: none; }
+  .cl-head .cl-more-open .cl-secondary {
+    display: inline-flex; position: absolute; right: 0; z-index: 30; min-height: 44px; min-width: 170px;
+    background: var(--bg-elev); border: 1px solid var(--border-2); box-shadow: var(--shadow);
+  }
+  .cl-head .cl-more-open .cl-secondary:nth-child(1) { top: 52px; }
+  .cl-head .cl-more-open .cl-secondary:nth-child(2) { top: 100px; }
+}

@@ -360,3 +360,9 @@
 /* #4982: заменить сделанную задачу — новой от ИИ или вручную */
 .fd-done-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
 .fd-top-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 2px; }
+
+/* #5429 п. 1: «Ждут вашего решения … · Список» переносится, а не уходит за край; на телефоне «Начать разбор» — на всю ширину */
+.fd-row.fd-row-static { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 720px) {
+  .fd-row.fd-row-static > .ui-btn-outline { flex: 1 1 100%; justify-content: center; }
+}

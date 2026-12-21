@@ -1,4 +1,5 @@
 import { IS_EN } from '../lib/locale';
+import { TimezonePicker } from './TimezonePicker';
 import { useEffect, useRef, useMemo, useState } from 'react';
 import { askOnConflict, dmPushOn, enableDmPush, setAskOnConflict, setDmPush } from '../lib/device-prefs';
 import { EmptyState } from './EmptyState';
@@ -10,7 +11,6 @@ import { api, ApiError, type SessionInfo } from '../lib/api';
 import { SessionsList } from './SessionsList';
 import { isNativeShell } from '../platform';
 import { LOCK_POLICIES, LockPolicy, readLockPolicy, writeLockPolicy } from '../lib/app-lock';
-import { browserTimezone, listTimezones } from '../lib/timezones';
 import { Avatar } from './Avatar';
 import { AuthedMedia } from './AuthedMedia';
 import { ThemeSwitch } from './ThemeSwitch';
@@ -123,7 +123,6 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
   const fileRef = useRef<HTMLInputElement>(null);
   // Список строится один раз: перебор четырёхсот поясов с форматированием заметен,
   // если делать его на каждый ввод символа в соседнем поле.
-  const zones = useMemo(() => listTimezones(), []);
 
   const linkTelegram = async () => {
     try {
@@ -373,26 +372,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               <label>Часовой пояс</label>
               {/* Выбор из списка, а не свободный ввод: опечатка в «Europe/Moskow» тихо
                   ломала бы сроки и напоминания, и человек не понял бы почему. */}
-              <OptionSelect
-                className="input"
-                value={me.timezone ?? ''}
-                onChange={(e) => setMe({ ...me, timezone: e.target.value })}
-              >
-                <option value="">Не выбран</option>
-                {zones.map((tz) => <option key={tz.id} value={tz.id}>{tz.label}</option>)}
-                {/* Пояс из профиля может отсутствовать в списке — не теряем его молча */}
-                {me.timezone && !zones.some((t) => t.id === me.timezone) && (
-                  <option value={me.timezone}>{me.timezone}</option>
-                )}
-              </OptionSelect>
-              <button
-                className="ui-btn ui-btn-ghost ui-btn-sm"
-                style={{ alignSelf: 'flex-start', marginTop: 4 }}
-                onClick={() => setMe({ ...me, timezone: browserTimezone() })}
-                title={`Определить по настройкам компьютера: ${browserTimezone()}`}
-              >
-                <Icon name="refresh" size={13} /> Как на этом компьютере
-              </button>
+              {/* #5431 п. 2: поиск по городу, «Определить автоматически», пояса России и СНГ сверху */}
+              <TimezonePicker value={me.timezone ?? ''} onChange={(tz) => setMe({ ...me, timezone: tz })} />
             </div>
             {/* Порог «зависшего» — настройка того, кто смотрит «Пульс команды».
                 Рядовому сотруднику этот экран не показывается, поэтому и поле ему не нужно. */}

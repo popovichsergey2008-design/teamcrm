@@ -344,3 +344,18 @@
   .calendar-page .cal-grid, .calendar-page .cal-scroll { grid-template-columns: calc(46px * var(--fs-scale, 1)) repeat(var(--cal-days, 7), minmax(90px, 1fr)); }
   .calendar-page .cal-hour span { right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 }
+
+/* #5433: календарь на телефоне — сетка сразу под шапкой, месяц читаемый */
+.cal-month-dots { display: none; }
+@media (max-width: 720px) {
+  .cal-first { display: none; }
+  .cal-summary { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .cal-v2 .cal-month { min-height: 0; grid-template-rows: auto; grid-auto-rows: 64px; }
+  .cal-month-head { padding: 6px 2px; }
+  .cal-month-cell { cursor: pointer; align-items: center; padding: 6px 2px; }
+  .cal-month-cell .cal-month-items { display: none; }
+  .cal-month-num { align-self: center; font-size: 14px; }
+  .cal-month-dots { display: flex; gap: 3px; align-items: center; margin-top: 4px; }
+  .cal-month-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+  .cal-month-dots b { font-size: 10px; color: var(--text-mut); font-weight: 600; }
+}

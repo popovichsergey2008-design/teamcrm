@@ -160,8 +160,12 @@ button.bv-pilot-text:hover b { color: var(--accent); }
 
 /* п. 9: телефон — 375 px без прокрутки вбок */
 @media (max-width: 640px) {
-  /* #5117 п. 7: «инженер ответит за 30 сек» видна всегда — на 375 px переносится на вторую строку */
-  .anthill-v3 .bv-head .anthill-title-text .dim { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+  /* #5427 п. 1: название и подзаголовок — одной колонкой на всю ширину между «назад» и кнопками справа,
+     подзаголовок в одну строку с «…» (раньше «AI-помощник» и «· отвечает сразу» стояли двумя колонками) */
+  .anthill-v3 .bv-head .anthill-title { flex: 1 1 auto; min-width: 0; }
+  .anthill-v3 .bv-head .anthill-title-text { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .anthill-v3 .bv-head .anthill-title-text .dim { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .anthill-v3 .bv-head .anthill-title-text .dim .bv-head-eng { display: inline; }
   .anthill-v3 .bv-head .anthill-title svg, .anthill-v3 .bv-head .anthill-title img { display: none; }
   .bv-tabs { padding: 0 6px; }
   .bv-tabs > button { padding: 10px 10px; font-size: 14px; }
