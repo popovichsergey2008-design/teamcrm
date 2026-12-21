@@ -225,7 +225,7 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
   return (
     <div className="page">
       <div className="page-head">
-        <h2><Icon name="settings" size={18} /> Настройки и интеграции</h2>
+        <h2><Icon name="settings" size={18} /> Настройки</h2>
       </div>
 
       <div className="settings-grid">

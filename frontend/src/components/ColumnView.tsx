@@ -504,7 +504,7 @@ function TaskCard({
       )}
       {!detail ? (<>
         <div className="kc-line1">
-          <span>№{task.id}</span>
+          <span>#{task.id}</span>
           {prio && (task.priority === 'high' || task.priority === 'urgent') && <span className={`kc-prio p-${task.priority}`}>{prio.label}</span>}
           {task.risk_level && !paused && <span className={`risk-dot risk-${task.risk_level}`} title={`Риск срока: ${task.risk_level}`} />}
           {/* #4855: было синей точкой 7 px — её не замечали; теперь крупный яркий синий кружок с числом */}
@@ -542,7 +542,7 @@ function TaskCard({
       )}
       {/* #4799, макет 01: первой строкой — номер, приоритет, файлы, сколько на этапе */}
       <div className="kc-top">
-        <span title="Номер задачи">№{task.id}</span>
+        <span title="Номер задачи">#{task.id}</span>
         {prio && <span title="Приоритет">{prio.label} приоритет</span>}
         {!!task.attachmentsCount && <span title="Вложения">{task.attachmentsCount} {fileWord(task.attachmentsCount)}</span>}
         {!!task.audio_proof_sec && <span title="Есть фрагмент созвона с поручением">созвон {task.audio_proof_sec} сек</span>}

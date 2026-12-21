@@ -54,7 +54,7 @@ export function dueView(value: string, closed: boolean, now = new Date()): { ton
     // #5413 п. 1: в EN «5 h late», а не «as of 5 h»
     const lateEn = days === 0 ? `${Math.max(1, Math.round((now.getTime() - d.getTime()) / 3_600_000))} h` : `${late} ${late === 1 ? 'day' : 'days'}`;
     const lateText = days === 0 ? `${Math.max(1, Math.round((now.getTime() - d.getTime()) / 3_600_000))} ч` : `${late} ${plural(late, 'день', 'дня', 'дней')}`;
-    return { tone: 'over', main: `Просрочено ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`, sub: en(`на ${lateText} · было ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}, ${time}`, `${lateEn} late · was due ${d.toLocaleDateString('en-US', { weekday: 'short' })}, ${time}`) };
+    return { tone: 'over', main: `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '')} · просрочено`, sub: en(`на ${lateText} · было ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}, ${time}`, `${lateEn} late · was due ${d.toLocaleDateString('en-US', { weekday: 'short' })}, ${time}`) };
   }
   if (days === 0) {
     const left = Math.max(0, d.getTime() - now.getTime());

@@ -312,7 +312,8 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
     <div className="ib">
       <section className="ib-list" aria-label="Входящие">
         <header className="ib-head">
-          <h1>Входящие</h1>
+          {/* #5428 п. 8: колокольчик ведёт сюда — по заголовку видно, что это и есть уведомления */}
+          <h1>Входящие <span className="ib-h-sub">· уведомления</span></h1>
           {wide && <span className="ib-keys">J/K — вверх/вниз · E — готово · R — ответить · S — отложить</span>}
           <button className="bb-link ib-prefs" onClick={() => navigate({ section: 'profile', tab: 'notify' })} title="Что показывать во «Входящих» и что присылать push-уведомлением">
             <Icon name="settings" size={13} /> Настроить

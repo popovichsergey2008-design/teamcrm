@@ -9,6 +9,7 @@ import { TaskTagsField } from './TaskTagsField';
 import { confirmTags, EMPTY_TAGS, tagsReady, TagsValue } from '../lib/tags';
 import { navigate } from '../lib/router';
 import { overlayProps } from '../lib/overlay';
+import { isTouch } from '../lib/region';
 import { newDraftId, openDraft, removeDraft, saveDraft, setDraftEditing, type TaskDraft } from '../lib/task-draft';
 import { loadDraftFiles, saveDraftFiles } from '../lib/draft-files';
 import { describeFailures, mergeFiles, pastedImages, uploadTaskFiles } from '../lib/task-files';
@@ -596,9 +597,9 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
           <Field label="Название" htmlFor="task-create-name" hint="Можно оставить пустым — название по описанию автоматически заполнит ИИ-агент">
             <Input
               id="task-create-name"
-              autoFocus
+              autoFocus={!isTouch()}
               value={title}
-              placeholder="Введите название или ИИ-агент сделает это по описанию"
+              placeholder={isTouch() ? 'Название (можно пропустить, заполнит ИИ)' : 'Введите название или ИИ-агент сделает это по описанию'}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
             />
@@ -633,6 +634,33 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             </div>
           )}
 
+          {/* #5432 п. 1: главное — сразу под названием: кому, к какому сроку, насколько срочно */}
+          <div className="tc-grid3 tc-main">
+            <Field
+              label="Исполнитель"
+              hint={autoNote || undefined}
+              action={(
+                /* Совет модели — по кнопке, для случаев, где слов не хватило (ТЗ-10). */
+                <SuggestAssignee title={title} description={description} projectId={projectId}
+                  onPick={(id) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(id); }} />
+              )}
+            >
+              <Select
+                ariaLabel="Исполнитель"
+                className="tv2-wide"
+                value={assigneeId}
+                onValueChange={(v) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(v); }}
+                options={userOptions('Не назначен')}
+              />
+            </Field>
+            <Field label="Срок">
+              <DatePicker value={deadline} onChange={setDeadline} withTime warnPast placeholder="срок не задан" />
+            </Field>
+            <Field label="Приоритет">
+              <Select ariaLabel="Приоритет" className="tv2-wide" value={priority} onValueChange={setPriority} options={PRIORITY_OPTIONS} />
+            </Field>
+          </div>
+
           <Field label="Описание" hint="Необязательно. Пункты списком — можно будет раздать разным специалистам">
             <Textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Подробности, ссылки, критерии готовности" />
           </Field>
@@ -651,28 +679,6 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             </div>
           )}
 
-          <div className="tv2-grid2">
-            <Field
-              label="Исполнитель"
-              hint={autoNote || undefined}
-              action={(
-                /* Совет модели — по кнопке, для случаев, где слов не хватило (ТЗ-10). */
-                <SuggestAssignee title={title} description={description} projectId={projectId}
-                  onPick={(id) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(id); }} />
-              )}
-            >
-              <Select
-                ariaLabel="Исполнитель"
-                className="tv2-wide"
-                value={assigneeId}
-                onValueChange={(v) => { assigneeTouchedRef.current = true; setAssigneeTouched(true); setAutoNote(''); setAssigneeId(v); }}
-                options={userOptions('Не назначен')}
-              />
-            </Field>
-            <Field label={<span title="Кто ставит задачу и принимает результат">Постановщик</span>}>
-              <Select ariaLabel="Постановщик" className="tv2-wide" value={managerId} onValueChange={setManagerId} options={userOptions('Не задан')} />
-            </Field>
-          </div>
 
           {/* #4661: соисполнители и наблюдатели — сразу при постановке, а не вторым заходом в карточке */}
           <div className="tv2-grid2">
@@ -696,12 +702,10 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             />
           </div>
 
+          {/* #5432 п. 1: редкие поля — ниже: постановщик, оценка, спринт */}
           <div className="tc-grid3">
-            <Field label="Срок">
-              <DatePicker value={deadline} onChange={setDeadline} withTime warnPast placeholder="срок не задан" />
-            </Field>
-            <Field label="Приоритет">
-              <Select ariaLabel="Приоритет" className="tv2-wide" value={priority} onValueChange={setPriority} options={PRIORITY_OPTIONS} />
+            <Field label={<span title="Кто ставит задачу и принимает результат">Постановщик</span>}>
+              <Select ariaLabel="Постановщик" className="tv2-wide" value={managerId} onValueChange={setManagerId} options={userOptions('Не задан')} />
             </Field>
             <Field label="Оценка, ч">
               <Input type="number" min="0" step="0.5" value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="не задана" />

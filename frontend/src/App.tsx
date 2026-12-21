@@ -1122,6 +1122,16 @@ export function App() {
       {route.section === 'focus' && route.view === 'ai-call' && (
         <Suspense fallback={null}><AiDemoPage /></Suspense>
       )}
+      {/* #5428 п. 11: неизвестный адрес — сообщение и кнопка «На главную» вместо молчаливого «Фокуса дня» */}
+      {route.section === 'focus' && route.view === 'notfound' && (
+        <div role="alertdialog" aria-labelledby="nf-title" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', background: 'var(--bg)', padding: 24 }}>
+          <div style={{ textAlign: 'center', maxWidth: 360 }}>
+            <h2 id="nf-title" style={{ margin: '0 0 8px' }}>Раздел не найден</h2>
+            <p className="dim" style={{ margin: '0 0 20px' }}>Такого адреса в QEVO нет — возможно, ссылка устарела или в ней опечатка.</p>
+            <button type="button" className="ui-btn" style={{ minHeight: 44 }} onClick={() => navigate({ section: 'focus' })}>На главную</button>
+          </div>
+        </div>
+      )}
       {route.section === 'focus' && route.view === 'inbox' && canManage && (
         <InboxPanel onClose={() => navigate({ section: 'focus' })} />
       )}

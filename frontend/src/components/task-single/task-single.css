@@ -384,3 +384,19 @@
 .ts3 .ts-pop-cur { cursor: default; }
 .ts3 .ts-pop-del { border: 0; background: none; padding: 2px; border-radius: 4px; color: var(--text-mut); cursor: pointer; display: inline-grid; place-items: center; }
 .ts3 .ts-pop-del:hover { color: var(--danger); background: var(--danger-soft); }
+/* #5432 п. 8: на телефоне название закрыто от случайного касания — правка по «карандашу» */
+.tv2-title-edit { display: none; }
+.tv2-title.is-locked { display: flex; align-items: flex-start; gap: 6px; }
+.tv2-title.is-locked .drawer-title-input { pointer-events: none; flex: 1; min-width: 0; }
+.tv2-title.is-locked .tv2-title-edit {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--bg-elev); color: var(--text-dim);
+}
+@media (max-width: 720px) {
+  /* #5432 п. 7: вкладки карточки листаются вбок, край затухает — видно, что есть ещё */
+  .ts3 .ts-tabs { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .ts3 .ts-tabs::-webkit-scrollbar { display: none; }
+  .ts3 .ts-tab { min-height: 44px; }
+  /* #5432 п. 9: срок одной строкой — «15 дек · просрочено» */
+  .ts3 .ts-due > span { white-space: nowrap; }
+}

@@ -64,6 +64,12 @@ const SECTIONS: Section[] = [
   'focus', 'calendar', 'news', 'tasks', 'projects', 'chat', 'radar', 'support', 'console', 'settings', 'profile', 'meet', 'clients', 'inbox', 'search', 'stickers',
 ];
 
+/** Первые части адресов, которые разбирает не роутер (App, main, вход) — для них «не найдено» не показываем. */
+const OTHER_PATHS = new Set([
+  'call', 'drafts', 'more', 'secretary', 'register', 'signup', 'login', 'signin', 'get', 'onboarding', 'index.html', 'app',
+  'demo', 'join', 'invite', 'reset', 'verify', 'oauth', 'auth', 'legal', 'tg', 'book', 'r', 'cc', 'api', 'welcome', 'start',
+]);
+
 /** По ТЗ приложение открывается на «Фокусе дня», а не на досках. */
 export const DEFAULT_PATH = '/focus';
 
@@ -134,7 +140,9 @@ export function parsePath(pathname: string): Route {
   if (seg[0] === 'pulse') return { section: 'radar' as Section };
   if (seg[0] === 'meetings') return seg[1] ? { section: 'chat', view: 'meetings', meetingId: seg[1] } : { section: 'chat', view: 'meetings' };
   const section = SECTIONS.includes(seg[0] as Section) ? (seg[0] as Section) : null;
-  if (!section) return { section: 'focus' };
+  // #5428 п. 11: неизвестный адрес — «Раздел не найден», а не молча «Фокус дня».
+  // Адреса, которые разбирают другие места приложения (вход, звонок, секретарь…), — не «чужие».
+  if (!section) return seg[0] && !OTHER_PATHS.has(seg[0].toLowerCase()) ? { section: 'focus', view: 'notfound' } : { section: 'focus' };
 
   switch (section) {
     case 'search':

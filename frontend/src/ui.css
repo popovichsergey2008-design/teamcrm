@@ -1197,3 +1197,5 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
   }
   .ui-dialog .ui-dialog-foot .ui-btn { min-height: 44px; }
 }
+/* #5432 п. 2, 4: экран фильтров и плавающая «Новая задача» — только на телефоне (правила — в mobile.css) */
+.tasks-filters-sheet-head, .tasks-filters-sheet-foot, .tasks-new-fab { display: none; }

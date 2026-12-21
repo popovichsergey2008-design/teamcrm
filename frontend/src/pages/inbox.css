@@ -3,6 +3,7 @@
 .ib-list { display: flex; flex-direction: column; min-height: 0; width: 560px; max-width: 100%; border-right: 1px solid var(--border); }
 .ib-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px 6px; }
 .ib-head h1 { margin: 0; font-size: calc(19px * var(--fs-scale)); font-weight: 700; }
+.ib-h-sub { font-size: .7em; font-weight: 400; color: var(--text-mut); }
 .ib-keys { color: var(--text-mut); font-size: calc(11.5px * var(--fs-scale)); white-space: nowrap; }
 .ib-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .ib-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }

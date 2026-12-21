@@ -57,30 +57,36 @@ export function TaskDraftsList({ drafts, onPick }: { drafts: TaskDraft[]; onPick
  * новой задачи — значит мешать. Один черновик — кнопка «Продолжить»; несколько — ещё
  * и список с датой и началом названия, лишние удаляются корзиной.
  */
+/** Сколько черновик предлагается в окне новой задачи (#5432 п. 10). */
+const OFFER_MAX_AGE_MS = 7 * 24 * 3600_000;
+
 export function TaskDraftsOffer({ drafts, onPick }: { drafts: TaskDraft[]; onPick: (d: TaskDraft) => void }) {
   const [open, setOpen] = useState(false);
-  if (!drafts.length) return null;
-  const last = drafts[0];
+  // #5432 п. 10: черновики старше недели в новой задаче не предлагаем — они в «Ещё → Черновики»
+  const fresh = drafts.filter((d) => !d.savedAt || Date.now() - new Date(d.savedAt).getTime() < OFFER_MAX_AGE_MS);
+  if (!fresh.length) return null;
+  const last = fresh[0];
   return (
-    <div className="tdo" role="status">
+    <div className="tdo tdo-compact" role="status">
+      {/* #5432 п. 10: одна строка — «Черновик: … · Продолжить»; остальное по «Все черновики» */}
       <div className="tdo-head">
         <Icon name="edit" size={15} />
         <span className="tdo-text">
-          Есть черновик: <b>{draftLabel(last)}</b> <span className="tdo-meta">{draftWhen(last.savedAt)}</span>
+          Черновик: <b>{draftLabel(last)}</b> <span className="tdo-meta">{draftWhen(last.savedAt)}</span>
         </span>
       </div>
       <div className="tdo-actions">
-        <Button size="sm" variant="outline" onClick={() => onPick(last)}>Продолжить черновик</Button>
-        {drafts.length > 1 && (
+        <Button size="sm" variant="outline" onClick={() => onPick(last)}>Продолжить</Button>
+        {fresh.length > 1 && (
           <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            Все черновики ({drafts.length})
+            Все черновики ({fresh.length})
           </Button>
         )}
-        {drafts.length === 1 && (
+        {fresh.length === 1 && (
           <Button size="sm" variant="ghost" onClick={() => removeDraft(last.id)}>Удалить</Button>
         )}
       </div>
-      {open && <TaskDraftsList drafts={drafts} onPick={onPick} />}
+      {open && <TaskDraftsList drafts={fresh} onPick={onPick} />}
     </div>
   );
 }

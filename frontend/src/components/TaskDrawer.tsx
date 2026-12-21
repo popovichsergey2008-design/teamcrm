@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { fromZonedInput, toZonedInput } from '../lib/app-tz';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { askOnConflict } from '../lib/device-prefs';
@@ -290,6 +291,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   const [desc, setDesc] = useState(task.description ?? '');
   /** Название правится прямо в карточке: раньше его можно было изменить только заново создав задачу. */
   const [title, setTitle] = useState(task.title ?? '');
+  /** #5432 п. 8: на телефоне название правится осознанно — кнопкой «карандаш», а не случайным касанием. */
+  const [titleEdit, setTitleEdit] = useState(false);
   const [priority, setPriority] = useState(task.priority ?? 'normal');
   const { user } = useAuth();
   /** Решение принимает постановщик; владельцу тоже даём — он последняя инстанция. */
@@ -1044,13 +1047,15 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
         </div>
 
         {/* a-2. Заголовок правится прямо здесь, как в Битриксе; поле растёт под текст. */}
-        <h2 className="tv2-title">
+        <h2 className={`tv2-title${isTouch() && !titleEdit ? ' is-locked' : ''}`}>
           <textarea
             className="drawer-title-input"
             value={title}
             rows={1}
             placeholder="Название задачи"
             aria-label="Название задачи"
+            readOnly={isTouch() && !titleEdit}
+            onBlur={() => setTitleEdit(false)}
             onChange={(e) => setTitle(e.target.value)}
             onInput={(e) => {
               const el = e.currentTarget;
@@ -1061,6 +1066,21 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
               if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
             }}
           />
+          {isTouch() && !titleEdit && (
+            <button
+              type="button"
+              className="tv2-title-edit"
+              aria-label="Изменить название"
+              title="Изменить название"
+              onClick={(e) => {
+                setTitleEdit(true);
+                const ta = (e.currentTarget.parentElement?.querySelector('textarea') ?? null) as HTMLTextAreaElement | null;
+                window.setTimeout(() => { ta?.focus(); ta?.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+              }}
+            >
+              <Icon name="edit" size={16} />
+            </button>
+          )}
         </h2>
 
         {/* Задача объединена — первой строкой: иначе работа продолжится в закрытой копии. */}
@@ -1894,7 +1914,7 @@ function AgentTab({ taskId, assigned, onRefresh }: { taskId: string; assigned: b
                 options={[{ value: '', label: 'Модель по умолчанию' }, ...models.map((m) => ({ value: m, label: `${m}${m.endsWith(':free') ? ' — бесплатно' : ''}` }))]}
               />
             </div>
-            <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>Совет: удачный промпт сохраните в «Личный кабинет → Профиль → Мои промпты», чтобы переиспользовать.</div>
+            <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>Совет: удачный промпт сохраните в «Профиль → Мои промпты», чтобы переиспользовать.</div>
           </>
         )}
       </div>

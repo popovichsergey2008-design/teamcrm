@@ -30,8 +30,8 @@ export function useTitleHint(key: string | null, text: string | null | undefined
 
 const SECTION_TITLE: Record<string, string> = {
   focus: 'Фокус дня', calendar: 'Календарь', news: 'Новости', tasks: 'Задачи', projects: 'Проекты',
-  chat: 'Чаты', radar: 'Пульс команды', support: 'Служба заботы', clients: 'Клиенты', console: 'Консоль',
-  settings: 'Настройки', profile: 'Личный кабинет', meet: 'Встреча',
+  chat: 'Чаты', radar: 'Пульс команды', support: 'Поддержка', clients: 'Клиенты', console: 'Консоль',
+  settings: 'Настройки', profile: 'Профиль', meet: 'Встреча',
 };
 
 /** Заголовок страницы без «· QEVO»: самое конкретное, что известно об адресе. */

@@ -42,8 +42,10 @@ const DURATIONS: { label: string; minutes: () => number }[] = [
   },
 ];
 
-export function FocusMenu({ focus, onChange, onDeep }: {
+export function FocusMenu({ focus, onChange, onDeep, hideManual }: {
   focus: Focus | null;
+  /** #5428 п. 4: в меню аккаунта «свободен / занят / отошёл» уже есть строкой выше — второй раз не показываем. */
+  hideManual?: boolean;
   onChange: (focus: Focus | null) => void;
   /**
    * #4831: окно глубокого фокуса открывает тот, кто держит меню. Изнутри меню аккаунта
@@ -123,13 +125,13 @@ export function FocusMenu({ focus, onChange, onDeep }: {
         ))}
       </div>
 
-      <div className="focus-templates">
+      {!hideManual && <div className="focus-templates">
         {MANUAL.map((m) => (
           <button key={m.key} className="focus-template" disabled={busy} onClick={() => void manual(m.key)}>
             <Icon name={m.icon} size={15} /> {m.label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {deepOpen && <FocusDialog onClose={() => setDeepOpen(false)} onSaved={() => setDeepOpen(false)} />}
       {focus && (

@@ -69,14 +69,21 @@ export function setTitleUnread(count: number): void {
  * Пока вкладка открыта и активна — не мигаем вовсе: человек уже здесь.
  */
 export function flashTab(text: string): void {
-  if (!document.hidden && document.hasFocus()) return;
+  // #5428 п. 10: вкладка на виду — не мигаем, даже если у документа нет фокуса (в мобильном
+  // браузере hasFocus() бывает false у открытой страницы, и заголовок дёргался постоянно).
+  // На телефоне не мигаем вовсе: заголовок вкладки там почти не виден и выглядит как ошибка.
+  if (!document.hidden) return;
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
   if (page === BOT_PAGE) return;
   alertText = text;
   inverted = true;
   render();
   listen();
   if (timer) clearInterval(timer);
-  timer = setInterval(() => { inverted = !inverted; render(); }, BLINK_MS);
+  timer = setInterval(() => {
+    if (!document.hidden) { stopTabAlert(); return; }
+    inverted = !inverted; render();
+  }, BLINK_MS);
 }
 
 export function stopTabAlert(): void {

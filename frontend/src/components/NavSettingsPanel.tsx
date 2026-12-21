@@ -17,22 +17,25 @@ const GROUPS: { title: string; items: { section: string; label: string; icon: Ic
     title: 'Рабочий день', items: [
       { section: 'focus', label: 'Фокус дня', icon: 'target' },
       { section: 'projects', label: 'Задачи, проекты и спринты', icon: 'board' },
-      { section: 'chat', label: 'Чаты и созвоны', icon: 'chat' },
+      { section: 'chat', label: 'Чаты и встречи', icon: 'chat' },
       { section: 'fav', label: 'Избранное', icon: 'star' },
       { section: 'calendar', label: 'Календарь', icon: 'calendar' },
       { section: 'drafts', label: 'Черновики', icon: 'edit' },
+      { section: 'stickers', label: 'Стикеры', icon: 'pin' },
       { section: 'news', label: 'Новости', icon: 'megaphone' },
     ],
   },
   {
     title: 'Команда и аккаунт', items: [
       { section: 'radar', label: 'Пульс команды', icon: 'chart' },
-      { section: 'support', label: 'Служба заботы', icon: 'support' },
+      { section: 'clients', label: 'Клиенты', icon: 'building' },
+      { section: 'reports', label: 'Отчёты', icon: 'file' },
+      { section: 'support', label: 'Поддержка', icon: 'support' },
     ],
   },
 ];
 /** Без страницы — главной не становятся. */
-const BLOCKS = ['fav', 'drafts'];
+const BLOCKS = ['fav', 'drafts', 'reports'];
 
 /**
  * Настройки навигации (#4799 NAV01, макет 02) — личные: меняют меню только этому
@@ -96,7 +99,7 @@ export function NavSettingsPanel({ onClose }: { onClose: () => void }) {
     <div className="ns">
       <div className="ns-head">
         <div>
-          <div className="dim">Личный кабинет</div>
+          <div className="dim">Настройки</div>
           <h2>Настройки навигации</h2>
         </div>
         <Button variant="ghost" onClick={onClose}>Закрыть</Button>

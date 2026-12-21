@@ -133,3 +133,61 @@
   .drawer .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
   .drawer .tabs .tab { white-space: nowrap; flex: none; min-height: 44px; }
 }
+
+@media (max-width: 720px) {
+  /* #5428 п. 3, 5: боковое меню — шире, названия целиком и крупнее, низ над нижней панелью и не обрезан */
+  .nav-sidebar { width: min(88vw, 360px); z-index: 90; height: 100dvh; padding-bottom: calc(var(--safe-bottom, 0px) + 12px); }
+  .nav-backdrop { z-index: 85; }
+  .nav-sidebar .nav-label { white-space: normal; overflow: visible; text-overflow: clip; font-size: 16px; line-height: 1.3; }
+  .nav-sidebar .nav-search .nav-label { white-space: nowrap; }
+  .nav-sidebar .nav-ws-text b { font-size: 16px; }
+  .nav-sidebar .nav-user-name { font-size: 16px; }
+  .nav-sidebar .nav-user-role { font-size: 14px; white-space: normal; }
+  .nav-sidebar .nav-bottom { position: relative; z-index: 1; background: var(--bg-elev); }
+  /* #5428 п. 4, 5: меню аккаунта — крупный текст, кнопки статуса и длительности с промежутками под палец */
+  .nav-menu-pop { font-size: 16px; max-height: calc(100dvh - 120px); overflow-y: auto; }
+  .nav-menu-pop .menu-item { min-height: 48px; font-size: 16px; }
+  .nav-menu-pop .menu-status { display: flex; flex-wrap: wrap; gap: 8px; }
+  .nav-menu-pop .menu-status-btn { min-height: 40px; padding: 0 14px; font-size: 15px; }
+  .nav-menu-pop .focus-durations { display: flex; flex-wrap: wrap; gap: 8px; }
+  .nav-menu-pop .focus-chip { min-height: 40px; padding: 0 14px; font-size: 15px; }
+  .nav-menu-pop .focus-template { min-height: 44px; font-size: 15px; }
+  .nav-menu-pop .focus-note { min-height: 44px; font-size: 16px; }
+  /* #5428 п. 6: выбор пространства — пункты под палец */
+  .ui-menu-item, [role="menuitem"] { min-height: 48px; }
+  /* #5428 п. 7: окно поиска — кнопки под палец */
+  .palette-input { font-size: 16px; min-height: 48px; }
+  .palette-close, .palette-voice { min-width: 44px; min-height: 44px; }
+  .palette-item { min-height: 48px; }
+}
+
+@media (max-width: 720px) {
+  .tasks-v2-filters.open {
+    position: fixed; inset: 0; z-index: 95; background: var(--bg); overflow-y: auto; margin: 0;
+    flex-direction: column; align-items: stretch; gap: 12px;
+    padding: calc(var(--safe-top, 0px) + 8px) 16px calc(var(--safe-bottom, 0px) + 88px);
+  }
+  .tasks-v2-filters.open > * { flex: none; width: 100%; max-width: none; }
+  .tasks-v2-filters.open .ui-select-trigger, .tasks-v2-filters.open .ui-toggle { min-height: 48px; font-size: 16px; }
+  .tasks-v2-filters.open .tasks-filters-sheet-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; min-height: 48px; }
+  .tasks-v2-filters.open .tasks-filters-sheet-foot {
+    display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 96;
+    padding: 12px 16px calc(var(--safe-bottom, 0px) + 12px); background: var(--bg-elev); border-top: 1px solid var(--border);
+  }
+  .tasks-filters-sheet-foot .ui-btn { flex: 1; min-height: 48px; justify-content: center; }
+  .tasks-v2-filters.open > .ui-btn-ghost.ui-btn-sm { display: none; }
+  .tasks-new-fab {
+    display: grid; place-items: center; position: fixed; right: 16px; z-index: 44;
+    bottom: calc(var(--safe-bottom, 0px) + 84px); width: 56px; height: 56px; border-radius: 50%;
+    background: var(--fill-info); color: var(--on-fill); border: 0; box-shadow: var(--shadow-lg);
+  }
+  /* #5432 п. 4: шапка «Всех задач» — без подзаголовка, «Новая задача» — плавающей кнопкой */
+  .tasks-v2 > .ui-page-head .ui-page-sub { display: none; }
+  .tasks-v2 > .ui-page-head .ui-page-actions .ui-btn-primary { display: none; }
+  .tasks-v2 > .ui-page-head .ui-page-actions .ui-btn-ghost { padding: 0 10px; }
+}
+
+@media (max-width: 720px) {
+  /* #5432 п. 1: голосовой ввод в новой задаче — одной строкой, главное поле ниже не уезжает */
+  .tc-voice .tc-voice-text > span { display: none; }
+}

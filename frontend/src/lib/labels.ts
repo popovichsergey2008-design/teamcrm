@@ -52,13 +52,14 @@ export function deadlineBadge(deadlineAt?: string | null, closed = false, paused
   const days = Math.round((startOfDay(due) - startOfDay(today)) / DAY_MS);
 
   const sameYear = due.getFullYear() === today.getFullYear();
-  const date = due.toLocaleDateString('ru-RU', sameYear ? { day: '2-digit', month: '2-digit' } : { day: '2-digit', month: '2-digit', year: '2-digit' });
+  // #5432 п. 6, 9: один формат даты на всех карточках — «15 дек», как на доске; год — только если не этот
+  const date = due.toLocaleDateString('ru-RU', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: '2-digit' }).replace('.', '').replace(/ г\.?$/, '');
   const title = `Срок: ${due.toLocaleDateString('ru-RU')}`;
 
   if (closed) return { text: `⏰ ${date}`, cls: 'badge badge-muted', title, label: date, tone: 'neutral' };
   // ТЗ-30: работа сдана на проверку — срок задачи прошёл, но это не просрочка исполнителя
   if (paused && days < 0) return { text: `⏰ ${date} · на проверке`, cls: 'badge badge-warn', title: `${title} — срок задачи прошёл; исполнитель сдал работу, задержка на проверке`, label: `${date} · на проверке`, tone: 'warn' };
-  if (days < 0) return { text: `⏰ ${date} · просрочен`, cls: 'badge badge-danger', title: `${title} — просрочен на ${-days} дн.`, label: `${date} · просрочен`, tone: 'danger' };
+  if (days < 0) return { text: `⏰ ${date} · просрочено`, cls: 'badge badge-danger', title: `${title} — просрочено на ${-days} дн.`, label: `${date} · просрочено`, tone: 'danger' };
   // #4798 §2: красный — только просрочка; «сегодня» — предупреждение, со временем, если оно задано
   const hm = due.getHours() || due.getMinutes() ? due.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   if (days === 0) return { text: `⏰ сегодня${hm ? `, ${hm}` : ''}`, cls: 'badge badge-warn', title, label: `сегодня${hm ? `, ${hm}` : ''}`, tone: 'warn' };

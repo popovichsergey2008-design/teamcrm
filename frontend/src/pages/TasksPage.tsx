@@ -1,3 +1,4 @@
+import { plural } from '../lib/locale';
 import { isTouch } from '../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plainClick, taskHref } from '../lib/task-link';
@@ -384,7 +385,12 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
         </span>
       </div>
 
-      <div className={`ui-toolbar tasks-v2-filters${filtersOpen ? ' open' : ''}`}>
+      <div className={`ui-toolbar tasks-v2-filters${filtersOpen ? ' open' : ''}`} role={filtersOpen ? 'dialog' : undefined} aria-label={filtersOpen ? 'Фильтры' : undefined}>
+        {/* #5432 п. 2: на телефоне фильтры — экраном: заголовок с «Закрыть», внизу «Сбросить» и «Показать N» */}
+        <div className="tasks-filters-sheet-head">
+          <b>Фильтры</b>
+          <Button variant="ghost" size="icon" aria-label="Закрыть фильтры" onClick={() => setFiltersOpen(false)}><Icon name="close" size={18} /></Button>
+        </div>
         <Menu.Root>
           <Menu.Trigger className="ui-select-trigger ui-input-sm" aria-label="Проекты" title="Выбрать один или несколько проектов">
             <span className="ui-select-value">{projectLabel}</span>
@@ -470,7 +476,20 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
             })}
           </div>
         )}
+        <div className="tasks-filters-sheet-foot">
+          <Button variant="outline" disabled={filterCount === 0} onClick={() => setFilters({ ...EMPTY_FILTERS, scope: filters.scope })}>Сбросить</Button>
+          <Button variant="primary" onClick={() => setFiltersOpen(false)}>
+            {loading ? 'Ищу…' : `Показать ${meta.total} ${plural(meta.total, 'задачу', 'задачи', 'задач')}`}
+          </Button>
+        </div>
       </div>
+
+      {/* #5432 п. 4: на телефоне «Новая задача» всегда под рукой — плавающей кнопкой */}
+      {onNewTask && (
+        <button type="button" className="tasks-new-fab" onClick={onNewTask} aria-label="Новая задача">
+          <Icon name="plus" size={22} />
+        </button>
+      )}
 
       {error && (
         <div className="tasks-v2-error" role="alert">

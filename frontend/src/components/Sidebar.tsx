@@ -69,6 +69,8 @@ type Item = {
   /** Раздел пока живёт только в сборке для dev (config.ts → DEV_FEATURES). */
   devOnly?: 'clients';
   subs?: { label: string; icon: IconName; route: Route; roles?: Role[]; need?: 'sprints' | 'scrum' }[];
+  /** #5428 п. 2: пункт ведёт не в свой раздел, а во вкладку другого («Отчёты» — вкладка настроек). */
+  route?: Route;
 };
 
 /*
@@ -92,7 +94,10 @@ const MORE: Section[] = ['news', 'radar'];
   меню и обратно. Раньше Черновики и Личный кабинет были вписаны в «Ещё» намертво.
 */
 const DRAFTS_ITEM: Item = { section: DRAFTS, label: 'Черновики', icon: 'edit', hint: 'Недописанные задачи и сообщения' };
-const SETTINGS_ITEM: Item = { section: 'settings' as Section, label: 'Личный кабинет', icon: 'settings', hint: 'Профиль, команда, интеграции и настройки' };
+// #5428 п. 1: у раздела одно название везде — «Настройки» (страница, меню, меню аккаунта, поиск)
+const SETTINGS_ITEM: Item = { section: 'settings' as Section, label: 'Настройки', icon: 'settings', hint: 'Команда, интеграции, отчёты и настройки пространства' };
+/** #5428 п. 2: «Клиенты» и «Отчёты» — прямо из меню, а не только из настроек. */
+const REPORTS = 'reports' as Section;
 /** Что лежит в «Ещё», пока человек не трогал меню. */
 const MORE_DEFAULT: string[] = [DRAFTS, 'news', 'radar', 'settings'];
 
@@ -164,6 +169,24 @@ const MENU: Item[] = [
     label: 'Стикеры',
     icon: 'pin',
     hint: 'Мысли и «не забыть» — цветными стикерами по дням',
+  },
+  {
+    // #5428 п. 2: «Клиенты» — прямо из меню (раньше только через настройки)
+    section: 'clients',
+    label: 'Клиенты',
+    icon: 'building',
+    hint: 'Клиенты и сделки: контакты, задачи, встречи и что делать дальше',
+    roles: ['owner', 'manager'],
+    devOnly: 'clients',
+  },
+  {
+    // #5428 п. 2: «Отчёты» — вкладка настроек, но искать её там никто не догадывается
+    section: REPORTS,
+    route: { section: 'settings', tab: 'reports' },
+    label: 'Отчёты',
+    icon: 'file',
+    hint: 'PDF-отчёты по задачам за период, по проекту или сотруднику',
+    roles: ['owner', 'manager', 'member'],
   },
   {
     /*
@@ -729,8 +752,9 @@ export function Sidebar({
     </NavTip>
   );
 
-  const org = organizations.find((o) => o.tenantId === user.tenantId);
-  const orgName = org?.name ?? 'Моя организация';
+  const org = organizations.find((o) => String(o.tenantId) === String(user.tenantId));
+  // #5428 п. 6: пока список пространств не пришёл — пусто, а не заглушка «Моя организация»
+  const orgName = org?.name ?? '';
   /*
     Логотип компании вместо общего знака QEVO, если он загружен.
 
@@ -866,7 +890,8 @@ export function Sidebar({
           {menuItems.map((item) => {
             if ((item.section === FAV || item.section === DRAFTS) && collapsed) return null;
             // реестр задач живёт внутри «Проектов» — там и подсветка
-            const active = route.section === item.section || (item.section === 'projects' && route.section === 'tasks');
+            const active = route.section === item.section || (item.section === 'projects' && route.section === 'tasks')
+              || (item.section === REPORTS && route.section === 'settings' && route.tab === 'reports');
             // Ноль не показываем вовсе — по ТЗ панель молчит, пока от человека
             // ничего не требуется. Пустой кружок читался бы как «что-то есть».
             /*
@@ -913,7 +938,7 @@ export function Sidebar({
                       {aiLine?.line ? <span className="nav-agent-line">сегодня: {aiLine.line}</span> : aiLine?.hint ? <span className="nav-agent-hint">{aiLine.hint}</span> : null}
                     </span>
                   </button>
-                ) : isBlock(item.section) ? <SidebarLists onGo={() => setOpen(false)} part={item.section === DRAFTS ? 'drafts' : 'fav'} /> : link({ section: item.section }, active, 'nav-item', item.label, (
+                ) : isBlock(item.section) ? <SidebarLists onGo={() => setOpen(false)} part={item.section === DRAFTS ? 'drafts' : 'fav'} /> : link(item.route ?? { section: item.section }, active, 'nav-item', item.label, (
                   <>
                     <Icon name={item.icon} size={18} />
                     <span className="nav-label">{item.label}</span>
@@ -1020,7 +1045,7 @@ export function Sidebar({
                         </button>
                       ) : isBlock(item.section) ? (
                         <SidebarLists onGo={() => setOpen(false)} part={item.section === DRAFTS ? 'drafts' : 'fav'} />
-                      ) : link({ section: item.section }, route.section === item.section, 'nav-item', item.label, (
+                      ) : link(item.route ?? { section: item.section }, route.section === item.section || (item.section === REPORTS && route.section === 'settings' && route.tab === 'reports'), 'nav-item', item.label, (
                         <>
                           <Icon name={item.icon} size={18} /><span className="nav-label">{item.label}</span>
                           {home === item.section && <span className="nav-home" title="Главная страница — открывается при входе"><Icon name="home" size={13} /></span>}
@@ -1127,12 +1152,12 @@ export function Sidebar({
                     ))}
                   </span>
                 </div>
-                <FocusMenu focus={focus} onChange={(f) => { setFocus(f); setMenuOpen(false); }} onDeep={() => { setMenuOpen(false); setDeepOpen(true); }} />
+                <FocusMenu hideManual focus={focus} onChange={(f) => { setFocus(f); setMenuOpen(false); }} onDeep={() => { setMenuOpen(false); setDeepOpen(true); }} />
                 <button className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); go({ section: 'profile' }); }}>
                   <Icon name="user" size={15} /> Профиль
                 </button>
                 <button className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); setOpen(false); go({ section: 'settings' }); }}>
-                  <Icon name="settings" size={15} /> Личный кабинет
+                  <Icon name="settings" size={15} /> Настройки
                 </button>
                 <button className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); go({ section: 'settings', tab: 'navigation' }); }}>
                   <Icon name="list" size={15} /> Настроить меню

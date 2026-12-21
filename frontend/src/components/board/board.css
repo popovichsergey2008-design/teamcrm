@@ -245,3 +245,18 @@
 
 /* #4854: «Реестр всех проектов» и «Общие задачи» в списке проектов — только на телефоне, на компьютере они кнопками в шапке */
 @media (min-width: 721px) { .board-switch-pop .board-switch-phone { display: none; } }
+/* #5432 п. 3: кнопка «Проекты» в шапке проекта — только на телефоне */
+.bp-projects-phone { display: none; }
+@media (max-width: 720px) {
+  .bp-projects-phone {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; margin-left: 8px;
+    border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font: inherit; font-size: 15px;
+  }
+  /* #5432 п. 5: ряды чипов листаются вбок — край затухает, видно, что дальше есть ещё */
+  .board-v2 .bb-quick, .board-v2 .bb-status {
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  /* #5432 п. 12: список проектов — пункты под палец */
+  .board-switch-pop .chat-pop-row { min-height: 48px; font-size: 16px; }
+  .board-switch-pop .ui-input { min-height: 44px; font-size: 16px; }
+}

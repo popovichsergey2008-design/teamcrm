@@ -11,6 +11,7 @@ import { setThemeChoice } from '../lib/theme';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { useHoldToTalk } from '../hooks/useHoldToTalk';
 import { lazyComponent } from '../lib/lazy';
+import { isTouch } from '../lib/region';
 import type { SearchResults, SemanticHit } from '../types';
 
 // ответ «второго мозга» — отдельным куском: нужен, только когда задан вопрос (#1525)
@@ -66,7 +67,7 @@ const SECTIONS: { title: string; icon: IconName; route: Route; roles?: string[] 
   { title: 'Спросить ИИ — QEVO-бот', icon: 'robot', route: { section: 'chat', chatId: 'anthill' } },
   { title: 'Пульс команды', icon: 'chart', route: { section: 'radar' }, roles: ['owner', 'manager'] },
   { title: 'Встречи', icon: 'record', route: { section: 'chat', view: 'meetings' } },
-  { title: 'Настройки и интеграции', icon: 'settings', route: { section: 'settings' } },
+  { title: 'Настройки', icon: 'settings', route: { section: 'settings' } },
   { title: 'Профиль', icon: 'user', route: { section: 'profile' } },
 ];
 
@@ -708,7 +709,7 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
             ref={inputRef}
             onKeyDown={onKey}
             onKeyUp={(e) => { if (e.key === ' ' && voice.recording) { e.preventDefault(); voice.stop(); } }}
-            placeholder={voice.recording ? 'Говорите…' : 'Найти задачу, проект, сообщение, человека…'}
+            placeholder={voice.recording ? 'Говорите…' : isTouch() ? 'Поиск по QEVO' : 'Найти задачу, проект, сообщение, человека…'}
             aria-label="Поиск"
           />
           {searching && <span className="palette-searching" aria-hidden="true" />}
@@ -759,11 +760,12 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
           })}
         </div>
 
-        <div className="palette-foot">
+        {/* #5428 п. 7: на телефоне клавиш нет — подсказки про ↑↓ и Enter не показываем */}
+        {!isTouch() && <div className="palette-foot">
           <span>↑↓ — выбор</span>
           <span>Enter — открыть</span>
           <span className="muted">Поиск по содержимому файлов — следующий шаг</span>
-        </div>
+        </div>}
       </div>
     </div>
   );

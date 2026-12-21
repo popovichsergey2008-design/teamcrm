@@ -34,6 +34,9 @@ const Ctx = createContext<AuthState | null>(null);
 /** #4619: почему не сработала ссылка входа из Telegram-бота — экран входа покажет. */
 export let authNotice = '';
 
+/** Список пространств с прошлого входа (#5428 п. 6). */
+const ORGS_KEY = 'teamcrm.orgs';
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   // #5039: цели Метрики привязываем к пространству, зарегистрированному в этом браузере
@@ -51,7 +54,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const uTz = user?.timezone ?? null;
   const [tzKey, setTzKey] = useState<string | null>(null);
   useEffect(() => { setAppTimeZone(uTz); setTzKey(uTz); }, [uTz]);
-  const [organizations, setOrganizations] = useState<OrgRef[]>([]);
+  /*
+    #5428 п. 6: список пространств — сразу из прошлого входа, пока сервер не ответил. Раньше
+    до ответа в шапке меню стояла заглушка «Моя организация» — выглядело как чужое пространство.
+  */
+  const [organizations, setOrganizations] = useState<OrgRef[]>(() => {
+    try { return tokens.access ? JSON.parse(localStorage.getItem(ORGS_KEY) || '[]') as OrgRef[] : []; } catch { return []; }
+  });
+  useEffect(() => {
+    try {
+      if (organizations.length) localStorage.setItem(ORGS_KEY, JSON.stringify(organizations.map((x) => ({ tenantId: x.tenantId, name: x.name, role: x.role, logoFileId: x.logoFileId ?? null }))));
+    } catch { /* приватный режим */ }
+  }, [organizations]);
   const [loading, setLoading] = useState(true);
   /** Токен второго шага: живёт только в памяти, пять минут — на ввод шести цифр. */
   const [mfaToken, setMfaToken] = useState<string | null>(null);
@@ -182,6 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     disconnectSocket();
     setUser(null);
     setOrganizations([]);
+    try { localStorage.removeItem(ORGS_KEY); } catch { /* приватный режим */ }
   };
 
   return (

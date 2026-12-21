@@ -25,3 +25,8 @@
 /* на узком экране кнопка не сжимается — иначе «Прикрепить файл» вылезал за рамку */
 .tff .file-pick { flex-shrink: 0; white-space: nowrap; }
 .file-pick.is-disabled { opacity: .55; pointer-events: none; }
+/* #5432 п. 10: предложение черновика — одной строкой, текст обрезается, кнопки справа */
+.tdo-compact { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 6px 10px; gap: 8px; }
+.tdo-compact .tdo-head { flex: 1; align-items: center; }
+.tdo-compact .tdo-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.tdo-compact .tdo-list { flex-basis: 100%; }

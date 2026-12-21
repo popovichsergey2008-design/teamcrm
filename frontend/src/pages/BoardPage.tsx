@@ -861,7 +861,8 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
         onChange={(e) => setSwitchQuery(e.target.value)}
         placeholder="Поиск проекта"
         aria-label="Поиск проекта"
-        autoFocus
+        // #5432 п. 12: на телефоне клавиатура — только когда человек сам нажал в поиск
+        autoFocus={!isTouch()}
       />
       {/* #5169: без обрезки до 12 — проекты ниже по списку (например, 13-й) пропадали; список прокручивается */}
       {projects
@@ -948,6 +949,10 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
                     {board.project.name} <Icon name="chevron-down" size={14} />
                   </button>
                 </h1>
+                {/* #5432 п. 3: на телефоне — заметная кнопка к списку проектов с числом задач */}
+                <button type="button" className="bp-projects-phone" onClick={() => { forgetProject(); navigate({ section: 'projects' }); }}>
+                  <Icon name="list" size={15} /> Проекты
+                </button>
                 {switchOpen && switchPop}
               </span>
               {/* #4713: проект — в избранное, он появится в сайдбаре */}

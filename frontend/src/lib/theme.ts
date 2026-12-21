@@ -12,10 +12,34 @@ export function getThemeChoice(): ThemeChoice {
   return v === 'light' || v === 'dark' ? v : 'system';
 }
 
+const LIGHT_BAR = '#f5f1ea';
+const DARK_BAR = '#172033';
+
+/**
+ * #5428 п. 9: цвет строки состояния телефона (время, батарея) — по теме приложения, а не системы.
+ * В index.html два meta theme-color по prefers-color-scheme: при тёмной теме приложения и
+ * светлой системе строка была бежевой над тёмным экраном. Явный выбор переписывает оба.
+ */
+function syncThemeColor(choice: ThemeChoice): void {
+  const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+  for (const m of metas) {
+    const media = m.getAttribute('data-media') ?? m.getAttribute('media') ?? '';
+    if (!m.hasAttribute('data-media')) m.setAttribute('data-media', media);
+    if (choice === 'system') {
+      if (media) m.setAttribute('media', media);
+      m.content = /dark/.test(media) ? DARK_BAR : LIGHT_BAR;
+    } else {
+      m.removeAttribute('media');
+      m.content = choice === 'dark' ? DARK_BAR : LIGHT_BAR;
+    }
+  }
+}
+
 export function applyTheme(choice: ThemeChoice): void {
   const root = document.documentElement;
   if (choice === 'system') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', choice);
+  syncThemeColor(choice);
 }
 
 export function setThemeChoice(choice: ThemeChoice): void {

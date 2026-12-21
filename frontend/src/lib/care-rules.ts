@@ -76,7 +76,7 @@ export function screenPhrase(entityType: string | undefined, entityId: string | 
 
 const SECTION_NAMES: Record<string, string> = {
   focus: 'Фокус дня', projects: 'Проекты', tasks: 'Задачи', chat: 'Чаты', calendar: 'Календарь',
-  news: 'Новости', settings: 'Настройки', profile: 'Личный кабинет', support: 'Служба заботы', radar: 'Радар',
+  news: 'Новости', settings: 'Настройки', profile: 'Профиль', support: 'Поддержка', radar: 'Радар',
   clients: 'Клиенты',
 };
 

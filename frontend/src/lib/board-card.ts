@@ -183,7 +183,12 @@ export function cardStatus(
   due: { text: string; tone: string } | null,
 ): { text: string; tone: 'mine' | 'over' | 'review' | 'blocked' } | null {
   if (step?.tone === 'mine') return { text: step.text, tone: 'mine' };
-  if (due?.tone === 'over') return { text: due.text.replace('Просрочено: ', 'Просрочено ').replace(/^Просрочено сегодня.*/, 'Просрочено сегодня'), tone: 'over' };
+  // #5432 п. 6, 9: «13 дек · просрочено» — тот же вид, что в списке задач
+  if (due?.tone === 'over') {
+    const t = due.text.replace('Просрочено: ', 'Просрочено ');
+    const m = /^Просрочено (\d{1,2} [а-яё]+\.?)/i.exec(t);
+    return { text: /^Просрочено сегодня/.test(t) ? 'сегодня · просрочено' : m ? `${m[1].replace('.', '')} · просрочено` : t, tone: 'over' };
+  }
   if (step?.tone === 'review') return { text: step.text.replace(/: .*/, ''), tone: 'review' };
   if (step?.tone === 'blocked') return { text: 'Есть препятствие', tone: 'blocked' };
   return null;
