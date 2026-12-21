@@ -1,3 +1,4 @@
+import { clockHuman, serverIsEn, whenParts } from '../../common/time/human';
 /**
  * Что и когда сказать про срок задачи.
  *
@@ -66,6 +67,11 @@ export function noticeText(kind: NoticeKind, assignee: string | null, deadlineHu
  * карточке задачи, иначе предупреждение спорит с тем, что человек видит рядом.
  */
 export function humanDeadline(at: Date, tz: string): string {
+  // #5417 п. 7: в EN — «December 20, 2026, 2:00 PM», без ведущего нуля
+  if (serverIsEn()) {
+    const p = whenParts(at, tz);
+    return `${at.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: tz })}, ${clockHuman(p.h, p.min, true)}`;
+  }
   const date = at.toLocaleDateString('ru-RU', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: tz,
   });

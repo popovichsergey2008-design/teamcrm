@@ -1,3 +1,4 @@
+import { en } from '../../lib/locale';
 import { defaultCurrency, isRuBuild } from '../../lib/region';
 import type { BadgeTone } from '../../components/ui/badge';
 
@@ -11,7 +12,8 @@ export const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
 };
 export const STATUS_KEYS = Object.keys(STATUS);
 
-export const TYPE: Record<string, string> = { company: 'Компания', person: 'Частное лицо' };
+// #5417 п. 7: словарь переводит «Компания» как Workspace (так в меню) — у клиента это Company
+export const TYPE: Record<string, string> = { company: en('Компания', 'Company'), person: 'Частное лицо' };
 
 export const SOURCE: Record<string, string> = {
   website: 'Сайт', referral: 'Рекомендация', advertising: 'Реклама', telegram: 'Telegram', email: 'Почта',

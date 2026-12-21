@@ -488,7 +488,7 @@ export class AnthillService {
       цифры те же, что на странице, кнопки действий у строк. Модель не вызывается.
     */
     if (fastDef?.direct && findings.length) {
-      const answer = findings.map((f) => f.replace(/^\[[^\]]+\]\n/, '')).join('\n\n');
+      const answer = enQuotes(findings.map((f) => f.replace(/^\[[^\]]+\]\n/, '')).join('\n\n'));
       const uniqD = dedupeSources(sources);
       const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, citations: uniqD, tools: used, model: 'rules', trace: { ...trace, path: 'rules', ms: Date.now() - t0 } });
       emit({ type: 'delta', text: answer });
@@ -559,7 +559,7 @@ export class AnthillService {
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
     // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
-    const clean = dropTechLines(dropOrphanRefs(answer, uniq.length));
+    const clean = enQuotes(dropTechLines(dropOrphanRefs(answer, uniq.length)));
     if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({
@@ -1430,6 +1430,12 @@ function dedupeSources(list: Source[]): Source[] {
 /** #5341: «[n]» без источника под этим номером — убрать (вместе с пробелом перед ним). */
 export function dropOrphanRefs(answer: string, sources: number): string {
   return answer.replace(/\s?\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sources ? m : ''));
+}
+
+/** #5413 п. 2: в EN кавычки “ ”, как в интерфейсе: модель и справка иногда пишут «Profile» → «Notifications». */
+export function enQuotes(answer: string, en = serverIsEn()): string {
+  // \u00AB/\u00BB, а не сами знаки: сборка EN заменяет « » на “ ” во всём тексте, и в регулярках тоже
+  return en ? answer.replace(/\u00AB/g, '\u201C').replace(/\u00BB/g, '\u201D') : answer;
 }
 
 /**

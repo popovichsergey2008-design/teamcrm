@@ -17,6 +17,7 @@ import { TasksPage } from './pages/TasksPage';
 import { MY_SCOPE, toScope } from './lib/task-registry-view';
 import { ChatsPage } from './pages/chats-lazy';
 import { preloadWhenIdle } from './lib/lazy';
+import { TzMismatchPrompt } from './components/TzMismatchPrompt';
 import { IncomingCallBanner, IncomingCallDialog, useIncomingCalls } from './components/IncomingCall';
 import { GuestHostCallCard, useGuestHostCalls } from './components/GuestHostCall';
 import { useCalendarReminders } from './hooks/useCalendarReminders';
@@ -1119,6 +1120,8 @@ export function App() {
 
       {/* «Черновик» несозданной задачи — в любом разделе (#1534) */}
       <TaskDraftButton />
+      {/* #5419 п. 4: пояс устройства не тот, что в профиле — спросить один раз */}
+      <TzMismatchPrompt />
 
       <Toasts
         onOpenChat={(chatId, threadId) => navigate({ section: 'chat', chatId: chatId ?? undefined, threadId: chatId ? threadId : undefined })}

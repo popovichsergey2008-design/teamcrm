@@ -52,7 +52,7 @@ export default function NewProjectDialog({ onClose, onCreated }: { onClose: () =
         </label>
         <label className="projects-new-field">
           <span>Ключевые слова</span>
-          <input className="input" value={keywords} placeholder="Через запятую: крипта, бот, Alpha"
+          <input className="input" value={keywords} placeholder="Через запятую: сайт, редизайн, запуск"
             onChange={(e) => setKeywords(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void create(); }} />
         </label>

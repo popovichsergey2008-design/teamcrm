@@ -1,3 +1,4 @@
+import { pcs } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { focusSize } from '../lib/focus-size';
 import './focus-day.css';
@@ -1020,7 +1021,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
         <div className="fd-row fd-secondary fd-row-static">
           <Icon name="handshake" size={15} /> Ждут вашего решения:{' '}
           <button type="button" className="pp-num" title="Что за число" onClick={() => setDecPassport(true)}><b>{decisionCount}</b></button>
-          {!runOpen && <Button variant="outline" size="sm" onClick={() => setRunOpen(true)}>Начать разбор · {Math.min(10, decisionCount)} шт.</Button>}
+          {!runOpen && <Button variant="outline" size="sm" onClick={() => setRunOpen(true)}>Начать разбор · {pcs(Math.min(10, decisionCount))}</Button>}
           <Button variant="ghost" size="sm" onClick={() => setDecList(true)}>Список</Button>
         </div>
       )}

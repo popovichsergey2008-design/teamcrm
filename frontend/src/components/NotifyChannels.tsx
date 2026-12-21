@@ -5,6 +5,7 @@ import { notificationPermission, requestNotificationPermission } from '../lib/no
 import { navigate } from '../lib/router';
 import { Icon } from './Icon';
 import { clock, tzShort } from '../lib/region';
+import { IS_EN } from '../lib/locale';
 
 interface Modes { mode: 'important' | 'all'; quietFrom: string | null; quietTo: string | null; telegramAll: boolean; timezone: string; telegram: boolean; phones: number }
 
@@ -58,7 +59,8 @@ export function NotifyChannels() {
                 : <span className="dim">не поддерживается</span>}
         </span>
       </div>
-      <div className="notify-row">
+      {/* #5413 п. 2: в EN Telegram не предлагаем */}
+      {!IS_EN && <div className="notify-row">
         <span><Icon name="send" size={14} /> Telegram</span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
           {m.telegram ? (
@@ -67,7 +69,7 @@ export function NotifyChannels() {
             </label>
           ) : <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => navigate({ section: 'settings' })}>Подключить</button>}
         </span>
-      </div>
+      </div>}
       <div className="notify-row">
         <span><Icon name="phone" size={14} /> Телефон</span>
         <span style={{ marginLeft: 'auto' }}>

@@ -1,8 +1,9 @@
 import { claimFresh, setActiveTenant, funnelGoal } from '../lib/metrika';
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useState, ReactNode } from 'react';
 import { api, SIGNED_OUT_EVENT, tokens } from '../lib/api';
 import { disconnectSocket, reconnectSocket } from '../lib/socket';
 import { forgetRegisteredDevice, registeredDeviceId } from '../hooks/useDeviceRegistration';
+import { setAppTimeZone } from '../lib/app-tz';
 import { isMfaChallenge, isVerifyRequired, type AuthResult, type LoginResponse, type OrgRef, type User } from '../types';
 
 interface AuthState {
@@ -46,6 +47,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   */
   const uOwner = user?.role === 'owner'; const uNamed = !!user && user.uiPrefs?.setupNames !== true;
   useEffect(() => { if (uOwner && uNamed && uTenant != null) funnelGoal('team_created', uTenant); }, [uOwner, uNamed, uTenant]);
+  // #5419: время во всём приложении — по поясу профиля; сменили пояс — всё перерисовывается сразу (key ниже)
+  const uTz = user?.timezone ?? null;
+  const [tzKey, setTzKey] = useState<string | null>(null);
+  useEffect(() => { setAppTimeZone(uTz); setTzKey(uTz); }, [uTz]);
   const [organizations, setOrganizations] = useState<OrgRef[]>([]);
   const [loading, setLoading] = useState(true);
   /** Токен второго шага: живёт только в памяти, пять минут — на ввод шести цифр. */
@@ -185,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadUser: async () => { const me = await api.me().catch(() => null); if (me) setUser(me); }, logout, switchOrg, createOrg, renameOrg, setOrgLogo,
       mfaPending: !!mfaToken, completeMfa, cancelMfa: () => setMfaToken(null),
     }}>
-      {children}
+      <Fragment key={tzKey ?? 'device'}>{children}</Fragment>
     </Ctx.Provider>
   );
 }

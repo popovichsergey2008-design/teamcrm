@@ -1,3 +1,4 @@
+import { pcs } from '../../lib/locale';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import { TaskLink } from '../../components/TaskLink';
@@ -117,7 +118,7 @@ export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed
       <div className="fp-head">
         {/* #4890: то же число, что в Пульсе и брифинге; разбор — по одной карточке, пачками по 10 */}
         <span><b>Ждут вашего решения: {count}</b> · {perTasks(minutes, count)}{at ? ` · забронировано время с ${at}` : ''}</span>
-        {count > 0 && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => onStart(reviews)}>Начать разбор · {Math.min(10, count)} шт.</button>}
+        {count > 0 && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => onStart(reviews)}>Начать разбор · {pcs(Math.min(10, count))}</button>}
       </div>
       {quick.length > 0 && (
         <div className="fp-quick">

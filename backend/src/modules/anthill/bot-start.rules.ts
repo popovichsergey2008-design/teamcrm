@@ -33,6 +33,8 @@ export function plural(n: number, one: string, few: string, many: string): strin
 
 /** «октябрь» → «октябре», «май» → «мае», «март» → «марте». */
 export function inMonth(month: string): string {
+  // #5413 п. 2: английский месяц не склоняем («in November», а не «Novembere»)
+  if (!/[а-яё]$/i.test(month)) return month;
   return /[ьй]$/.test(month) ? month.replace(/[ьй]$/, 'е') : `${month}е`;
 }
 

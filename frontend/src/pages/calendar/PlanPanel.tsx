@@ -1,3 +1,4 @@
+import { whenShort } from '../../lib/locale';
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { api, type PlanTask } from '../../lib/api';
@@ -56,7 +57,7 @@ export function PlanPanel({ refreshKey, onPlan, onClose, onPlanWeek }: {
             <div className="cal-plan-meta">
               <span>{t.projectName}</span>
               <span className={t.deadlineAt && Date.parse(t.deadlineAt) < Date.now() ? 'cal-plan-late' : ''}>
-                <Icon name="flag" size={11} /> {t.deadlineAt ? `срок ${new Date(t.deadlineAt).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric' })} ${new Date(t.deadlineAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : 'без срока'}
+                <Icon name="flag" size={11} /> {t.deadlineAt ? `срок ${whenShort(t.deadlineAt)}` : 'без срока'}
               </span>
               <span><Icon name="clock" size={11} /> {t.estimateMin ? `≈ ${fmtMinutes(t.estimateMin)}` : 'длительность не задана'}</span>
               {t.plannedMin > 0 && <span className="cal-plan-planned"><Icon name="calendar" size={11} /> в календаре ✓</span>}

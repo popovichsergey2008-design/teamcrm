@@ -18,3 +18,11 @@ describe('#5398 п. 2: служебные строки в ответе', () => {
     expect(dropTechLines('- пункт — с тире\nИсточник света: лампа')).toBe('- пункт — с тире\nИсточник света: лампа');
   });
 });
+
+describe('#5413 п. 2: кавычки в EN', () => {
+  it('«» → “”', () => {
+    const { enQuotes } = jest.requireActual('./anthill.service');
+    expect(enQuotes('Open «Profile» → «Notifications»', true)).toBe('Open \u201CProfile\u201D → \u201CNotifications\u201D');
+    expect(enQuotes('«Профиль»', false)).toBe('«Профиль»');
+  });
+});

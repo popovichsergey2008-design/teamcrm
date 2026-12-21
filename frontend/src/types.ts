@@ -1,6 +1,8 @@
 export type RoleCode = 'owner' | 'manager' | 'member' | 'client';
 
 export interface User {
+  /** #5419: пояс профиля — по нему всё время в приложении. */
+  timezone?: string | null;
   id: string;
   tenantId: string;
   email: string;

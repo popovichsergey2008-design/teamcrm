@@ -13,6 +13,7 @@ describe('стартовый экран бота (#4893, п. 1)', () => {
   });
   it('месяц в предложном', () => {
     expect([inMonth('октябрь'), inMonth('май'), inMonth('март')]).toEqual(['октябре', 'мае', 'марте']);
+    expect(inMonth('November')).toBe('November'); // #5413
   });
 });
 

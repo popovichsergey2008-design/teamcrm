@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { AppException } from '../http/app-exception';
 import { IS_PUBLIC_KEY } from './decorators';
-import { AccessTokenPayload, AuthUser, allowedDuringMfaSetup, validTimezone } from './jwt.types';
+import { AccessTokenPayload, AuthUser, allowedDuringMfaSetup } from './jwt.types';
 import { SessionRevocationService } from './session-revocation.service';
 import { looksLikeToken } from '../../modules/api-tokens/api-token-rules';
 import { ApiTokensService } from '../../modules/api-tokens/api-tokens.service';
@@ -83,8 +83,11 @@ export class JwtAuthGuard implements CanActivate {
         sessionId: payload.sid,
         ...(payload.act ? { actorId: String(payload.act) } : {}),
       };
-      const clientTz = validTimezone(req.headers?.['x-client-tz']);
-      if (clientTz) user.clientTz = clientTz;
+      /*
+        #5419 (решение владельца 20.12): всё время — по поясу профиля, часы устройства только
+        подсказка. Пояс компьютера (X-Client-Tz) больше не подменяет профиль ни в боте, ни в
+        «Фокусе дня», ни в предложениях встреч; заголовок нужен только при регистрации.
+      */
       (req as any).user = user;
       return true;
     }

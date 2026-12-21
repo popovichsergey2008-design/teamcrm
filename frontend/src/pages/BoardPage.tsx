@@ -723,11 +723,13 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     (#4799 §3.4); итог после всех «И» — отдельной строкой «Показано N».
   */
   const counts = useMemo(() => {
-    const all = board?.columns.flatMap((c) => c.tasks) ?? [];
     const quick = {} as Record<QuickKey, number>;
     for (const q of QUICK) quick[q.key] = board ? countMatching(board.columns, { ...filterOpts, quick: [q.key] }) : 0;
-    const mine = board ? countMatching(board.columns, { ...filterOpts, quick: [], assigneeId: null, creatorId: null, columnId: null, priority: null, labelId: null, search: '' }) : 0;
-    return { shown: shownCount, mine, quick, active: all.filter((t) => !t.closed_at).length, done: all.filter((t) => !!t.closed_at).length };
+    // #5417 п. 6: числа «Мои задачи», «Активные» и «Завершённые» — с теми же фильтрами (исполнитель,
+    // постановщик, поиск…), что и доска; раньше они считали всю доску и не менялись от фильтра
+    const mine = board ? countMatching(board.columns, { ...filterOpts, quick: [] }) : 0;
+    const byState = (closed: boolean) => (board ? countMatching(board.columns.map((c) => ({ ...c, tasks: c.tasks.filter((t) => !!t.closed_at === closed) })), { ...filterOpts, inWorkOnly: false }) : 0);
+    return { shown: shownCount, mine, quick, active: byState(false), done: byState(true) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board, query, uid, shownCount]);
   const hiddenLabels = useMemo(() => commonLabels(board?.columns.flatMap((c) => c.tasks) ?? []), [board]);

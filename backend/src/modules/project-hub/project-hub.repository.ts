@@ -342,7 +342,8 @@ export class ProjectHubRepository {
 
   /**
    * Проекты, которым пора утренний прогон: у компании наступило 8 утра, сегодня прогона
-   * не было, проект живой, библиотекарь не выключен и за сутки в проекте что-то было.
+   * не было, проект живой, библиотекарь не выключен. #5339: каждое утро, даже без новостей за
+   * сутки, — журнал видит, что обход прошёл (сводку без новостей не шлём).
    */
   dueProjects(now: Date, hour = 8): Promise<{ tenant_id: string; project_id: string; local_date: string }[]> {
     const local = `(($1::timestamptz) AT TIME ZONE COALESCE(t.timezone, 'Europe/Moscow'))`;
@@ -353,17 +354,6 @@ export class ProjectHubRepository {
           AND EXTRACT(HOUR FROM ${local}) >= COALESCE(p.hub_librarian_hour, $2)
           AND NOT EXISTS (SELECT 1 FROM hub_librarian_runs r
                            WHERE r.project_id = p.id AND r.trigger = 'auto' AND r.run_date = ${local}::date)
-          AND (EXISTS (SELECT 1 FROM chat_messages m JOIN chats c ON c.id = m.chat_id
-                        WHERE m.tenant_id = p.tenant_id AND ${PROJECT_CHAT('c', 'p.id')}
-                          AND m.created_at >= $1::timestamptz - interval '24 hours')
-               OR EXISTS (SELECT 1 FROM meetings mt WHERE mt.tenant_id = p.tenant_id AND mt.project_id = p.id
-                           AND COALESCE(mt.happened_at, mt.created_at) >= $1::timestamptz - interval '24 hours')
-               OR EXISTS (SELECT 1 FROM tasks k WHERE k.tenant_id = p.tenant_id AND k.project_id = p.id
-                           AND (k.closed_at >= $1::timestamptz - interval '24 hours'
-                                OR k.created_at >= $1::timestamptz - interval '24 hours'
-                                OR k.updated_at >= $1::timestamptz - interval '24 hours'))
-               OR EXISTS (SELECT 1 FROM decisions d WHERE d.tenant_id = p.tenant_id AND d.project_id = p.id
-                           AND d.created_at >= $1::timestamptz - interval '24 hours'))
         ORDER BY p.tenant_id, p.id
         LIMIT 500`,
       [now, hour],

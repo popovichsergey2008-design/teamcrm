@@ -1,3 +1,4 @@
+import { IS_EN } from '../lib/locale';
 import { useEffect, useRef, useMemo, useState } from 'react';
 import { askOnConflict, dmPushOn, enableDmPush, setAskOnConflict, setDmPush } from '../lib/device-prefs';
 import { EmptyState } from './EmptyState';
@@ -184,6 +185,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
         birthDate: me.birthDate ?? '',
       });
       flash('Профиль сохранён'); loadMe();
+      // #5419: новый пояс — сразу во всём приложении, без перезахода
+      if (me.timezone !== user?.timezone) void reloadUser();
       setProfileSave('saved');
       window.setTimeout(() => setProfileSave((v) => (v === 'saved' ? 'idle' : v)), 2500);
     } catch (e) { setProfileSave('idle'); flash(e instanceof ApiError ? e.message : 'Ошибка'); }
@@ -444,7 +447,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               ))}
             </div>
 
-            <div className="drawer-section">
+            {/* #5413 п. 2: в EN Telegram не предлагаем */}
+            {!IS_EN && <div className="drawer-section">
               <div className="drawer-section-title">
                 Telegram {tgLinked === true && <span className="ui-badge ui-badge-neutral pnl-good">привязан</span>}
               </div>
@@ -487,7 +491,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                     : <>Код: <b>{tgCode}</b> — откройте бота и отправьте ему этот код сообщением.</>}
                 </div>
               )}
-            </div>
+            </div>}
             {!isNativeShell() && <AppQr />}
           </>
         )}

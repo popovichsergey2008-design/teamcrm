@@ -158,10 +158,11 @@ export function TeamNow({ meId, onOpenPulse }: { meId: string | undefined; onOpe
         );
       })}
       {(() => {
-        const rest = others.filter((p) => !GROUPS.some((g) => g.main && g.status.includes(p.status)) && !links[p.userId]).length;
+        // #5417 п. 8: «Ещё N» — все, кого не видно сразу, и не в сети тоже (было «1 more» при трёх коллегах)
+        const rest = others.filter((p) => !GROUPS.some((g) => g.main && g.status.includes(p.status)) && !links[p.userId]).length + offline.length;
         return rest > 0 ? (
           <button type="button" className="tn-more" aria-expanded={showRest} onClick={() => setShowRest((v) => !v)}>
-            {showRest ? 'Свернуть' : `Ещё ${rest}: доступны, на перерыве, завершили день`} <Icon name={showRest ? 'chevron-up' : 'chevron-down'} size={13} />
+            {showRest ? 'Свернуть' : `Ещё ${rest}: доступны, на перерыве, не в сети`} <Icon name={showRest ? 'chevron-up' : 'chevron-down'} size={13} />
           </button>
         ) : null;
       })()}

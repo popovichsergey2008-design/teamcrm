@@ -6,6 +6,8 @@ import { Icon } from '../Icon';
 import { initialsOf } from '../../lib/initials';
 import type { Task, User } from '../../types';
 import { clock } from '../../lib/region';
+import { zonedParts } from '../../lib/app-tz';
+import { en } from '../../lib/locale';
 
 /**
  * Карточка «главное» под заголовком задачи (#5016, ТЗ п. 2).
@@ -31,9 +33,10 @@ const PRIORITY_WORD: Record<string, { text: string; cls: string }> = {
 const PRIORITY_ORDER = ['urgent', 'high', 'normal', 'low'];
 
 // #5343 п. 3: «09:47» в RU, «9:47 AM» в EN
-const hm = (d: Date) => clock(d.getHours(), d.getMinutes());
+// #5419: часы и день — в поясе профиля, а не устройства
+const hm = (d: Date) => { const p = zonedParts(d); return clock(p.h, p.min); };
 const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
-const dayNum = (d: Date) => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
+const dayNum = (d: Date) => { const p = zonedParts(d); return Math.floor(Date.UTC(p.y, p.m - 1, p.d) / 86_400_000); };
 const plural = (n: number, a: string, b: string, c: string) => {
   const m10 = n % 10; const m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c;
@@ -48,8 +51,10 @@ export function dueView(value: string, closed: boolean, now = new Date()): { ton
   const time = hm(d);
   if (!closed && d.getTime() < now.getTime()) {
     const late = Math.max(1, dayNum(now) - dayNum(d));
+    // #5413 п. 1: в EN «5 h late», а не «as of 5 h»
+    const lateEn = days === 0 ? `${Math.max(1, Math.round((now.getTime() - d.getTime()) / 3_600_000))} h` : `${late} ${late === 1 ? 'day' : 'days'}`;
     const lateText = days === 0 ? `${Math.max(1, Math.round((now.getTime() - d.getTime()) / 3_600_000))} ч` : `${late} ${plural(late, 'день', 'дня', 'дней')}`;
-    return { tone: 'over', main: `Просрочено ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`, sub: `на ${lateText} · было ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}, ${time}` };
+    return { tone: 'over', main: `Просрочено ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`, sub: en(`на ${lateText} · было ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}, ${time}`, `${lateEn} late · was due ${d.toLocaleDateString('en-US', { weekday: 'short' })}, ${time}`) };
   }
   if (days === 0) {
     const left = Math.max(0, d.getTime() - now.getTime());

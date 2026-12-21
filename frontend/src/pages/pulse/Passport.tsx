@@ -1,3 +1,4 @@
+import { pcs } from '../../lib/locale';
 import { useEffect, useState } from 'react';
 import './passport.css';
 import { Button } from '../../components/ui/button';
@@ -62,7 +63,7 @@ export function DecisionListDialog({ onClose, onStart }: { onClose: () => void; 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="lg"
       title={data ? `Ждут вашего решения — ${data.count}` : 'Ждут вашего решения'}
-      footer={onStart && data && data.count > 0 ? <Button variant="primary" onClick={() => { onClose(); onStart(); }}>Начать разбор · {Math.min(10, data.count)} шт.</Button> : undefined}>
+      footer={onStart && data && data.count > 0 ? <Button variant="primary" onClick={() => { onClose(); onStart(); }}>Начать разбор · {pcs(Math.min(10, data.count))}</Button> : undefined}>
       {!data && !err && <div className="dim">Загружаю…</div>}
       {err && <div className="error-text">{err}</div>}
       {data && data.items.length === 0 && <div className="dim">Решений от вас никто не ждёт.</div>}

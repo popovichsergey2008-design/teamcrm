@@ -1,3 +1,4 @@
+import { deviceTimeZone } from './app-tz';
 import { isRuBuild } from './region';
 /**
  * Список часовых поясов для выбора — как в системных настройках: «(UTC+03:00) Москва».
@@ -128,5 +129,6 @@ export function listTimezones(at: Date = new Date()): TimezoneOption[] {
 
 /** Пояс из настроек компьютера — им заполняем поле по кнопке. */
 export function browserTimezone(): string {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+  // #5419: настоящий пояс устройства — Intl.DateTimeFormat() после входа отдаёт пояс профиля
+  return deviceTimeZone();
 }

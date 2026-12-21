@@ -1,3 +1,4 @@
+import { whenShort } from '../lib/locale';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './meetings.css';
 import { fetchBlob } from '../components/AuthedMedia';
@@ -48,9 +49,8 @@ function meetingStart(m: { happened_at?: string | null; created_at?: string; dur
   let t = new Date(at).getTime();
   if (Number.isNaN(t)) return '';
   if (m.source === 'call' && m.duration_sec) t -= m.duration_sec * 1000;
-  const d = new Date(t);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: '2-digit', minute: '2-digit' });
+  // #5417 п. 2: одним форматом с остальным интерфейсом — «Dec 18, 1:27 PM», без ведущего нуля
+  return whenShort(t);
 }
 
 export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inCall }: {

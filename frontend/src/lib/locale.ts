@@ -49,3 +49,24 @@ export function dateTimeShort(d: Date): string {
     ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : `${d.toLocaleDateString(UI_LOCALE, { day: '2-digit', month: '2-digit', year: '2-digit' })}, ${d.toLocaleTimeString(UI_LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
 }
+
+/** #5413 п. 1: «10 шт.» в RU, «1 item» / «10 items» в EN. */
+export function pcs(n: number): string {
+  return IS_EN ? `${n} ${n === 1 ? 'item' : 'items'}` : `${n} шт.`;
+}
+
+/**
+ * #5413, #5417: дата и время одним форматом — «Dec 18, 1:46 PM» в EN (с годом, если не текущий:
+ * «Dec 18, 2027, 1:46 PM»), «18 дек., 13:46» в RU. Пояс — профиля (#5419, lib/app-tz).
+ */
+export function whenShort(v: Date | string | number, withTime = true): string {
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.toLocaleDateString('en-US', { year: 'numeric' }) !== new Date().toLocaleDateString('en-US', { year: 'numeric' });
+  const date = IS_EN
+    ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
+    : d.toLocaleDateString(UI_LOCALE, { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+  if (!withTime) return date;
+  const time = IS_EN ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleTimeString(UI_LOCALE, { hour: '2-digit', minute: '2-digit' });
+  return `${date}, ${time}`;
+}

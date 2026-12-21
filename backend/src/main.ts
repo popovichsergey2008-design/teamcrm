@@ -8,6 +8,10 @@ import { AppModule } from './app.module';
 import { RedisIoAdapter } from './common/auth/redis-io.adapter';
 import { REQUEST_ID_HEADER, requestId } from './common/http/request-id.middleware';
 import { securityHeaders } from './common/http/security-headers.middleware';
+import { installEnClock } from './common/time/en-clock';
+
+// #5417: в EN часы без ведущего нуля во всех текстах сервера
+installEnClock();
 
 /** Предел тела JSON-запроса; превышение — 413 с пределом в тексте (all-exceptions.filter). */
 export const JSON_BODY_LIMIT = '2mb';

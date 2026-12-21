@@ -1,3 +1,4 @@
+import { pcs } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import './pulse.css';
 import { Icon } from '../components/Icon';
@@ -334,7 +335,7 @@ function MainCard({ main, canAct, onStart, onPassport, onRemind, onHandoff, onSt
         </div>
       )}
       <div className="pulse-acts">
-        {main.kind === 'me' && <Button variant="primary" onClick={onStart}>Начать разбор в Фокусе · {main.cost?.take ?? 10} шт. →</Button>}
+        {main.kind === 'me' && <Button variant="primary" onClick={onStart}>Начать разбор в Фокусе · {pcs(main.cost?.take ?? 10)} →</Button>}
         {main.kind === 'other' && main.who && canAct && <Button variant="primary" onClick={() => onRemind(main.who!.id)}>Напомнить: {main.who.name}</Button>}
         {main.kind === 'step' && main.step && canAct && <Button variant="primary" onClick={() => onStep(main.step!)}>{main.step.button}</Button>}
         {main.handoff && canAct && (

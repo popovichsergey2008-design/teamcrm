@@ -1,3 +1,4 @@
+import { serverIsEn } from '../../common/time/human';
 /**
  * Правила раздела «Клиенты» (ТЗ-17) — чистые функции, время передаётся снаружи.
  *
@@ -131,7 +132,12 @@ const STATUS_RU: Record<string, string> = {
 };
 
 const daysBetween = (a: Date, b: Date) => Math.floor((a.getTime() - b.getTime()) / 86_400_000);
-const money = (v: number, cur: string) => `${new Intl.NumberFormat('ru-RU').format(Math.round(v))} ${cur === 'RUB' ? '₽' : cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur}`;
+// #5417 п. 4: в EN знак валюты впереди — «$12,000», как в интерфейсе; в RU — «12 000 ₽»
+const money = (v: number, cur: string) => {
+  const sign = cur === 'RUB' ? '₽' : cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur;
+  if (serverIsEn()) return /^[$€₽]$/.test(sign) ? `${sign}${new Intl.NumberFormat('en-US').format(Math.round(v))}` : `${new Intl.NumberFormat('en-US').format(Math.round(v))} ${sign}`;
+  return `${new Intl.NumberFormat('ru-RU').format(Math.round(v))} ${cur === 'RUB' ? '₽' : cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur}`;
+};
 const dayName = (d: Date) => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
 
 export function clientSummary(s: SummaryInput): { lines: SummaryLine[]; risks: SummaryLine[]; enough: boolean } {

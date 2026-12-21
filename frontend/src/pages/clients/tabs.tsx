@@ -501,7 +501,7 @@ export function ProfileTab({ card, canEdit, users, onSave, onTeam }: {
           <Field label="Название / имя"><input className="input" disabled={dis} value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Тип">
             <OptionSelect className="input" disabled={dis} value={v.type} onChange={(e) => set('type', e.target.value)} aria-label="Тип">
-              <option value="company">Компания</option><option value="person">Частное лицо</option>
+              <option value="company">{en('Компания', 'Company')}</option><option value="person">Частное лицо</option>
             </OptionSelect>
           </Field>
         </div>
