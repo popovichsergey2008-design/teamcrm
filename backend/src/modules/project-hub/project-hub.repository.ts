@@ -715,8 +715,31 @@ export class ProjectHubRepository {
 
   /** Что этот прогон положил в Инфоцентр (без убранного) — для утренней сводки. */
   runAdded(runId: string) {
-    return this.db.many<{ id: string; title: string; url: string | null; kind: string; section: string; category: string | null }>(
-      `SELECT id::text, title, url, kind, section, category FROM project_hub_items WHERE run_id = $1 AND removed_at IS NULL ORDER BY id LIMIT 30`, [runId]);
+    return this.db.many<{ id: string; title: string; body: string | null; url: string | null; kind: string; section: string; category: string | null }>(
+      `SELECT id::text, title, body, url, kind, section, category FROM project_hub_items WHERE run_id = $1 AND removed_at IS NULL ORDER BY id LIMIT 30`, [runId]);
+  }
+
+  /** #5423 п. 4: что пришло за окно по источникам — файлы, созвоны, сообщения в чатах проекта. */
+  async sourcesActivity(tenantId: string, projectId: string, from: Date, to: Date): Promise<{ files: number; meetings: number; messages: number; chats: number }> {
+    const r = await this.db.one<{ files: string; meetings: string; messages: string; chats: string }>(
+      `SELECT
+         (SELECT count(*) FROM chat_messages m JOIN chats c ON c.id = m.chat_id JOIN chat_message_files mf ON mf.message_id = m.id
+           WHERE m.tenant_id = $1 AND ${PROJECT_CHAT('c', '$2::bigint')} AND m.created_at >= $3 AND m.created_at < $4 AND m.deleted_at IS NULL)
+         + (SELECT count(*) FROM task_attachments a JOIN tasks t ON t.id = a.task_id
+           WHERE t.tenant_id = $1 AND t.project_id = $2 AND a.created_at >= $3 AND a.created_at < $4) AS files,
+         (SELECT count(*) FROM meetings m LEFT JOIN chats c ON c.id = m.chat_id
+           WHERE m.tenant_id = $1 AND m.status = 'done'
+             AND (m.project_id = $2 OR (m.project_id IS NULL AND c.id IS NOT NULL AND ${PROJECT_CHAT('c', '$2::bigint')}))
+             AND COALESCE(m.happened_at, m.created_at) >= $3 AND COALESCE(m.happened_at, m.created_at) < $4) AS meetings,
+         (SELECT count(*) FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+           WHERE m.tenant_id = $1 AND ${PROJECT_CHAT('c', '$2::bigint')} AND m.created_at >= $3 AND m.created_at < $4
+             AND m.deleted_at IS NULL AND NOT m.is_ai) AS messages,
+         (SELECT count(DISTINCT m.chat_id) FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+           WHERE m.tenant_id = $1 AND ${PROJECT_CHAT('c', '$2::bigint')} AND m.created_at >= $3 AND m.created_at < $4
+             AND m.deleted_at IS NULL AND NOT m.is_ai) AS chats`,
+      [tenantId, projectId, from, to],
+    );
+    return { files: Number(r?.files ?? 0), meetings: Number(r?.meetings ?? 0), messages: Number(r?.messages ?? 0), chats: Number(r?.chats ?? 0) };
   }
 
   /** Новые ТЗ и задачи за окно без исполнителя или без срока (открытые). */

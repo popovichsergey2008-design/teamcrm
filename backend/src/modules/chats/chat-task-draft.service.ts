@@ -13,7 +13,7 @@ import { ProjectResolverService } from '../nl/project-resolver.service';
 import { matchUserInText } from '../nl/nl.match';
 import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
-import { dropDueWords, instructionTitle, splitInstructions } from './instruction-split';
+import { dropDueWords, instructionTitle, splitInstructions, stripIntro } from './instruction-split';
 
 /** #5422: сколько ждать модель, прежде чем показать разбор по правилам. */
 const AI_BUDGET_MS = 4500;
@@ -578,7 +578,7 @@ export class ChatTaskDraftService {
         // Модель недоступна или не успела — фраза по правилам: правится руками за пять секунд
         if (parsedRes && !parsedRes.ok) this.log.warn(`разбор сообщения без модели: ${parsedRes.e.message}`);
         patch = {
-          title: dropDueWords(ruleParts.length >= 2 ? base : instructionTitle(base)).slice(0, 255),
+          title: dropDueWords(ruleParts.length >= 2 ? stripIntro(base) : instructionTitle(stripIntro(base))).slice(0, 255),
           description: withSource(seen ? `На скриншотах: ${seen}` : '', base),
           projectId,
           analysis: { note: parsedRes ? 'ИИ недоступен — собрал по самой фразе' : null, project: projectSource, projectResolution },

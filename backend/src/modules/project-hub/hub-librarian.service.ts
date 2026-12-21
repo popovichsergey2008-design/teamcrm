@@ -39,6 +39,55 @@ function contactCategory(role: string | null): string {
   return 'other';
 }
 
+/** #5423 п. 1: мысль целиком — до двух строк (~220 знаков), обрезка только по слову и с «…». */
+export function wholeThought(text: string, max = 220): string {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+  if (end > max * 0.6) return cut.slice(0, end + 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max).replace(/[,;:—-]+$/, '')}…`;
+}
+
+const CONFLICT = /противореч|расход[ия]тся|не совпада|вместо (?:ранее|прежн)|отменил[аи]? (?:прежн|ранее)|передумал/i;
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const a = n % 10, b = n % 100;
+  return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`;
+}
+
+/** #5423: текст утренней сводки — все разделы всегда, пустой раздел — «нет». */
+export function summaryLines(
+  projectName: string, projectId: string,
+  items: { title: string; body: string | null; url: string | null }[],
+  specs: { id: string; title: string; no_assignee: boolean; no_deadline: boolean }[],
+  questions: { task_id: string; title: string; author: string; body: string }[],
+  src: { files: number; meetings: number; messages: number; chats: number },
+): string[] {
+  const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+  const lines: string[] = [`Утренний обход Инфоцентра · «${projectName}»`];
+  lines.push('', 'За сутки:');
+  lines.push(`• Файлы: ${src.files ? plural(src.files, 'новый', 'новых', 'новых') : 'нового нет'}`);
+  lines.push(`• Созвоны: ${src.meetings ? plural(src.meetings, 'созвон', 'созвона', 'созвонов') : 'нового нет'}`);
+  lines.push(`• Чаты: ${src.messages ? `${plural(src.messages, 'сообщение', 'сообщения', 'сообщений')} в ${plural(src.chats, 'чате', 'чатах', 'чатах')}` : 'нового нет'}`);
+  const conflicts = items.filter((it) => CONFLICT.test(`${it.title} ${it.body ?? ''}`));
+  const learned = items.filter((it) => !conflicts.includes(it));
+  lines.push('', learned.length ? `Изучено нового: ${learned.length}` : 'Изучено нового: нет');
+  for (const it of learned.slice(0, 10)) lines.push(`• ${wholeThought(it.body && it.body.length > it.title.length ? it.body : it.title)}${it.url ? ` — ${it.url}` : ''}`);
+  if (learned.length > 10) lines.push(`…и ещё ${learned.length - 10}`);
+  lines.push('', conflicts.length ? 'Противоречия:' : 'Противоречия: нет');
+  for (const it of conflicts.slice(0, 5)) lines.push(`• ${wholeThought(it.body || it.title)}`);
+  lines.push('', specs.length ? 'Без исполнителя или срока:' : 'Без исполнителя или срока: нет');
+  for (const t of specs.slice(0, 8)) {
+    lines.push(`• #${t.id} ${wholeThought(t.title, 120)} — ${[t.no_assignee && 'нет исполнителя', t.no_deadline && 'нет срока'].filter(Boolean).join(', ')} ${base}/projects/${projectId}/task/${t.id}`);
+  }
+  lines.push('', questions.length ? 'Вопросы без ответа:' : 'Вопросы без ответа: нет');
+  for (const q of questions.slice(0, 6)) {
+    lines.push(`• ${q.author} в #${q.task_id} «${wholeThought(q.title, 80)}»: ${wholeThought(q.body, 160)} ${base}/projects/${projectId}/task/${q.task_id}`);
+  }
+  return lines;
+}
+
 /**
  * ИИ-библиотекарь Инфоцентра (#4659, этап 3).
  *
@@ -91,25 +140,15 @@ export class HubLibrarianService {
     if (!project) return false;
     const to = project.hub_summary_to || project.owner_user_id;
     if (!to) return false;
-    const [items, specs, questions] = await Promise.all([
+    const now = new Date();
+    const [items, specs, questions, src] = await Promise.all([
       this.repo.runAdded(runId), this.repo.specsWithoutOwner(tenantId, projectId, from), this.repo.openQuestions(tenantId, projectId, from),
+      this.repo.sourcesActivity(tenantId, projectId, from, now),
     ]);
-    if (!items.length && !specs.length && !questions.length) return false;
+    const anySource = src.files + src.meetings + src.messages > 0;
+    if (!items.length && !specs.length && !questions.length && !anySource) return false;
+    const lines = summaryLines(project.name, projectId, items, specs, questions, src);
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
-    const lines: string[] = [`Утренний обход Инфоцентра · «${project.name}»`];
-    if (items.length) {
-      lines.push('', `Изучено нового: ${items.length}`);
-      for (const it of items.slice(0, 10)) lines.push(`• ${it.title}${it.url ? ` — ${it.url}` : ''}`);
-      if (items.length > 10) lines.push(`…и ещё ${items.length - 10}`);
-    }
-    if (specs.length) {
-      lines.push('', 'Без исполнителя или срока:');
-      for (const t of specs.slice(0, 8)) lines.push(`• #${t.id} ${t.title} — ${[t.no_assignee && 'нет исполнителя', t.no_deadline && 'нет срока'].filter(Boolean).join(', ')} ${base}/projects/${projectId}/task/${t.id}`);
-    }
-    if (questions.length) {
-      lines.push('', 'Вопросы без ответа:');
-      for (const q of questions.slice(0, 6)) lines.push(`• ${q.author} в #${q.task_id}: «${q.body.replace(/\s+/g, ' ').slice(0, 120)}» ${base}/projects/${projectId}/task/${q.task_id}`);
-    }
     lines.push('', `Инфоцентр проекта: ${base}/projects/${projectId}?hub=1`);
     const text = lines.join('\n');
     await this.botNote(tenantId, String(to), `QEVO Bot: утренний обход «${project.name}»`, text, 'hub.morning');

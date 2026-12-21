@@ -146,13 +146,12 @@ function TaskCard({ c, url, noTitle }: { c: Extract<Card, { kind: 'task'; title:
 
   return (
     <div className={`lc-card${c.closed ? ' lc-done' : ''}`}>
-      {/* #4933: название уже стоит в тексте сообщения ссылкой — второй раз не повторяем */}
-      {!noTitle && (
-        <button type="button" className="lc-title" onClick={() => navigate(c.path)} title="Открыть задачу">
-          <Icon name={c.closed ? 'check-circle' : 'board'} size={15} />
-          <span>{c.title}</span>
-        </button>
-      )}
+      {/* #5423: карточки идут под всем сообщением — без номера и названия непонятно, какая чья.
+          Если название уже есть в тексте (#4933), показываем коротко: номер и название в одну строку. */}
+      <button type="button" className={`lc-title${noTitle ? ' lc-title-short' : ''}`} onClick={() => navigate(c.path)} title="Открыть задачу">
+        <Icon name={c.closed ? 'check-circle' : 'board'} size={15} />
+        <span>#{c.id} {c.title}</span>
+      </button>
       <div className="lc-meta">
         <span className={`lc-chip${c.closed ? ' lc-chip-ok' : ''}`}>{c.status || 'без статуса'}</span>
         <span><Icon name="user" size={13} /> {c.assigneeName ?? 'без исполнителя'}</span>

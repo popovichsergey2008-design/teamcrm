@@ -11,6 +11,20 @@ const IMPERATIVE = /^(?:пожалуйста\s+)?(?:не\s+)?([а-яё]{3,}(?:и
 const NOT_VERB = /^(?:или|тоже|также|потом|затем|завтра|сегодня|вчера|если|чтобы|очень|всей|своей|моей|твоей|нашей|вашей|этой|той|какой|такой|другой|любой|новой|старой|главной|первой|второй|третьей|последней|ровно|сразу|ещё|еще|кстати|данной|общей)$/i;
 const ADDRESS = /^[А-ЯЁ][а-яё]+(?:\s+[А-ЯЁ][а-яё]+)?\s*,\s*/;
 
+/**
+ * #5420: вступление перед поручениями — «Проверка #5399:», «Коллеги, на сегодня:», «По сайту:», «Всем:» —
+ * не мешает их найти и не попадает в название. Срезаем короткий кусок до первого двоеточия (до 60 знаков,
+ * без глагола-поручения в нём), затем обращение по имени («Глеб, …»).
+ */
+export function stripIntro(text: string): string {
+  let t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const m = /^([^:]{1,60}):\s+(.+)$/.exec(t);
+  if (m && !isImperativeStart(m[1]) && !/https?$/i.test(m[1])) t = m[2];
+  // «Коллеги, …», «Всем привет, …», «Ребята, …» — обращение ко всем
+  t = t.replace(/^(?:коллеги|ребята|друзья|всем(?:\s+привет)?|привет(?:\s+всем)?|народ|команда)\s*[,!]\s*/i, '');
+  return t.replace(ADDRESS, '');
+}
+
 export function isImperativeStart(part: string): boolean {
   const m = IMPERATIVE.exec(part.trim());
   return !!m && !NOT_VERB.test(m[1]);
@@ -19,7 +33,7 @@ export function isImperativeStart(part: string): boolean {
 export function splitInstructions(text: string): string[] {
   const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (!clean || clean.length > 600) return [];
-  const body = clean.replace(ADDRESS, '');
+  const body = stripIntro(clean);
   const chunks = body.split(/\s*(?:[,;]\s*(?:и|а также|а ещё|а еще)?\s*|\s+и\s+|\s+а также\s+|\.\s+)\s*/i).map((x) => x.trim()).filter(Boolean);
   // склеиваем обратно куски, которые не начинаются с глагола: это продолжение предыдущего поручения
   const parts: string[] = [];

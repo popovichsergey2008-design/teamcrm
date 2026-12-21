@@ -12,6 +12,7 @@
 .lc-title { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; text-decoration: none; min-width: 0; }
 .lc-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lc-title:hover span { text-decoration: underline; }
+.lc-title-short { font-weight: 500; font-size: 13px; color: var(--text-muted, inherit); }
 .lc-done .lc-title span { color: var(--text-dim); text-decoration: line-through; }
 .lc-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-sm); color: var(--text-dim); align-items: center; }
 .lc-meta span { display: inline-flex; align-items: center; gap: 4px; }
