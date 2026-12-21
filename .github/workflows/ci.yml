@@ -9,8 +9,8 @@ on:
 jobs:
   backend:
     # 21.12: e2e разбиты на 3 параллельные части (jest --shard): ~8 мин одним процессом → ~3 мин.
-    # Линтер, типы, юнит-тесты и сборка — только в первой части: дублировать их незачем.
-    name: Backend — lint, test, e2e ${{ matrix.shard }}/3, build
+    # Линтер, типы, юнит-тесты и сборка — отдельным заданием backend-checks (без баз), параллельно.
+    name: Backend — e2e ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -101,14 +101,6 @@ jobs:
           # позже и непонятнее — на первом же вложении.
           curl -fsS http://localhost:9000/minio/health/live
       - run: npm ci
-      - if: matrix.shard == 1
-        run: npm run lint
-      # типы всего кода, включая тесты: сами тесты компилируются без проверки типов (быстрее в 5 раз)
-      - name: typecheck
-        if: matrix.shard == 1
-        run: npx tsc --noEmit -p tsconfig.json
-      - if: matrix.shard == 1
-        run: npm test
       - name: migrate
         run: npm run migrate
       - name: e2e (live PG/Redis/RabbitMQ)
@@ -117,8 +109,27 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
-      - if: matrix.shard == 1
-        run: npm run build
+
+  backend-checks:
+    name: Backend — lint, types, unit, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      # типы всего кода, включая тесты: сами тесты компилируются без проверки типов (быстрее в 5 раз)
+      - name: typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+      - run: npm test
+      - run: npm run build
 
   frontend:
     name: Frontend — lint, check, contrast, a11y, build
@@ -149,7 +160,7 @@ jobs:
 
   deploy:
     name: Deploy to staging
-    needs: [backend, frontend]
+    needs: [backend, backend-checks, frontend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:
