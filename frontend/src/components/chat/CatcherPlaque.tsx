@@ -190,7 +190,7 @@ export function CatcherPlaque({ cards, onChanged, onEdit, onCreated, asOf }: {
       )}
       {/* «Не задача» — серая точка у сообщения, по щелчку плашка возвращается */}
       {hidden.map((c) => (
-        <button key={c.id} type="button" className="chat-thread-link" title="Предложение QEVO скрыто — вернуть" aria-label="Вернуть предложение QEVO"
+        <button key={c.id} type="button" className="chat-thread-link catcher-restore" title="Предложение QEVO скрыто — вернуть" aria-label="Вернуть предложение QEVO"
           onClick={() => void run(c, async () => { await catcherApi.restore(c.id); onChanged(); })}>
           <span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: 'var(--muted, #9aa0a6)' }} />
         </button>

@@ -593,12 +593,12 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
           )}
 
           {/* #4743: мелкой строкой под полем — название можно не писать */}
-          <Field label="Название" htmlFor="task-create-name" hint="Можно оставить пустым — название по описанию автоматически заполнит AI-агент">
+          <Field label="Название" htmlFor="task-create-name" hint="Можно оставить пустым — название по описанию автоматически заполнит ИИ-агент">
             <Input
               id="task-create-name"
               autoFocus
               value={title}
-              placeholder="Введите название или AI-агент сделает это по описанию"
+              placeholder="Введите название или ИИ-агент сделает это по описанию"
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
             />

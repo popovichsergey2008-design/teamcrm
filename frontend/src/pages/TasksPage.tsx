@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plainClick, taskHref } from '../lib/task-link';
 import { Icon } from '../components/Icon';
@@ -282,7 +283,7 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
             </Tooltip>
           )}
           {onNewTask && (
-            <Button variant="primary" onClick={onNewTask} title="Новая задача — текстом (клавиша C)">
+            <Button variant="primary" onClick={onNewTask} title={isTouch() ? 'Новая задача' : 'Новая задача — текстом (клавиша C)'}>
               <Icon name="plus" size={16} /> Новая задача
             </Button>
           )}

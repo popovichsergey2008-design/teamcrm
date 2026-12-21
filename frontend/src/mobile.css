@@ -1,0 +1,45 @@
+/*
+  Мобильная версия (аудит 21.12.2026, #5425–#5434): правки для экранов до 720 px.
+  Файл грузится только на телефоне (main.tsx), поэтому не утяжеляет первый экран компьютера.
+  Все правила — внутри media, на случай поворота экрана.
+*/
+@media (max-width: 720px) {
+  /* #5425 п. 9: подсказки клавиш на телефоне не нужны */
+  .bb-kbd, .nav-kbd { display: none !important; }
+
+  /* #5425 пп. 11–12: зоны нажатия не меньше 44 px — пункты меню, кнопки, иконки-кнопки */
+  .nav-sidebar .nav-item, .nav-sidebar .nav-sub-item, .nav-sidebar button.nav-item { min-height: 46px; }
+  .ui-btn-sm { min-height: 40px; }
+  .ui-btn-icon-sm, .bv-icon-btn, .ui-btn.ui-btn-ghost.ui-btn-sm:has(> svg:only-child) { min-width: 44px; min-height: 44px; }
+  label.notify-row, .ai-help-row { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+}
+
+@media (max-width: 720px) {
+  /* #5426 п. 4: в строке чата одна кнопка «⋯» 44×44 (закрепить — в её меню), место — превью */
+  .chat-star:not(.chat-row-more) { display: none; }
+  .chat-star.chat-row-more { width: 44px; height: 44px; display: inline-grid; place-items: center; opacity: 1; }
+  /* #5426 п. 7: шрифт строк крупнее */
+  .chat-row-title { font-size: 15px; }
+  .chat-row-last { font-size: 14px; }
+  /* #5426 п. 8: действия у сообщения — долгим нажатием, без кнопок на каждом */
+  .msg-dots { display: none; }
+  /* #5426 п. 9: «Вернуть предложение QEVO» — не меньше 44 px */
+  .catcher-restore { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .msg-act { min-height: 36px; padding: 6px 10px; }
+}
+
+@media (max-width: 720px) {
+  /* #5427 п. 9: бот — ссылки и кнопки от 44 px */
+  .anthill-v3 .bv-link, .anthill-v3 .bv-more, .anthill-v3 .bv-pilot button, .anthill-v3 .bv-head .bv-icon-btn { min-height: 44px; }
+  .anthill-v3 .bv-head .bv-icon-btn { min-width: 44px; }
+  /* #5427 п. 10: агент — крестик 44×44, вкладки листаются с затуханием справа */
+  .pings-drawer .drawer-head .ui-btn { min-width: 44px; min-height: 44px; }
+  .pings-drawer .sp-tabs { overflow-x: auto; scroll-snap-type: x proximity; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .pings-drawer .sp-tabs > * { flex: none; scroll-snap-align: start; }
+  /* #5427 п. 12: новости — реакции и кнопки 44 px, аватары крупнее */
+  .feed-reactions .reaction { min-height: 44px; min-width: 44px; }
+  .feed-card .avatar, .feed-post .avatar { width: 40px; height: 40px; font-size: 14px; }
+  /* #5429 п. 10: вкладки «Входящих» — затухание у края */
+  .inbox-tabs, .ui-tabs-list { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); overflow-x: auto; }
+}

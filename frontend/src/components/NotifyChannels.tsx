@@ -4,7 +4,7 @@ import { ApiError, request } from '../lib/api';
 import { notificationPermission, requestNotificationPermission } from '../lib/notifications';
 import { navigate } from '../lib/router';
 import { Icon } from './Icon';
-import { clock, tzShort } from '../lib/region';
+import { clock, isTouch, tzShort } from '../lib/region';
 import { IS_EN } from '../lib/locale';
 
 interface Modes { mode: 'important' | 'all'; quietFrom: string | null; quietTo: string | null; telegramAll: boolean; timezone: string; telegram: boolean; phones: number }
@@ -55,7 +55,7 @@ export function NotifyChannels() {
         <span style={{ marginLeft: 'auto' }}>
           {perm === 'granted' ? <span className="dim">включено</span>
             : perm === 'default' ? <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={async () => setPerm(await requestNotificationPermission())}>Включить</button>
-              : perm === 'denied' ? <span className="dim" style={{ fontSize: 12 }}>запрещено: замок слева от адреса → «Уведомления» → «Разрешить»</span>
+              : perm === 'denied' ? <span className="dim" style={{ fontSize: 12 }}>{isTouch() ? 'запрещено: настройки браузера → «Сайты» → app.qevo.one → «Уведомления» → «Разрешить»' : 'запрещено: замок слева от адреса → «Уведомления» → «Разрешить»'}</span>
                 : <span className="dim">не поддерживается</span>}
         </span>
       </div>

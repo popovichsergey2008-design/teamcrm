@@ -17,7 +17,8 @@ type Tab = { key: string; label: string; icon: 'target' | 'board' | 'chat' | 'pi
 */
 const LEFT: Tab[] = [
   { key: 'focus', label: 'Фокус', icon: 'target', go: () => navigate({ section: 'focus' }), match: (r) => r.section === 'focus' },
-  { key: 'projects', label: 'Задачи', icon: 'board', go: () => navigate({ section: 'projects' }), match: (r) => r.section === 'projects' || r.section === 'tasks' },
+  // #5425 п. 10: «Задачи» — все мои задачи (/tasks), проект выбирается там; раньше вело на доску последнего проекта
+  { key: 'projects', label: 'Задачи', icon: 'board', go: () => navigate({ section: 'tasks' }), match: (r) => r.section === 'projects' || r.section === 'tasks' },
 ];
 const RIGHT: Tab[] = [
   { key: 'chat', label: 'Чаты', icon: 'chat', go: () => navigate({ section: 'chat' }), match: (r) => r.section === 'chat' && r.chatId !== 'anthill' },
@@ -199,8 +200,11 @@ function BotButton({ active }: { active: boolean }) {
       )}
       {compose && !voice.recording && !voice.transcribing && (
         <div style={HOLD} role="dialog" aria-label="Поставить задачу или стикер">
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <b style={{ flex: 1 }}>Что сделать?</b>
+            {/* #5427 п. 5: чат с ботом — сверху окна, а не внизу под плашкой */}
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm"
+              onClick={() => { setCompose(false); navigate({ section: 'chat', chatId: 'anthill' }); }}><QevoBotMark size={16} /> Чат с ботом</button>
             <button type="button" aria-label="Закрыть" onClick={() => { setCompose(false); setDraft(''); }}
               style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, lineHeight: 1, padding: '0 2px', cursor: 'pointer' }}>×</button>
           </div>
@@ -217,8 +221,7 @@ function BotButton({ active }: { active: boolean }) {
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Надиктовать" title="Надиктовать — нажмите ещё раз, чтобы закончить"
               onClick={() => void voice.start()}><Icon name="mic" size={16} /> Голосом</button>
           </div>
-          <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginTop: 6 }}
-            onClick={() => { setCompose(false); navigate({ section: 'chat', chatId: 'anthill' }); }}>Открыть чат с ботом</button>
+          {!draft.trim() && <div className="dim" style={{ fontSize: 13, marginTop: 6 }}>Напишите или надиктуйте текст — кнопки станут активны.</div>}
         </div>
       )}
       {compose && voice.recording && (

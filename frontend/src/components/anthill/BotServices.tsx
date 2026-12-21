@@ -1,3 +1,4 @@
+import { plural } from '../../lib/locale';
 import { useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { navigate } from '../../lib/router';
@@ -40,7 +41,7 @@ export default function BotServices({ conn, onPick, onConnectMail }: {
   return (
     <div className="bv-pane" aria-label="Что умеет бот">
       <h2 className="bv-h">Что умеет бот</h2>
-      <p className="bv-sub">{SERVICE_COUNT} услуг в {SERVICES.length} группах. Нажмите на услугу — бот покажет, что сделает, и спросит недостающее. Без вашего «да» ничего не создаётся.</p>
+      <p className="bv-sub">{SERVICE_COUNT} {plural(SERVICE_COUNT, 'услуга', 'услуги', 'услуг')} в {SERVICES.length} {plural(SERVICES.length, 'группе', 'группах', 'группах')}. Нажмите на услугу — бот покажет, что сделает, и спросит недостающее. Без вашего «да» ничего не создаётся.</p>
       <label className="bv-search">
         <Icon name="search" size={15} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти услугу: например, «отчёт», «встреча», «письмо»" aria-label="Найти услугу" />

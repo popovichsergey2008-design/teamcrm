@@ -95,7 +95,7 @@ const ACTION_REASONS: { key: string; label: string }[] = [
 type Live = { status: string; text: string; sources: AnthillSource[] };
 
 /**
- * QEVO Bot — персональный AI-помощник (ТЗ-6, MVP 1).
+ * QEVO Bot — персональный ИИ-помощник (ТЗ-6, MVP 1).
  *
  * Одно окно на три места: поверх CRM из Chat Bar, во весь экран в мессенджере и
  * в списке чатов отдельным собеседником. Внутри — переписка: вопрос, этапы работы
@@ -741,7 +741,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
           <QevoBotMark size={32} />
           <span className="anthill-title-text">
             <b>QEVO-бот</b>
-            <span className="dim">AI-помощник<span className="bv-head-eng"> · отвечает сразу</span></span>
+            <span className="dim">ИИ-помощник<span className="bv-head-eng"> · отвечает сразу</span></span>
           </span>
         </span>
         <span className="bv-sp" />

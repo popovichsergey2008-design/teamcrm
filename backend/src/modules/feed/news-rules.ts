@@ -250,7 +250,14 @@ export function learningsText(w: WeekFacts): { title: string; body: string; sour
   const lines: string[] = [];
   const sources: Source[] = [];
   const dot = (t: string) => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
-  for (const r of w.releases.slice(0, 3)) { lines.push(`• Вышло: «${r.title}».`); sources.push({ label: r.title, path: r.path }); }
+  // #5427 п. 13: без повторов и без кавычек в кавычках («Вышло: «Релиз-радар: «QEVO»»» дважды)
+  const seenRel = new Set<string>();
+  for (const r of w.releases) {
+    const t = String(r.title).replace(/^[«"]+|[»"]+$/g, '').trim();
+    if (seenRel.has(t) || seenRel.size >= 3) continue;
+    seenRel.add(t);
+    lines.push(/[«»]/.test(t) ? `• Вышло: ${t}.` : `• Вышло: «${t}».`); sources.push({ label: r.title, path: r.path });
+  }
   // выводы со встреч — главное в этом блоке: созвоны недели, сжатые до сути
   for (const i of (w.insights ?? []).slice(0, 4)) { lines.push(`• ${dot(i.text)}`); sources.push({ label: i.label, path: i.path }); }
   if (w.best) { lines.push(`• Лучшее решение недели: ${dot(w.best.text)}`); sources.push({ label: w.best.label, path: w.best.path }); }

@@ -325,6 +325,10 @@ export class CommitmentsRepository {
     LEFT JOIN meetings mt ON c.source_type = 'meeting' AND mt.id = c.source_id
         WHERE c.tenant_id=$1 AND (c.speaker_user_id=$2::bigint OR c.assigner_user_id=$2::bigint)
           AND (c.status IN ('detected','tracked','needs_followup') OR c.updated_at > now() - interval '7 days')
+          -- #5427 п. 7: старые автообещания (срок прошёл больше двух недель назад, никто их не трогал) — в архив,
+          -- без срока и старше месяца — тоже: это куски расшифровок, а не дела
+          AND NOT (c.status = 'detected' AND (c.deadline_at < now() - interval '14 days'
+                   OR (c.deadline_at IS NULL AND c.source_at < now() - interval '30 days')))
         ORDER BY (c.status IN ('detected','tracked','needs_followup')) DESC, COALESCE(c.deadline_at, c.check_at)
         LIMIT 100`,
       [tenantId, userId],

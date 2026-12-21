@@ -1,3 +1,4 @@
+import { isTouch } from '../../lib/region';
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { TaskLink } from '../../components/TaskLink';
@@ -186,7 +187,7 @@ export function Timeline({ slots, onMoved }: { slots: DaySlot[]; onMoved: () => 
         </div>
       ))}
       {!slots.length && <div className="dim fp-small">Встреч и задач на сегодня нет.</div>}
-      <div className="dim fp-small">щелчок открывает задачу или встречу · блоки можно перетаскивать на резерв</div>
+      <div className="dim fp-small">{isTouch() ? 'нажмите на задачу или встречу, чтобы открыть' : 'щелчок открывает задачу или встречу · блоки можно перетаскивать на резерв'}</div>
     </aside>
   );
 }

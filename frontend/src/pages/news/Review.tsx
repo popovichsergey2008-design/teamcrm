@@ -62,9 +62,10 @@ export function ReviewPanel({ onPublished, onOpenSettings }: { onPublished: (p: 
         </button>
         <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} title="Поискать завершённые вехи и релизы"
           onClick={() => void run(async () => { const r = await api.feedDetectCandidates(); setNote(r.added ? `Найдено: ${r.added}` : 'Новых вех и релизов нет'); })}>
-          <Icon name="refresh" size={13} />
+          <Icon name="refresh" size={13} /> Найти события
         </button>
-        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onOpenSettings} title="Настройки «Новостей»" aria-label="Настройки «Новостей»"><Icon name="settings" size={14} /></button>
+        {/* #5427 п. 11: подписи у иконок — на телефоне подсказки title не видно */}
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onOpenSettings} title="Настройки «Новостей»" aria-label="Настройки «Новостей»"><Icon name="settings" size={14} /> Настройки</button>
       </header>
       {note && <div className="dim feed-review-note" role="status">{note}</div>}
       {data && items.length === 0 && <div className="dim">Сейчас ничего не ждёт решения.</div>}

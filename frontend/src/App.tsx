@@ -247,6 +247,12 @@ function useDeepLinks(signedIn: boolean): void {
 
 export function App() {
   const { user, organizations, loading, logout, switchOrg, createOrg } = useAuth();
+  // #5427 п. 8: на телефоне наведения нет — код «Новостей» подтягиваем в простое через 8 с после входа
+  useEffect(() => {
+    if (!user || !window.matchMedia('(max-width: 720px)').matches) return;
+    const t = window.setTimeout(() => { void import('./pages/FeedPage'); }, 8000);
+    return () => window.clearTimeout(t);
+  }, [user]);
   // #5247: лёгкая форма регистрации из index.html не нужна, если человек уже внутри
   useEffect(() => { if (user) dropPreRegister(); }, [user]);
   const route = useRoute();
@@ -913,6 +919,8 @@ export function App() {
         onHoverSection={(section) => {
           if (section === 'focus') prefetchFocus();
           if (section === 'radar' && canManage) prefetchRadar();
+          // #5427 п. 8: «Новости» грузились ~8 с (код и стили ленты) — подтягиваем заранее
+          if (section === 'news') void import('./pages/FeedPage');
         }}
         onJoinCall={joinActiveCall}
         onOpenSecretary={(journal) => setSecretaryOpen(journal ? 'journal' : true)}

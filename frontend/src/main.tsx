@@ -4,6 +4,8 @@ import '@fontsource-variable/inter';
 import './index.css';
 import './app.css';
 import './ui.css';
+// мобильный аудит 21.12 (#5425–#5434): правки для телефона — отдельным файлом, только на узком экране (не в бюджете первого экрана)
+if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) void import('./mobile.css');
 import { App } from './App';
 import { apiUrl } from './lib/origin';
 import { AuthProvider } from './state/auth';

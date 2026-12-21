@@ -1,3 +1,4 @@
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { en } from '../lib/locale';
 import './chat-notes.css';
@@ -260,6 +261,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   // «Позвать ИИ» — решение на конкретный звонок, поэтому галочка живёт рядом с кнопкой,
   // а не в настройках: перед разговором видно, будет он записан или нет
   const { user } = useAuth();
+  // #5426 п. 6: телефон — компактная строка ввода
+  const phoneInput = useIsPhone();
   const [chats, setChats] = useState<Chat[]>([]);
   const [chatsLoaded, setChatsLoaded] = useState(false);
   const [msgLoading, setMsgLoading] = useState(false);
@@ -1464,7 +1467,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   }, [activeId, reload, loadInbox]);
 
   // пришли из уведомления — открываем названный чат, а не последний.
-  // `anthill` — не чат в базе, а AI-помощник: у него свой экран (ТЗ-6).
+  // `anthill` — не чат в базе, а ИИ-помощник: у него свой экран (ТЗ-6).
   useEffect(() => {
     if (!initialChatId) return;
     if (String(initialChatId) === 'anthill') { setActiveId(null); setMessages([]); setView('anthill'); return; }
@@ -2694,7 +2697,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
           <span className="chat-section-icon qevo-bot-wrap" aria-hidden="true"><QevoBotMark size={30} /></span>
           <span className="chat-row-main">
             <span className="chat-row-title">QEVO-бот</span>
-            <span className="chat-row-last dim">AI-помощник</span>
+            <span className="chat-row-last dim">ИИ-помощник</span>
           </span>
         </button>
 
@@ -2738,7 +2741,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 <Icon name="bell" size={15} /> Включить
               </button>
             ) : (
-              <>Уведомления запрещены в браузере: нажмите на значок замка слева от адреса → «Уведомления» → «Разрешить» и обновите страницу.</>
+              // #5426 п. 5: инструкция под платформу, а не только для Chrome на компьютере
+              <span style={{ fontSize: 13 }}>{/iPhone|iPad/.test(navigator.userAgent)
+                ? 'Уведомления запрещены: «Настройки» iPhone → «Уведомления» → QEVO → «Допуск уведомлений».'
+                : /Android/.test(navigator.userAgent)
+                  ? 'Уведомления запрещены: меню Chrome ⋮ → «Настройки» → «Настройки сайтов» → «Уведомления» → app.qevo.one → «Разрешить».'
+                  : 'Уведомления запрещены в браузере: нажмите на значок замка слева от адреса → «Уведомления» → «Разрешить» и обновите страницу.'}</span>
             )}
           </div>
         )}
@@ -4003,7 +4011,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 способ до него достучаться; сам он это сообщение не найдёт.
               */}
               {/* Смайл рядом с полем: за эмодзи не должно приходиться лезть в меню сообщения. */}
-              <button
+              {!phoneInput && <button
                 className="ui-btn ui-btn-ghost ui-btn-sm"
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
@@ -4013,7 +4021,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 aria-label="Эмодзи"
               >
                 <Icon name="smile" size={16} />
-              </button>
+              </button>}
               <MentionField
                 className="chat-mention-input"
                 focusKey={composerFocus}
@@ -4037,7 +4045,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 щели, а кнопки стояли лесенкой — заказчик назвал это «бардак». Там они
                 живут за одной кнопкой «+», в разделе — как раньше, в ряд.
               */}
-              {overlay && (
+              {/* #5426 п. 6: на телефоне — тоже за «+»: в строке остаются скрепка, поле и «Отправить» */}
+              {(overlay || phoneInput) && (
                 <button
                   className={`ui-btn ui-btn-ghost ui-btn-sm${extraOpen ? ' active' : ''}`}
                   onClick={() => setExtraOpen((v) => !v)}
@@ -4048,7 +4057,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                   <Icon name={extraOpen ? 'close' : 'plus'} size={16} />
                 </button>
               )}
-              <span className={`chat-input-extra${overlay ? ' chat-input-extra-overlay' : ''}${extraOpen ? ' open' : ''}`}>
+              <span className={`chat-input-extra${overlay || phoneInput ? ' chat-input-extra-overlay' : ''}${extraOpen ? ' open' : ''}`}>
               {/* Голосовое: сказать быстрее, чем напечатать, — но только если сказанное
                   потом можно найти. Расшифровка приходит с сервера в тело сообщения. */}
               <button
@@ -4065,8 +4074,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 className={aiVoice.recording ? 'ui-btn ui-btn-primary ui-btn-sm' : 'ui-btn ui-btn-ghost ui-btn-sm'}
                 {...aiHold.bind}
                 disabled={aiBusy || aiVoice.transcribing || !!clip.recording}
-                title={aiVoice.recording ? 'Остановить и спросить' : aiVoice.transcribing ? 'Расшифровываю вопрос…' : 'Спросить AI голосом'}
-                aria-label="Спросить AI голосом"
+                title={aiVoice.recording ? 'Остановить и спросить' : aiVoice.transcribing ? 'Расшифровываю вопрос…' : 'Спросить ИИ голосом'}
+                aria-label="Спросить ИИ голосом"
               >
                 <Icon name={aiVoice.recording ? 'stop' : 'robot'} size={16} />
               </button>
@@ -4607,7 +4616,7 @@ function ChatRow({ chat, active, group, onClick, onStar, onUnread, onInfo, onRen
       </button>
     )}
     {/* Управление чатом из списка: раньше «Удалить» пряталось в самом низу «Сведений» */}
-    {(onUnread || onInfo || onRename || onLeave || onDelete) && (
+    {(onStar || onUnread || onInfo || onRename || onLeave || onDelete) && (
       <DropdownMenu
         trigger={(
           <button className="chat-star chat-row-more" title="Действия с чатом" aria-label={`Действия с чатом «${chat.title ?? 'Чат'}»`}>
@@ -4615,6 +4624,12 @@ function ChatRow({ chat, active, group, onClick, onStar, onUnread, onInfo, onRen
           </button>
         )}
       >
+        {/* #5426 п. 4: на телефоне звезды в строке нет — «Закрепить» здесь */}
+        {onStar && (
+          <MenuItem onSelect={() => onStar()} icon={<Icon name="star" size={15} />}>
+            {chat.favorite ? 'Убрать из избранного' : 'Закрепить сверху'}
+          </MenuItem>
+        )}
         {onUnread && (
           <MenuItem onSelect={onUnread} icon={<Icon name="mail" size={15} />}>
             {chat.unread > 0 || chat.markedUnread ? 'Пометить как прочитанное' : 'Пометить как непрочитанное'}

@@ -13,7 +13,7 @@ import { AgentLimits, AnthillAdminService } from './anthill-admin.service';
 import { BotStartService } from './bot-start.service';
 import { qaMerged } from '../support/qa-base';
 import { BotTextsService } from '../bot-texts/bot-texts.service';
-import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
+import { nextRun, parseSchedule, runLabel, scheduleLabel } from './schedule-ru';
 import { AnthillRepository } from './anthill.repository';
 import { BriefService } from './brief.service';
 
@@ -421,7 +421,7 @@ export class AnthillController {
     const sched = parseSchedule(dto.schedule);
     if (!sched) throw AppException.validation('Не понял расписание — например, «по будням в 18:00»');
     const tz = await this.repo.userTz(u.tenantId, u.userId);
-    return { label: `${scheduleLabel(sched)} ${tzLabel(tz)}`, firstRun: runLabel(nextRun(sched, new Date(), tz), tz), tz: tz || 'Europe/Moscow' };
+    return { label: scheduleLabel(sched), firstRun: runLabel(nextRun(sched, new Date(), tz), tz), tz: tz || 'Europe/Moscow' };
   }
 
   /** #4893, п. 6: запуск сценария каталога и «Популярное в вашей компании». */

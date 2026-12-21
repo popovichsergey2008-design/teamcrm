@@ -1,3 +1,4 @@
+import { plural } from '../../lib/locale';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { RichText } from '../RichText';
@@ -253,14 +254,14 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
           <div className="bv-card-h"><b>Что агент сделал за неделю</b><span className="dim">подсказки агента приходят в чат бота</span></div>
           <div>
             {[
-              agentWeek.tasks ? `поставил из фраз и голоса: ${agentWeek.tasks} задач` : null,
+              agentWeek.tasks ? `поставил из фраз и голоса: ${agentWeek.tasks} ${plural(agentWeek.tasks, 'задачу', 'задачи', 'задач')}` : null,
               agentWeek.meetingTasks ? `поручений из созвонов: ${agentWeek.meetingTasks}` : null,
               agentWeek.protocols ? `протоколов встреч: ${agentWeek.protocols}` : null,
               agentWeek.offered ? `подсказок: ${agentWeek.offered} (принято ${agentWeek.done}, отклонено ${agentWeek.dismissed})` : null,
             ].filter(Boolean).join(' · ')}
           </div>
           {agentWeek.last.length > 0 && (
-            <ul className="dim">{agentWeek.last.map((x, i) => <li key={i}>{x.title}{x.action ? ` — ${x.action}` : ''}</li>)}</ul>
+            <ul className="dim">{agentWeek.last.map((x, i) => <li key={i}>{x.title}{x.action && !/^auto$/i.test(x.action) ? ` — ${x.action}` : ''}</li>)}</ul>
           )}
         </section>
       )}

@@ -33,3 +33,5 @@ export function tzShort(tz: string): string {
     return p.find((x) => x.type === 'timeZoneName')?.value || tz;
   } catch { return tz; }
 }
+/** #5425 п. 9: сенсорный экран (телефон, планшет) — подсказки без мыши и клавиш. */
+export const isTouch = (): boolean => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;

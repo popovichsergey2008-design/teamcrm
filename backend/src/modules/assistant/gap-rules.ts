@@ -47,7 +47,7 @@ export function pickAssignee(workers: Worker[]): AssigneeSuggestion | null {
 
   const reason = best.doneInProject > 0
     ? `больше всех работал в этом проекте (${best.doneInProject})`
-    : `сейчас свободнее остальных (${best.openTasks} задач в работе)`;
+    : `сейчас свободнее остальных (${best.openTasks} ${taskWord(best.openTasks)} в работе)`;
   return { userId: best.userId, fullName: best.fullName, reason };
 }
 
@@ -107,4 +107,10 @@ export function suggestDeadline(o: {
   const shift = ((5 - friday.getDay() + 7) % 7) || 7;
   friday.setDate(friday.getDate() + shift);
   return { date: asDate(friday), reason: 'срок не из чего вывести — предлагаю конец недели' };
+}
+
+/** #5427 п. 6: «3 задачи», «5 задач», «1 задача». */
+function taskWord(n: number): string {
+  const a = Math.abs(n) % 100, d = a % 10;
+  return d === 1 && a !== 11 ? 'задача' : d >= 2 && d <= 4 && (a < 12 || a > 14) ? 'задачи' : 'задач';
 }

@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { api, ApiError, request } from '../lib/api';
@@ -975,7 +976,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
                 view={view}
                 onView={switchView}
                 onCreate={board.columns.length > 0 ? () => openCreate(board.columns[0].id) : undefined}
-                createHint={board.columns[0] ? `Новая задача в «${board.project.name}», колонка «${board.columns[0].name}» (клавиша C)` : undefined}
+                createHint={board.columns[0] ? `Новая задача в «${board.project.name}», колонка «${board.columns[0].name}»${isTouch() ? '' : ' (клавиша C)'}` : undefined}
                 onVoice={onVoiceTask}
                 onOpenReview={() => setReviewOpen(true)}
                 users={users}

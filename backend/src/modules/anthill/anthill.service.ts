@@ -38,7 +38,7 @@ import { PulseService } from '../radar/pulse.service';
 import { FocusSessionService } from '../focus/focus-session.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { PlatformKbService } from '../knowledge/platform-kb.service';
-import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel, tzLabel } from './schedule-ru';
+import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel } from './schedule-ru';
 import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
 import { xlsxFrom } from './xlsx';
 import { detectKind, extractText } from '../knowledge/file-text';
@@ -1363,7 +1363,8 @@ function scheduleView(s: ScheduleRow, tz: string | null = null) {
   return {
     id: String(s.id), title: s.title, instruction: s.instruction,
     // #4893: время — в поясе расписания с подписью («по будням в 18:00 МСК»), не браузера
-    schedule: sched, label: `${scheduleLabel(sched)} ${tzLabel(tz)}`, status: s.status,
+    // #5427 п. 4: время — по поясу профиля, без приписки «МСК»
+    schedule: sched, label: scheduleLabel(sched), status: s.status,
     nextRunAt: s.status === 'active' ? s.next_run_at : null,
     nextRunLabel: s.status === 'active' && s.next_run_at ? runLabel(new Date(s.next_run_at), tz) : null,
     lastRunAt: s.last_run_at, lastResult: s.last_result, lastError: s.last_error,

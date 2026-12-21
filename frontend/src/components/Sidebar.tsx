@@ -81,9 +81,9 @@ const FAV_ITEM: Item = { section: FAV, label: 'Избранное', icon: 'star'
 /** #4715 (03.11): «Черновики» — отдельный пункт меню, устроен так же, как «Избранное». */
 const DRAFTS = 'drafts' as Section;
 /** Пункты-блоки без своей страницы: ссылкой не открываются, главной не становятся. */
-/** #4807 §5, п. 9: AI-агент — пункт меню со строкой пользы под ним (раздел 7). */
+/** #4807 §5, п. 9: ИИ-агент — пункт меню со строкой пользы под ним (раздел 7). */
 const AGENT = 'agent' as Section;
-const AGENT_ITEM: Item = { section: AGENT, label: 'AI-агент', icon: 'sparkles', hint: 'Работает в фоновом режиме' };
+const AGENT_ITEM: Item = { section: AGENT, label: 'ИИ-агент', icon: 'sparkles', hint: 'Работает в фоновом режиме' };
 const isBlock = (s: Section) => s === FAV || s === DRAFTS || s === AGENT;
 /** #4807 §5, п. 11: в «⋯ Ещё» — Черновики, Новости, Пульс команды, Личный кабинет. */
 const MORE: Section[] = ['news', 'radar'];
@@ -394,7 +394,7 @@ export function Sidebar({
   useEffect(() => {
     const load = () => api.aiStats().then(setAiLine).catch(() => undefined);
     load();
-    const t = window.setInterval(load, 60_000);
+    const t = window.setInterval(() => { if (!document.hidden) load(); }, 60_000); // не в фоне (аудит 21.12, С1)
     window.addEventListener('teamcrm:tasks-changed', load);
     return () => { window.clearInterval(t); window.removeEventListener('teamcrm:tasks-changed', load); };
   }, []);
@@ -404,7 +404,7 @@ export function Sidebar({
     && (!i.devOnly || CLIENTS_ENABLED));
   // #4807: «Входящие» — первыми и у тех, кто уже расставил меню по-своему
   const menuPrefs: MenuPrefs = prefs.order?.length && !prefs.order.includes('inbox') ? { ...prefs, order: ['inbox', ...prefs.order] } : prefs;
-  // AI-агент и «Избранное» — под разделами; Черновики, Новости, Пульс и Личный кабинет — в «Ещё»
+  // ИИ-агент и «Избранное» — под разделами; Черновики, Новости, Пульс и Личный кабинет — в «Ещё»
   const universe: Item[] = [
     ...allowed.filter((i) => !MORE.includes(i.section)), AGENT_ITEM, FAV_ITEM,
     DRAFTS_ITEM, ...allowed.filter((i) => MORE.includes(i.section)), SETTINGS_ITEM,
@@ -906,10 +906,10 @@ export function Sidebar({
               >
                 {/* #4713, #4715, #4725: избранное и черновики; модуль грузится после первого экрана */}
                 {item.section === AGENT ? (
-                  <button className="nav-item nav-agent" onClick={() => { setOpen(false); onOpenSecretary(!!aiLine?.line); }} title={collapsed ? `AI-агент${aiLine?.line ? ` · ${aiLine.line}` : aiLine?.hint ? ` · ${aiLine.hint}` : ''}` : aiLine?.tip || 'Работает в фоновом режиме'}>
+                  <button className="nav-item nav-agent" onClick={() => { setOpen(false); onOpenSecretary(!!aiLine?.line); }} title={collapsed ? `ИИ-агент${aiLine?.line ? ` · ${aiLine.line}` : aiLine?.hint ? ` · ${aiLine.hint}` : ''}` : aiLine?.tip || 'Работает в фоновом режиме'}>
                     <Icon name="sparkles" size={18} />
                     <span className="nav-label nav-agent-text">
-                      <span>AI-агент</span>
+                      <span>ИИ-агент</span>
                       {aiLine?.line ? <span className="nav-agent-line">сегодня: {aiLine.line}</span> : aiLine?.hint ? <span className="nav-agent-hint">{aiLine.hint}</span> : null}
                     </span>
                   </button>
@@ -1016,7 +1016,7 @@ export function Sidebar({
                     >
                       {item.section === AGENT ? (
                         <button className="nav-item nav-agent" onClick={() => { setOpen(false); onOpenSecretary(!!aiLine?.line); }}>
-                          <Icon name="sparkles" size={18} /><span className="nav-label">AI-агент</span>
+                          <Icon name="sparkles" size={18} /><span className="nav-label">ИИ-агент</span>
                         </button>
                       ) : isBlock(item.section) ? (
                         <SidebarLists onGo={() => setOpen(false)} part={item.section === DRAFTS ? 'drafts' : 'fav'} />

@@ -68,10 +68,36 @@ export function setChatsViewer(userId: string | null, openChatId: string | null)
   open = openChatId;
 }
 
+/*
+  Мобильный аудит 21.12 (С1): за 55 с на «Пульсе» — 69 запросов /chats. События сокета
+  (переподключения, «прочитано», правки чатов) шли пачками, и каждое перечитывало список.
+  Теперь не чаще раза в MIN_GAP_MS (лишние вызовы склеиваются в один отложенный) и не в
+  скрытой вкладке — вернулись на неё, и список обновится один раз.
+*/
+const MIN_GAP_MS = 5000;
+let lastAt = 0;
+let trailing: ReturnType<typeof setTimeout> | null = null;
+let staleWhileHidden = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && staleWhileHidden) { staleWhileHidden = false; void loadChats(); }
+  });
+}
+
 /** Перечитать список: один запрос на всех вызывающих. */
 export function loadChats(): Promise<FeedChat[]> {
   wire();
   if (inflight) { again = true; return inflight; }
+  // первый запрос — сразу; дальше — не чаще MIN_GAP_MS и не в фоне
+  if (list) {
+    if (typeof document !== 'undefined' && document.hidden) { staleWhileHidden = true; return Promise.resolve(list); }
+    const wait = lastAt + MIN_GAP_MS - Date.now();
+    if (wait > 0) {
+      if (!trailing) trailing = setTimeout(() => { trailing = null; void loadChats(); }, wait);
+      return Promise.resolve(list);
+    }
+  }
+  lastAt = Date.now();
   inflight = (api.listChats() as Promise<FeedChat[]>)
     .then((l) => { publish(l); return l; })
     .finally(() => {

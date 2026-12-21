@@ -58,7 +58,7 @@ import { CallCard } from './calendar/CallCard';
 import { getSocket } from '../lib/socket';
 import './calendar/calendar.css';
 import { DateInput } from '../components/DateInput';
-import { clock, isRuBuild } from '../lib/region';
+import { clock, isRuBuild, isTouch } from '../lib/region';
 import { StickerDots, useDayStickers } from '../components/stickers/StickerDots';
 
 type View = 'day' | 'week' | 'month' | 'list';
@@ -1122,7 +1122,7 @@ function ListView({ days, events, tasks, blocks, onOpen, onOpenBlock, onRespond 
   })).filter((r) => r.events.length || r.tasks.length || r.blocks.length);
 
   if (!rows.length) {
-    return <EmptyState icon="calendar" title="Впереди пусто" hint="На ближайшие две недели событий нет. Щёлкните по сетке в виде «Неделя», чтобы назначить встречу." />;
+    return <EmptyState icon="calendar" title="Впереди пусто" hint={isTouch() ? 'На ближайшие две недели событий нет. Нажмите «+ Создать» или скажите встречу голосом.' : 'На ближайшие две недели событий нет. Щёлкните по сетке в виде «Неделя», чтобы назначить встречу.'} />;
   }
 
   return (

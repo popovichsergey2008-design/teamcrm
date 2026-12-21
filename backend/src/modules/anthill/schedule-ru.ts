@@ -180,5 +180,6 @@ export function runLabel(at: Date, tz: string | null, now = new Date()): string 
   const tomorrow = day(new Date(now.getTime() + DAY_MS));
   const which = day(at) === today ? 'сегодня' : day(at) === tomorrow ? 'завтра'
     : new Intl.DateTimeFormat('ru-RU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'long' }).format(at);
-  return `${which} в ${time} ${tzLabel(zone, at)}`;
+  // #5427 п. 4: время уже по поясу человека — без приписки пояса
+  return `${which} в ${time}`;
 }

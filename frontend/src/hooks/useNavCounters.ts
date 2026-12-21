@@ -46,7 +46,8 @@ export function useNavCounters(enabled: boolean, section: string): NavCounters {
 
   useEffect(() => {
     if (!enabled) return;
-    const timer = setInterval(() => load(true), POLL_MS);
+    // мобильный аудит 21.12 (С1): в фоновой вкладке не опрашиваем — вернулись, и «focus» обновит сразу
+    const timer = setInterval(() => { if (!document.hidden) load(true); }, POLL_MS);
     // Своё действие обязано отражаться СРАЗУ: открыл задачу — цифра упала. Раньше
     // здесь стоял обычный `load()`, и его глушила защита «не чаще раза в десять
     // секунд» — человек читал задачу, а бейдж гас только через страницу.
