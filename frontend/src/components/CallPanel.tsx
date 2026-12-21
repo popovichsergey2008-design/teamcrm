@@ -495,10 +495,12 @@ export function CallPanel({ meetingId, inviteUserIds = [], calleeLabel, guest, s
           },
           onRole: (r) => { setHostRole(r.host); setLocked(r.locked); },
           onLocked: setLocked,
-          onReplaced: () => {
+          onReplaced: (moved) => {
             noRejoin.current = true;
             setGuestState('rejected');
-            setGuestNote('Вы подключились к этому созвону в другой вкладке или на другом устройстве — здесь он закрыт.');
+            setGuestNote(moved
+              ? 'Вы перешли в другой созвон — из этого вы вышли. В двух созвонах сразу быть нельзя.'
+              : 'Вы подключились к этому созвону в другой вкладке или на другом устройстве — здесь он закрыт.');
           },
           onEnded: (by) => {
             noRejoin.current = true;

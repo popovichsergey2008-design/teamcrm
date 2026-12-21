@@ -8,7 +8,17 @@ export interface MsgMenuItem {
   icon: IconName;
   danger?: boolean;
   onClick: () => void;
+  /**
+   * #5203: группа пункта. 'main' — частые (ответить, копировать, переслать), 'act' — задача,
+   * напомнить, сохранить, 'more' — редкие, под «Ещё», 'edit' — изменить и удалить внизу.
+   * Без группы: удаление — в 'edit', остальное — в 'act'.
+   */
+  group?: 'main' | 'act' | 'more' | 'edit';
+  /** Клавиша, пока меню открыто: 'r', 't', 'f', 'e', 'Delete', 'c' (с Ctrl). Подпись справа. */
+  key?: string;
 }
+
+const KEY_LABEL: Record<string, string> = { Delete: 'Del', c: 'Ctrl+C' };
 
 /** Где открыть меню: координаты курсора (или пальца) в окне. */
 export interface MenuAt { x: number; y: number }
@@ -27,18 +37,10 @@ export function linkUnder(target: EventTarget | null): string {
  * чтобы было видно, какая из них.
  */
 export function linkMenuItems(body: unknown, clicked = ''): MsgMenuItem[] {
-  const copy = (url: string) => () => { void navigator.clipboard?.writeText(url).catch(() => undefined); };
-  if (clicked) return [{ label: 'Скопировать ссылку', icon: 'link', onClick: copy(clicked) }];
-  const links = linksIn(String(body ?? ''));
-  if (links.length === 1) return [{ label: 'Скопировать ссылку', icon: 'link', onClick: copy(links[0]) }];
-  return links.slice(0, 3).map((url) => {
-    const short = url.replace(/^https?:\/\/(www\.)?/i, '');
-    return {
-      label: `Скопировать ссылку ${short.length > 32 ? `${short.slice(0, 31)}…` : short}`,
-      icon: 'link' as const,
-      onClick: copy(url),
-    };
-  });
+  // #5203: один пункт — нажатая ссылка или первая в сообщении; три одинаковых пункта путали
+  const url = clicked || linksIn(String(body ?? ''))[0];
+  if (!url) return [];
+  return [{ label: 'Копировать ссылку', icon: 'link', group: 'more', onClick: () => { void navigator.clipboard?.writeText(url).catch(() => undefined); } }];
 }
 
 /**
@@ -140,21 +142,41 @@ export function MessageMenu({ at, reactions, onReact, onMoreEmoji, items, onClos
   const box = useRef<HTMLSpanElement | null>(null);
   const [place, setPlace] = useState<Placed | null>(null);
   /*
-    Длинное меню не влезает по высоте (низкое окно, много пунктов) — пункты в две колонки.
-    Раньше оно прокручивалось внутри, полосы почти не видно, и «Изменить» / «Удалить»
-    внизу просто терялись. Две колонки — если по ширине есть место; нет — прокрутка, как было.
+    #5203: меню всегда одной колонкой одного вида — редкие пункты свёрнуты в «Ещё».
+    Раньше длинное меню раскладывалось в две колонки, и окна выглядели каждый раз по-новому.
   */
-  const [cols, setCols] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const groupOf = (it: MsgMenuItem) => it.group ?? (it.danger ? 'edit' : 'act');
+  // в «действиях» — как на макете: задача, напомнить, сохранить
+  const ACT_RANK: Partial<Record<IconName, number>> = { check: 0, sparkles: 0, clock: 1, star: 2 };
+  const groups = (['main', 'act', 'more', 'edit'] as const).map((g) => {
+    const list = items.filter((it) => groupOf(it) === g);
+    return g === 'act' ? [...list].sort((x, y) => (ACT_RANK[x.icon] ?? 9) - (ACT_RANK[y.icon] ?? 9)) : list;
+  });
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const vv = window.visualViewport;
     const vh = vv?.height ?? window.innerHeight;
     const vw = vv?.width ?? window.innerWidth;
-    const p = placeMenu(at.x, at.y, el.offsetWidth, el.scrollHeight, vw, vh, safeInsets());
-    if (p.maxH && !cols && vw >= 2 * el.offsetWidth + 24) { setCols(true); setPlace(null); return; }
-    setPlace(p);
-  }, [at.x, at.y, items.length, cols]);
+    setPlace(placeMenu(at.x, at.y, el.offsetWidth, el.scrollHeight, vw, vh, safeInsets()));
+  }, [at.x, at.y, items.length, moreOpen]);
+
+  // #5203: клавиши, пока меню открыто — подписаны справа у пунктов
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.metaKey) return;
+      const k = e.key === 'Delete' ? 'Delete' : e.key.toLowerCase();
+      const it = items.find((x) => x.key && (x.key === 'c' ? e.ctrlKey && k === 'c' : !e.ctrlKey && x.key === k));
+      if (!it) return;
+      // выделен кусок текста — Ctrl+C копирует его, как обычно, а не всё сообщение
+      if (it.key === 'c' && String(window.getSelection?.() ?? '').trim()) return;
+      e.preventDefault(); onClose(); it.onClick();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items, onClose]);
 
   return (
     <>
@@ -166,7 +188,7 @@ export function MessageMenu({ at, reactions, onReact, onMoreEmoji, items, onClos
       />
       <span
         ref={box}
-        className={`msg-ctx${cols ? ' msg-ctx-cols' : ''}`}
+        className="msg-ctx"
         role="menu"
         style={place
           ? { left: place.x, top: place.y, maxHeight: place.maxH ?? undefined, overflowY: place.maxH ? 'auto' : undefined }
@@ -202,16 +224,33 @@ export function MessageMenu({ at, reactions, onReact, onMoreEmoji, items, onClos
             )}
           </span>
         )}
-        {items.map((it) => (
-          <button
-            key={it.label}
-            className={`msg-menu-item${it.danger ? ' msg-menu-danger' : ''}`}
-            role="menuitem"
-            onClick={() => { onClose(); it.onClick(); }}
-          >
-            <Icon name={it.icon} size={14} /> {it.label}
-          </button>
-        ))}
+        {groups.map((list, gi) => {
+          if (!list.length) return null;
+          const row = (it: MsgMenuItem, sub = false) => (
+            <button
+              key={it.label}
+              className={`msg-menu-item${it.danger ? ' msg-menu-danger' : ''}${sub ? ' msg-menu-sub' : ''}`}
+              role="menuitem"
+              onClick={() => { onClose(); it.onClick(); }}
+            >
+              {!sub && <Icon name={it.icon} size={15} />} <span className="msg-menu-label">{it.label}</span>
+              {it.key && !touch && <span className="msg-menu-key">{KEY_LABEL[it.key] ?? it.key.toUpperCase()}</span>}
+            </button>
+          );
+          const sep = groups.slice(0, gi).some((g) => g.length) && gi !== 2 ? <span className="msg-menu-sep" aria-hidden="true" /> : null;
+          if (gi === 2) {
+            return (
+              <span key="more" className="msg-menu-group">
+                <button className={`msg-menu-item msg-menu-more${moreOpen ? ' is-open' : ''}`} aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
+                  <Icon name="more" size={15} /> <span className="msg-menu-label">{moreOpen ? 'Скрыть' : 'Ещё'}</span>
+                  <Icon name={moreOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+                </button>
+                {moreOpen && list.map((it) => row(it, true))}
+              </span>
+            );
+          }
+          return <span key={gi} className="msg-menu-group">{sep}{list.map((it) => row(it))}</span>;
+        })}
       </span>
     </>
   );

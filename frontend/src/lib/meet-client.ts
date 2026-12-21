@@ -62,7 +62,8 @@ export interface MeetEvents {
   /** Организатор завершил встречу для всех. */
   onEnded?: (by: string) => void;
   /** Этот же человек вошёл в созвон с другой вкладки или устройства — здесь созвон закрыт. */
-  onReplaced?: () => void;
+  /** moved — человек вошёл в ДРУГОЙ мит (#5446), а не в этот же из другой вкладки. */
+  onReplaced?: (moved?: boolean) => void;
   /** Вход закрыт или открыт снова. */
   onLocked?: (locked: boolean) => void;
   /** Ответ на «Сообщить организатору». */
@@ -487,7 +488,7 @@ export class MeetClient {
         this.refused = true;
         this.closed = true;
         this.stopStats();
-        this.ev.onReplaced?.();
+        this.ev.onReplaced?.(!!p.moved_to);
         return;
 
       case 'meet.ended':

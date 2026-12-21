@@ -1602,37 +1602,43 @@ export function TaskChat({
           {
             label: picked ? 'Ответить с цитатой' : 'Ответить',
             icon: 'reply' as const,
+            group: 'main' as const, key: 'r',
             onClick: () => startReply(c, node, picked),
           },
           {
             label: picked ? 'В ветку с цитатой' : 'Ответить в ветке',
             icon: 'chat' as const,
+            group: 'main' as const, key: 't',
             onClick: () => startThreadReply(c, node, picked),
           },
           // Своё меню забрало у браузера его «Копировать» — возвращаем выделенное.
           ...(picked ? [{
             label: 'Копировать выделенное',
             icon: 'copy' as const,
+            group: 'main' as const,
             onClick: () => { void navigator.clipboard?.writeText(picked).catch(() => undefined); },
           }] : []),
           ...(c.body ? [{
             label: 'Копировать текст',
             icon: 'copy' as const,
+            group: 'main' as const, key: 'c',
             onClick: () => { void navigator.clipboard?.writeText(String(c.body)).catch(() => undefined); },
           }] : []),
           ...linkMenuItems(c.body, ctxFor.link),
           {
             label: c.pinned_at ? 'Открепить' : 'Закрепить',
             icon: 'flag' as const,
+            group: 'act' as const,
             onClick: () => { void togglePin(String(c.id), !c.pinned_at); },
           },
           ...(mine ? [
             {
               label: 'Изменить',
               icon: 'edit' as const,
+              group: 'edit' as const, key: 'e',
               onClick: () => { setEditing({ id: String(c.id), body: c.body }); setBody(c.body); },
             },
-            { label: 'Удалить', icon: 'trash' as const, danger: true, onClick: () => remove(String(c.id)) },
+            { label: 'Удалить', icon: 'trash' as const, danger: true, group: 'edit' as const, key: 'Delete', onClick: () => remove(String(c.id)) },
           ] : []),
         ];
         return (

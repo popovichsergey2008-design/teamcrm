@@ -6028,5 +6028,20 @@ body.is-dragging { user-select: none; cursor: grabbing; }
 .task-autosave { position: sticky; bottom: 0; align-self: flex-end; margin-top: 6px; padding: 4px 10px; border-radius: 999px; background: var(--bg-elev-2); color: var(--text-mut); font-size: var(--fs-xs); }
 
 /* Длинное меню сообщения в низком окне — две колонки, а не прокрутка с потерянными «Изменить» / «Удалить» */
-.msg-ctx.msg-ctx-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; max-width: min(560px, calc(100vw - 16px)); }
-.msg-ctx.msg-ctx-cols .msg-ctx-react { grid-column: 1 / -1; }
+/* #5203: меню сообщения — одна колонка, группы через черту, редкое под «Ещё», клавиши справа */
+.msg-menu-group { display: flex; flex-direction: column; }
+.msg-menu-sep { display: block; height: 1px; margin: 4px 6px; background: var(--border); }
+.msg-menu-label { flex: 1; min-width: 0; }
+.msg-menu-key { margin-left: 12px; color: var(--text-mut); font-size: calc(11.5px * var(--fs-scale)); }
+.msg-menu-more.is-open { background: var(--hover); }
+.msg-menu-sub { padding-left: 33px; color: var(--text-dim); }
+/* #5446: плашка «зовёт на другой мит» — светлая тема: синяя; тёмная: зелёная; текст белый */
+.incoming-banner { background: var(--fill-info); color: var(--on-fill); border: 1px solid transparent; }
+:root[data-theme="dark"] .incoming-banner { background: var(--fill-ok); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .incoming-banner { background: var(--fill-ok); } }
+.incoming-banner .incoming-banner-btn { background: var(--on-fill); color: var(--fill-info); border: 1px solid var(--on-fill); font-weight: 600; }
+:root[data-theme="dark"] .incoming-banner .incoming-banner-btn { color: var(--fill-ok); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .incoming-banner .incoming-banner-btn { color: var(--fill-ok); } }
+.incoming-banner .incoming-banner-btn.incoming-banner-ghost { background: var(--fill-info); color: var(--on-fill); border-color: rgba(255,255,255,.7); }
+:root[data-theme="dark"] .incoming-banner .incoming-banner-btn.incoming-banner-ghost { background: var(--fill-ok); color: var(--on-fill); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .incoming-banner .incoming-banner-btn.incoming-banner-ghost { background: var(--fill-ok); color: var(--on-fill); } }

@@ -837,6 +837,20 @@ export class MeetGateway implements OnModuleInit {
         x.meetingId = null;
       }
     }
+    /*
+      #5446: один человек — один мит. Вошёл в новый, а в другой вкладке или на другом
+      устройстве ещё сидит в прежнем — прежний отключаем и говорим об этом. Раньше можно
+      было быть в двух митах сразу: тебя слышали в обоих.
+    */
+    if (!c.isGuest) {
+      if (c.meetingId && c.meetingId !== room.id) await this.leave(c);
+      for (const x of [...this.clients.values()]) {
+        if (x !== c && x.meetingId && x.meetingId !== room.id && x.userId === c.userId && x.tenantId === c.tenantId && !x.isGuest) {
+          this.send(x.ws, 'meet.replaced', { meeting_id: x.meetingId, moved_to: room.id });
+          await this.leave(x);
+        }
+      }
+    }
     if (room.participants.has(c.userId)) {
       this.media.removeParticipant(room, c.userId);
       this.broadcast(room, 'meet.peer-left', { meeting_id: room.id, user_id: c.userId });

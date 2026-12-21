@@ -2125,6 +2125,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     {
       label: picked ? 'Ответить с цитатой' : 'Ответить',
       icon: 'reply' as const,
+      group: 'main' as const, key: 'r',
       onClick: () => {
         setReplyTo({
           id: String(m.id),
@@ -2135,7 +2136,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
         focusComposer();
       },
     },
-    { label: 'Ответить в ветке', icon: 'chat' as const, onClick: () => { void openThread(String(m.id), activeId, true); } },
+    { label: 'Ответить в ветке', icon: 'chat' as const, group: 'main' as const, key: 't', onClick: () => { void openThread(String(m.id), activeId, true); } },
     /*
       Копирование выделенного.
 
@@ -2146,24 +2147,28 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     ...(picked ? [{
       label: 'Копировать выделенное',
       icon: 'copy' as const,
+      group: 'main' as const,
       onClick: () => { void navigator.clipboard?.writeText(picked).catch(() => undefined); },
     }] : []),
     ...(m.body ? [{
       label: 'Копировать текст',
       icon: 'copy' as const,
+      group: 'main' as const, key: 'c',
       onClick: () => { void navigator.clipboard?.writeText(String(m.body)).catch(() => undefined); },
     }] : []),
     ...linkMenuItems(m.body, link),
-    { label: m.pinned_at ? 'Открепить' : 'Закрепить', icon: 'flag' as const, onClick: () => togglePin(m) },
+    { label: m.pinned_at ? 'Открепить' : 'Закрепить', icon: 'flag' as const, group: 'more' as const, onClick: () => togglePin(m) },
     {
       label: savedIds.has(String(m.id)) ? 'Убрать из сохранённого' : 'Сохранить',
       icon: 'star' as const,
+      group: 'act' as const,
       onClick: () => toggleSaved(m),
     },
     // #4902 п. 9: любой участник отмечает сообщение решением — во вкладку «Решения»
     ...(m.body && active && ['project', 'group', 'channel'].includes(active.kind) ? [{
       label: 'Отметить как решение',
       icon: 'flag' as const,
+      group: 'more' as const,
       onClick: () => { void import('../components/chat/chat-decisions-api').then((x) => x.markDecision(String(m.id))); },
     }] : []),
     {
@@ -2171,46 +2176,50 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       // теряет и вложения, и автора.
       label: 'Переслать',
       icon: 'reply' as const,
+      group: 'main' as const, key: 'f',
       onClick: () => setForwardOf({ ids: [String(m.id)], preview: String(m.body ?? m.file_name ?? 'вложение') }),
     },
-    { label: 'Выделить', icon: 'check-circle' as const, onClick: () => { selAt.current = String(m.id); setSel([String(m.id)]); } },
-    { label: 'Напомнить', icon: 'clock' as const, onClick: () => setRemindFor(String(m.id)) },
+    { label: 'Выделить несколько', icon: 'check-circle' as const, group: 'more' as const, onClick: () => { selAt.current = String(m.id); setSel([String(m.id)]); } },
+    { label: 'Напомнить', icon: 'clock' as const, group: 'act' as const, onClick: () => setRemindFor(String(m.id)) },
     // #4997, шаг 10.1: мысль из переписки — на стикер, со ссылкой «открыть сообщение»
     ...(String(m.body ?? '').trim() ? [{
-      label: '📌 На стикер',
+      label: 'На стикер',
       icon: 'pin' as const,
+      group: 'more' as const,
       onClick: () => openQuickSticker({ text: String(m.body).trim().slice(0, 600), source: 'chat', sourceRef: { chatId: String(activeId ?? ''), messageId: String(m.id) } }),
     }] : []),
     ...(!mine && !m.is_ai && !m.thread_root_id ? [{
       label: 'Пометить как непрочитанное',
       icon: 'mail' as const,
+      group: 'more' as const,
       onClick: () => { void markUnreadFrom(m); },
     }] : []),
     ...(m.task_id
-      ? [{ label: `Задача #${m.task_id}`, icon: 'check' as const, onClick: () => openTask(m) }]
+      ? [{ label: `Задача #${m.task_id}`, icon: 'check' as const, group: 'act' as const, onClick: () => openTask(m) }]
       : [{
         // По начатому черновику открывается он же, а не новый разбор: иначе по одной
         // фразе получаются два черновика и две одинаковые задачи.
         label: taskDrafts[String(m.id)] ? 'Продолжить черновик задачи' : 'Создать задачу',
         icon: 'sparkles' as const,
+        group: 'act' as const,
         onClick: () => setToTask(m),
       }]),
     // #4902 п. 7: все поручения сообщения одной карточкой
-    ...(!m.is_ai && m.body ? [{ label: 'Поручения → задачи', icon: 'list' as const, onClick: () => setActFor({ id: String(m.id), mode: 'tasks' }) }] : []),
+    ...(!m.is_ai && m.body ? [{ label: 'Поручения → задачи', icon: 'list' as const, group: 'more' as const, onClick: () => setActFor({ id: String(m.id), mode: 'tasks' }) }] : []),
     // #4902 п. 8: ответ по задачам, ТЗ и встречам — видит только спросивший
-    ...(m.body ? [{ label: 'Спросить про контекст', icon: 'help' as const, onClick: () => setActFor({ id: String(m.id), mode: 'ask' }) }] : []),
+    ...(m.body ? [{ label: 'Спросить ИИ про контекст', icon: 'help' as const, group: 'more' as const, onClick: () => setActFor({ id: String(m.id), mode: 'ask' }) }] : []),
     ...(mine ? [
       {
         // #4931: у голосового с расшифровкой — «Изменить текст»: правится расшифровка, запись остаётся
         ...(m.file_id && m.transcript
-          ? { label: 'Изменить текст', icon: 'edit' as const, onClick: () => { setEditTranscriptOf(String(m.id)); setEditing(String(m.id)); setEditText(String(m.transcript ?? '')); } }
-          : { label: 'Изменить', icon: 'edit' as const, onClick: () => { setEditTranscriptOf(null); setEditing(String(m.id)); setEditText(String(m.body ?? '')); } }),
+          ? { label: 'Изменить текст', icon: 'edit' as const, group: 'edit' as const, key: 'e', onClick: () => { setEditTranscriptOf(String(m.id)); setEditing(String(m.id)); setEditText(String(m.transcript ?? '')); } }
+          : { label: 'Изменить', icon: 'edit' as const, group: 'edit' as const, key: 'e', onClick: () => { setEditTranscriptOf(null); setEditing(String(m.id)); setEditText(String(m.body ?? '')); } }),
       },
-      { label: 'Удалить', icon: 'trash' as const, danger: true, onClick: () => { void removeMessage(String(m.id)); } },
+      { label: 'Удалить', icon: 'trash' as const, danger: true, group: 'edit' as const, key: 'Delete', onClick: () => { void removeMessage(String(m.id)); } },
     ] : []),
     // #5002: в «Заметках» хозяин удаляет и не свои записи (итоги встреч, карточки бота)
     ...(!mine && active?.kind === 'self'
-      ? [{ label: 'Удалить', icon: 'trash' as const, danger: true, onClick: () => { void removeMessage(String(m.id)); } }]
+      ? [{ label: 'Удалить', icon: 'trash' as const, danger: true, group: 'edit' as const, key: 'Delete', onClick: () => { void removeMessage(String(m.id)); } }]
       : []),
   ];
 

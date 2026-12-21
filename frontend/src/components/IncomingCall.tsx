@@ -145,18 +145,18 @@ export function IncomingCallBanner({ call, onAccept, onDecline }: {
   call: Incoming; onAccept: () => void; onDecline: () => void;
 }) {
   return (
-    <div role="alertdialog" aria-label={`${call.callerName} зовёт на другой мит`} style={{
+    // #5446: заметной плашкой — в светлой теме синей, в тёмной зелёной, текст белый (цвета — в app.css)
+    <div className="incoming-banner" role="alertdialog" aria-label={`${call.callerName} зовёт на другой мит`} style={{
       position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 2147483000,
       display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center',
       maxWidth: 'calc(100vw - 24px)', padding: '10px 12px', borderRadius: 12,
-      background: 'var(--bg-elev)', color: 'var(--text)', border: '1px solid var(--border)',
       boxShadow: '0 8px 28px rgba(0,0,0,.28)',
     }}>
       <Icon name="phone" size={16} />
       <span style={{ fontWeight: 600 }}>{`${call.callerName} зовёт вас на другой мит`}</span>
       <span style={{ display: 'flex', gap: 8 }}>
-        <button className="ui-btn ui-btn-outline ui-btn-sm incoming-accept" onClick={onAccept}>Перейти</button>
-        <button className="ui-btn ui-btn-outline ui-btn-sm incoming-decline" onClick={onDecline}>Отклонить</button>
+        <button className="ui-btn ui-btn-sm incoming-banner-btn incoming-accept" onClick={onAccept}>Перейти</button>
+        <button className="ui-btn ui-btn-sm incoming-banner-btn incoming-banner-ghost incoming-decline" onClick={onDecline}>Отклонить</button>
       </span>
     </div>
   );
