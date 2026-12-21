@@ -10,7 +10,13 @@ import { isRuBuild } from '../lib/region';
 export function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const zones = useMemo(() => listTimezones(), []);
+  // #5431 п. 2: в RU сверху популярные пояса России и СНГ, дальше — все по смещению
+  const zones = useMemo(() => {
+    const all = listTimezones();
+    if (!isRuBuild()) return all;
+    const top = RU_POPULAR.map((id) => all.find((z) => z.id === id)).filter((z): z is NonNullable<typeof z> => !!z);
+    return [...top, ...all.filter((z) => !RU_POPULAR.includes(z.id))];
+  }, []);
   const current = zones.find((z) => z.id === value);
   const device = browserTimezone();
   const deviceLabel = zones.find((z) => z.id === device)?.label ?? device;

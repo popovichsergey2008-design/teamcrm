@@ -897,6 +897,7 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
    * свободному месту» создавал событие в 00:00. Показываем час до начала работы —
    * чтобы было видно, что выше тоже есть время.
    */
+  const hasToday = days.some((d) => startOfDay(d).getTime() === startOfDay(new Date()).getTime());
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -904,11 +905,10 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
     // #5433 п. 1: на телефоне — с текущего часа, если сегодня в виде
     const phone = window.matchMedia('(max-width: 720px)').matches;
     const nowH = zonedParts(new Date()).h;
-    const hasToday = days.some((d) => startOfDay(d).getTime() === startOfDay(new Date()).getTime());
     el.scrollTop = phone && hasToday
       ? Math.max(0, (nowH - 1) * HOUR_HEIGHT)
       : Math.max(0, timeToFraction(work.workStart) * 24 * HOUR_HEIGHT - 4);
-  }, [work.workStart, days.length]);
+  }, [work.workStart, days.length, hasToday]);
 
   // колонок ровно столько, сколько дней в виде: одна в дне, семь в неделе
   const columns = { ['--cal-days' as string]: String(days.length) } as React.CSSProperties;

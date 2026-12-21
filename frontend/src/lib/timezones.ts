@@ -107,7 +107,6 @@ const popularRank = (id: string) => { const i = POPULAR.indexOf(id); return i < 
 /** #5431 п. 2: популярные пояса России и СНГ — сверху списка в RU. */
 export const RU_POPULAR = ['Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk', 'Asia/Novosibirsk',
   'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Vladivostok', 'Europe/Minsk', 'Europe/Kyiv', 'Asia/Almaty', 'Asia/Tashkent', 'Asia/Bishkek'];
-const ruRank = (id: string) => { const i = RU_POPULAR.indexOf(id); return i < 0 ? RU_POPULAR.length : i; };
 /** Русское имя пояса от браузера: «Центральная Европа (Paris)»; не знает — город как есть. */
 function ruZoneName(id: string, city: string): string {
   try {
@@ -137,8 +136,8 @@ export function listTimezones(at: Date = new Date()): TimezoneOption[] {
       return { id, offset, label: `(UTC${formatOffset(offset)}) ${name}` };
     })
     .sort((a, b) => a.offset - b.offset || a.label.localeCompare(b.label, 'ru'))
-    // #5275 п. 14: за рубежом сверху популярные пояса США и Европы; #5431 п. 2: в RU — России и СНГ
-    .sort((a, b) => (FOREIGN ? popularRank(a.id) - popularRank(b.id) : ruRank(a.id) - ruRank(b.id)));
+    // #5275 п. 14: за рубежом сверху популярные пояса США и Европы (в RU популярные поднимает TimezonePicker)
+    .sort((a, b) => (FOREIGN ? popularRank(a.id) - popularRank(b.id) : 0));
 }
 
 /** Пояс из настроек компьютера — им заполняем поле по кнопке. */

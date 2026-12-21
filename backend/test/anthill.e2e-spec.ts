@@ -251,10 +251,10 @@ describe('QEVO Bot (e2e)', () => {
       instruction: 'дай список просроченных задач по всем проектам',
       schedule: 'каждый понедельник в 9:00',
     }).expect(201)).body.data;
-    // #4893: время — с поясом расписания («каждый понедельник в 9:00 МСК»)
     expect(task).toMatchObject({ status: 'active' });
-    expect(task.label).toMatch(/^каждый понедельник в 9:00 (МСК|UTC[+−]\d+(\.\d)?)$/);
-    expect(task.nextRunLabel).toMatch(/в 9:00 /);
+    // #5427 п. 4: время — по поясу профиля, без приписки «МСК»
+    expect(task.label).toBe('каждый понедельник в 9:00');
+    expect(task.nextRunLabel).toMatch(/в 9:00$/);
     expect(new Date(task.nextRunAt).getTime()).toBeGreaterThan(Date.now());
 
     // «когда-нибудь» расписанием не является — просим сказать по-человечески
@@ -271,7 +271,7 @@ describe('QEVO Bot (e2e)', () => {
     expect(new Date(back.nextRunAt).getTime()).toBeGreaterThan(Date.now());
 
     const moved = (await http$.patch(`/api/anthill/schedules/${task.id}`).set(O).send({ schedule: 'каждую пятницу в 17:00' }).expect(200)).body.data;
-    expect(moved.label).toBe('каждую пятницу в 17:00 МСК');
+    expect(moved.label).toBe('каждую пятницу в 17:00');
 
     const mateEmail = `ab4m_${uniq()}@t.test`;
     await http$.post('/api/users').set(O).send({ email: mateEmail, fullName: 'Глеб', password: 'Test-pass-2026', role: 'member' }).expect(201);
