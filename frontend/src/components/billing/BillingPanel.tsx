@@ -13,7 +13,8 @@ import './billing.css';
 import { en, IS_EN } from '../../lib/locale';
 
 const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+// без « г.» на конце: дальше в тексте точка, и выходило «2027 г..»
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '');
 const PAY_STATUS: Record<string, string> = { pending: 'ждёт оплаты', succeeded: 'оплачен', canceled: 'отменён', refunded: 'возвращён' };
 
 /** Строка состояния подписки — одна фраза: что сейчас и до какого числа. */

@@ -102,7 +102,8 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
         <div className="spr-inline">
           {d.space.scrum && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={standupOpen} onClick={() => onStandup(!standupOpen)}>Стендап</button>}
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={chartOpen} onClick={() => onChart(!chartOpen)}>{chartOpen ? 'Доска' : 'График'}</button>
-          {d.sprint.status !== 'closed' && <button type="button" className="ui-btn ui-btn-primary ui-btn-md" onClick={onClose}>Завершить спринт</button>}
+          {/* #5433 п. 11: необратимое — вторичной кнопкой; подтверждение — в окне завершения */}
+          {d.sprint.status !== 'closed' && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Завершить спринт</button>}
         </div>
       </section>
       {team && projects.length > 1 && !chartOpen && (

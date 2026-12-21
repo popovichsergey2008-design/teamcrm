@@ -278,9 +278,11 @@ export class SprintsService implements OnModuleInit {
    * у остальных — только даты. Раньше фильтр доски писал «(текущий)», страница спринтов —
    * «следующий», а два запланированных подряд оба звались «следующий».
    */
-  labelOf(s: { id: string; status: string }, cur: SprintRow | null, next: SprintRow | null): 'current' | 'next' | null {
+  labelOf(s: { id: string; status: string; starts_on?: unknown; ends_on?: unknown }, cur: SprintRow | null, next: SprintRow | null): 'current' | 'next' | null {
     if (s.status === 'closed') return null;
     if (s.status === 'active') return 'current';
+    // #5433 п. 4: запланированный, но уже идущий по датам (сегодня в его днях) — «текущий», а не «следующий»
+    if (s.starts_on && s.ends_on && day(s.starts_on as string) <= today() && day(s.ends_on as string) >= today()) return 'current';
     if (cur && cur.status !== 'active' && String(s.id) === String(cur.id)) return 'next';
     if (cur && cur.status === 'active' && next && String(s.id) === String(next.id)) return 'next';
     return null;

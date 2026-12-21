@@ -48,7 +48,13 @@ const GROUPS: { key: string; title: string }[] = [
 const num = (n: number) => n.toLocaleString('ru-RU');
 
 /** Доллары с точностью, которая имеет смысл: центы у мелких сумм, целые у крупных. */
-const money = (usd: number) => (usd >= 10 ? `$${usd.toFixed(0)}` : usd >= 0.01 ? `$${usd.toFixed(2)}` : usd > 0 ? '< $0.01' : '$0');
+/** #5434 п. 5: в RU — рубли (по ориентировочному курсу), за рубежом — доллары */
+const RUB_PER_USD = 95;
+const money = (usd: number) => {
+  if (IS_EN) return usd >= 10 ? `$${usd.toFixed(0)}` : usd >= 0.01 ? `$${usd.toFixed(2)}` : usd > 0 ? '< $0.01' : '$0';
+  const rub = usd * RUB_PER_USD;
+  return rub >= 10 ? `≈ ${Math.round(rub).toLocaleString('ru-RU')} ₽` : rub >= 0.1 ? `≈ ${rub.toFixed(1).replace('.', ',')} ₽` : rub > 0 ? '< 0,1 ₽' : '0 ₽';
+};
 
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
 
@@ -117,7 +123,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="dim ai-usage-note">
-              {en('Входящих', 'Input')} {num(data.inputTokens)} · {en('исходящих', 'output')} {num(data.outputTokens)}
+              {en('Токенов на вход', 'Input')} {num(data.inputTokens)} · {en('на выход', 'output')} {num(data.outputTokens)}
               {data.cacheHitRatio > 0 && ` · из кэша ${Math.round(data.cacheHitRatio * 100)}%`}
             </div>
 
@@ -162,7 +168,8 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
                         <div className="ai-usage-title">{f.title}</div>
                         <div className="dim ai-usage-where">
                           {f.where}
-                          {f.models.length > 0 && ` · ${f.models.join(', ')}`}
+                          {/* #5434 п. 5: модели — для тех, кому интересно, на телефоне не показываем */}
+                          {f.models.length > 0 && <span className="ai-usage-models">{` · ${f.models.join(', ')}`}</span>}
                         </div>
                       </div>
                       <div className="ai-usage-nums">

@@ -1,3 +1,4 @@
+import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
@@ -116,7 +117,8 @@ export function StickersPage() {
         <span className="stk-private dim"><Icon name="lock" size={13} /> видите только вы</span>
       </div>
       <div className="stk-bar">
-        <Button variant="primary" onClick={() => openQuickSticker()}><Icon name="plus" size={15} /> Стикер</Button>
+        {/* #5434 п. 16: на телефоне одна кнопка создания — круглая «+» внизу */}
+        <Button variant="primary" className="stk-new-top" onClick={() => openQuickSticker()}><Icon name="plus" size={15} /> Стикер</Button>
         {!narrow && (
           <span className="kv2-seg" role="group" aria-label="Вид">
             <button className="kv2-seg-btn" aria-pressed={mode === 'week'} onClick={() => setMode('week')}>Неделя</button>
@@ -172,7 +174,8 @@ export function StickersPage() {
       <div className="stk-foot">
         <button className="st-link stk-arch" onClick={() => setArchive('done')}>Сделано за 30 дней</button>
         <button className="st-link stk-arch" onClick={() => setArchive('trash')}>Корзина</button>
-        <span className="dim">Shift+клик — выбрать несколько · перетащите стикер на другой день · Alt+N — новый стикер с любого экрана</span>
+        {/* #5434 п. 15: на телефоне — подсказка для пальца, без клавиш и мыши */}
+        <span className="dim">{isTouch() ? 'Нажмите и держите стикер, чтобы выбрать несколько' : 'Shift+клик — выбрать несколько · перетащите стикер на другой день · Alt+N — новый стикер с любого экрана'}</span>
       </div>
       {archive && <Archive kind={archive} onClose={() => { setArchive(null); void load(); }} />}
       {toTask && <StickerToTask sticker={toTask} onClose={() => setToTask(null)} onDone={() => { setToTask(null); void load(); }} />}

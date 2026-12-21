@@ -162,7 +162,12 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
         )}
 
         <div className="drawer-section-title">Период</div>
-        <div className="reports-presets" role="radiogroup" aria-label="Период отчёта">
+        {/* #5434 п. 12: на телефоне период — один выпадающий список вместо 8 кнопок */}
+        <select className="input reports-period-select" aria-label="Период отчёта" value={preset}
+          onChange={(e) => pick(e.target.value as Preset)}>
+          {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+        </select>
+        <div className="reports-presets reports-presets-chips" role="radiogroup" aria-label="Период отчёта">
           {PRESETS.map((p) => (
             <button
               key={p.key}

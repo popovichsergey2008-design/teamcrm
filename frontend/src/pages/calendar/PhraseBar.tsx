@@ -18,6 +18,9 @@ const REPEAT: Record<string, string> = {
  * (а если нет — какое время ближе), участники, ссылка на звонок, повестка из задач.
  * Ничего не создаётся без «Создать и пригласить».
  */
+/** #5433 п. 14: на телефоне подсказка короче — длинная обрезалась */
+const isPhoneWidth = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
+
 export function PhraseBar({ onCreated, onEdit }: {
   onCreated: () => void;
   /** «Изменить» — открыть обычную форму с тем же черновиком. */
@@ -84,7 +87,7 @@ export function PhraseBar({ onCreated, onEdit }: {
         <input
           className="cal-phrase-input"
           value={text}
-          placeholder={en('Опишите событие: «завтра в 15 созвон с Глебом про CRM, 30 мин»…', 'Describe the event: “tomorrow at 3pm call with Alex about the launch, 30 min”…')}
+          placeholder={isPhoneWidth() ? en('Например: завтра в 15 созвон', 'E.g.: call tomorrow at 3 pm') : en('Опишите событие: «завтра в 15 созвон с Глебом про CRM, 30 мин»…', 'Describe the event: “tomorrow at 3pm call with Alex about the launch, 30 min”…')}
           aria-label="Опишите событие"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

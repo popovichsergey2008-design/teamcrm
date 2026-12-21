@@ -1,3 +1,4 @@
+import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../clients.css';
 import { Icon } from '../../components/Icon';
@@ -164,7 +165,7 @@ function ClientsList() {
         <div className="cl-toolbar">
           <label className="cl-search">
             <Icon name="search" size={15} />
-            <input className="input" value={qLive} onChange={(e) => onSearch(e.target.value)} placeholder={en('Название, телефон, почта, ИНН, контакт, сделка…', 'Name, phone, email, tax ID, contact, deal…')} aria-label="Поиск клиентов" />
+            <input className="input" value={qLive} onChange={(e) => onSearch(e.target.value)} placeholder={isTouch() ? en('Поиск клиента', 'Search clients') : en('Название, телефон, почта, ИНН, контакт, сделка…', 'Name, phone, email, tax ID, contact, deal…')} aria-label="Поиск клиентов" />
           </label>
           <Button variant={showFilters || activeFilters ? 'secondary' : 'ghost'} size="sm" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
             <Icon name="filter" size={14} /> Фильтры{activeFilters ? ` · ${activeFilters}` : ''}

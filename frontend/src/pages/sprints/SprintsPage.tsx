@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { api, ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { useAuth } from '../../state/auth';
@@ -15,7 +16,7 @@ import { ResultsTab } from './ResultsTab';
 import './sprints.css';
 
 type Tab = 'planning' | 'board' | 'results';
-const TABS: { key: Tab; label: string }[] = [{ key: 'planning', label: 'Планирование' }, { key: 'board', label: 'Доска спринта' }, { key: 'results', label: 'Итоги' }];
+const TABS: { key: Tab; label: string }[] = [{ key: 'planning', label: 'Планирование' }, { key: 'board', label: 'Доска' }, { key: 'results', label: 'Итоги' }];
 const memKey = (full: boolean) => `qevo.sprints.${full ? 'full' : 'simple'}`;
 const readMem = (full: boolean): { space?: string; tab?: Tab } => { try { return JSON.parse(localStorage.getItem(memKey(full)) ?? '{}'); } catch { return {}; } };
 const writeMem = (full: boolean, m: { space?: string; tab?: Tab }) => { try { localStorage.setItem(memKey(full), JSON.stringify({ ...readMem(full), ...m })); } catch { /* только до перезагрузки */ } };
@@ -162,7 +163,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         {progressPill && <span className="spr-pill">{progressPill}</span>}
         <div className="spr-head-right">
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => setDialog('new')}>Новый спринт</button>
-          <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-label="Настройки спринтов" title="Настройки спринтов" onClick={() => setDialog('settings')}>⚙</button>
+          <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-label="Настройки спринтов" title="Настройки спринтов" onClick={() => setDialog('settings')}><Icon name="settings" size={15} /> <span className="spr-set-lbl">Настройки спринта</span></button>
           <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={!d || d.sprint.status === 'closed'} onClick={() => void plusTask()}>+ Задача</button>
         </div>
       </div>

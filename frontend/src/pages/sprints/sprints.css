@@ -103,3 +103,13 @@
 .spr-full .spr-card[style*="--accent"] { border-color: var(--spr-c) !important; }
 .spr-full .spr-num { background: var(--spr-c-soft); color: var(--spr-c); }
 .spr-full .spr-seg button[aria-pressed="true"] { background: var(--spr-c); color: #fff; }
+
+/* #5433: спринты на телефоне — короткая шапка, вкладки в строку, колонки доски на всю ширину */
+.spr-set-lbl { margin-left: 2px; }
+@media (max-width: 720px) {
+  .spr-mode { display: none; }
+  .spr-tabs { display: flex; width: 100%; }
+  .spr-tabs button { flex: 1 1 0; padding: 10px 6px; white-space: nowrap; min-height: 44px; font-size: 14px; }
+  .spr-cols { grid-auto-columns: calc(100vw - 40px); scroll-snap-type: x mandatory; }
+  .spr-cols > .spr-col { scroll-snap-align: start; }
+}

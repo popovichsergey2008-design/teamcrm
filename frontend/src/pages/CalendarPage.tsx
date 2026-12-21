@@ -578,15 +578,23 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
               <Icon name={voice.transcribing ? 'clock' : 'mic'} size={15} />
             </button>
           </div>
-          <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setAgent('')} title="Команды календарю обычным языком: «перенеси все мои встречи завтра на пятницу»">
+          <button className="ui-btn ui-btn-outline ui-btn-sm cal-desk-only" onClick={() => setAgent('')} title="Команды календарю обычным языком: «перенеси все мои встречи завтра на пятницу»">
             <Icon name="sparkles" size={15} /><span className="cal-hide-phone"> ИИ-агент</span>
           </button>
-          <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setAnalyticsOpen(true)} title="Куда уходит время: встречи, фокус, остальное">
+          <button className="ui-btn ui-btn-ghost ui-btn-sm cal-desk-only" onClick={() => setAnalyticsOpen(true)} title="Куда уходит время: встречи, фокус, остальное">
             <Icon name="chart" size={15} /><span className="cal-hide-phone"> Аналитика</span>
           </button>
-          <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setShareOpen(true)} title="Ссылка, по которой клиент или коллега сам выберет время">
+          <button className="ui-btn ui-btn-outline ui-btn-sm cal-desk-only" onClick={() => setShareOpen(true)} title="Ссылка, по которой клиент или коллега сам выберет время">
             <Icon name="link" size={15} /><span className="cal-hide-phone"> Поделиться временем</span>
           </button>
+          {/* #5433 п. 6: на телефоне — «+ Создать», микрофон и «Ещё ⋯» с подписанными пунктами вместо голых иконок */}
+          <span className="cal-phone-only">
+            <DropdownMenu align="end" trigger={<button className="ui-btn ui-btn-outline ui-btn-sm" aria-label="Ещё"><Icon name="more" size={16} /> Ещё</button>}>
+              <MenuItem icon={<Icon name="sparkles" size={15} />} onSelect={() => setAgent('')}>ИИ-агент календаря</MenuItem>
+              <MenuItem icon={<Icon name="chart" size={15} />} onSelect={() => setAnalyticsOpen(true)}>Аналитика времени</MenuItem>
+              <MenuItem icon={<Icon name="link" size={15} />} onSelect={() => setShareOpen(true)}>Поделиться временем</MenuItem>
+            </DropdownMenu>
+          </span>
           {/* #5079, п. 10: повторяющиеся «Планирование спринта» и «Обзор и ретро» */}
           {sprintSpaces.length > 0 && (
             <DropdownMenu align="end" trigger={<button className="ui-btn ui-btn-outline ui-btn-sm" title="Повторяющиеся встречи спринта для всей команды проекта"><Icon name="target" size={15} /><span className="cal-hide-phone"> Встречи спринта</span></button>}>

@@ -39,6 +39,8 @@ export function pageTitleFor(r: Route): string {
   const hint = (key: string) => hints.get(key) ?? null;
   if (r.taskId) return hint(`task:${r.taskId}`) ?? `Задача #${r.taskId}`;
   if (r.section === 'tasks' && r.taskIds) return 'Созданные задачи';
+  // #5433 п. 8: вкладка «Спринты» — «Спринты», а не «Проекты»
+  if (r.section === 'projects' && (r.view === 'sprints' || r.view === 'scrum')) return 'Спринты';
   if (r.section === 'projects' && r.projectId) return hint(`project:${r.projectId}`) ?? 'Проект';
   if (r.section === 'clients' && r.clientId) return hint(`client:${r.clientId}`) ?? 'Клиент';
   if (r.section === 'chat') {

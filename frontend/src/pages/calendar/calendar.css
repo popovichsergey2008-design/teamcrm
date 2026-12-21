@@ -359,3 +359,11 @@
   .cal-month-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
   .cal-month-dots b { font-size: 10px; color: var(--text-mut); font-weight: 600; }
 }
+/* #5433 п. 6: «Ещё ⋯» — только на телефоне, голые иконки — только на компьютере */
+.cal-phone-only { display: none; }
+@media (max-width: 720px) {
+  .cal-desk-only { display: none !important; }
+  .cal-phone-only { display: inline-flex; }
+  .cal-v2 .cal-event, .cal-v2 .cal-chip { font-size: 12.5px; }
+  .cal-due-link { min-height: 36px; }
+}

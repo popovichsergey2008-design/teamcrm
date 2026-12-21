@@ -104,3 +104,26 @@
   /* #5431 п. 16: «ИИ-помощь» — вся строка кликабельна, 44 px */
   .ai-help-panel label { min-height: 44px; display: flex; align-items: center; gap: 10px; }
 }
+
+@media (max-width: 720px) {
+  /* #5434 п. 12: период отчёта — одним списком */
+  .reports-period-select { display: block; width: 100%; min-height: 44px; }
+  .reports-presets-chips { display: none; }
+  /* #5434 п. 11: подписи показателей отчёта от 12–13 px */
+  .reports-kpi span, .reports-preview .dim { font-size: 13px; }
+  /* #5434 п. 5–6, 10: расход ИИ — без моделей, подписи дней через одну неделю, строки карточками */
+  .ai-usage-models { display: none; }
+  .ai-usage-day:not(:nth-child(7n + 1)) .ai-usage-daylabel { visibility: hidden; }
+  .ai-usage-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .ai-usage-nums { align-items: flex-start; text-align: left; }
+  /* #5434 п. 7: стикеры — ссылки контрастнее и 44 px */
+  .stk-page a, .stk-page .link-btn, .stk-links button { min-height: 44px; color: var(--accent); }
+  /* #5434 п. 8: поддержка — кнопка под заголовком на всю ширину */
+  .support-head { flex-wrap: wrap; }
+  .support-head .ui-btn { width: 100%; justify-content: center; min-height: 44px; }
+}
+
+@media (max-width: 720px) {
+  /* #5434 п. 16: стикеры — одна кнопка создания (круглая внизу) */
+  .stk-new-top { display: none; }
+}

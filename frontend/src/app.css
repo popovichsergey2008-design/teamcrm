@@ -5850,6 +5850,7 @@ button.chat-pop-row:hover { background: var(--hover); }
 .reports-panel .drawer-section-title { margin-top: 14px; }
 .reports-lead { font-size: var(--fs-sm); margin: 0 0 4px; }
 .reports-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.reports-period-select { display: none; }
 .reports-presets .chip-btn {
   border: 1px solid var(--border-2); background: var(--bg-elev); color: var(--text);
   border-radius: 999px; padding: 4px 11px; font-size: var(--fs-sm); cursor: pointer;

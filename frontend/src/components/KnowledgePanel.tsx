@@ -1,3 +1,4 @@
+import { plural } from '../lib/locale';
 import { useEffect, useState } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
@@ -166,13 +167,18 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer drawer-wide" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head"><h3><Icon name="book" size={18} /> База знаний</h3><button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button></div>
-        <div className="dim" style={{ fontSize: 12 }}>
-          В индексе: {stats?.chunks ?? '—'} фрагментов из {stats?.sources ?? '—'} источников (закрытые задачи, комментарии, регламенты).
-          {usage && <> · ИИ-вызовов: {usage.totalCalls}, из кэша: {Math.round(usage.cacheHitRatio * 100)}%{' · '}</>}
-          {canManage && <button className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 8 }} onClick={reindex}>Переиндексировать всё</button>}
+        {/* #5434 п. 13: обычному человеку — одна строка; цифры индекса и переиндексация — в «Подробнее» для владельца */}
+        <div className="dim" style={{ fontSize: 13 }}>
+          В базе {stats?.sources != null ? `${Number(stats.sources).toLocaleString('ru-RU')} ${plural(Number(stats.sources), 'источник', 'источника', 'источников')}` : '—'}: закрытые задачи, комментарии, регламенты.
         </div>
         {canManage && (
-          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+          <details className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+            <summary style={{ cursor: 'pointer', minHeight: 32 }}>Подробнее</summary>
+            <div>
+              Фрагментов в индексе: {stats?.chunks ?? '—'}
+              {usage && <> · ИИ-вызовов: {usage.totalCalls}, из кэша: {Math.round(usage.cacheHitRatio * 100)}%</>}
+              <button className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 8 }} onClick={reindex}>Переиндексировать всё</button>
+            </div>
             Google-доки из задач: {gd ? `${gd.byStatus.indexed ?? 0} в базе` : '—'}
             {gd?.byStatus.no_access ? `, нет доступа: ${gd.byStatus.no_access}` : ''}
             {gd?.byStatus.unsupported ? `, не поддержано: ${gd.byStatus.unsupported}` : ''}
@@ -181,7 +187,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
               {gd?.scanning ? 'Сканирую…' : <><Icon name="link" size={14} /> Сканировать Google-доки</>}
             </button>
             <div style={{ fontSize: 11, opacity: 0.75 }}>Читаются только доки, открытые «по ссылке»; приватные помечаются «нет доступа».</div>
-          </div>
+          </details>
         )}
         <div className="tabs">
           <button className={`tab ${tab === 'brain' ? 'active' : ''}`} onClick={() => setTab('brain')}>Спросить ИИ</button>
@@ -226,7 +232,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
               ))}
               {thinking && <div className="brain-msg brain-assistant dim">Думаю…</div>}
             </div>
-            <div className="team-rate"><ScopeSelect /><span className="dim" style={{ fontSize: 12 }}>← искать ответ в этом разрезе</span></div>
+            <div className="field" style={{ margin: 0 }}><label className="dim" style={{ fontSize: 13 }}>Где искать</label><ScopeSelect /></div>
             <div className="team-rate">
               <input className="input" placeholder="Ваш вопрос…" value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !thinking && sendAsk()} />
               <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={sendAsk} disabled={thinking}>Спросить</button>

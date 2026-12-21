@@ -54,14 +54,15 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
       {err && <div className="error-text">{err}</div>}
       {!r ? <div className="spr-card dim">Считаю…</div> : (<>
         <div className="spr-grid4">
-          <div className="spr-kpi"><b>{r.last ? (pts ? `${r.last.done} ${plural(r.last.done, 'очко', 'очка', 'очков')}` : `${r.last.done} из ${r.last.total}`) : '—'}</b>
-            <span>{r.last ? (pts ? `сделано в ${r.last.name} из ${r.last.total}` : `${r.last.name} · ${r.last.total ? Math.round((r.last.done / r.last.total) * 100) : 0}%`) : 'завершённых спринтов пока нет'}</span></div>
+          <div className="spr-kpi"><b>{r.last ? (pts ? `${r.last.done} из ${r.last.total}` : `${r.last.done} из ${r.last.total}`) : '—'}</b>
+            {/* #5433 п. 3: «сделано 0 из 19 очков в спринте 51» */}
+            <span>{r.last ? (pts ? `${plural(r.last.total, 'очко', 'очка', 'очков')} сделано в «${r.last.name}»` : `${r.last.name} · ${r.last.total ? Math.round((r.last.done / r.last.total) * 100) : 0}%`) : 'завершённых спринтов пока нет'}</span></div>
           <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? `velocity, среднее ${over}` : `средний темп ${over}`}</span></div>
           {pts
             ? <div className="spr-kpi"><b>{r.goals.total ? `${r.goals.reached} из ${r.goals.total}` : '—'}</b><span>{r.goals.total ? 'целей спринта достигнуто' : 'в завершённых спринтах целей не было'}</span></div>
             : <div className="spr-kpi"><b>{r.onTime ? `${r.onTime.ok} из ${r.onTime.all}` : '—'}</b><span>в срок</span></div>}
           {pts
-            ? <div className="spr-kpi"><b>{impDone} из {imp}</b><span>{imp ? `${plural(imp, 'препятствие', 'препятствия', 'препятствий')} со стендапов снято` : 'препятствий со стендапов не было'}</span></div>
+            ? <div className="spr-kpi"><b>{imp ? `${impDone} из ${imp}` : '—'}</b><span>{imp ? `${plural(imp, 'препятствие', 'препятствия', 'препятствий')} со стендапов снято` : 'препятствий со стендапов не было'}</span></div>
             : <div className="spr-kpi"><b>{r.avgWaitDays != null ? `${String(r.avgWaitDays).replace('.', ',')} дня` : '—'}</b><span>среднее ожидание проверки</span></div>}
         </div>
         <section className="spr-card">
@@ -76,7 +77,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
               ))}
             </div>
           ) : <div className="spr-empty">Столбцы появятся после первого завершённого спринта.</div>}
-          {r.advice && <p className="dim" style={{ margin: '10px 0 0' }}>{/^Совет/.test(r.advice) ? r.advice : `Совет QEVO: ${r.advice}`}{pts ? ' Переключатель «очки / задачи» меняет все цифры и график сгорания.' : ''}</p>}
+          {r.advice && <p className="dim" style={{ margin: '10px 0 0' }}>{/^Совет/.test(r.advice) ? r.advice : `Совет QEVO. ${r.advice}`}{pts ? ' Переключатель «очки / задачи» меняет все цифры и график сгорания.' : ''}</p>}
         </section>
         {(r.byProject ?? []).length > 0 && (
           <section className="spr-card">
