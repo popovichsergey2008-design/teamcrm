@@ -24,14 +24,16 @@ export function durationRu(sec: number): string {
 
 export type CallOutcome = 'done' | 'missed' | 'declined';
 
-export function callNote(outcome: CallOutcome, startedAt: Date, sec: number, tz: string): string {
-  // дата и время отдельно: склейку («13 ноября в 13:08» или «13 ноября, 13:08») версии Node делают по-разному
-  const day = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, day: 'numeric', month: 'long' }).format(startedAt);
-  const time = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(startedAt);
-  const when = `${day}, ${time}`;
-  if (outcome === 'done') return `📞 Звонок шёл ${durationRu(sec)} · ${when}`;
-  if (outcome === 'declined') return `📞 Звонок отклонён · ${when}`;
-  return `📞 Пропущенный звонок · ${when}`;
+/**
+ * #5449: время в текст не вписываем — его пояс был поясом звонившего, и остальные видели
+ * чужое время. Чат дописывает начало звонка сам, по моменту сообщения и в поясе зрителя
+ * (frontend/src/lib/call-note.ts). Аргументы startedAt и tz оставлены для совместимости.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function callNote(outcome: CallOutcome, _startedAt: Date, sec: number, _tz?: string): string {
+  if (outcome === 'done') return `📞 Звонок шёл ${durationRu(sec)}`;
+  if (outcome === 'declined') return '📞 Звонок отклонён';
+  return '📞 Пропущенный звонок';
 }
 
 /** Состоялся ли разговор: кроме звонившего в комнате был хотя бы ещё один сотрудник. */

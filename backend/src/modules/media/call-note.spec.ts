@@ -12,9 +12,10 @@ describe('запись о звонке в чате (#4907)', () => {
     expect(outcomeOf(1, false)).toBe('missed');
     expect(outcomeOf(1, true)).toBe('declined');
   });
-  it('текст с датой в поясе звонившего', () => {
+  it('#5449: текст без времени — время дописывает чат в поясе зрителя', () => {
     const at = new Date('2026-11-13T10:08:00Z');
-    expect(callNote('done', at, 314, 'Europe/Moscow')).toBe('📞 Звонок шёл 5 минут 14 секунд · 13 ноября, 13:08');
-    expect(callNote('missed', at, 0, 'Europe/Moscow')).toMatch(/^📞 Пропущенный звонок · 13 ноября/);
+    expect(callNote('done', at, 314, 'Asia/Bishkek')).toBe('📞 Звонок шёл 5 минут 14 секунд');
+    expect(callNote('missed', at, 0, 'Asia/Bishkek')).toBe('📞 Пропущенный звонок');
+    expect(callNote('declined', at, 0)).toBe('📞 Звонок отклонён');
   });
 });

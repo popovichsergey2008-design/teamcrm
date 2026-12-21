@@ -1,3 +1,4 @@
+import { callNoteText } from '../lib/call-note';
 import { useIsPhone } from '../hooks/useMediaQuery';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { en } from '../lib/locale';
@@ -3582,7 +3583,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                             разбор тот же, что в карточке задачи. */}
                         {m.body && editing !== String(m.id) && (
                           <MessageText
-                            text={translated(m)?.text ?? m.body}
+                            text={translated(m)?.text ?? callNoteText(String(m.body), m.created_at)}
                             className="chat-body"
                             mark={quoteMark?.id === String(m.id) ? quoteMark.text : null}
                             // перевод делался по тексту с уже спрятанными секретами — отрезки оригинала к нему не подходят
