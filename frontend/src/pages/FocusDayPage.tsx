@@ -1,3 +1,4 @@
+import { zonedParts } from '../lib/app-tz';
 import { pcs } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { focusSize } from '../lib/focus-size';
@@ -78,10 +79,11 @@ const REASONS: { id: FocusChangeReason; label: string }[] = [
 ];
 
 const RANK_LABEL: Record<number, string> = { 1: 'Главная миссия дня', 2: 'Важно', 3: 'Важно' };
-const DATE_FMT = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+// #5424: формат создаётся при показе (после входа пояс профиля уже стоит), а не при загрузке модуля
+const DATE_FMT = { format: (d: Date) => d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }) };
 
 function greeting(): string {
-  const h = new Date().getHours();
+  const h = zonedParts(new Date()).h; // #5424: по поясу профиля
   if (h < 5) return 'Доброй ночи';
   if (h < 12) return 'Доброе утро';
   if (h < 18) return 'Добрый день';
@@ -160,7 +162,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   // #4891, п. 12: мягкая серия, настройки плана утром, итоги недели (пятница или ?week=1)
   const [streak, setStreak] = useState(0);
   const [habitOpen, setHabitOpen] = useState(false);
-  const [weekOpen, setWeekOpen] = useState(() => new Date().getDay() === 5 && new Date().getHours() >= 15);
+  const [weekOpen, setWeekOpen] = useState(() => { const z = zonedParts(new Date()); return z.dow === 5 && z.h >= 15; });
   const [wantReview, setWantReview] = useState(false);
   useEffect(() => { if (active) void focusApi.streak().then((r) => setStreak(r.days)).catch(() => undefined); }, [active, day.plan.status]);
   // мягкое напоминание в конце дня ведёт сюда с ?close=1 (п. 10), итоги недели — с ?week=1,

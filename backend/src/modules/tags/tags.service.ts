@@ -1,3 +1,4 @@
+import { tagNamedIn } from './tag-rules';
 import { Injectable, Logger } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { AiService, FastOpts } from '../ai/ai.service';
@@ -251,7 +252,8 @@ export class TagsService {
       const band = confidenceBand(item?.confidence);
       if (band === 'drop') continue;
       const view = { tagId: String(tag.id), name: tag.name, color: tag.color, confidence: Number(item.confidence) };
-      (band === 'sure' ? sure : maybe).push(view);
+      // #5422 п. 3: сам подставляется только тег, названный в тексте (все значимые слова названия); иначе — «возможно»
+      (band === 'sure' && tagNamedIn(tag.name, said) ? sure : maybe).push(view);
     }
     const proposed = String(parsed?.proposed ?? '').trim().slice(0, 48) || null;
     return {

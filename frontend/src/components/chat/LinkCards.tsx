@@ -101,8 +101,8 @@ function useCards(urls: string[]) {
   return urls.map((u) => cache.get(u));
 }
 
-const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
-const timeFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dateFmt = { format: (d: Date | number) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(d) }; // #5424: пояс профиля на момент показа
+const timeFmt = { format: (d: Date | number) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d) }; // #5424: пояс профиля на момент показа
 function deadlineText(iso: string) {
   const d = new Date(iso);
   return d.getHours() === 0 && d.getMinutes() === 0 ? dateFmt.format(d) : timeFmt.format(d);

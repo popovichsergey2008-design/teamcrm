@@ -17,3 +17,14 @@ describe('#5399: несколько поручений в одном сообщ�
       .map(instructionTitle)).toEqual(['Обновить баннер на главной', 'Поправить прайс в тарифах', 'Написать трём партнёрам про акцию', 'Прислать счёт', 'Сделать макет', 'Протестировать форму']);
   });
 });
+
+describe('#5422 п. 4: слова срока не в названии', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  it('убираются', () => {
+    const { dropDueWords } = jest.requireActual('./instruction-split');
+    expect(dropDueWords('Позвонить клиенту завтра')).toBe('Позвонить клиенту');
+    expect(dropDueWords('Сдать отчёт до пятницы')).toBe('Сдать отчёт');
+    expect(dropDueWords('Созвон с Глебом сегодня в 15:00')).toBe('Созвон с Глебом');
+    expect(dropDueWords('Обновить сайт')).toBe('Обновить сайт');
+  });
+});

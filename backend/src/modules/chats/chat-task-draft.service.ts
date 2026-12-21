@@ -13,7 +13,10 @@ import { ProjectResolverService } from '../nl/project-resolver.service';
 import { matchUserInText } from '../nl/nl.match';
 import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
-import { instructionTitle, splitInstructions } from './instruction-split';
+import { dropDueWords, instructionTitle, splitInstructions } from './instruction-split';
+
+/** #5422: сколько ждать модель, прежде чем показать разбор по правилам. */
+const AI_BUDGET_MS = 4500;
 import { ChatsRepository } from './chats.repository';
 import { ChatTaskDraftRepository, DraftRow } from './chat-task-draft.repository';
 
@@ -524,8 +527,15 @@ export class ChatTaskDraftService {
       clientId: chatRow?.client_id ? String(chatRow.client_id) : null,
       peopleIds: people,
     }).catch((e) => { this.log.warn(`определитель проекта: ${(e as Error).message}`); return null; });
-    const projectId = resolved?.projectId ?? src.projectHint ?? null;
-    const projectSource = !resolved ? (src.projectHint ? 'chat' : 'none')
+    // #5422 п. 2: определитель не уверен и проекта чата нет — последний проект, где человек ставил задачи
+    const lastProject = !resolved?.projectId && !src.projectHint
+      ? (await this.db.one<{ project_id: string }>(
+        `SELECT t.project_id::text FROM tasks t JOIN projects p ON p.id = t.project_id
+          WHERE t.tenant_id = $1 AND t.created_by = $2 AND t.deleted_at IS NULL AND p.status <> 'archived'
+          ORDER BY t.created_at DESC LIMIT 1`, [tenantId, userId]).catch(() => null))?.project_id ?? null
+      : null;
+    const projectId = resolved?.projectId ?? src.projectHint ?? lastProject;
+    const projectSource = lastProject ? 'last' : !resolved ? (src.projectHint ? 'chat' : 'none')
       : resolved.reasonCodes[0] === 'CHAT_PROJECT' ? 'chat'
         : resolved.reasonCodes[0] === 'EXPLICIT_PROJECT_MENTION' ? 'text'
           : resolved.reasonCodes[0] === 'ONLY_PROJECT' ? 'only'
@@ -536,64 +546,81 @@ export class ChatTaskDraftService {
       alternatives: resolved.alternatives.map((a) => ({ projectId: a.projectId, confidence: a.confidence })),
     } : null;
 
-    let patch: Parameters<ChatTaskDraftRepository['patch']>[2] = {};
-    try {
-      const parsed: any = await this.nl.parse(tenantId, userId, forParse, src.projectHint);
-      const t = parsed?.task ?? {};
-      patch = {
-        title: String(t.title ?? base).slice(0, 255),
-        // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
-        description: withSource([String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
-        projectId,
-        deadline: /^\d{4}-\d{2}-\d{2}$/.test(String(t.deadline ?? '')) ? String(t.deadline) : null,
-        priority: String(t.priority ?? 'normal'),
-        checklist: Array.isArray(t.checklist) ? t.checklist.map(String).slice(0, 12) : [],
-        analysis: { note: parsed?.note ?? null, project: projectSource, projectResolution },
-      };
-    } catch (e) {
-      // Модель недоступна — человек уже нажал «Создать задачу», и пустое окно было бы
-      // худшим ответом. Ставим саму фразу: правится руками за пять секунд.
-      this.log.warn(`разбор сообщения без модели: ${(e as Error).message}`);
-      patch = {
-        title: base.slice(0, 255),
-        projectId,
-        analysis: { note: 'ИИ недоступен — собрал по самой фразе', project: projectSource, projectResolution },
-      };
-    }
-
-    const assignee = await this.pickAssignee(tenantId, draft, {
-      title: String(patch.title ?? base),
-      description: String(patch.description ?? ''),
-      projectId: patch.projectId ?? null,
-    });
-
     /*
-      Несколько поручений в одном сообщении (§9): разные исполнители, сроки, результаты —
-      это отдельные задачи; одна цель с шагами — одна задача с чек-листом. Делить
-      предлагаем, только если правила видят несколько действий, — второй вызов модели
-      на каждое сообщение был бы лишним расходом.
+      #5422 п. 1: модель отвечала 30–45 с, и всё это время окно висело на «ИИ раскладывает фразу…».
+      Теперь оба запроса к модели идут параллельно, а ждём их не больше AI_BUDGET_MS: не успели —
+      окно сразу получает разбор по правилам (название без слов срока, поручения по запятым),
+      а ответ модели, когда придёт, дописывает черновик в уже открытом окне (событие chat.task_draft).
     */
-    let split: SplitItem[] = [];
-    // #5399: «обнови …, поправь … и напиши …» — правила видят поручения и через запятую
     const ruleParts = splitInstructions(base);
-    if (splitDemoPhrase(base).length >= 2 || ruleParts.length >= 2) {
-      try {
-        const many = await this.nl.parseMany(tenantId, userId, forParse, projectId);
-        split = many.filter((m) => m.task?.title).slice(0, 6).map((m) => ({
-          title: String(m.task!.title).slice(0, 255), description: m.task!.description ?? null,
-          assigneeId: m.task!.assigneeId ?? null, deadline: m.task!.deadline ?? null,
-          checklist: (m.task!.checklist ?? []).map(String).slice(0, 12), priority: m.task!.priority ?? 'normal',
-        }));
-      } catch { split = []; }
-      // модель вернула одну задачу (или не ответила), а правила видят несколько — берём их
+    const wantSplit = splitDemoPhrase(base).length >= 2 || ruleParts.length >= 2;
+    const parseP = this.nl.parse(tenantId, userId, forParse, projectId ?? src.projectHint).then((x: any) => ({ ok: true as const, x }), (e: Error) => ({ ok: false as const, e }));
+    const manyP = wantSplit ? this.nl.parseMany(tenantId, userId, forParse, projectId).catch(() => []) : Promise.resolve([]);
+    const both = Promise.all([parseP, manyP]);
+    const timedOut = Symbol('timeout');
+    const fast = await Promise.race([both, new Promise<typeof timedOut>((r) => setTimeout(() => r(timedOut), AI_BUDGET_MS))]);
+
+    const build = async (parsedRes: { ok: true; x: any } | { ok: false; e: Error } | null, many: any[]) => {
+      let patch: Parameters<ChatTaskDraftRepository['patch']>[2];
+      if (parsedRes?.ok) {
+        const t = parsedRes.x?.task ?? {};
+        patch = {
+          title: dropDueWords(String(t.title ?? base)).slice(0, 255),
+          // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
+          description: withSource([String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
+          projectId,
+          deadline: /^\d{4}-\d{2}-\d{2}/.test(String(t.deadline ?? '')) ? String(t.deadline) : null,
+          priority: String(t.priority ?? 'normal'),
+          checklist: Array.isArray(t.checklist) ? t.checklist.map(String).slice(0, 12) : [],
+          analysis: { note: parsedRes.x?.note ?? null, project: projectSource, projectResolution },
+        };
+      } else {
+        // Модель недоступна или не успела — фраза по правилам: правится руками за пять секунд
+        if (parsedRes && !parsedRes.ok) this.log.warn(`разбор сообщения без модели: ${parsedRes.e.message}`);
+        patch = {
+          title: dropDueWords(ruleParts.length >= 2 ? base : instructionTitle(base)).slice(0, 255),
+          description: withSource(seen ? `На скриншотах: ${seen}` : '', base),
+          projectId,
+          analysis: { note: parsedRes ? 'ИИ недоступен — собрал по самой фразе' : null, project: projectSource, projectResolution },
+        };
+      }
+      const assignee = await this.pickAssignee(tenantId, draft, {
+        title: String(patch.title ?? base), description: String(patch.description ?? ''), projectId: patch.projectId ?? null,
+      });
+      let split: SplitItem[] = (many ?? []).filter((m: any) => m.task?.title).slice(0, 6).map((m: any) => ({
+        title: dropDueWords(String(m.task!.title)).slice(0, 255), description: m.task!.description ?? null,
+        assigneeId: m.task!.assigneeId ?? null, deadline: m.task!.deadline ?? null,
+        checklist: (m.task!.checklist ?? []).map(String).slice(0, 12), priority: m.task!.priority ?? 'normal',
+      }));
+      // модель вернула одну задачу (или не успела), а правила видят несколько — берём их
       if (split.length < 2 && ruleParts.length >= 2) {
         split = ruleParts.map((p) => ({
-          title: instructionTitle(p).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: null,
+          title: dropDueWords(instructionTitle(p)).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: null,
           checklist: [], priority: 'normal',
         }));
       }
       if (split.length < 2) split = [];
+      return { patch, assignee, split };
+    };
+
+    const late = fast === timedOut;
+    const first = late ? await build(null, []) : await build((fast as any)[0], (fast as any)[1]);
+    if (late) {
+      // ответ модели — позже, поверх правил; черновик уже мог быть подтверждён или отменён
+      void both.then(async ([parsedRes, many]) => {
+        try {
+          const cur = await this.repo.byId(tenantId, String(draft.id));
+          if (!cur || !['ready', 'needs_clarification'].includes(cur.status)) return;
+          const b = await build(parsedRes, many as any[]);
+          const upd = await this.repo.patch(tenantId, String(draft.id), {
+            ...b.patch, assigneeId: b.assignee.userId, assigneeReason: b.assignee.reason,
+            analysis: { ...(cur.analysis ?? {}), ...(b.patch.analysis ?? {}), assignee: b.assignee.detail, split: b.split },
+          });
+          if (upd) await this.announce(tenantId, String(draft.chat_id), upd);
+        } catch (e) { this.log.warn(`поздний ответ модели, черновик ${draft.id}: ${(e as Error).message}`); }
+      });
     }
+    const { patch, assignee, split } = first;
 
     const updated = await this.repo.patch(tenantId, String(draft.id), {
       ...patch,

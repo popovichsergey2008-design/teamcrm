@@ -121,3 +121,12 @@ export function deferralAllowed(text: string, hasDeadline = false): boolean {
   const t = String(text ?? '');
   return !hasDeadline && DEFERRAL_SAID.test(t) && !URGENT_SAID.test(t);
 }
+
+/** #5422 п. 3: название тега есть в тексте — все его значимые слова (по основе из 5 букв). */
+export function tagNamedIn(name: string, text: string): boolean {
+  const norm = (x: string) => x.toLowerCase().replace(/ё/g, 'е');
+  const words = norm(name).split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3);
+  if (!words.length) return false;
+  const t = norm(text);
+  return words.every((w) => t.includes(w.length > 5 ? w.slice(0, 5) : w));
+}

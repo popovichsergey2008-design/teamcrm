@@ -1,3 +1,4 @@
+import { zonedParts, zonedToMs } from '../../lib/app-tz';
 import { pcs } from '../../lib/locale';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
@@ -107,7 +108,8 @@ export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed
   const quick = decisions.filter((d) => d.kind === 'approval');
   const reviews = decisions.filter((d) => d.kind !== 'approval');
   const snooze = async (key: string, days: number, remind: boolean) => {
-    const d = new Date(); d.setDate(d.getDate() + days); d.setHours(9, 0, 0, 0);
+    // #5424: «завтра в 9:00» — по поясу профиля
+    const z = zonedParts(new Date()); const d = new Date(zonedToMs(z.y, z.m, z.d + days, 9, 0));
     await focusApi.snooze(key, d.toISOString(), remind).catch(() => undefined);
     toastSaved(remind ? 'Напомню' : 'Отложено', d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }));
     onSnoozed();

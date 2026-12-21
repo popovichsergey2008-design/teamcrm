@@ -75,7 +75,7 @@ function greeting(): string {
   return 'Добрый вечер';
 }
 
-const DATE_FMT = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+const DATE_FMT = { format: (d: Date) => d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }) }; // #5424
 
 function FocusCard({ task, side, onOpen, onPlan }: {
   task: CrossTask;

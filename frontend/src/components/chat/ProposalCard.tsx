@@ -1,3 +1,4 @@
+import { fromZonedInput, toZonedInput } from '../../lib/app-tz';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { DatePicker } from '../DatePicker';
@@ -19,11 +20,8 @@ interface Proposal {
  * встреча создаётся, и в чат приходит подтверждение со ссылкой в календарь.
  */
 /** ISO → «YYYY-MM-DDTHH:mm» в часах устройства — формат поля DatePicker. */
-const localValue = (iso: string) => {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+// #5424: в поясе профиля
+const localValue = (iso: string) => toZonedInput(new Date(iso));
 
 export default function ProposalCard({ id, body }: { id: string; body: string }) {
   const [p, setP] = useState<Proposal | null>(null);
@@ -102,7 +100,7 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
                     мин
                   </label>
                   <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy || !own.at || own.minutes < 5}
-                    onClick={() => void act('schedule', 0, { startsAt: new Date(own.at).toISOString(), minutes: own.minutes })}>
+                    onClick={() => void act('schedule', 0, { startsAt: fromZonedInput(own.at).toISOString(), minutes: own.minutes })}>
                     Назначить
                   </button>
                 </span>

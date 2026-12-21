@@ -115,7 +115,9 @@ export class DeadlineNoticesScheduler implements OnModuleInit, OnModuleDestroy {
       где работает компания.
     */
     const tz = row.timezone || row.org_timezone || FALLBACK_TZ;
-    const text = noticeText(kind, row.assignee_name, humanDeadline(deadline, tz));
+    // #5424 п. 4: строку видят все в чате задачи — время подставляет чат по поясу смотрящего;
+    // ⟦срок:ISO|текст⟧ — момент и запасной текст (в поясе исполнителя) для остальных мест
+    const text = noticeText(kind, row.assignee_name, `⟦срок:${deadline.toISOString()}|${humanDeadline(deadline, tz)}⟧`);
     const comment = await this.repo.addSystemComment(row.tenant_id, row.task_id, text);
 
     /*

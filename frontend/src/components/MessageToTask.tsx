@@ -501,9 +501,9 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
             {(draft.split?.length ?? 0) >= 2 && (
               <div className="field mtt-split">
                 <label>В сообщении {draft.split!.length} {draft.split!.length < 5 ? 'поручения' : 'поручений'}</label>
-                <label className="notify-row"><input type="radio" checked={mode === 'single'} onChange={() => pickMode('single')} /> Создать одну задачу</label>
-                <label className="notify-row"><input type="radio" checked={mode === 'checklist'} onChange={() => pickMode('checklist')} /> Создать одну задачу с чек-листом из поручений</label>
-                <label className="notify-row"><input type="radio" checked={mode === 'split'} onChange={() => pickMode('split')} /> Создать {draft.split!.length} {draft.split!.length < 5 ? 'отдельные задачи' : 'отдельных задач'}</label>
+                <label className="notify-row" style={{ whiteSpace: 'normal', alignItems: 'flex-start', height: 'auto', lineHeight: 1.35 }}><input type="radio" style={{ marginTop: 3, flex: 'none' }} checked={mode === 'single'} onChange={() => pickMode('single')} /> Создать одну задачу</label>
+                <label className="notify-row" style={{ whiteSpace: 'normal', alignItems: 'flex-start', height: 'auto', lineHeight: 1.35 }}><input type="radio" style={{ marginTop: 3, flex: 'none' }} checked={mode === 'checklist'} onChange={() => pickMode('checklist')} /> Создать одну задачу с чек-листом из поручений</label>
+                <label className="notify-row" style={{ whiteSpace: 'normal', alignItems: 'flex-start', height: 'auto', lineHeight: 1.35 }}><input type="radio" style={{ marginTop: 3, flex: 'none' }} checked={mode === 'split'} onChange={() => pickMode('split')} /> Создать {draft.split!.length} {draft.split!.length < 5 ? 'отдельные задачи' : 'отдельных задач'}</label>
                 {/* #4645: каждую из задач, разложенных ИИ, можно поправить до «Создать» */}
                 {mode === 'split' && (
                   <ol className="mtt-split-list">
@@ -607,6 +607,10 @@ function ProjectHint({ draft }: { draft: { projectId: string | null; analysis: R
   const r = draft.analysis?.projectResolution as {
     projectId: string | null; level: 'HIGH' | 'MEDIUM' | 'LOW'; hint: string; notFoundName: string | null;
   } | null | undefined;
+  // #5422 п. 2: проект не определился — подставлен последний, где человек ставил задачи
+  if (draft.analysis?.project === 'last' && draft.projectId) {
+    return <span className="nl-hint mtt-project-warn"><Icon name="sparkles" size={11} /> Подставил ваш последний проект — проверьте.</span>;
+  }
   if (!r) return null;
   if (r.notFoundName && !draft.projectId) {
     return <span className="dim nl-hint mtt-project-warn">Проект «{r.notFoundName}» не найден среди доступных — выберите существующий.</span>;

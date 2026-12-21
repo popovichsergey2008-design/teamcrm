@@ -1,3 +1,4 @@
+import { IS_EN } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
@@ -1365,7 +1366,7 @@ export function TaskChat({
                 {newDay && <div className="chat-day">{dayLabel(c.created_at)}</div>}
                 <div className="msg-system" data-msg={String(c.id)}>
                   <Icon name="alert" size={13} />
-                  <span>{c.body}</span>
+                  <span>{systemText(c.body)}</span>
                   <time className="msg-time">{stampLabel(c.created_at)}</time>
                 </div>
               </div>
@@ -1914,4 +1915,18 @@ export function TaskChat({
       {preview && <Lightbox items={preview.items} index={preview.index} onClose={() => setPreview(null)} />}
     </div>
   );
+}
+
+/**
+ * #5424 п. 4: в системной строке «⟦срок:ISO|текст⟧» — срок задачи; время подставляем по поясу профиля
+ * смотрящего (как в карточке), а не исполнителя, в чьём поясе строку написал сервер.
+ */
+function systemText(body: string): string {
+  return String(body ?? '').replace(/⟦срок:([^|⟧]+)\|([^⟧]*)⟧/g, (_, iso: string, fallback: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return fallback;
+    return IS_EN
+      ? d.toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+      : `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')}, ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  });
 }
