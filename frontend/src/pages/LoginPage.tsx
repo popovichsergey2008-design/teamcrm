@@ -1,3 +1,4 @@
+import { emailTypo } from '../lib/email-typo';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { authNotice, useAuth } from '../state/auth';
 import { Logo } from '../components/Logo';
@@ -41,6 +42,8 @@ export function LoginPage() {
   // #5247: что успели ввести в лёгкой форме из index.html, пока грузилось приложение
   const [pre] = useState(() => (signupMode === 'register' ? takePreRegister() : (dropPreRegister(), null)));
   const [email, setEmail] = useState(pre?.email ?? '');
+  const [typoFix, setTypoFix] = useState<string | null>(null);
+  const [typoAsked, setTypoAsked] = useState(false);
   const [password, setPassword] = useState(pre?.password ?? '');
   const formRef = useRef<HTMLFormElement>(null);
   /** Поле-ловушка для ботов: скрыто от людей, бот заполняет его вместе со всеми. */
@@ -72,6 +75,11 @@ export function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    // #5443 п. 5: «…@gmai.com» — сначала спросить «Вы имели в виду …?», письмо иначе уйдёт в никуда
+    if (mode === 'register' && !typoAsked) {
+      const fix = emailTypo(email);
+      if (fix) { setTypoFix(fix); setTypoAsked(true); return; }
+    }
     setBusy(true);
     try {
       const need = mode === 'login'
@@ -167,7 +175,13 @@ export function LoginPage() {
 
         <div className="field">
           <label>Email</label>
-          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setTypoFix(null); setTypoAsked(false); }} required />
+          {typoFix && (
+            <div className="dim" role="alert" style={{ fontSize: 13, marginTop: 6 }}>
+              Вы имели в виду <button type="button" className="link-btn" onClick={() => { setEmail(typoFix); setTypoFix(null); }}><b>{typoFix}</b></button>?
+              {' '}Если адрес верный — нажмите кнопку ещё раз.
+            </div>
+          )}
         </div>
         <div className="field">
           <label>Пароль</label>

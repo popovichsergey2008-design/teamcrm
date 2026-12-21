@@ -50,11 +50,14 @@ export class AuthSecurityRepository {
   }
 
   /** Письмо входа в общую очередь. Получатель без user_id: копий в Telegram и push не будет. */
-  async enqueueMail(i: { tenantId: string; to: string; subject: string; text: string; html: string; eventKey: string; dedupKey: string }) {
+  async enqueueMail(i: {
+    tenantId: string; to: string; subject: string; text: string; html: string; eventKey: string; dedupKey: string;
+    fromName?: string | null; replyTo?: string | null;
+  }) {
     await this.db.query(
-      `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
-       VALUES ($1, NULL, $2, $3, $4, $5, $6, $7) ON CONFLICT (dedup_key) DO NOTHING`,
-      [i.tenantId, i.to, i.subject.slice(0, 255), i.text, i.html, i.eventKey, i.dedupKey.slice(0, 160)],
+      `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key, from_name, reply_to)
+       VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (dedup_key) DO NOTHING`,
+      [i.tenantId, i.to, i.subject.slice(0, 255), i.text, i.html, i.eventKey, i.dedupKey.slice(0, 160), i.fromName ?? null, i.replyTo ?? null],
     );
   }
 

@@ -6,6 +6,7 @@ type Funnel = {
   id: string; tenantId: string; at: string; source: string | null; campaign: string | null; content: string | null;
   test: boolean; device: string; mails: number; stop: string;
   steps: { mailSent: boolean; verified: boolean; loggedIn: boolean; named: boolean; firstTask: boolean };
+  letters?: { name: string; at: string; status: string; error: string | null }[];
 };
 
 interface Partner {
@@ -130,7 +131,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       <h3>Путь регистраций: где остановились</h3>
       {!funnel ? <p className="dim">Загрузка…</p> : (
         <div className="pc-table-wrap"><table className="pc-table">
-          <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Остановился</th></tr></thead>
+          <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Письма</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Остановился</th></tr></thead>
           <tbody>
             {funnel.map((f) => {
               const m = (b: boolean) => (b ? '✓' : '—');
@@ -138,13 +139,19 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                 <tr key={f.id} style={f.test ? { opacity: 0.55 } : undefined} title={f.test ? 'Тестовая регистрация' : undefined}>
                   <td>{f.id}</td><td>#{f.tenantId}</td><td>{f.at}</td>
                   <td>{[f.source, f.campaign].filter(Boolean).join(' / ') || '—'}</td><td>{f.device}</td>
-                  <td>{f.steps.mailSent ? `✓${f.mails > 1 ? ` ×${f.mails}` : ''}` : '—'}</td><td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
+                  <td>{f.steps.mailSent ? `✓${f.mails > 1 ? ` ×${f.mails}` : ''}` : '—'}</td>
+                  {/* #5443 п. 6: какие письма ушли, когда, ошибка отправки */}
+                  <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{(f.letters ?? []).length ? (f.letters ?? []).map((l, i) => (
+                    <div key={i} title={l.error ?? undefined} style={l.status === 'error' ? { color: 'var(--danger)' } : undefined}>
+                      {l.name} · {l.at}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}
+                    </div>)) : '—'}</td>
+                  <td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
                   <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
                   <td><b>{f.stop}</b></td>
                 </tr>
               );
             })}
-            {!funnel.length && <tr><td colSpan={11} className="dim">За период регистраций нет.</td></tr>}
+            {!funnel.length && <tr><td colSpan={12} className="dim">За период регистраций нет.</td></tr>}
           </tbody>
         </table></div>
       )}

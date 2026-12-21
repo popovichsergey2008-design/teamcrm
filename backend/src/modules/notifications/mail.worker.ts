@@ -76,6 +76,8 @@ export class MailWorker implements OnModuleInit, OnModuleDestroy {
           await this.transport.send({
             to: row.to_email, subject: row.subject, text: row.body_text, html: row.body_html,
             attachments: row.attachments ?? null,
+            fromName: (row as { from_name?: string | null }).from_name ?? null,
+            replyTo: (row as { reply_to?: string | null }).reply_to ?? null,
           });
           await this.repo.done(row.id);
           sent++;

@@ -20,6 +20,12 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
  * расчёта с партнёрами и недельный отчёт по регистрациям. Имён, почты и телефонов в
  * выгрузках нет — только номера пространств и метки.
  */
+/** #5443 п. 6: письма регистрации — по-человечески для колонки «Письма». */
+const LETTER_NAME: Record<string, string> = {
+  'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг',
+  'welcome.1': 'Добро пожаловать', 'welcome.2': 'Как вам Qevo?',
+};
+
 @Injectable()
 export class PartnersService {
   private readonly log = new Logger('Partners');
@@ -175,6 +181,7 @@ export class PartnersService {
     const rows = await this.db.many<{
       id: string; tenant_id: string; at: string; src: string | null; camp: string | null; cont: string | null; is_test: boolean;
       email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
+      letters: { key: string; at: string; status: string; error: string | null }[] | null;
     }>(
       `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
@@ -185,7 +192,12 @@ export class PartnersService {
               (ac.email_verified_at IS NOT NULL) AS verified,
               (SELECT count(*)::int FROM refresh_tokens r WHERE r.user_id = a.user_id) AS logins,
               (t.id IS NOT NULL AND (t.name <> 'Моё пространство' OR a.team_created_at IS NOT NULL)) AS named,
-              EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) AS first_task
+              EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) AS first_task,
+              -- #5443 п. 6: какие письма ушли человеку — подтверждение, «Остался один шаг», письма Евгении
+              (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
+                                                 'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
+                 FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email) AND o.user_id IS NULL
+                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'welcome.1', 'welcome.2')) AS letters
          FROM signup_attribution a JOIN accounts ac ON ac.id = a.account_id LEFT JOIN tenants t ON t.id = a.tenant_id
         WHERE ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
         ORDER BY a.signup_at DESC LIMIT 1000`, [from ?? null, to ?? null]);
@@ -199,6 +211,7 @@ export class PartnersService {
       return {
         id: r.id, tenantId: r.tenant_id, at: r.at, source: r.src, campaign: r.camp, content: r.cont, test: r.is_test, device,
         mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
+        letters: (r.letters ?? []).map((l) => ({ name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error })),
       };
     });
   }

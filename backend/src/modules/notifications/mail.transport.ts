@@ -8,6 +8,9 @@ export interface MailMessage {
   html?: string | null;
   /** Вложения: [{name, content}] с содержимым в base64 — приглашение возит с собой .ics. */
   attachments?: { name: string; content: string }[] | null;
+  /** #5443: письмо от человека — своё имя отправителя (адрес тот же) и куда отвечать. */
+  fromName?: string | null;
+  replyTo?: string | null;
 }
 
 /** Постоянная ошибка отправки: повторять бессмысленно (плохой адрес, отказ сервиса). */
@@ -38,8 +41,9 @@ export class BrevoTransport implements MailTransport {
       method: 'POST',
       headers: { 'api-key': this.apiKey, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
-        sender: this.from,
+        sender: msg.fromName ? { ...this.from, name: msg.fromName } : this.from,
         to: [{ email: msg.to }],
+        ...(msg.replyTo ? { replyTo: { email: msg.replyTo } } : {}),
         subject: msg.subject,
         textContent: msg.text,
         ...(msg.html ? { htmlContent: msg.html } : {}),
@@ -98,8 +102,9 @@ export class SmtpTransport implements MailTransport {
   async send(msg: MailMessage): Promise<void> {
     try {
       await this.t.sendMail({
-        from: { address: this.from.email, name: this.from.name },
+        from: { address: this.from.email, name: msg.fromName || this.from.name },
         to: msg.to,
+        ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
         subject: msg.subject,
         text: msg.text,
         ...(msg.html ? { html: msg.html } : {}),
