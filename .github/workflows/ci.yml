@@ -96,6 +96,9 @@ jobs:
           curl -fsS http://localhost:9000/minio/health/live
       - run: npm ci
       - run: npm run lint
+      # типы всего кода, включая тесты: сами тесты компилируются без проверки типов (быстрее в 5 раз)
+      - name: typecheck
+        run: npx tsc --noEmit -p tsconfig.json
       - run: npm test
       - name: migrate
         run: npm run migrate
@@ -145,14 +148,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Setup SSH key
+        timeout-minutes: 3
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+          for i in 1 2 3 4 5; do ssh-keyscan -T 10 -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ] && break; sleep 5; done
           # сеть до российского сервера рвёт молчащие соединения: выкладка ждёт здоровья
-          # минутами без вывода — ssh шлёт пульс сам (05.11)
-          printf 'Host *\n  ServerAliveInterval 20\n  ServerAliveCountMax 15\n' >> ~/.ssh/config
+          # минутами без вывода — ssh шлёт пульс сам (05.11). 21.12: связь ещё и зависает
+          # намертво (копирование висело по 30 минут) — подключение не дольше 20 с, а
+          # молчащее соединение рвётся через минуту и повторяется (см. «Sync code»).
+          printf 'Host *\n  ConnectTimeout 20\n  ServerAliveInterval 15\n  ServerAliveCountMax 4\n' >> ~/.ssh/config
       - name: Build info
         # Версия сборки для консоли разработчика: commit, время коммита и номер прогона.
         run: |
@@ -171,24 +177,47 @@ jobs:
         # `.well-known` ловило и frontend/public/.well-known (App Links, AASA), и они
         # не доезжали до сервера. nginx/html/app — раздача Android-приложения, туда кладёт
         # выпуски mobile-android.yml.
+        # 21.12: копирование зависало по 30 минут на оборванной связи. Теперь rsync сам
+        # бросает молчащее соединение через 60 с и повторяет до 5 раз (докачивает только
+        # разницу), а шаг целиком не дольше 10 минут — дальше прогон падает, а не висит.
+        timeout-minutes: 10
         run: |
-          rsync -az --delete \
-            --exclude node_modules --exclude dist --exclude coverage \
-            --exclude .git --exclude '.env' --exclude 'nginx/certs' --exclude 'nginx/html/.well-known' --exclude 'nginx/html/app' --exclude 'nginx/html/dev-ui' --exclude 'nginx/html/promo' \
-            -e "ssh -i ~/.ssh/deploy_key" \
-            backend frontend infra/docker-compose.yml infra/nginx infra/deploy infra/scripts \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/teamcrm/"
+          for i in 1 2 3 4 5; do
+            if rsync -az --delete --timeout=60 \
+              --exclude node_modules --exclude dist --exclude coverage \
+              --exclude .git --exclude '.env' --exclude 'nginx/certs' --exclude 'nginx/html/.well-known' --exclude 'nginx/html/app' --exclude 'nginx/html/dev-ui' --exclude 'nginx/html/promo' \
+              -e "ssh -i ~/.ssh/deploy_key" \
+              backend frontend infra/docker-compose.yml infra/nginx infra/deploy infra/scripts \
+              "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/teamcrm/"; then exit 0; fi
+            echo "копирование оборвалось (попытка $i) — повтор через 10 с"; sleep 10
+          done
+          exit 1
       - name: Build & restart stack
         # Вся выкладка живёт в скрипте на сервере (infra/deploy/release.sh): в YAML ей
         # не место — там её не прочитать и не поправить. Скрипт ждёт окончания созвонов,
         # поднимает контейнеры до состояния healthy и МЯГКО перечитывает конфигурацию
         # nginx. Прежний `docker compose restart crm-edge` рвал все соединения разом,
         # и каждая выкладка обрывала созвоны и давала людям 502.
+        #
+        # 21.12: скрипт запускается на сервере отдельно от ssh (setsid nohup) и пишет журнал
+        # и код выхода в файл, а CI опрашивает его короткими подключениями. Раньше обрыв
+        # связи посреди выкладки либо вешал прогон на полчаса, либо убивал скрипт на полпути.
+        # Ждать дольше 45 минут нельзя: скрипт сам ждёт конца созвонов не дольше 30.
+        timeout-minutes: 45
         run: |
-          ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
-            set -e
-            bash /opt/teamcrm/deploy/release.sh
-          '
+          R="${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}"
+          S="ssh -i $HOME/.ssh/deploy_key"
+          RUN="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          start() { $S "$R" "mkdir -p /opt/teamcrm/deploy/runs && cd /opt/teamcrm/deploy/runs && rm -f $RUN.code && setsid nohup bash -c 'bash /opt/teamcrm/deploy/release.sh > $RUN.log 2>&1; echo \$? > $RUN.code' > /dev/null 2>&1 < /dev/null & echo started"; }
+          for i in 1 2 3 4 5; do start && break; echo "не подключились (попытка $i)"; sleep 10; [ "$i" = 5 ] && exit 1; done
+          shown=0
+          while true; do
+            sleep 15
+            out=$($S "$R" "cd /opt/teamcrm/deploy/runs; tail -n +$((shown+1)) $RUN.log 2>/dev/null; echo '@@'; cat $RUN.code 2>/dev/null" 2>/dev/null) || { echo "…связь оборвалась, выкладка на сервере продолжается — спрашиваю снова"; continue; }
+            log="${out%@@*}"; code="$(echo "${out##*@@}" | tr -d '[:space:]')"
+            if [ -n "$log" ]; then printf '%s' "$log"; shown=$((shown + $(printf '%s' "$log" | grep -c ''))); fi
+            if [ -n "$code" ]; then echo "release.sh завершился с кодом $code"; $S "$R" "find /opt/teamcrm/deploy/runs -mtime +7 -delete" 2>/dev/null || true; exit "$code"; fi
+          done
 
   # Английская версия — web.qevo.app (07.12.2026 my.qevo.app, с 13.12 web): тот же коммит, своя база и ключи на
   # 109.199.99.13 в /opt/qevo-en (см. infra/en/docker-compose.yml). После выкладки прода:
