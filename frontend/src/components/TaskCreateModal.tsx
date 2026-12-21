@@ -1,3 +1,4 @@
+import { fromZonedInput } from '../lib/app-tz';
 import { useEffect, useRef, useState } from 'react';
 import { assignable } from '../lib/assignable';
 import { DatePicker } from './DatePicker';
@@ -375,7 +376,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
   */
   const early = useWorkloadCheck({
     assigneeId, projectId, priority, directions,
-    deadlineAt: deadline && !Number.isNaN(Date.parse(deadline)) ? new Date(deadline).toISOString() : null,
+    deadlineAt: deadline && !Number.isNaN(Date.parse(deadline)) ? fromZonedInput(deadline).toISOString() : null,
   });
   const shownWorkload = workload ?? early.info;
 

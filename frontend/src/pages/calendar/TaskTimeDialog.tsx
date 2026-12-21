@@ -1,3 +1,4 @@
+import { fromZonedInput, toZonedInput } from '../../lib/app-tz';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
@@ -87,7 +88,7 @@ export function TaskTimeDialog({ taskId, block, at, onClose, onSaved }: {
   };
 
   const saveManual = () => {
-    const s = new Date(manual);
+    const s = fromZonedInput(manual);
     if (Number.isNaN(s.getTime()) || !minutes) return;
     void save(s.toISOString(), new Date(s.getTime() + minutes * 60_000).toISOString());
   };
@@ -167,8 +168,7 @@ export function TaskTimeDialog({ taskId, block, at, onClose, onSaved }: {
   );
 }
 
+/** #5419: в поясе профиля. */
 function toLocalInput(d: Date | null): string {
-  if (!d) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d ? toZonedInput(d) : '';
 }

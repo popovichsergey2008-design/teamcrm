@@ -1,3 +1,4 @@
+import { fromZonedInput, toZonedInput } from '../../lib/app-tz';
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
@@ -87,7 +88,7 @@ export function FocusDialog({ at, onClose, onSaved, preselect }: {
   };
 
   const planManual = () => {
-    const s = new Date(when);
+    const s = fromZonedInput(when);
     if (Number.isNaN(s.getTime())) return;
     void plan(s.toISOString(), new Date(s.getTime() + minutes * 60_000).toISOString());
   };
@@ -203,8 +204,7 @@ export function FocusDialog({ at, onClose, onSaved, preselect }: {
   );
 }
 
+/** #5419: в поясе профиля. */
 function toLocalInput(d: Date | null): string {
-  if (!d) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d ? toZonedInput(d) : '';
 }

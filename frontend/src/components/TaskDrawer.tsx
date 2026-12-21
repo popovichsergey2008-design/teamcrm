@@ -1,3 +1,4 @@
+import { fromZonedInput, toZonedInput } from '../lib/app-tz';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { askOnConflict } from '../lib/device-prefs';
 import { TaskClientField } from './TaskClientField';
@@ -235,9 +236,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   // формат поля — локальное время; toISOString здесь давал сдвиг на часовой пояс и показывал чужой час
   const initialDeadline = (() => {
     if (!task.deadline_at) return '';
-    const d = new Date(task.deadline_at);
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    // #5419: поле срока — в поясе профиля
+    return toZonedInput(new Date(task.deadline_at));
   })();
   const [deadline, setDeadline] = useState(initialDeadline);
   /*
@@ -448,7 +448,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
       просроченный срок было невозможно снять: заказчик так и сказал — «убираешь
       срок, а он не убирается после сохранения».
     */
-    const deadlineAt = deadline ? new Date(deadline).toISOString() : null;
+    const deadlineAt = deadline ? fromZonedInput(deadline).toISOString() : null;
     const changedAssignee = String(assigneeId ?? '') !== String(task.assignee_id ?? '');
     const changedPlan = String(estimate ?? '') !== String(task.estimate_hours ?? '') || deadline !== initialDeadline;
     try {

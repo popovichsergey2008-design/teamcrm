@@ -17,8 +17,9 @@ import { navigate } from '../lib/router';
 import { openChatMessage } from '../lib/chat-jump';
 import {
   addDays, daysOf, DaySegment, DUE_LABEL, dueMark, isDayOff, layoutDay, rangeTitle, splitByDay,
-  startOfDay, timeToFraction,
+  startOfDay, timeToFraction, atTime, dayNum, monthOf, yearOf,
 } from '../lib/calendar-grid';
+import { fromZonedInput, toZonedInput } from '../lib/app-tz';
 import type { User } from '../types';
 import { overlayProps } from '../lib/overlay';
 import { toastSaved } from '../lib/notifications';
@@ -133,10 +134,9 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 // 20.11.2026: 56 вместо 44 — получасовой встрече хватает места и на время, и на название
 const HOUR_HEIGHT = 56; // высота часа в сетке, совпадает с .cal-v2 .cal-hour в calendar.css
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-const pad = (n: number) => String(n).padStart(2, '0');
 /** Локальное значение для DatePicker. Через toISOString нельзя — он уводит в UTC и сдвигает день. */
-const isoLocal = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// #5419: в поясе профиля
+const isoLocal = (d: Date) => toZonedInput(d);
 
 /**
  * Ближайшие полчаса от текущего момента.
@@ -398,15 +398,13 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   };
 
   const move = (dir: -1 | 1) => {
-    if (view === 'month') setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1));
+    if (view === 'month') { const am = monthOf(anchor) + dir; setAnchor(atTime(new Date(Date.UTC(yearOf(anchor), am, 15, 12)), 0)); }
     else setAnchor(addDays(anchor, dir * (view === 'week' ? 7 : view === 'list' ? 14 : 1)));
   };
 
   /** Щелчок по свободному месту — это и есть создание: форма открывается уже с временем. */
   const createAt = (day: Date, hour: number) => {
-    const start = new Date(day);
-    start.setHours(hour, 0, 0, 0);
-    openNew(start);
+    openNew(atTime(day, hour));
   };
 
   /** Кнопка «Событие»: ближайшие полчаса, а не полночь и не завтрашний день. */
@@ -511,8 +509,8 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   const freeTodayMin = (() => {
     const [sh, sm] = gridWork.workStart.split(':').map(Number);
     const [eh, em] = gridWork.workEnd.split(':').map(Number);
-    const ws = new Date(today0); ws.setHours(sh, sm || 0, 0, 0);
-    const we = new Date(today0); we.setHours(eh, em || 0, 0, 0);
+    const ws = atTime(new Date(today0), sh, sm || 0);
+    const we = atTime(new Date(today0), eh, em || 0);
     const spans = [
       ...timed.filter((e) => isToday(e.startsAt) && e.myStatus !== 'declined').map((e) => [Date.parse(e.startsAt), Date.parse(e.endsAt)]),
       ...blocks.filter((b) => isToday(b.startsAt)).map((b) => [Date.parse(b.startsAt), Date.parse(b.endsAt)]),
@@ -908,7 +906,7 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
       {days.map((d) => (
         <div key={`h${d.getTime()}`} className={`cal-dayhead ${startOfDay(d).getTime() === today ? 'today' : ''} ${isDayOff(d, work) ? 'off' : ''}`}>
           <span className="cal-dayname">{d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>
-          <span className="cal-daynum">{d.getDate()}</span>
+          <span className="cal-daynum">{dayNum(d)}</span>
           {/* #4997, шаг 8.2: стикеры дня — точками, текст при наведении */}
           <StickerDots day={d} map={dayStickers} />
         </div>
@@ -1065,10 +1063,10 @@ function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate }: {
         return (
           <div
             key={d.getTime()}
-            className={`cal-month-cell ${d.getMonth() !== anchor.getMonth() ? 'other' : ''} ${isDayOff(d, work) ? 'off' : ''} ${startOfDay(d).getTime() === today ? 'today' : ''}`}
+            className={`cal-month-cell ${monthOf(d) !== monthOf(anchor) ? 'other' : ''} ${isDayOff(d, work) ? 'off' : ''} ${startOfDay(d).getTime() === today ? 'today' : ''}`}
             onDoubleClick={() => onCreate(d)}
           >
-            <span className="cal-month-num">{d.getDate()}</span>
+            <span className="cal-month-num">{dayNum(d)}</span>
             {/*
               Сколько плашек показать, решает высота клетки, а не число: раньше три
               события и два срока растягивали клетку, и сетка месяца ехала. Теперь
@@ -1178,9 +1176,8 @@ function shiftEnd(nextStart: string, prevStart: string, prevEnd: string): string
   const b = new Date(prevEnd);
   const next = new Date(nextStart);
   if ([a, b, next].some((d) => Number.isNaN(d.getTime()))) return prevEnd;
-  const moved = new Date(next.getTime() + Math.max(b.getTime() - a.getTime(), 0));
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-  return `${moved.getFullYear()}-${pad2(moved.getMonth() + 1)}-${pad2(moved.getDate())}T${pad2(moved.getHours())}:${pad2(moved.getMinutes())}`;
+  // #5419: строки полей — в поясе профиля
+  return toZonedInput(fromZonedInput(nextStart).getTime() + Math.max(fromZonedInput(prevEnd).getTime() - fromZonedInput(prevStart).getTime(), 0));
 }
 
 /** Создание и правка события. Одна форма на оба случая: разница только в кнопках снизу. */
@@ -1267,8 +1264,8 @@ function EventDialog({ value, people, onClose, onSaved, onStartCall, onRespond, 
     const ids = people.filter((u) => u.role !== 'client' && u.isActive !== false).map((u) => String(u.id));
     if (!ids.length) return;
     const t = setTimeout(() => {
-      const from = new Date(form.startsAt);
-      const to = new Date(form.endsAt);
+      const from = fromZonedInput(form.startsAt);
+      const to = fromZonedInput(form.endsAt);
       if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) return;
       // само редактируемое событие из занятости исключаем: иначе его участники
       // показываются занятыми на нём же
@@ -1300,8 +1297,8 @@ function EventDialog({ value, people, onClose, onSaved, onStartCall, onRespond, 
         title: form.title.trim(),
         description: form.description.trim() || undefined,
         location: form.location.trim() || undefined,
-        startsAt: new Date(form.startsAt).toISOString(),
-        endsAt: new Date(form.endsAt).toISOString(),
+        startsAt: fromZonedInput(form.startsAt).toISOString(),
+        endsAt: fromZonedInput(form.endsAt).toISOString(),
         allDay: form.allDay,
         isPrivate: form.isPrivate,
         scope: form.scope,
@@ -1467,7 +1464,7 @@ function EventDialog({ value, people, onClose, onSaved, onStartCall, onRespond, 
           <CommonTimeDialog
             meId={meId}
             initialIds={form.participantIds}
-            initialMinutes={Math.max(15, Math.round((Date.parse(new Date(form.endsAt).toISOString()) - Date.parse(new Date(form.startsAt).toISOString())) / 60000))}
+            initialMinutes={Math.max(15, Math.round((fromZonedInput(form.endsAt).getTime() - fromZonedInput(form.startsAt).getTime()) / 60000))}
             exceptEventId={value.id ? String(value.id) : undefined}
             onClose={() => setFindOpen(false)}
             onPoll={() => setFindOpen(false)}

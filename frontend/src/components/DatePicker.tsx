@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { TimeField } from './TimeField';
 import { useIsPhone } from '../hooks/useMediaQuery';
 import { IS_EN } from '../lib/locale';
+import { zonedParts } from '../lib/app-tz';
 
 interface Props {
   /** «ГГГГ-ММ-ДД» или «ГГГГ-ММ-ДДTЧЧ:ММ» — тот же формат, что у нативного input, чтобы вызывающий код не менялся. */
@@ -101,7 +102,8 @@ export function DatePicker({ value, onChange, withTime = false, placeholder = '�
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const today = startOfDay(new Date());
+  // #5419: «сегодня» — по поясу профиля (значения поля — его настенное время)
+  const today = (() => { const z = zonedParts(new Date()); return new Date(z.y, z.m - 1, z.d); })();
   const isPast = !!selected && startOfDay(selected) < today;
 
   /** Сетка месяца: всегда 6 недель, соседние месяцы приглушены — так календарь не «прыгает» по высоте. */
@@ -137,7 +139,9 @@ export function DatePicker({ value, onChange, withTime = false, placeholder = '�
   // #4685: дата в задачах — дд.мм.гг, а не «28 октября 2026» и не «10/28/2026» браузера
   // #5347: в английской версии — «Dec 18, 2026, 11:00 AM»
   const label = !selected ? placeholder
-    : IS_EN ? selected.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) })
+    // значение поля — «настенное» время без пояса: печатаем его как есть (timeZone UTC), иначе подпись сдвинет пояс профиля (#5419)
+    : IS_EN ? new Date(Date.UTC(selected.getFullYear(), selected.getMonth(), selected.getDate(), selected.getHours(), selected.getMinutes()))
+      .toLocaleString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) })
     : `${pad(selected.getDate())}.${pad(selected.getMonth() + 1)}.${String(selected.getFullYear()).slice(-2)}`
       + (withTime ? `, ${pad(selected.getHours())}:${pad(selected.getMinutes())}` : '');
 
@@ -152,7 +156,7 @@ export function DatePicker({ value, onChange, withTime = false, placeholder = '�
         <button type="button" className="dp-nav" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))} aria-label="Предыдущий месяц">‹</button>
         {/* #4840: год — выпадашкой: до дня рождения в 1990-м листать по месяцу — сотни щелчков */}
         <span className="dp-month">
-          {view.toLocaleDateString('ru-RU', { month: 'long' })}{' '}
+          {new Date(Date.UTC(view.getFullYear(), view.getMonth(), 15)).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'UTC' })}{' '}
           <select
             className="dp-year"
             value={view.getFullYear()}

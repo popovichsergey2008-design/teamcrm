@@ -137,3 +137,30 @@ export function appToday(now = new Date()): string {
   const p = zonedParts(now);
   return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 }
+
+/** Местные дата и время в поясе приложения → настоящий момент (мс). Месяц 1–12; день может «переливаться». */
+export function zonedToMs(y: number, m: number, d: number, h = 0, min = 0, tz = appTimeZone()): number {
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  let ms = guess;
+  for (let i = 0; i < 3; i++) {
+    const p = zonedParts(ms, tz);
+    const shown = Date.UTC(p.y, p.m - 1, p.d, p.h, p.min);
+    const diff = shown - guess;
+    if (!diff) break;
+    ms -= diff;
+  }
+  return ms;
+}
+
+/** «YYYY-MM-DDTHH:MM» для поля datetime-local — в поясе приложения. */
+export function toZonedInput(d: Date | number): string {
+  const p = zonedParts(d); const z = (n: number) => String(n).padStart(2, '0');
+  return `${p.y}-${z(p.m)}-${z(p.d)}T${z(p.h)}:${z(p.min)}`;
+}
+
+/** Значение поля datetime-local («YYYY-MM-DDTHH:MM») — момент в поясе приложения. */
+export function fromZonedInput(v: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(v);
+  if (!m) return new Date(v);
+  return new Date(zonedToMs(+m[1], +m[2], +m[3], +(m[4] ?? 0), +(m[5] ?? 0)));
+}

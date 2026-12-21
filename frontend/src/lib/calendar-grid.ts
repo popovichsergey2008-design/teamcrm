@@ -9,6 +9,7 @@
  * Неделя начинается с понедельника: у нас рабочая неделя, а не американская.
  */
 import { IS_EN } from './locale';
+import { zonedParts, zonedToMs } from './app-tz';
 
 export interface GridEvent {
   id: string;
@@ -40,23 +41,35 @@ export interface DaySegment<T extends GridEvent = GridEvent> {
 const DAY_MS = 86_400_000;
 const MIN_HEIGHT = 0.02; // ~30 минут суток
 
+/*
+  #5419: дни и часы сетки — в поясе профиля, а не устройства. Полночь дня — настоящий момент
+  полуночи в поясе профиля; при совпадении поясов всё как раньше.
+*/
 export function startOfDay(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
+  const p = zonedParts(d);
+  return new Date(zonedToMs(p.y, p.m, p.d));
 }
 
 export function addDays(d: Date, n: number): Date {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
+  const p = zonedParts(d);
+  return new Date(zonedToMs(p.y, p.m, p.d + n, p.h, p.min));
 }
 
 /** Понедельник недели, в которую попадает дата. */
 export function startOfWeek(d: Date): Date {
   const x = startOfDay(d);
-  const shift = (x.getDay() + 6) % 7; // 0=пн … 6=вс
-  return addDays(x, -shift);
+  return addDays(x, -(zonedParts(x).dow - 1));
+}
+
+/** Число месяца, месяц (0–11), год и день недели (0 = вс) — в поясе профиля. */
+export function dayNum(d: Date): number { return zonedParts(d).d; }
+export function monthOf(d: Date): number { return zonedParts(d).m - 1; }
+export function yearOf(d: Date): number { return zonedParts(d).y; }
+export function weekdayOf(d: Date): number { return zonedParts(d).dow % 7; }
+/** Момент «день d, hh:mm» в поясе профиля. */
+export function atTime(day: Date, h: number, m = 0): Date {
+  const p = zonedParts(day);
+  return new Date(zonedToMs(p.y, p.m, p.d, h, m));
 }
 
 /** Дни, которые показывает вид. Месяц всегда отдаёт целые недели — сетка обязана быть прямоугольной. */
@@ -64,8 +77,9 @@ export function daysOf(view: 'day' | 'week' | 'month' | 'list', anchor: Date): D
   if (view === 'day') return [startOfDay(anchor)];
   if (view === 'week') return Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i));
   if (view === 'month') {
-    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+    const p = zonedParts(anchor);
+    const first = new Date(zonedToMs(p.y, p.m, 1));
+    const last = new Date(zonedToMs(p.y, p.m + 1, 0));
     const from = startOfWeek(first);
     const to = addDays(startOfWeek(last), 6);
     const out: Date[] = [];
@@ -165,8 +179,9 @@ export function layoutDay<T extends GridEvent>(segments: DaySegment<T>[]): DaySe
 
 /** Выходной по настройке организации: день недели или явная праздничная дата. */
 export function isDayOff(day: Date, work: { weekendDays: number[]; holidays: string[] }): boolean {
-  if (work.weekendDays?.includes(day.getDay())) return true;
-  const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const p = zonedParts(day);
+  if (work.weekendDays?.includes(p.dow % 7)) return true;
+  const iso = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
   return (work.holidays ?? []).includes(iso);
 }
 
@@ -187,19 +202,19 @@ export function rangeTitle(view: 'day' | 'week' | 'month' | 'list', days: Date[]
   if (view === 'month') {
     // в месячной сетке крайние дни принадлежат соседям — подписываем по середине
     const mid = days[Math.floor(days.length / 2)];
-    return `${month(mid)} ${mid.getFullYear()}`;
+    return `${month(mid)} ${yearOf(mid)}`;
   }
   // У диапазона месяц — в родительном падеже («5 — 11 октября»): одно { month: 'long' }
   // даёт именительный («октябрь»), а вместе с числом — родительный.
   const dayMonth = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  const sameMonth = first.getMonth() === last.getMonth();
+  const sameMonth = monthOf(first) === monthOf(last);
   // #5340: по-английски «Dec 14–20», «Dec 28 – Jan 3»
   if (IS_EN) {
     const md = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return sameMonth ? `${md(first)}–${last.getDate()}` : `${md(first)} – ${md(last)}`;
+    return sameMonth ? `${md(first)}–${dayNum(last)}` : `${md(first)} – ${md(last)}`;
   }
   return sameMonth
-    ? `${first.getDate()} — ${dayMonth(last)}`
+    ? `${dayNum(first)} — ${dayMonth(last)}`
     : `${dayMonth(first)} — ${dayMonth(last)}`;
 }
 
