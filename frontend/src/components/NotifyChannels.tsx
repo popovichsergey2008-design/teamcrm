@@ -4,7 +4,7 @@ import { ApiError, request } from '../lib/api';
 import { notificationPermission, requestNotificationPermission } from '../lib/notifications';
 import { navigate } from '../lib/router';
 import { Icon } from './Icon';
-import { clock } from '../lib/region';
+import { clock, tzShort } from '../lib/region';
 
 interface Modes { mode: 'important' | 'all'; quietFrom: string | null; quietTo: string | null; telegramAll: boolean; timezone: string; telegram: boolean; phones: number }
 
@@ -32,7 +32,7 @@ export function NotifyChannels() {
     return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   }, [qr, appUrl]);
   if (!m) return null;
-  const tz = m.timezone === 'Europe/Moscow' ? 'МСК' : m.timezone;
+  const tz = tzShort(m.timezone);
   return (
     <div className="drawer-section">
       <div className="drawer-section-title">Куда и что приходит</div>

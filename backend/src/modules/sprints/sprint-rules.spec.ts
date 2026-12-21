@@ -8,6 +8,12 @@ describe('#5079 спринты: правила', () => {
     expect(isoWeek('2026-01-01')).toBe(1);
     expect(sprintName('Спринт {номер недели}', '2026-11-23')).toBe('Спринт 48');
     expect(sprintName('Неделя {номер}', '2026-11-30')).toBe('Неделя 49');
+    // #5398 п. 5: порядковый номер и даты; имя без подстановок не повторяется
+    process.env.APP_LOCALE = 'en';
+    expect(sprintName('Sprint {n} — {dates}', '2026-12-24', { seq: 2, ends: '2026-12-30' })).toBe('Sprint 2 — Dec 24–30');
+    expect(sprintName('Sprint {week number}', '2026-11-23')).toBe('Sprint 48');
+    expect(sprintName('Sprint 1 — Dec 17–23', '2026-12-24', { seq: 2 })).toBe('Sprint 1 — Dec 17–23 #2');
+    delete process.env.APP_LOCALE;
   });
 
   it('даты: старт в пн — до пт; две недели — до пт следующей; другой день — до дня перед стартом', () => {

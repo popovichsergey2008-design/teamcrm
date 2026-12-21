@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { confirmAction, Dialog } from '../../components/ui/dialog';
 import { Select } from '../../components/ui/select';
-import { longRange, Retro, Space, SprintDetail, sprintsApi } from './sprints-api';
+import { en, IS_EN } from '../../lib/locale';
+import { longRange, Retro, Space, SprintDetail, sprintNameFrom, sprintsApi } from './sprints-api';
 
 type User = { id: string; name: string };
 const nextMonday = (from: string) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
 
 /** Окно «Новый спринт» (п. 1): название, даты, цель, ключевые результаты с ответственными. */
-export function NewSprintDialog({ space, lastEnd, users, onClose, onCreated }: {
-  space: Space; lastEnd: string | null; users: User[]; onClose: () => void; onCreated: (id: string) => void;
+export function NewSprintDialog({ space, lastEnd, count = 0, users, onClose, onCreated }: {
+  space: Space; lastEnd: string | null; count?: number; users: User[]; onClose: () => void; onCreated: (id: string) => void;
 }) {
   // даты по настройкам: следующий день старта после последнего спринта
   const start = (() => {
@@ -19,7 +20,7 @@ export function NewSprintDialog({ space, lastEnd, users, onClose, onCreated }: {
   })();
   const end = (() => { const d = new Date(`${start}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + space.durationWeeks * 7 - (space.startDow === 1 ? 3 : 1)); return d.toISOString().slice(0, 10); })();
   const week = (() => { const x = new Date(`${start}T12:00:00Z`); const day = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - day + 3); const f = new Date(Date.UTC(x.getUTCFullYear(), 0, 4)); return 1 + Math.round(((x.getTime() - f.getTime()) / 86_400_000 - 3 + ((f.getUTCDay() + 6) % 7)) / 7); })();
-  const [name, setName] = useState(space.nameTemplate.replace(/\{номер недели\}|\{номер\}/gi, String(week)));
+  const [name, setName] = useState(sprintNameFrom(space.nameTemplate, { week, seq: count + 1, start, end }));
   const [startsOn, setStartsOn] = useState(start);
   const [endsOn, setEndsOn] = useState(end);
   const [goal, setGoal] = useState('');
@@ -128,7 +129,7 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
           <input className="input" value={curName} maxLength={120} onChange={(e) => setCurName(e.target.value)} />
         </>)}
         <label>Название следующих спринтов</label>
-        <input className="input" value={s.nameTemplate} onChange={(e) => set({ nameTemplate: e.target.value })} title="{номер недели} — номер недели года" />
+        <input className="input" value={s.nameTemplate} onChange={(e) => set({ nameTemplate: e.target.value })} title={en('{номер недели} — неделя года, {n} — номер спринта по порядку, {даты} — даты спринта', '{n} — sprint number, {dates} — sprint dates, {week} — week of the year')} />
         <label>Следующий спринт</label>
         <label className="spr-inline"><input type="checkbox" checked={s.autoCreate} onChange={(e) => set({ autoCreate: e.target.checked })} /> создавать автоматически</label>
         <label>Незавершённые задачи</label>
@@ -157,7 +158,7 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
             <span className="spr-inline" style={{ gap: 2 }}>{DOWS.map((d, i) => (
               <label key={d} style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}><input type="checkbox" checked={s.standupDays.includes(i + 1)} onChange={(e) => set({ standupDays: e.target.checked ? [...s.standupDays, i + 1].sort() : s.standupDays.filter((x) => x !== i + 1) })} />{d}</label>
             ))}</span>
-            <div className="spr-seg" role="group"><button type="button" aria-pressed={s.standupChannel === 'chat'} onClick={() => set({ standupChannel: 'chat' })}>Чат проекта</button><button type="button" aria-pressed={s.standupChannel === 'telegram'} onClick={() => set({ standupChannel: 'telegram' })}>Telegram</button></div>
+            <div className="spr-seg" role="group"><button type="button" aria-pressed={s.standupChannel === 'chat'} onClick={() => set({ standupChannel: 'chat' })}>Чат проекта</button>{!IS_EN && <button type="button" aria-pressed={s.standupChannel === 'telegram'} onClick={() => set({ standupChannel: 'telegram' })}>Telegram</button>}</div>
           </div>
           <label>Обзор спринта</label>
           <div className="spr-inline"><input type="checkbox" checked={s.reviewEnabled} onChange={(e) => set({ reviewEnabled: e.target.checked })} aria-label="Обзор" /> в последний день, <input className="input" type="time" value={s.reviewTime} onChange={(e) => set({ reviewTime: e.target.value })} style={{ width: 110 }} /></div>

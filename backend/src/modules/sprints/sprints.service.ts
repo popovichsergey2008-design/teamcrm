@@ -328,7 +328,8 @@ export class SprintsService implements OnModuleInit {
       `SELECT starts_on::text, ends_on::text, name FROM sprints WHERE space_id = $1 AND starts_on <= $3::date AND ends_on >= $2::date`, [space.id, range.starts, range.ends]);
     const clash = near.find((n) => overlaps(range, { starts: day(n.starts_on), ends: day(n.ends_on) }));
     if (clash) throw AppException.conflict(`Даты пересекаются со спринтом «${clash.name}» (${day(clash.starts_on)} — ${day(clash.ends_on)})`);
-    const name = (dto.name ?? '').trim() || sprintName(space.name_template, range.starts);
+    const seq = (await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM sprints WHERE space_id = $1`, [space.id]))!.n + 1;
+    const name = (dto.name ?? '').trim() || sprintName(space.name_template, range.starts, { seq, ends: range.ends });
     const status = range.starts <= today() && range.ends >= today() ? 'active' : 'planned';
     const row = await this.db.one<SprintRow>(
       `INSERT INTO sprints (tenant_id, space_id, number, name, starts_on, ends_on, goal, status, created_by, started_at)
@@ -732,7 +733,9 @@ export class SprintsService implements OnModuleInit {
     const space = await this.space(v, d.space.id);
     const next = await this.db.one<{ name: string }>(
       `SELECT name FROM sprints WHERE space_id = $1 AND status = 'planned' AND starts_on > $2::date ORDER BY starts_on LIMIT 1`, [space.id, d.sprint.endsOn]);
-    const nextName = next?.name ?? sprintName(space.name_template, sprintRange({ from: addDays(d.sprint.endsOn, 1), startDow: space.start_dow, weeks: space.duration_weeks === 2 ? 2 : 1 }).starts);
+    const nextRange = sprintRange({ from: addDays(d.sprint.endsOn, 1), startDow: space.start_dow, weeks: space.duration_weeks === 2 ? 2 : 1 });
+    const seq = (await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM sprints WHERE space_id = $1`, [space.id]))!.n + 1;
+    const nextName = next?.name ?? sprintName(space.name_template, nextRange.starts, { seq, ends: nextRange.ends });
     return {
       sprint: d.sprint, done: d.tasks.filter((t) => t.done).length, total: d.tasks.length, notDone: unfinished.length,
       keyResults: { done: d.keyResults.filter((k) => k.done).length, total: d.keyResults.length },

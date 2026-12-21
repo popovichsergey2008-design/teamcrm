@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { Select } from '../../components/ui/select';
-import { sprintsApi } from './sprints-api';
+import { sprintNameFrom, sprintsApi } from './sprints-api';
+import { IS_EN } from '../../lib/locale';
 
 const DOWS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 const DOW_SHORT = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
@@ -52,7 +53,7 @@ export function EnableSprints({ projects, users, me, full, onEnabled, onCancel }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const n = useMemo(() => nextWeekNumber(dow), [dow]);
-  const example = template.replace(/\{номер недели\}|\{номер\}/gi, String(n)) || `Спринт ${n}`;
+  const example = sprintNameFrom(template, { week: n, seq: 1 }) || `Спринт ${n}`;
   const remind = (() => { const [h, m] = time.split(':').map(Number); const t = h * 60 + m - 30; return `${DOW_SHORT[dow - 1]} ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; })();
   const go = async () => {
     setBusy(true); setErr('');
@@ -136,7 +137,7 @@ export function EnableSprints({ projects, users, me, full, onEnabled, onCancel }
             <label>Ежедневный стендап</label>
             <div className="spr-inline">
               <input className="input" type="time" value={standupTime} onChange={(e) => setStandupTime(e.target.value)} style={{ width: 110 }} aria-label="Время стендапа" /> <span className="dim">пн–пт</span>
-              <div className="spr-seg" role="group"><button type="button" aria-pressed={channel === 'chat'} onClick={() => setChannel('chat')}>Чат проекта</button><button type="button" aria-pressed={channel === 'telegram'} onClick={() => setChannel('telegram')}>Telegram</button></div>
+              <div className="spr-seg" role="group"><button type="button" aria-pressed={channel === 'chat'} onClick={() => setChannel('chat')}>Чат проекта</button>{/* #5397: в EN без Telegram — только чат проекта в QEVO */}{!IS_EN && <button type="button" aria-pressed={channel === 'telegram'} onClick={() => setChannel('telegram')}>Telegram</button>}</div>
             </div>
           </>)}
         </>)}

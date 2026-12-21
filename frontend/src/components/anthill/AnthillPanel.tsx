@@ -741,7 +741,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
           <QevoBotMark size={32} />
           <span className="anthill-title-text">
             <b>QEVO-бот</b>
-            <span className="dim">AI-помощник<span className="bv-head-eng"> · инженер ответит за 30 сек</span></span>
+            <span className="dim">AI-помощник<span className="bv-head-eng"> · отвечает сразу</span></span>
           </span>
         </span>
         <span className="bv-sp" />

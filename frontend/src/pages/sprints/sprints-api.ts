@@ -1,5 +1,5 @@
 import { api, request } from '../../lib/api';
-import { IS_EN } from '../../lib/locale';
+import { IS_EN, UI_LOCALE } from '../../lib/locale';
 
 /** Спринты (#5079) и режим Scrum (#5078): клиент к /api/sprints. */
 export interface Space {
@@ -134,4 +134,25 @@ export function plural(n: number, one: string, few: string, many: string): strin
   const a = Math.abs(n) % 100; const b = a % 10;
   if (a > 10 && a < 20) return many;
   return b === 1 ? one : b >= 2 && b <= 4 ? few : many;
+}
+
+/**
+ * #5398 п. 5: имя спринта по шаблону — так же, как на сервере (sprint-rules.ts): {номер недели} —
+ * неделя года, {n} — порядковый номер в пространстве, {dates} — даты. Шаблон без подстановок
+ * получает порядковый номер, чтобы следующие спринты не повторяли имя.
+ */
+export function sprintNameFrom(tpl: string, o: { week: number; seq: number; start?: string; end?: string }): string {
+  const any = /\{(?:номер недели|week number|week|неделя|номер|n|number|порядковый номер|№|dates|даты)\}/i;
+  let t = (tpl || 'Спринт {номер недели}').trim();
+  if (!any.test(t)) t = `${t.replace(/\s*#\d+$/, '')} #{n}`;
+  const dates = o.start && o.end ? rangeShort(o.start, o.end) : '';
+  return t.replace(/\{(?:номер недели|week number|week|неделя|номер)\}/gi, String(o.week))
+    .replace(/\{(?:n|number|порядковый номер|№)\}/gi, String(o.seq))
+    .replace(/\{(?:dates|даты)\}/gi, dates).trim();
+}
+function rangeShort(a: string, b: string): string {
+  const f = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(UI_LOCALE, { timeZone: 'UTC', ...o });
+  const same = a.slice(5, 7) === b.slice(5, 7);
+  if (IS_EN) return same ? `${f(a, { month: 'short', day: 'numeric' })}–${f(b, { day: 'numeric' })}` : `${f(a, { month: 'short', day: 'numeric' })} – ${f(b, { month: 'short', day: 'numeric' })}`;
+  return same ? `${f(a, { day: 'numeric' })}–${f(b, { day: 'numeric', month: 'short' })}` : `${f(a, { day: 'numeric', month: 'short' })} – ${f(b, { day: 'numeric', month: 'short' })}`;
 }

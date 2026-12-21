@@ -38,6 +38,7 @@ import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
 import { classify, digestText, unansweredText } from './chat-digest-rules';
 import { BUFFER_MIN, conflicts, dayRu, findSlots, slotRu, timeRu } from './slot-rules';
+import { whenHuman } from '../../common/time/human';
 import { StickersService } from '../stickers/stickers.service';
 import { stripCommand } from '../stickers/sticker-rules';
 
@@ -157,7 +158,8 @@ export interface ToolDeps {
 const PAGE_CHARS = 12_000;
 
 const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
-const dateRu = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleDateString('ru-RU') : null);
+/** #5398, #5413, #5417: срок для людей — в поясе человека и со временем («Dec 18, 1:46 PM»), а не дата сервера. */
+const dateRu = (d: Date | string | null | undefined, ctx?: ToolContext) => whenHuman(d, tzOf(ctx));
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function buildTools(deps: ToolDeps): ToolDef[] {
@@ -249,7 +251,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       `Название: ${t.title}`,
       t.description ? `Описание: ${clip(String(t.description), 400)}` : null,
       `Исполнитель: ${assignee ?? 'не назначен'}`,
-      `Срок: ${t.deadline ? dateRu(t.deadline) : 'не задан'}`,
+      `Срок: ${t.deadline ? dateRu(t.deadline, ctx) : 'не задан'}`,
       `Проект: ${project ?? '— не выбран —'}`,
       Array.isArray(t.checklist) && t.checklist.length ? `Чек-лист: ${t.checklist.join('; ')}` : null,
       'Не завершать без согласования с постановщиком: да',
@@ -293,7 +295,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         } as any);
         const items = (r.items ?? []).slice(0, 25) as any[];
         if (!items.length) return { text: 'Задач по этому условию не найдено.', sources: [] };
-        const lines = items.map((t) => `#${t.id} «${t.title}» — ${t.column_name ?? t.status}${t.assignee_name ? `, исполнитель ${t.assignee_name}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at)}` : ''}${t.closed_at ? ' (завершена)' : ''}, проект «${t.project_name}»`);
+        const lines = items.map((t) => `#${t.id} «${t.title}» — ${t.column_name ?? t.status}${t.assignee_name ? `, исполнитель ${t.assignee_name}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at, ctx)}` : ''}${t.closed_at ? ' (завершена)' : ''}, проект «${t.project_name}»`);
         return { text: `Найдено задач: ${r.total ?? items.length}. Первые:\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
       },
     },
@@ -335,7 +337,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (!t) return { text: 'Задача не найдена.', sources: [] };
         const parts = [
           `Задача #${t.id} «${t.title}» — ${t.closed_at ? 'завершена' : t.status}, проект «${t.project_name}»`,
-          `Исполнитель: ${t.assignee ?? 'не назначен'}; постановщик: ${t.manager ?? '—'}; срок: ${dateRu(t.deadline_at) ?? 'не задан'}; приоритет: ${t.priority ?? 'обычный'}`,
+          `Исполнитель: ${t.assignee ?? 'не назначен'}; постановщик: ${t.manager ?? '—'}; срок: ${dateRu(t.deadline_at, ctx) ?? 'не задан'}; приоритет: ${t.priority ?? 'обычный'}`,
           t.description ? `Описание: ${clip(t.description, 2500)}` : 'Описания нет.',
           t.checklist.length ? `Чек-лист: ${t.checklist.map((c) => `[${c.done ? 'x' : ' '}] ${c.text}`).join('; ')}` : 'Чек-листа нет.',
           // #5110: вложения с номерами — иначе модель звала read_file с выдуманным номером и получала «файла нет»
@@ -344,7 +346,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
             return files.length ? [`Вложения (читать через read_file по номеру): ${files.map((f) => `#${f.id} ${f.file_name}`).join('; ')}`] : [];
           })()),
           // #5171 п. 2: реплики не режем до 300 знаков (решения постановщика лежат в конце), файлы реплики — с номерами для read_file
-          t.comments.length ? `Последние реплики:\n${[...t.comments].reverse().map((c) => `— ${c.author ?? 'система'} (${dateRu(c.at)}): ${c.body?.trim() ? clip(c.body, 1500) : 'прислал файл'}${c.files?.length ? ` [файлы: ${c.files.map((f) => `#${f.id} ${f.name}`).join(', ')}]` : ''}`).join('\n')}` : 'Обсуждения пока нет.',
+          t.comments.length ? `Последние реплики:\n${[...t.comments].reverse().map((c) => `— ${c.author ?? 'система'} (${dateRu(c.at, ctx)}): ${c.body?.trim() ? clip(c.body, 1500) : 'прислал файл'}${c.files?.length ? ` [файлы: ${c.files.map((f) => `#${f.id} ${f.name}`).join(', ')}]` : ''}`).join('\n')}` : 'Обсуждения пока нет.',
         ];
         return { text: parts.join('\n'), sources: [taskSource(ctx, t)] };
       },
@@ -383,7 +385,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           card.summary.risks.length ? `Риски: ${card.summary.risks.map((r: any) => r.text).join(' ')}` : 'Явных рисков по фактам нет.',
           people.length ? `Контакты: ${people.join('; ')}.` : 'Контактов не записано.',
           card.deals.length ? `Сделки: ${card.deals.map((d: any) => `«${d.title}» — ${d.stage}${d.amount ? `, ${d.amount} ${d.currency}` : ''}${d.nextAction ? `, дальше: ${d.nextAction}` : ''}`).join('; ')}.` : '',
-          card.tasks.top.length ? `Открытые задачи: ${card.tasks.top.map((t: any) => `#${t.id} «${t.title}»${t.deadlineAt ? ` до ${dateRu(t.deadlineAt)}` : ''}`).join('; ')}.` : '',
+          card.tasks.top.length ? `Открытые задачи: ${card.tasks.top.map((t: any) => `#${t.id} «${t.title}»${t.deadlineAt ? ` до ${dateRu(t.deadlineAt, ctx)}` : ''}`).join('; ')}.` : '',
           card.pinnedNotes.length ? `Важное из заметок: ${card.pinnedNotes.map((n: any) => clip(n.body, 200)).join(' | ')}` : '',
         ].filter(Boolean);
         return { text: parts.join('\n'), sources: [clientSource(ctx, found)] };
@@ -398,7 +400,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const items = (r.items ?? []).slice(0, 15) as any[];
         if (!items.length) return { text: 'В переписке ничего не нашлось.', sources: [] };
         return {
-          text: items.map((m, i) => `[m${i + 1}] ${m.chatTitle} · ${m.authorName ?? 'система'} (${dateRu(m.createdAt)}): ${clip(String(m.body ?? ''), 300)}`).join('\n'),
+          text: items.map((m, i) => `[m${i + 1}] ${m.chatTitle} · ${m.authorName ?? 'система'} (${dateRu(m.createdAt, ctx)}): ${clip(String(m.body ?? ''), 300)}`).join('\n'),
           sources: items.map((m) => ({ kind: 'message', id: String(m.messageId), title: `${m.chatTitle}: ${clip(String(m.body ?? ''), 60)}`, url: `${ctx.base}/chat/${m.chatId}#m${m.messageId}` })),
         };
       },
@@ -440,7 +442,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const text = [
           `Проект «${project.name}» (${project.status === 'archived' ? 'в архиве' : 'активен'})${project.owner ? `, ответственный ${project.owner}` : ''}${project.client ? `, клиент ${project.client}` : ''}`,
           `Задач в работе: ${project.open_tasks}, просрочено: ${project.overdue}.`,
-          list.length ? `Живые задачи:\n${list.map((t) => `#${t.id} «${t.title}» — ${t.status}${t.assignee ? `, ${t.assignee}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at)}` : ''}`).join('\n')}` : '',
+          list.length ? `Живые задачи:\n${list.map((t) => `#${t.id} «${t.title}» — ${t.status}${t.assignee ? `, ${t.assignee}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at, ctx)}` : ''}`).join('\n')}` : '',
         ].filter(Boolean).join('\n');
         return {
           text,
@@ -457,7 +459,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const rows = await repo.meetings(ctx.tenantId, str(p.q, 80) || null, 8, ctx.user);
         if (!rows.length) return { text: 'Митов не найдено.', sources: [] };
         return {
-          text: rows.map((m) => `Мит #${m.id} «${m.title}» (${dateRu(m.at)}${m.project_name ? `, ${m.project_name}` : ''}, ${m.status}): ${m.summary ? clip(m.summary, 600) : 'итога пока нет'}`).join('\n'),
+          text: rows.map((m) => `Мит #${m.id} «${m.title}» (${dateRu(m.at, ctx)}${m.project_name ? `, ${m.project_name}` : ''}, ${m.status}): ${m.summary ? clip(m.summary, 600) : 'итога пока нет'}`).join('\n'),
           sources: rows.map((m) => ({ kind: 'meeting', id: String(m.id), title: m.title, url: `${ctx.base}/chat/meetings#m${m.id}` })),
         };
       },
@@ -471,7 +473,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (!m) return { text: 'Мит не найден.', sources: [] };
         const decisions = Array.isArray(m.decisions) ? (m.decisions as unknown[]).map((d) => String(typeof d === 'object' && d ? (d as any).text ?? JSON.stringify(d) : d)) : [];
         const text = [
-          `Мит #${m.id} «${m.title}» — ${dateRu(m.at)}${m.project_name ? `, проект ${m.project_name}` : ''}, ${m.status}`,
+          `Мит #${m.id} «${m.title}» — ${dateRu(m.at, ctx)}${m.project_name ? `, проект ${m.project_name}` : ''}, ${m.status}`,
           m.summary ? `Итог: ${clip(m.summary, 3000)}` : 'Итога пока нет.',
           decisions.length ? `Решения: ${decisions.join('; ')}` : '',
           m.drafts.length ? `Задачи из мита: ${m.drafts.map((d) => `«${d.title}» (${d.task_id ? `создана #${d.task_id}` : d.status})`).join('; ')}` : '',
@@ -958,7 +960,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (p.deadline) {
           const when = atLocal(p.deadline, tzOf(ctx));
           if (Number.isNaN(when.getTime())) throw new Error('Не понял новый срок');
-          lines.push(`Срок: ${task.deadline_at ? dateRu(task.deadline_at) : 'не задан'} → ${dateRu(when)}`);
+          lines.push(`Срок: ${task.deadline_at ? dateRu(task.deadline_at, ctx) : 'не задан'} → ${dateRu(when, ctx)}`);
           next.deadline = when.toISOString();
         }
         if (p.assignee) {
@@ -1662,7 +1664,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       async run(ctx, p) {
         const list = await mail.inbox(ctx.tenantId, ctx.user.userId, { q: str(p.q, 100) });
         if (!list.length) return { text: 'Таких писем не нашёл.', sources: [] };
-        return { text: list.slice(0, 15).map((m) => `#${m.id} ${m.sentAt ? dateRu(m.sentAt) : ''} ${m.from}: «${clip(m.subject, 80)}» — ${clip(m.preview, 140)}`).join('\n'), sources: [] };
+        return { text: list.slice(0, 15).map((m) => `#${m.id} ${m.sentAt ? dateRu(m.sentAt, ctx) : ''} ${m.from}: «${clip(m.subject, 80)}» — ${clip(m.preview, 140)}`).join('\n'), sources: [] };
       },
     },
     {
@@ -1671,7 +1673,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       params: { id: 'номер письма' },
       async run(ctx, p) {
         const m = await mail.read(ctx.tenantId, ctx.user.userId, str(p.id, 20));
-        return { text: `Письмо #${m.id} от ${m.from} <${m.fromEmail ?? ''}>, ${m.sentAt ? dateRu(m.sentAt) : ''}${m.client ? `, клиент ${m.client}` : ''}\nТема: ${m.subject}\n\n${clip(m.body, 8000)}`, sources: [] };
+        return { text: `Письмо #${m.id} от ${m.from} <${m.fromEmail ?? ''}>, ${m.sentAt ? dateRu(m.sentAt, ctx) : ''}${m.client ? `, клиент ${m.client}` : ''}\nТема: ${m.subject}\n\n${clip(m.body, 8000)}`, sources: [] };
       },
     },
     {

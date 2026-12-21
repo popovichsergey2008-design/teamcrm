@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { serverIsEn } from '../../common/time/human';
 import { AppException } from '../../common/http/app-exception';
 import { plural } from '../../common/text/ru-grammar';
 import { DbService } from '../../database/db.service';
@@ -25,6 +26,7 @@ const fmtDay = (ms: number, tz: string, now: number) => {
   if (d === tomorrow) return `завтра ${time}`;
   return `${new Date(ms).toLocaleDateString('ru-RU', { weekday: 'short', timeZone: tz })} ${time}`;
 };
+const hoursEn = (min: number) => (min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`).replace(/^0 h /, '');
 const hours = (min: number) => (min % 60 ? `${Math.floor(min / 60)} ч ${min % 60} мин` : `${min / 60} ч`).replace(/^0 ч /, '');
 const stopWords = new Set(['созвон', 'встреча', 'встречу', 'звонок', 'планерка', 'планёрка', 'обсуждение', 'для', 'про', 'по', 'и', 'с', 'на', 'в', 'клиента', 'клиентом']);
 export const topicWords = (title: string) => title.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i)
@@ -336,7 +338,10 @@ export class CalendarPlusService {
     return {
       insight: {
         meetingMin: insight.meetingMin, workMin: insight.workMin,
-        meetingText: `${hours(insight.meetingMin)} встреч из ${Math.round(insight.workMin / 60)}`,
+        // #5413 п. 1: «2 h 15 min of meetings out of 45 h» в EN — раньше словарь давал «out of 45 meetings»
+        meetingText: serverIsEn()
+          ? `${hoursEn(insight.meetingMin)} of meetings out of ${Math.round(insight.workMin / 60)} h`
+          : `${hours(insight.meetingMin)} встреч из ${Math.round(insight.workMin / 60)} ч`,
         overlaps: insight.overlaps.length,
         backToBack: insight.backToBack.length,
         focusWindows: insight.focusWindows.length,

@@ -177,7 +177,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
             chartOpen={chartOpen} onChart={setChartOpen} standupOpen={standupOpen} onStandup={setStandupOpen} />
             : <ResultsTab d={d} onChanged={() => void reload()} />}
       {dialog === 'new' && space && (
-        <NewSprintDialog space={space} lastEnd={sprints[0]?.endsOn ?? null} users={users} onClose={() => setDialog(null)}
+        <NewSprintDialog space={space} lastEnd={sprints[0]?.endsOn ?? null} count={sprints.length} users={users} onClose={() => setDialog(null)}
           onCreated={(id) => { setDialog(null); void loadSprints(space.id, id); pickTab('planning'); }} />
       )}
       {dialog === 'settings' && space && (

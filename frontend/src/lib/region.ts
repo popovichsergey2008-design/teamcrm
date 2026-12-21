@@ -22,3 +22,14 @@ export function clock(h: number | string, m = 0): string {
 }
 /** #5259 п. 3: валюта по умолчанию — рубль в РФ, доллар за рубежом. */
 export const defaultCurrency = (): string => (isRuBuild() ? 'RUB' : 'USD');
+/**
+ * #5397: короткое имя пояса для подписей. В РФ «МСК» для Москвы, иначе город; за рубежом —
+ * «EST», «PST», «GMT+3» (как пишет браузер для en-US), без «MSK».
+ */
+export function tzShort(tz: string): string {
+  if (isRuBuild()) return tz === 'Europe/Moscow' ? 'МСК' : tz.split('/').pop()!.replace(/_/g, ' ');
+  try {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date());
+    return p.find((x) => x.type === 'timeZoneName')?.value || tz;
+  } catch { return tz; }
+}

@@ -57,6 +57,7 @@ import { DbService } from '../../database/db.service';
 import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
 import { meetingPhrase } from '../calendar-plus/phrase-rules';
 import { buildExtraTools } from './commands/extra-tools';
+import { serverIsEn } from '../../common/time/human';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
 export interface PageContext { type: 'task' | 'project' | 'chat' | 'meeting'; id: string }
@@ -558,7 +559,7 @@ export class AnthillService {
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
     // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
-    const clean = dropOrphanRefs(answer, uniq.length);
+    const clean = dropTechLines(dropOrphanRefs(answer, uniq.length));
     if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({
@@ -1351,9 +1352,11 @@ function memoryView(m: { id: string; type: string; title: string; content: strin
 */
 function nowLocal(now: Date, tz: string | null): string {
   const zone = tz || 'Europe/Moscow';
-  const shown = now.toLocaleString('ru-RU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `${shown} (часовой пояс человека: ${zone}). Все даты и время в параметрах инструментов — МЕСТНОЕ время человека в формате ISO без смещения, например 2026-11-25T15:00. Не переводи в UTC и не добавляй Z.`;
+  const shown = now.toLocaleString('ru-RU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `${shown} (часовой пояс человека: ${zone}). Все даты и время в параметрах инструментов — МЕСТНОЕ время человека в формате ISO без смещения, например 2026-11-25T15:00. Не переводи в UTC и не добавляй Z.${serverIsEn() ? EN_TIME_RULE : ''}`;
 }
+/** #5398 п. 1, #5417 п. 1: в EN бот пишет время так же, как интерфейс, и в поясе профиля. */
+const EN_TIME_RULE = ' In replies to the person write times in 12-hour format without a leading zero ("1:46 PM") and dates as "Dec 18" (with the year only if it is not this year), always in the person\'s time zone above — exactly as given in tool results; never 24-hour time, never UTC, no "12/18/2026".';
 
 function scheduleView(s: ScheduleRow, tz: string | null = null) {
   const sched = s.schedule as unknown as Schedule;
@@ -1427,6 +1430,16 @@ function dedupeSources(list: Source[]): Source[] {
 /** #5341: «[n]» без источника под этим номером — убрать (вместе с пробелом перед ним). */
 export function dropOrphanRefs(answer: string, sources: number): string {
   return answer.replace(/\s?\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sources ? m : ''));
+}
+
+/**
+ * #5398 п. 2: служебные хвосты ответа модели — разделитель «---» и строка «Источники: данные
+ * отчёта [1–10]» — человеку не нужны: источники и так показаны ссылками под ответом.
+ */
+export function dropTechLines(answer: string): string {
+  return answer.split('\n')
+    .filter((l) => !/^\s*(?:-{3,}|_{3,}|\*{3,}|—)\s*$/.test(l) && !/^\s*[*_]*(?:Источники|Источник|Sources?)[*_]*\s*:/i.test(l))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** Из ответа берём только те источники, на которые модель сослалась номером [n]; без ссылок — первые пять. */

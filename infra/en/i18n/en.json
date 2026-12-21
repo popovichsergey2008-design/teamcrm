@@ -6866,8 +6866,8 @@
  "Люди": "People",
  "Люди и организация": "People & workspace",
  "Люди и права": "People & permissions",
- "МСК": "MSK",
- "МСК (UTC+3)": "MSK (UTC+3)",
+ "МСК": "Moscow time",
+ "МСК (UTC+3)": "Moscow (UTC+3)",
  "Магадан": "Magadan",
  "Магадан (UTC+11)": "Magadan (UTC+11)",
  "Магия AI-созвона за 30 секунд": "AI Call magic in 30 seconds",
@@ -20606,5 +20606,8 @@
  "Дата и время встречи": "Meeting date and time",
  "Длительность, минут": "Duration, minutes",
  "Начало встречи": "Meeting start",
- "Это время уже прошло": "This time has already passed"
+ "Это время уже прошло": "This time has already passed",
+ "· отвечает сразу": "· replies instantly",
+ "Накладки на неделе: {0}. Они отмечены в календаре красным — перенесите одну из встреч.": "Conflicts this week: {0}. They are marked red in the calendar — move one of the meetings.",
+ "{0} встреч из {1} ч": "{0} of meetings out of {1} h"
 }

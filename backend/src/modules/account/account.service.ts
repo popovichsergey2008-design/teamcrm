@@ -34,7 +34,7 @@ export class AccountService {
   /** #4902, п. 1: режим уведомлений, тихие часы, Telegram — и куда сейчас всё доходит. */
   async notifyModes(tenantId: string, userId: string) {
     const r = await this.db.one<{ mode: string; quiet_from: string | null; quiet_to: string | null; telegram_all: boolean; tz: string | null; telegram: boolean; phones: number }>(
-      `SELECT u.notify_mode AS mode, u.quiet_from, u.quiet_to, u.telegram_all, u.timezone AS tz,
+      `SELECT u.notify_mode AS mode, u.quiet_from, u.quiet_to, u.telegram_all, COALESCE(u.timezone, (SELECT t.timezone FROM tenants t WHERE t.id = u.tenant_id)) AS tz,
               EXISTS (SELECT 1 FROM telegram_accounts t WHERE t.tenant_id = u.tenant_id AND t.user_id = u.id) AS telegram,
               (SELECT count(*)::int FROM mobile_devices d WHERE d.user_id = u.id AND d.push_token IS NOT NULL) AS phones
          FROM users u WHERE u.tenant_id = $1 AND u.id = $2`, [tenantId, userId]);

@@ -22,10 +22,34 @@ export function isoWeek(d: Day): number {
   return 1 + Math.round(((x.getTime() - firstThu.getTime()) / 86_400_000 - 3 + ((firstThu.getUTCDay() + 6) % 7)) / 7);
 }
 
-/** Имя по шаблону: «Спринт {номер недели}» → «Спринт 48». */
-export function sprintName(template: string, start: Day): string {
+const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MON_RU = ['янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'];
+/** «Dec 17–23», «Dec 29 – Jan 4» в EN; «17–23 дек.», «29 дек. – 4 янв.» в RU. */
+export function rangeLabel(a: Day, b: Day, isEn = process.env.APP_LOCALE === 'en'): string {
+  const [, ma, da] = a.split('-').map(Number);
+  const [, mb, db] = b.split('-').map(Number);
+  if (isEn) return ma === mb ? `${MON_EN[ma - 1]} ${da}–${db}` : `${MON_EN[ma - 1]} ${da} – ${MON_EN[mb - 1]} ${db}`;
+  return ma === mb ? `${da}–${db} ${MON_RU[mb - 1]}` : `${da} ${MON_RU[ma - 1]} – ${db} ${MON_RU[mb - 1]}`;
+}
+
+const WEEK_RE = /\{(?:номер недели|week number|week|неделя)\}/gi;
+const SEQ_RE = /\{(?:n|number|порядковый номер|№)\}/gi;
+const DATES_RE = /\{(?:dates|даты)\}/gi;
+const ANY_RE = /\{(?:номер недели|week number|week|неделя|номер|n|number|порядковый номер|№|dates|даты)\}/i;
+
+/**
+ * Имя по шаблону: «Спринт {номер недели}» → «Спринт 48»; #5398 п. 5: «Sprint {n} — {dates}» →
+ * «Sprint 2 — Dec 24–30» ({n} — порядковый номер спринта в пространстве, {dates} — даты).
+ * Шаблон без подстановок (имя одного спринта, вписанное целиком) не даёт следующим одинаковых
+ * имён: к нему добавляется порядковый номер.
+ */
+export function sprintName(template: string, start: Day, opts: { seq?: number; ends?: Day } = {}): string {
   const n = String(isoWeek(start));
-  const t = (template || 'Спринт {номер недели}').replace(/\{номер недели\}|\{номер\}|\{week\}/gi, n);
+  const seq = String(opts.seq ?? n);
+  let t = (template || 'Спринт {номер недели}').trim();
+  if (!ANY_RE.test(t)) t = `${t.replace(/\s*#\d+$/, '')} #{n}`;
+  t = t.replace(WEEK_RE, n).replace(/\{номер\}/gi, n).replace(SEQ_RE, seq)
+    .replace(DATES_RE, opts.ends ? rangeLabel(start, opts.ends) : start);
   return t.trim().slice(0, 120) || `Спринт ${n}`;
 }
 

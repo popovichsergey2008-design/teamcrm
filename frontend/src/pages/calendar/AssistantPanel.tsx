@@ -71,7 +71,10 @@ export function AssistantPanel({ from, to, refreshKey, onChanged, onWindows, onC
       {/* #4920, п. 10: пустая неделя — не «всё в порядке», а подсказка, чем занять время */}
       {data && !data.suggestions.length && (data.insight.meetingMin === 0
         ? <div className="cal-assist-empty dim">Встреч на неделе нет — время целиком ваше. Поставьте блоки фокуса под главные задачи («Поставить» в сводке дня) или разложите задачи со сроками по свободным окнам («Разложить по неделе»).</div>
-        : <div className="cal-assist-empty dim">На этой неделе всё в порядке — накладок, перегруженных дней и встреч без повестки нет.</div>)}
+        // #5398 п. 4: «накладки: 1» в строке выше и «накладок нет» здесь — противоречие; накладка есть, но подсказки к ней нет (скрыта или чужая встреча)
+        : data.insight.overlaps > 0
+          ? <div className="cal-assist-empty dim">{`Накладки на неделе: ${data.insight.overlaps}. Они отмечены в календаре красным — перенесите одну из встреч.`}</div>
+          : <div className="cal-assist-empty dim">На этой неделе всё в порядке — накладок, перегруженных дней и встреч без повестки нет.</div>)}
       {data?.suggestions.map((s) => (
         <div key={s.key} className={`cal-assist-card tone-${s.tone}`}>
           <div className="cal-assist-title">{s.title}</div>

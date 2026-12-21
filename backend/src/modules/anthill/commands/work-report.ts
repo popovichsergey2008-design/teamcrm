@@ -1,3 +1,4 @@
+import { dateHuman, whenHuman } from '../../../common/time/human';
 /**
  * #5282: «отчёт о проделанной работе за период» — разбор периода и текст отчёта.
  *
@@ -94,12 +95,9 @@ export function parsePeriod(text: string, now: Date, tz: string): Period {
 
 export interface ReportTask { id: string; title: string; projectId: string; projectName: string; doneAt?: Date | null; deadlineAt?: Date | null; stage?: string }
 
-const day = (d: Date, tz: string) => new Intl.DateTimeFormat('ru-RU', { timeZone: tz, day: '2-digit', month: '2-digit' }).format(d);
-/** #5311: срок с часами, если он не «к концу дня»: «03.12, 21:00» — видно, почему в другом поясе дата другая. */
-const dueDay = (d: Date, tz: string) => {
-  const hm = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-  return /^(00:00|23:59)$/.test(hm) ? day(d, tz) : `${day(d, tz)}, ${hm}`;
-};
+/** #5398, #5413: дата и срок по поясу человека и как в интерфейсе: «Dec 18, 1:46 PM» в EN, «18 дек., 13:46» в RU. */
+const day = (d: Date, tz: string) => dateHuman(d, tz) ?? '—';
+const dueDay = (d: Date, tz: string) => whenHuman(d, tz) ?? '—';
 
 /** Отчёт тремя блоками: Сделано (с датой готовности), В работе (со сроком), Просрочено. */
 export function reportText(who: string, period: Period, done: ReportTask[], open: ReportTask[], now: Date, tz: string, base: string): string {
