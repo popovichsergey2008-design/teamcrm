@@ -8,8 +8,14 @@ on:
 
 jobs:
   backend:
-    name: Backend — lint, test, e2e, build
+    # 21.12: e2e разбиты на 3 параллельные части (jest --shard): ~8 мин одним процессом → ~3 мин.
+    # Линтер, типы, юнит-тесты и сборка — только в первой части: дублировать их незачем.
+    name: Backend — lint, test, e2e ${{ matrix.shard }}/3, build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -95,11 +101,14 @@ jobs:
           # позже и непонятнее — на первом же вложении.
           curl -fsS http://localhost:9000/minio/health/live
       - run: npm ci
-      - run: npm run lint
+      - if: matrix.shard == 1
+        run: npm run lint
       # типы всего кода, включая тесты: сами тесты компилируются без проверки типов (быстрее в 5 раз)
       - name: typecheck
+        if: matrix.shard == 1
         run: npx tsc --noEmit -p tsconfig.json
-      - run: npm test
+      - if: matrix.shard == 1
+        run: npm test
       - name: migrate
         run: npm run migrate
       - name: e2e (live PG/Redis/RabbitMQ)
@@ -107,8 +116,9 @@ jobs:
         # в ~4 ГБ по умолчанию (12.11, #4892) — у раннера 16 ГБ
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npm run test:e2e
-      - run: npm run build
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+      - if: matrix.shard == 1
+        run: npm run build
 
   frontend:
     name: Frontend — lint, check, contrast, a11y, build
