@@ -1391,7 +1391,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                     </div>
                     <div className="ts-row">
                       <span className="ts-k">Потрачено</span>
-                      <span>{spentWords(time.totalSec)} · {timerActive ? 'таймер идёт' : 'таймер остановлен'}</span>
+                      {/* #5421: «таймер остановлен» читался как «ни у кого не идёт» — пишем только про свой; чужие идущие видны в «Отрезках» */}
+                      <span>{spentWords(time.totalSec)}{timerActive ? ' · ваш таймер идёт' : ''}</span>
                     </div>
                     {/* #5406: план/факт, кто сколько, ручные отрезки */}
                     <Suspense fallback={null}><TimeEntries taskId={String(task.id)} estimate={estimate} refreshKey={time.totalSec} /></Suspense>
