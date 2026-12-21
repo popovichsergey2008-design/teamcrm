@@ -15,6 +15,13 @@ import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
 import { dropDueWords, instructionTitle, splitInstructions, stripIntro } from './instruction-split';
 
+const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** #5420: модель повторила сообщение со вступлением — срезаем его; своё название модели («Созвон: …») не трогаем. */
+const introOff = (title: string, base: string) => {
+  const head = base.replace(/\s+/g, ' ').trim().slice(0, 12).toLowerCase();
+  return head && title.replace(/\s+/g, ' ').trim().toLowerCase().startsWith(head) ? stripIntro(title) : title;
+};
+
 /** #5422: сколько ждать модель, прежде чем показать разбор по правилам. */
 const AI_BUDGET_MS = 4500;
 import { ChatsRepository } from './chats.repository';
@@ -565,7 +572,8 @@ export class ChatTaskDraftService {
       if (parsedRes?.ok) {
         const t = parsedRes.x?.task ?? {};
         patch = {
-          title: dropDueWords(String(t.title ?? base)).slice(0, 255),
+          // #5420: вступление («Проверка …:», «Коллеги, на сегодня:», «По сайту:») — не в название, и у ответа модели тоже
+          title: upperFirst(dropDueWords(introOff(String(t.title ?? base), base))).slice(0, 255),
           // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
           description: withSource([String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
           projectId,
@@ -578,7 +586,7 @@ export class ChatTaskDraftService {
         // Модель недоступна или не успела — фраза по правилам: правится руками за пять секунд
         if (parsedRes && !parsedRes.ok) this.log.warn(`разбор сообщения без модели: ${parsedRes.e.message}`);
         patch = {
-          title: dropDueWords(ruleParts.length >= 2 ? stripIntro(base) : instructionTitle(stripIntro(base))).slice(0, 255),
+          title: upperFirst(dropDueWords(ruleParts.length >= 2 ? stripIntro(base) : instructionTitle(stripIntro(base)))).slice(0, 255),
           description: withSource(seen ? `На скриншотах: ${seen}` : '', base),
           projectId,
           analysis: { note: parsedRes ? 'ИИ недоступен — собрал по самой фразе' : null, project: projectSource, projectResolution },
