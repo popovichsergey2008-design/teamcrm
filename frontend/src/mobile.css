@@ -191,3 +191,14 @@
   /* #5432 п. 1: голосовой ввод в новой задаче — одной строкой, главное поле ниже не уезжает */
   .tc-voice .tc-voice-text > span { display: none; }
 }
+
+@media (max-width: 720px) {
+  /* #5432 п. 10: черновик одной строкой — название читается, кнопки компактные, «Удалить» значком места не ест */
+  .tdo-compact { flex-wrap: nowrap; padding: 4px 6px 4px 10px; }
+  .tdo-compact .tdo-head { min-width: 0; }
+  .tdo-compact .tdo-meta { display: none; }
+  .tdo-compact .tdo-actions { flex-wrap: nowrap; gap: 2px; }
+  .tdo-compact .tdo-actions .ui-btn { min-height: 40px; padding: 0 10px; }
+  .tdo-compact .tdo-actions .tdo-del { font-size: 0; width: 40px; padding: 0; }
+  .tdo-compact .tdo-actions .tdo-del::before { content: '✕'; font-size: 16px; }
+}

@@ -83,7 +83,7 @@ export function TaskDraftsOffer({ drafts, onPick }: { drafts: TaskDraft[]; onPic
           </Button>
         )}
         {fresh.length === 1 && (
-          <Button size="sm" variant="ghost" onClick={() => removeDraft(last.id)}>Удалить</Button>
+          <Button size="sm" variant="ghost" className="tdo-del" aria-label="Удалить черновик" onClick={() => removeDraft(last.id)}>Удалить</Button>
         )}
       </div>
       {open && <TaskDraftsList drafts={fresh} onPick={onPick} />}

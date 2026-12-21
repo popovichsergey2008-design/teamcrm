@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { Icon } from './Icon';
 import './task-drafts.css';
 import { humanSize } from '../lib/attachments';
@@ -43,7 +44,7 @@ export function TaskFilesField({ files, onChange, disabled, progress, hint, rest
             onChange={(e) => { onChange(mergeFiles(files, e.target.files)); e.target.value = ''; }}
           />
         </label>
-        <span className="ui-cell-dim">{hint ?? 'или перетащите сюда, снимок экрана — Ctrl+V'}</span>
+        <span className="ui-cell-dim">{hint ?? (isTouch() ? 'фото, скриншот или документ' : 'или перетащите сюда, снимок экрана — Ctrl+V')}</span>
       </div>
       {files.length > 0 && (
         <div className="file-picked">

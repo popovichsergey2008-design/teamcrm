@@ -1128,7 +1128,7 @@ export function App() {
           <div style={{ textAlign: 'center', maxWidth: 360 }}>
             <h2 id="nf-title" style={{ margin: '0 0 8px' }}>Раздел не найден</h2>
             <p className="dim" style={{ margin: '0 0 20px' }}>Такого адреса в QEVO нет — возможно, ссылка устарела или в ней опечатка.</p>
-            <button type="button" className="ui-btn" style={{ minHeight: 44 }} onClick={() => navigate({ section: 'focus' })}>На главную</button>
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-md" style={{ minHeight: 44 }} onClick={() => navigate({ section: 'focus' })}>На главную</button>
           </div>
         </div>
       )}
