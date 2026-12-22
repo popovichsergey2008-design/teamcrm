@@ -23,7 +23,7 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
 /** #5443 п. 6: письма регистрации — по-человечески для колонки «Письма». */
 const LETTER_NAME: Record<string, string> = {
   'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг',
-  'welcome.1': 'Добро пожаловать', 'welcome.2': 'Как вам Qevo?',
+  'welcome.1': 'Добро пожаловать', 'welcome.2': 'Спасибо, что выбрали Qevo',
 };
 
 @Injectable()
