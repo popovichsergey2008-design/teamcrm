@@ -6,9 +6,9 @@ type Funnel = {
   id: string; tenantId: string; at: string; source: string | null; campaign: string | null; content: string | null;
   test: boolean; device: string; mails: number; stop: string;
   steps: { mailSent: boolean; verified: boolean; loggedIn: boolean; named: boolean; firstTask: boolean };
-  letters?: { name: string; at: string; status: string; error: string | null }[];
+  letters?: { name: string; at: string; status: string; error: string | null; replied?: boolean }[];
   /** #5467: когда подключил Telegram-бот; номер WhatsApp или ник, оставленный для связи. */
-  telegramAt?: string | null; whatsapp?: string | null;
+  telegramAt?: string | null; telegramStop?: string | null; whatsapp?: string | null;
 };
 
 interface Partner {
@@ -145,11 +145,11 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                   {/* #5443 п. 6: какие письма ушли, когда, ошибка отправки */}
                   <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{(f.letters ?? []).length ? (f.letters ?? []).map((l, i) => (
                     <div key={i} title={l.error ?? undefined} style={l.status === 'error' ? { color: 'var(--danger)' } : undefined}>
-                      {l.name} · {l.at}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}
+                      {l.name} · {l.at}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}{l.replied ? ' · ответил' : ''}
                     </div>)) : '—'}</td>
                   <td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
                   <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}{f.telegramStop && <div className="dim">{f.telegramStop}</div>}</td>
                   <td>{f.whatsapp ?? '—'}</td>
                   <td><b>{f.stop}</b></td>
                 </tr>

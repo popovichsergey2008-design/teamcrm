@@ -101,11 +101,15 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const chatId = String(msg.chat?.id ?? tgId);
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
 
-    // клиент по ссылке с итогами встречи (#1525) — его ответы первыми, как в дейлике
+    const intent = staffIntent(msg, await this.work.state(tgId));
+    // клиент по ссылке с итогами встречи (#1525) — его ответы первыми, как в дейлике;
+    // free — ответ на сообщение Евгении (#5461): только когда бот иначе спросил бы «задача или дейлик?»
     if (typeof msg.text === 'string') {
       const name = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username || null;
-      if (await this.telegram.handleExternal(chatId, msg.text, { staff: true, name })) return;
+      if (await this.telegram.handleExternal(chatId, msg.text, { staff: true, name, free: intent.kind === 'ask' })) return;
     }
+    if (msg.voice?.file_id && intent.kind === 'ask'
+      && await this.telegram.handleVoice(chatId, { fileId: String(msg.voice.file_id), duration: Number(msg.voice.duration ?? 0) })) return;
 
     // #4892, п. 13: команды календарю обычным языком — план изменений и кнопка «Открыть в QEVO»
     if (typeof msg.text === 'string' && !msg.text.startsWith('/')) {
@@ -119,7 +123,6 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     */
     const said = typeof msg.text === 'string' ? msg.text : typeof msg.caption === 'string' ? msg.caption : '';
     if (said && !said.startsWith('/') && looksLikeSticker(said)) return this.makeSticker(own, chatId, said);
-    const intent = staffIntent(msg, await this.work.state(tgId));
     switch (intent.kind) {
       case 'standup':
       case 'daily':

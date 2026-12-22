@@ -9,7 +9,10 @@ const CODE_TTL_MS = 10 * 60 * 1000;
  * ссылке t.me/бот?start=c_…). Вернул true — сообщение его, дейлик и привязка
  * сотрудника его не видят. staff — у чата есть привязка сотрудника CRM.
  */
-export type TelegramTextHook = (chatId: string, text: string, ctx: { staff: boolean; name: string | null }) => Promise<boolean>;
+export type TelegramTextHook = (chatId: string, text: string, ctx: TelegramTextCtx) => Promise<boolean>;
+/** free (#5461) — сотрудник пишет «просто так»: не команда, не пересылка и не ответ на вопрос бота. */
+export interface TelegramTextCtx { staff: boolean; name: string | null; free?: boolean }
+export type TelegramVoiceHook = (chatId: string, voice: { fileId: string; duration: number }) => Promise<boolean>;
 
 /** «20 ноября» — конец пробного в сообщениях бота (по Москве). */
 export function trialDay(d: Date | string): string {
@@ -24,6 +27,7 @@ export function linkReply(linked: object | null, tail: string): string {
 @Injectable()
 export class TelegramService {
   private readonly hooks: TelegramTextHook[] = [];
+  private readonly voiceHooks: TelegramVoiceHook[] = [];
 
   constructor(private readonly repo: TelegramRepository) {}
 
@@ -31,8 +35,20 @@ export class TelegramService {
     this.hooks.push(h);
   }
 
+  onVoice(h: TelegramVoiceHook): void {
+    this.voiceHooks.push(h);
+  }
+
+  /** Голосовой ответ на сообщение бота (#5461). false — обычный путь: задача или дейлик. */
+  async handleVoice(chatId: string, voice: { fileId: string; duration: number }): Promise<boolean> {
+    for (const h of this.voiceHooks) {
+      if (await h(chatId, voice).catch(() => false)) return true;
+    }
+    return false;
+  }
+
   /** Сообщение забрал один из обработчиков — дальше его не разбираем. Сбой обработчика — не его. */
-  async handleExternal(chatId: string, text: string, ctx: { staff: boolean; name: string | null }): Promise<boolean> {
+  async handleExternal(chatId: string, text: string, ctx: TelegramTextCtx): Promise<boolean> {
     for (const h of this.hooks) {
       if (await h(chatId, text, ctx).catch(() => false)) return true;
     }
