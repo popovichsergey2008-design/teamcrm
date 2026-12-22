@@ -1,5 +1,5 @@
 import { IS_EN } from '../lib/locale';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
 import { MentionField } from './MentionField';
@@ -611,6 +611,22 @@ export function TaskChat({
     // Десять — предел одного сообщения: дальше это уже архив, а не обсуждение.
     setPending((prev) => [...prev, ...prepared].slice(0, 10));
   };
+
+  /**
+   * #5481: файл, брошенный в переписку или в поле ввода, — вложение к сообщению.
+   * Дальше событие не пускаем: карточка задачи ловит бросок сама и сразу прикрепляла
+   * файл отдельным сообщением, а он же висел в неотправленных — и уходил второй раз.
+   */
+  const dropToChat = (e: DragEvent) => {
+    const list = Array.from(e.dataTransfer.files ?? []);
+    if (!list.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void attach(list);
+  };
+
+  /** Над перепиской файл — наш: подсказку карточки «приложу к задаче» не показываем. */
+  const overChat = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
 
   /** Убрать одно вложение: приложил лишнее — не отправлять же всё заново. */
   const dropPending = (idx: number) => setPending((prev) => {
@@ -1307,11 +1323,8 @@ export function TaskChat({
           }
         }}
         // Файл можно перетащить прямо в переписку — то же, что вставка из буфера.
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          const list = Array.from(e.dataTransfer.files ?? []);
-          if (list.length) { e.preventDefault(); void attach(list); }
-        }}
+        onDragOver={overChat}
+        onDrop={dropToChat}
       >
         {/* Показан хвост переписки — остальное поднимается кнопкой. Появляется, только
             когда наверху действительно что-то есть. */}
@@ -1820,7 +1833,7 @@ export function TaskChat({
         />
       )}
 
-      <div className="comment-input" ref={composeRef}>
+      <div className="comment-input" ref={composeRef} onDragOver={overChat} onDrop={dropToChat}>
         <label className="chat-tool" title="Прикрепить файл — или просто вставьте скриншот через Ctrl+V">
           <Icon name="paperclip" size={17} />
           {/* multiple: выбрать сразу несколько снимков — обычное дело, а уходил только первый. */}

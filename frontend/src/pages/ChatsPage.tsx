@@ -806,6 +806,13 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   */
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(true);
+  /*
+    #5482: «внизу» (120 точек) и «прижат к низу» — разное. Отмотал на полсообщения —
+    ещё «внизу» (стрелку не показываем), но лента уже не должна сама уезжать вниз,
+    когда в ней что-то обновилось на месте: прочиталось, пришла реакция, догрузилась
+    картинка. Раньше каждое такое обновление возвращало человека в самый низ.
+  */
+  const pinnedRef = useRef(true);
   const [missed, setMissed] = useState(0);
   /** #4681: лента только что открыта или подменена свежей — низ без счёта «пропущенного». */
   const freshFeed = useRef(false);
@@ -908,7 +915,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   useEffect(() => {
     const feed = feedRef.current;
     if (!feed) return undefined;
-    const stick = () => { if (atBottomRef.current && !jumping.current) feed.scrollTop = feed.scrollHeight; };
+    const stick = () => { if (pinnedRef.current && !jumping.current) feed.scrollTop = feed.scrollHeight; };
     feed.addEventListener('load', stick, true); // load у картинок не всплывает — ловим на погружении
     return () => feed.removeEventListener('load', stick, true);
   }, [activeId, msgLoading]);
@@ -923,8 +930,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
 
   const onFeedScroll = (el: HTMLDivElement) => {
     // 120 точек — примерно строка-полторы: человек «внизу», даже если чуть отмотал.
-    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const bottom = gap < 120;
     atBottomRef.current = bottom;
+    pinnedRef.current = gap < 8;
     setAtBottom(bottom);
     if (bottom) setMissed(0);
   };
@@ -1028,6 +1037,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const markUnreadFrom = async (m: Message) => {
     if (!activeId) return;
     const chatId = activeId;
+    // #5464: счётчик в списке — сразу, не после ответа сервера и перезагрузки списка
+    const idx = messages.findIndex((x) => String(x.id) === String(m.id));
+    const count = idx < 0 ? 1 : messages.slice(idx).filter((x) => String(x.author_id ?? '') !== String(user?.id ?? '')).length || 1;
+    setChats((prev) => prev.map((c) => (String(c.id) === String(chatId) ? { ...c, unread: count, markedUnread: true } : c)));
     setActiveId(null); setMessages([]); setThread(null);
     try { await api.markUnreadFromMessage(chatId, String(m.id)); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Не удалось пометить'); }
@@ -1412,10 +1425,16 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       признак «внизу» оставался от прежнего чата. Открытие чата — всегда низ и ноль на стрелке.
     */
     if (!keepFeed) {
-      atBottomRef.current = true; setAtBottom(true); setMissed(0); freshFeed.current = true;
+      atBottomRef.current = true; pinnedRef.current = true; setAtBottom(true); setMissed(0); freshFeed.current = true;
       setMessages(seen ?? []); setMsgLoading(!seen); markWindow(false);
     }
     const unreadBefore = chatsRef.current.find((c) => String(c.id) === String(id))?.unread ?? 0;
+    /*
+      #5464: открыл чат — он прочитан сразу. Раньше счётчик и точка «помечен непрочитанным»
+      в списке висели пару секунд, пока сервер отвечал лентой и список перезагружался.
+    */
+    setChats((prev) => prev.map((c) => (String(c.id) === String(id) && (Number(c.unread) > 0 || c.markedUnread) ? { ...c, unread: 0, markedUnread: false } : c)));
+    markChatReadLocal(String(id));
     try {
       const list = await api.chatMessages(id); // чтение помечается на сервере этим же запросом
       // пока шёл ответ, человек ушёл в другой чат — чужая лента ему не нужна
@@ -1556,14 +1575,15 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       lastCount.current = messages.length;
       const f = feedRef.current;
       if (f) f.scrollTop = f.scrollHeight;
-      atBottomRef.current = true;
+      atBottomRef.current = true; pinnedRef.current = true;
       return;
     }
     const el = feedRef.current;
     const grew = messages.length - lastCount.current;
     lastCount.current = messages.length;
     if (!el) return;
-    if (atBottomRef.current) { el.scrollTop = el.scrollHeight; return; }
+    // новое сообщение внизу — показываем, если человек у низа; обновление на месте — только прижатому
+    if (atBottomRef.current && (grew > 0 || pinnedRef.current)) { el.scrollTop = el.scrollHeight; pinnedRef.current = true; return; }
     if (grew > 0) setMissed((n) => n + grew);
   }, [messages]);
 
@@ -1692,7 +1712,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     clearPending();
     const outKey = Date.now() + Math.random();
     setOutbox((o) => [...o, { key: outKey, text, files: files.length }]);
-    atBottomRef.current = true;
+    atBottomRef.current = true; pinnedRef.current = true;
     try {
       // «@AI» — обращение к помощнику, а не к человеку: ответ придёт в этот же чат
       // и его увидят все, кто в разговоре.
@@ -1716,7 +1736,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       setMentioned([]);
       setReplyTo(null);
       // Своё сообщение всегда доматываем: человек нажал «отправить» и ждёт его увидеть.
-      atBottomRef.current = true;
+      atBottomRef.current = true; pinnedRef.current = true;
       appendMessage(message, true);
       reload();
     } catch (e) {

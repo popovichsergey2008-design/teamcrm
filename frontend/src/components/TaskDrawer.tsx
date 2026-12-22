@@ -885,6 +885,16 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
     Теперь карточка принимает файл в любом месте и говорит об этом, пока его тянут.
   */
   const [dragOver, setDragOver] = useState(false);
+  // #5481: файл бросили в переписку (она бросок оставляет себе) или увели за окно —
+  // подсказка «Отпустите — приложу к задаче» не должна остаться висеть
+  useEffect(() => {
+    if (!dragOver) return;
+    const off = () => setDragOver(false);
+    // перехват на подъёме к окну: переписка останавливает всплытие броска
+    window.addEventListener('drop', off, true);
+    window.addEventListener('dragend', off, true);
+    return () => { window.removeEventListener('drop', off, true); window.removeEventListener('dragend', off, true); };
+  }, [dragOver]);
   const dropOnCard = async (list: FileList | null) => {
     const picked = Array.from(list ?? []);
     if (!picked.length) return;
