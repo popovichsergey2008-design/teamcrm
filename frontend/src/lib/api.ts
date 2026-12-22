@@ -1277,7 +1277,7 @@ export const api = {
   /** Настройки интерфейса сливаются на сервере: присылайте только свой кусок. */
   /** #4779: задача из демо на сайте — в новый проект после регистрации. */
   starterDemoTask: (title: string) => request<{ projectId: string | null; taskId: string | null }>('POST', '/onboarding/starter/demo-task', { title }),
-  saveUiPrefs: (prefs: { setupNames?: boolean; lang?: string; translateChats?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[] }; welcome?: { done?: boolean; bot?: unknown; care?: boolean }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
+  saveUiPrefs: (prefs: { setupNames?: boolean; tgOffer?: { due?: string; later?: number; done?: boolean }; lang?: string; translateChats?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[] }; welcome?: { done?: boolean; bot?: unknown; care?: boolean }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
     request<{ uiPrefs: any }>('PUT', '/me/ui-prefs', { prefs }),
   /** Присутствие людей компании — для Chat Bar: в сети, когда видели, что о себе поставили. */
   presence: () => request<{ userId: string; online: boolean; lastSeenAt: string | null; status: 'busy' | 'away' | null }[]>('GET', '/presence'),
@@ -1941,6 +1941,8 @@ export const api = {
   aiLimit: () => request<{ own: boolean; platform: boolean; allowed: boolean; tokensUsed: number; tokensLimit: number | null; resetsAt: string | null; forecast: number | null; serverKey: boolean }>('GET', '/ai/limit'),
   telegramStatus: () => request<{ linked: boolean; botUrl: string | null }>('GET', '/me/telegram/status'),
   telegramUnlink: () => request<{ ok: true }>('DELETE', '/me/telegram/link'),
+  /** #5467: номер WhatsApp или ник для связи с командой Qevo. */
+  telegramContact: (value: string) => request<{ ok: true }>('POST', '/me/telegram/contact', { value }),
   listStandups: () => request<any[]>('GET', '/standup/submissions'),
 
   // users / team

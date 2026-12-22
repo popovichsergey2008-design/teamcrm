@@ -7,6 +7,8 @@ type Funnel = {
   test: boolean; device: string; mails: number; stop: string;
   steps: { mailSent: boolean; verified: boolean; loggedIn: boolean; named: boolean; firstTask: boolean };
   letters?: { name: string; at: string; status: string; error: string | null }[];
+  /** #5467: когда подключил Telegram-бот; номер WhatsApp или ник, оставленный для связи. */
+  telegramAt?: string | null; whatsapp?: string | null;
 };
 
 interface Partner {
@@ -131,7 +133,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       <h3>Путь регистраций: где остановились</h3>
       {!funnel ? <p className="dim">Загрузка…</p> : (
         <div className="pc-table-wrap"><table className="pc-table">
-          <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Письма</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Остановился</th></tr></thead>
+          <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Письма</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Telegram</th><th>WhatsApp</th><th>Остановился</th></tr></thead>
           <tbody>
             {funnel.map((f) => {
               const m = (b: boolean) => (b ? '✓' : '—');
@@ -147,11 +149,13 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                     </div>)) : '—'}</td>
                   <td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
                   <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}</td>
+                  <td>{f.whatsapp ?? '—'}</td>
                   <td><b>{f.stop}</b></td>
                 </tr>
               );
             })}
-            {!funnel.length && <tr><td colSpan={12} className="dim">За период регистраций нет.</td></tr>}
+            {!funnel.length && <tr><td colSpan={14} className="dim">За период регистраций нет.</td></tr>}
           </tbody>
         </table></div>
       )}

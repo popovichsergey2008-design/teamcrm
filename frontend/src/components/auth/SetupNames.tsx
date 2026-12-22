@@ -27,7 +27,8 @@ export default function SetupNames({ onDone }: { onDone: () => void }) {
     try {
       await api.updateProfile({ fullName: fullName.trim() });
       if (user?.role === 'owner') { await renameOrg(space.trim()); claimSpace(user.tenantId); funnelGoal('team_created', user.tenantId); }
-      await api.saveUiPrefs({ setupNames: false });
+      // #5467: пространство создано — следом спокойное окно «Пространство готово!» про Telegram
+      await api.saveUiPrefs(user?.role === 'owner' ? { setupNames: false, tgOffer: { due: new Date().toISOString(), later: 0 } } : { setupNames: false });
       const task = signupTask();
       let go: { projectId: string; taskId: string } | null = null;
       if (task) {

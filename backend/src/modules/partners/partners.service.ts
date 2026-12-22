@@ -182,6 +182,7 @@ export class PartnersService {
       id: string; tenant_id: string; at: string; src: string | null; camp: string | null; cont: string | null; is_test: boolean;
       email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
       letters: { key: string; at: string; status: string; error: string | null }[] | null;
+      tg_at: string | null; whatsapp: string | null;
     }>(
       `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
@@ -193,6 +194,9 @@ export class PartnersService {
               (SELECT count(*)::int FROM refresh_tokens r WHERE r.user_id = a.user_id) AS logins,
               (t.id IS NOT NULL AND (t.name <> 'Моё пространство' OR a.team_created_at IS NOT NULL)) AS named,
               EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) AS first_task,
+              -- #5467: подключил ли Telegram-бот (когда) и оставил ли WhatsApp для связи
+              (SELECT to_char(min(ta.linked_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI') FROM telegram_accounts ta WHERE ta.user_id = a.user_id) AS tg_at,
+              (SELECT u.contact_whatsapp FROM users u WHERE u.id = a.user_id) AS whatsapp,
               -- #5443 п. 6: какие письма ушли человеку — подтверждение, «Остался один шаг», письма Евгении
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
@@ -211,6 +215,7 @@ export class PartnersService {
       return {
         id: r.id, tenantId: r.tenant_id, at: r.at, source: r.src, campaign: r.camp, content: r.cont, test: r.is_test, device,
         mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
+        telegramAt: r.tg_at, whatsapp: r.whatsapp,
         letters: (r.letters ?? []).map((l) => ({ name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error })),
       };
     });

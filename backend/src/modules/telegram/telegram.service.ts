@@ -59,6 +59,11 @@ export class TelegramService {
     return row?.telegram_user_id ? String(row.telegram_user_id) : null;
   }
 
+  /** #5467: номер WhatsApp или ник для связи (null — убрать). */
+  saveContact(tenantId: string, userId: string, value: string | null): Promise<void> {
+    return this.repo.saveContact(tenantId, userId, value);
+  }
+
   /** Отвязка: с этого момента бот человеку не пишет и его сообщений не принимает. */
   unlink(tenantId: string, userId: string): Promise<void> {
     return this.repo.unlink(tenantId, userId);

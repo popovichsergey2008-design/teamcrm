@@ -133,6 +133,7 @@ const NpsPrompt = lazy(() => import('./components/feedback/NpsPrompt'));
 const ConsoleTopBar = lazy(() => import('./components/console/ConsoleTopBar').then((m) => ({ default: m.ConsoleTopBar })));
 // #4779: имя и название пространства после регистрации — один раз, отдельным куском
 const SetupNames = lazy(() => import('./components/auth/SetupNames'));
+const TgOffer = lazy(() => import('./components/auth/TgOffer'));
 // итоги клиенту (#1525): окно поверх любого экрана, когда итог встречи готов
 const FollowupPopup = lazy(() => import('./components/followup/FollowupPopup'));
 
@@ -749,6 +750,10 @@ export function App() {
   // #4779: сначала знакомство (имя, пространство), потом первый запуск
   const [namesLater, setNamesLater] = useState(false);
   const needNames = !!user?.uiPrefs?.setupNames && !namesLater;
+  // #5467: после создания пространства — окно про Telegram; пока оно открыто, приветствие ждёт
+  const [tgClosed, setTgClosed] = useState(false);
+  const tgPrefs = user?.uiPrefs?.tgOffer;
+  const showTg = !needNames && !tgClosed && !!tgPrefs && !tgPrefs.done && !!tgPrefs.due && Date.parse(tgPrefs.due) <= Date.now();
   // вошли по кнопке сайта /login или /register — дальше «Фокус дня»
   useEffect(() => { if (user && isAuthPath()) navigate('/focus', { replace: true }); }, [user]);
   // чаты своим куском — подтягиваем в простое, чтобы открывались сразу
@@ -1219,9 +1224,10 @@ export function App() {
       {tourWanted && <Suspense fallback={null}><TourHost route={route} /></Suspense>}
       {/* пока кусок первого запуска грузится, обучение ждёт (data-tour-hold) */}
       {needNames && <Suspense fallback={null}><SetupNames onDone={() => setNamesLater(true)} /></Suspense>}
-      {welcome > 0 && !needNames && <Suspense fallback={<i data-tour-hold hidden />}><WelcomeHost key={welcome} resume={welcome < 2} /></Suspense>}
+      {showTg && tgPrefs && <Suspense fallback={null}><TgOffer prefs={tgPrefs} onClose={() => setTgClosed(true)} /></Suspense>}
+      {welcome > 0 && !needNames && !showTg && <Suspense fallback={<i data-tour-hold hidden />}><WelcomeHost key={welcome} resume={welcome < 2} /></Suspense>}
       {/* ТЗ 10.11: «Порекомендовали бы QEVO коллеге?» — не поверх знакомства с продуктом */}
-      {welcome === 0 && !needNames && user && <Suspense fallback={null}><NpsPrompt /></Suspense>}
+      {welcome === 0 && !needNames && !showTg && user && <Suspense fallback={null}><NpsPrompt /></Suspense>}
       {followupId && <Suspense fallback={null}><FollowupPopup key={followupId} id={followupId} onClose={() => setFollowupId('')} /></Suspense>}
 
       <BottomNav

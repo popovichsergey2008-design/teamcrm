@@ -50,6 +50,8 @@ export interface User {
     welcome?: { done?: boolean; bot?: unknown; care?: boolean };
     /** #4779: зарегистрировался без имени и названия пространства — спросить после входа. */
     setupNames?: boolean;
+    /** #5467: окно «Пространство готово!» про Telegram — когда показать, сколько раз отложили, закрыто ли. */
+    tgOffer?: { due?: string; later?: number; done?: boolean };
     /** Избранное (#4713): проекты и задачи для быстрого доступа из сайдбара. */
     favorites?: { kind: 'project' | 'task' | 'view'; id: string; title: string; projectId?: string }[];
   };

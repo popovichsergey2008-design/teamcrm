@@ -47,6 +47,12 @@ export class TelegramRepository {
     );
   }
 
+  async saveContact(tenantId: string, userId: string, value: string | null): Promise<void> {
+    await this.db.query(
+      `UPDATE users SET contact_whatsapp=$3, contact_whatsapp_at=CASE WHEN $3::text IS NULL THEN NULL ELSE now() END
+        WHERE tenant_id=$1 AND id=$2`, [tenantId, userId, value]);
+  }
+
   async unlink(tenantId: string, userId: string): Promise<void> {
     await this.db.query(
       `DELETE FROM telegram_accounts WHERE tenant_id=$1 AND user_id=$2`, [tenantId, userId]);
