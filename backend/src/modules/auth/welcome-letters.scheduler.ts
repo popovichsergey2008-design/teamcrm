@@ -69,7 +69,7 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
         await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.1', dedupKey: `welcome-1:${r.id}`, fromName: WELCOME_FROM_NAME, replyTo: this.replyTo() });
         sent++;
       }
-      // Письмо 2: через сутки, если в пространстве один владелец и приглашений не было
+      // Письмо 2: через сутки, если почта подтверждена, человек входил, в пространстве один владелец и приглашений не было
       const second = await this.db.many<{ id: string; email: string; full_name: string | null; tenant_id: string; workspace: string | null }>(
         `SELECT a.id::text, a.email, a.full_name, t.id::text AS tenant_id, t.name AS workspace
            FROM accounts a
@@ -77,6 +77,10 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
            JOIN tenants t ON t.id = u.tenant_id
           WHERE a.created_at < now() - interval '24 hours' AND a.created_at > now() - interval '72 hours'
             AND ${NOT_TEST}
+            -- #5459 п. 2: «Как вам Qevo?» — только подтвердившим почту и хоть раз вошедшим в приложение;
+            -- не вошедшим и так приходит напоминание «Остался один шаг»
+            AND a.email_verified_at IS NOT NULL
+            AND EXISTS (SELECT 1 FROM users s WHERE s.account_id = a.id AND s.last_seen_at >= a.email_verified_at)
             AND (SELECT count(*) FROM users x JOIN roles xr ON xr.id = x.role_id WHERE x.tenant_id = t.id AND x.is_active AND xr.code <> 'client') = 1
             AND NOT EXISTS (SELECT 1 FROM invites i WHERE i.tenant_id = t.id)
             AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'welcome-2:' || a.id::text)
