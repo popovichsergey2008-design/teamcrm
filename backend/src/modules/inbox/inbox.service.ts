@@ -58,7 +58,10 @@ export class InboxService {
   /** Аудио-запись → Whisper → черновик задачи на ревью (тот же конвейер, что письмо; без канала). */
   async captureVoice(tenantId: string, userId: string, audio: Buffer, filename: string, defaultProjectId?: string) {
     const text = (await this.ai.transcribeAudio(tenantId, audio, filename)).trim();
-    if (!text) throw AppException.validation('Речь не распознана. Нужен ключ OpenAI (Whisper) в «Интеграции → ИИ».');
+    // #5478: «нужен ключ» — только когда его правда нет; иначе запись просто не расслышали
+    if (!text) throw AppException.validation(await this.ai.hasSpeech(tenantId)
+      ? 'Не расслышал. Скажите ещё раз чуть громче или ближе к микрофону.'
+      : 'Голос не подключён: нужен ключ OpenAI в «Настройки → Интеграции → ИИ».');
     const item = await this.repo.createItem({
       tenantId, sourceId: null, sender: 'Голосовая заметка', subject: null, body: text.slice(0, 20000),
     });

@@ -21,6 +21,7 @@ import { shrinkImage } from '../lib/image-shrink';
 import { humanSize, isAnonymousClipboardName, isImageName, screenshotName } from '../lib/attachments';
 import { orderMentions } from '../lib/task-mentions';
 import { useVoiceInput } from '../hooks/useVoiceInput';
+import { sttEmptyText } from '../lib/stt-error';
 import { useHoldToTalk } from '../hooks/useHoldToTalk';
 import { sendTimed } from '../hooks/useClipRecorder';
 import { clearDraft, readDraft, writeDraft } from '../lib/chat-drafts';
@@ -775,8 +776,8 @@ export function TaskChat({
   const noteToText = async () => {
     if (!note) return;
     await noteStep(note.blob, async (signal) => {
-      const { text } = await api.nlTranscribe(note.blob, signal);
-      if (!text) setErr('Речь не распознана. Для голоса нужен ключ OpenAI (Whisper) в «Интеграции → ИИ».');
+      const { text, reason } = await api.nlTranscribe(note.blob, signal);
+      if (!text) setErr(sttEmptyText(reason));
       else setBody((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
       if (text) dropNote();
     });

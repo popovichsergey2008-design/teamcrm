@@ -127,6 +127,12 @@ export class AiService {
     return (await this.providerFor(tenantId)).provider.name !== 'mock';
   }
 
+  /** #5478: есть ли чем распознавать речь (ключ OpenAI компании или общий). */
+  async hasSpeech(tenantId: string): Promise<boolean> {
+    const { provider } = await this.providerFor(tenantId);
+    return (provider as { canTranscribe?: () => boolean }).canTranscribe?.() === true;
+  }
+
   /** Лимит ИИ пространства на месяц кончился (#4779): своего ключа нет, общий исчерпан. */
   async limitExhausted(tenantId: string): Promise<boolean> {
     const l = await this.settings.limit(tenantId).catch(() => null);

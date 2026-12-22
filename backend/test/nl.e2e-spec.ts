@@ -118,6 +118,8 @@ describe('NL-команда (e2e)', () => {
     const res = (await http$.post('/api/nl/transcribe').set(H(tok))
       .attach('audio', Buffer.from('fake audio bytes'), 'command.webm').expect(201)).body.data;
     expect(typeof res.text).toBe('string');
+    // #5478: без ключа — причина «нет ключа», чтобы интерфейс не путал её с «не расслышал»
+    expect(res.reason).toBe('no_key');
 
     // без файла → 400 (валидация)
     await http$.post('/api/nl/transcribe').set(H(tok)).expect(400);

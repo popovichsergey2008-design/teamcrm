@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Param, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -12,6 +12,7 @@ import { BatchService } from './batch.service';
 import { AutoConfirmService } from './auto-confirm.service';
 import { isShortCommand, NL_MID_ON } from './fast-path';
 import { isHallucination } from '../ai/stt-hallucinations';
+import { DiagService } from '../diagnostics/diag.service';
 
 class ParseDto {
   @IsString() @MaxLength(2000) text!: string;
@@ -82,22 +83,59 @@ export class NlController {
     private readonly voice: VoiceService,
     private readonly batches: BatchService,
     private readonly autoConfirm: AutoConfirmService,
+    private readonly diag: DiagService,
   ) {}
+
+  private readonly log = new Logger('NlVoice');
 
   /** Голосовая команда: запись из браузера (multipart 'audio') → Whisper → текст (дальше обычный /parse). */
   @Post('transcribe')
   @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: 25 * 1024 * 1024 } }))
   async transcribe(@CurrentUser() u: AuthUser, @UploadedFile() file?: Express.Multer.File) {
     if (!file?.buffer?.length) throw AppException.validation('Аудио не получено');
+    const name = file.originalname || 'audio.webm';
+    const started = Date.now();
+    // #5478: без ключа распознавать нечем — говорим именно это, а не «не распознано»
+    if (!(await this.ai.hasSpeech(u.tenantId))) {
+      this.noteEmpty(u, file.buffer.length, 'no_key', started);
+      return { text: '', reason: 'no_key' as const };
+    }
     // словарь компании: без него названия и имена латиницей превращаются в похожие
     // по звучанию русские слова — «QEVO» в «Тим Сирей», «Boris» в «Борисом»
     const hint = await this.nl.speechHint(u.tenantId).catch(() => undefined);
+    const clean = (t: string | undefined) => {
+      const text = (t || '').trim();
+      // «Продолжение следует…» на тишине — не речь человека
+      return text.length <= 40 && isHallucination({ start: 0, end: 0, text }) ? '' : text;
+    };
     // #4666: короткая фраза — быстрой моделью распознавания (не принята — whisper-1)
-    const text = ((await this.ai.transcribeAudio(u.tenantId, file.buffer, file.originalname || 'audio.webm', hint, {
+    let text = clean(await this.ai.transcribeAudio(u.tenantId, file.buffer, name, hint, {
       fast: file.buffer.length <= 1024 * 1024,
-    })) || '').trim();
-    // «Продолжение следует…» на тишине — не речь человека
-    return { text: text.length <= 40 && isHallucination({ start: 0, end: 0, text }) ? '' : text };
+    }));
+    /*
+      #5478: пусто при живом ключе — быстрая модель вернула пустоту, или фильтр счёл ответ
+      эхом словаря-подсказки. Второй заход — whisper-1 без подсказки: эха там не бывает.
+      Человеку повторять фразу из-за капризов модели незачем.
+    */
+    let retried = false;
+    if (!text) {
+      retried = true;
+      text = clean(await this.ai.transcribeAudio(u.tenantId, file.buffer, name, undefined, {}).catch((e) => {
+        if (e instanceof AppException) throw e;
+        return '';
+      }));
+    }
+    if (!text) {
+      this.noteEmpty(u, file.buffer.length, 'empty', started, retried);
+      return { text: '', reason: 'empty' as const };
+    }
+    return { text };
+  }
+
+  /** #5478: каждое «не распознано» — в журнал, чтобы видеть такие случаи, а не узнавать со скриншота. */
+  private noteEmpty(u: AuthUser, bytes: number, reason: 'no_key' | 'empty', started: number, retried = false) {
+    this.log.warn(`распознавание пусто: tenant ${u.tenantId}, ${reason}, ${Math.round(bytes / 1024)} КБ, ${Date.now() - started} мс${retried ? ', после повтора whisper-1' : ''}`);
+    this.diag.write({ tenantId: u.tenantId, userId: u.userId, scope: 'app', side: 'server', event: 'stt_empty', data: { reason, bytes, ms: Date.now() - started, retried } });
   }
 
   /**

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
+import { sttEmptyText } from '../lib/stt-error';
 
 /**
  * Запись голоса и расшифровка.
@@ -82,8 +83,8 @@ export function useVoiceInput(onText: (text: string) => void, opts?: { onBlob?: 
         if (blobSink.current) { blobSink.current(blob); return; }
         setTranscribing(true);
         try {
-          const { text } = await api.nlTranscribe(blob);
-          if (!text) setError('Речь не распознана. Для голоса нужен ключ OpenAI (Whisper) в «Интеграции → ИИ».');
+          const { text, reason } = await api.nlTranscribe(blob);
+          if (!text) setError(sttEmptyText(reason));
           else sink.current(text);
         } catch (e) {
           setError(e instanceof ApiError ? e.message : 'Ошибка распознавания речи');
