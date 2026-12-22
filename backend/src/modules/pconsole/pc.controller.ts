@@ -13,6 +13,7 @@ import { PcSupportService } from './pc-support.service';
 import { SharedSecretsService } from '../shared-secrets/shared-secrets.service';
 import { PC_APPS, PC_ROLES, PERIODS, PeriodKey, periodOf, safeTz } from './pc-rules';
 import { AiGuardService } from '../ai/ai-guard.service';
+import { AiSettingsService } from '../ai/ai-settings.service';
 import { AppErrorsService } from '../app-errors/app-errors.service';
 import { BillingService } from '../billing/billing.service';
 import { normalizeGuard } from '../ai/ai-guard';
@@ -43,6 +44,8 @@ class StaffDto {
   @IsArray() @ArrayMaxSize(4) @IsIn(PC_ROLES as unknown as string[], { each: true }) roles!: string[];
 }
 class TestDto { @IsBoolean() isTest!: boolean }
+/** #5478: свой лимит токенов ИИ в месяц; null — общий лимит сервера. */
+class AiLimitDto { @IsOptional() @Type(() => Number) @IsInt() @Min(100_000) @Max(1_000_000_000) tokens?: number | null }
 class NoticeDto {
   @IsString() @MaxLength(400) text!: string;
   @Type(() => Number) @IsInt() @Min(5) @Max(7 * 24 * 60) minutes!: number;
@@ -141,6 +144,7 @@ export class PcController {
     private readonly support: PcSupportService,
     private readonly secretsSvc: SharedSecretsService,
     private readonly partners: PartnersService,
+    private readonly aiSettings: AiSettingsService,
   ) {}
 
   @Get('me') @PcNeed('any')
@@ -178,6 +182,17 @@ export class PcController {
     if (!(await this.stats.setTest(id, dto.isTest))) throw AppException.notFound('Компания не найдена');
     await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'tenant.test', target: id, meta: { isTest: dto.isTest }, ip: req.ip });
     return { ok: true };
+  }
+
+  @Get('owner/ai-limit') @PcNeed('owner.view')
+  aiLimitDefault() { return { tokens: this.aiSettings.defaultTokenLimit }; }
+
+  @Post('owner/tenants/:id/ai-limit') @PcNeed('owner.manage') @HttpCode(200)
+  async setAiLimit(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: AiLimitDto, @Req() req: Request) {
+    const tokens = dto.tokens ?? null;
+    if (!(await this.aiSettings.setTokenLimit(id, tokens))) throw AppException.notFound('Компания не найдена');
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'tenant.ai_limit', target: id, meta: { tokens }, ip: req.ip });
+    return { ok: true, tokens };
   }
 
   @Get('owner/staff') @PcNeed('staff.manage')

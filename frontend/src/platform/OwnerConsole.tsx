@@ -28,6 +28,8 @@ interface Tenant {
   id: string; name: string; created_at: string; is_test: boolean; is_platform: boolean; people: number;
   last_active: string | null; plan_code: string | null; sub_status: string | null; complimentary: boolean | null;
   partner_code: string | null; signup: Signup | null;
+  /** #5478: свой лимит токенов ИИ в месяц (null — общий) и расход месяца без фонового помощника. */
+  ai_token_limit: number | null; ai_used: number;
 }
 /** #5175: источник регистрации — последнее касание полями signup_*, первое — объектом. */
 type Signup = Record<string, string | null> & { first_touch: Record<string, string> | null } ;
@@ -318,6 +320,18 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
     try { await pc('POST', `/pc/owner/tenants/${t.id}/test`, { isTest: !t.is_test }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
   };
   const rows = (data ?? []).filter((t) => showTest || !t.is_test);
+  const { data: def } = useLoad(() => pc<{ tokens: number }>('GET', '/pc/owner/ai-limit'), []);
+  const mln = (n: number) => `${(n / 1_000_000).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} млн`;
+  // #5478: премиум-клиенту — больше общего лимита; пусто — вернуть общий
+  const setLimit = async (t: Tenant) => {
+    const cur = t.ai_token_limit ? String(t.ai_token_limit / 1_000_000) : '';
+    const ans = window.prompt(`Лимит ИИ для «${t.name}», млн токенов в месяц. Пусто — общий (${def ? mln(def.tokens) : '…'}).`, cur);
+    if (ans === null) return;
+    const v = ans.trim().replace(',', '.');
+    const tokens = v ? Math.round(Number(v) * 1_000_000) : null;
+    if (tokens !== null && !(tokens >= 100_000)) { alert('Число от 0,1 млн'); return; }
+    try { await pc('POST', `/pc/owner/tenants/${t.id}/ai-limit`, { tokens }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
+  };
   return (
     <section>
       <div className="pc-row">
@@ -327,7 +341,7 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
       {err && <p className="pc-err">{err}</p>}
       <div className="pc-table-wrap">
         <table className="pc-table">
-          <thead><tr><th>Компания</th><th>Создана</th><th>Людей</th><th>Были в сети</th><th>Подписка</th><th>Тестовая</th></tr></thead>
+          <thead><tr><th>Компания</th><th>Создана</th><th>Людей</th><th>Были в сети</th><th>Подписка</th><th>ИИ за месяц</th><th>Тестовая</th></tr></thead>
           <tbody>
             {rows.map((t) => (<Fragment key={t.id}>
               <tr className={t.is_test ? 'dim' : ''}>
@@ -336,14 +350,19 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
                 <td>{t.people}</td>
                 <td>{fmtDate(t.last_active)}</td>
                 <td>{t.complimentary ? 'бесплатно' : t.sub_status ? `${SUB_LABEL[t.sub_status] ?? t.sub_status}${t.plan_code ? ` · ${t.plan_code}` : ''}` : 'пробный (по дате)'}</td>
+                <td>{t.is_platform ? <span className="dim">{mln(t.ai_used)} · без лимита</span> : (
+                  <button type="button" className="pc-btn pc-btn-ghost" disabled={!canManage} onClick={() => void setLimit(t)} title="Изменить лимит ИИ"
+                    style={def && t.ai_used >= (t.ai_token_limit ?? def.tokens) ? { color: 'var(--bad)' } : undefined}>
+                    {mln(t.ai_used)} из {t.ai_token_limit ? mln(t.ai_token_limit) : def ? mln(def.tokens) : '…'}{t.ai_token_limit ? ' · свой' : ''}
+                  </button>)}</td>
                 <td>{!t.is_platform && <input type="checkbox" checked={t.is_test} disabled={!canManage} onChange={() => void toggle(t)} aria-label={`Тестовая: ${t.name}`} />}</td>
               </tr>
-              {openId === t.id && <tr><td colSpan={6}><SignupSource t={t} /></td></tr>}
+              {openId === t.id && <tr><td colSpan={7}><SignupSource t={t} /></td></tr>}
             </Fragment>))}
           </tbody>
         </table>
       </div>
-      <p className="dim pc-meta">Тестовые компании не попадают в статистику. Содержимое компаний (задачи, чаты) консоль не показывает.</p>
+      <p className="dim pc-meta">«ИИ за месяц» — как считает лимит: с 1-го числа, без фонового помощника. Нажмите, чтобы дать компании свой лимит. Тестовые компании не попадают в статистику. Содержимое компаний (задачи, чаты) консоль не показывает.</p>
     </section>
   );
 }

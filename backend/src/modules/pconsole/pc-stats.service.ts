@@ -273,8 +273,14 @@ export class PcStatsService {
       id: string; name: string; created_at: Date; is_test: boolean; is_platform: boolean; people: number;
       last_active: Date | null; plan_code: string | null; sub_status: string | null; complimentary: boolean | null;
       partner_code: string | null; signup: Record<string, unknown> | null;
+      ai_token_limit: number | null; ai_used: number;
     }>(
       `SELECT t.id::text, t.name, t.created_at, t.is_test, t.is_platform,
+              t.ai_token_limit::float8 AS ai_token_limit,
+              -- #5478: расход месяца так же, как его считает лимит: с 1-го по Москве, без фонового помощника
+              (SELECT COALESCE(sum(u.input_tokens + u.output_tokens), 0)::float8 FROM ai_usage u
+                WHERE u.tenant_id=t.id AND u.feature IS DISTINCT FROM 'agent_loops'
+                  AND u.created_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow') AS ai_used,
               (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.is_active)::int AS people,
               (SELECT max(u.last_seen_at) FROM users u WHERE u.tenant_id=t.id) AS last_active,
               s.plan_code, s.status AS sub_status, s.complimentary,

@@ -10,6 +10,8 @@ import { limitAlert, TRIAL_DAYS_DEFAULT, TRIAL_TOKENS_DEFAULT, trialVerdict, Tri
 
 /** Решение «можно ли общим ключом» живёт минуту: считать токены на каждый вызов модели незачем. */
 const TRIAL_CACHE_MS = 60_000;
+/** #5478: расход, который не считается в лимит пространства (фоновый помощник). */
+export const NOT_IN_LIMIT = 'agent_loops';
 
 export interface ResolvedAi {
   openaiKey?: string;
@@ -81,6 +83,16 @@ export class AiSettingsService implements OnModuleInit {
     };
   }
 
+  /** #5478: свой лимит пространства из консоли владельца; null — общий. */
+  async setTokenLimit(tenantId: string, tokens: number | null): Promise<boolean> {
+    const r = await this.db.query(`UPDATE tenants SET ai_token_limit=$2 WHERE id=$1`, [tenantId, tokens]);
+    this.trialCache.delete(String(tenantId));
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /** Общий лимит сервера — для подписи в консоли. */
+  get defaultTokenLimit(): number { return this.trialTokens; }
+
   /**
    * Пробный ИИ общим ключом (#4624, см. ai-trial.ts): площадке вендора — всегда, новой
    * организации — две недели и до лимита токенов. `fresh` — не брать из минутного кэша.
@@ -91,25 +103,31 @@ export class AiSettingsService implements OnModuleInit {
     await this.loadPlatformKeys().catch(() => undefined);
     const r = await this.db.one<{
       is_platform: boolean; created_at: Date; status: string | null; started_at: Date | null; trial_ends_at: Date | null;
+      ai_token_limit: string | null;
     }>(
-      `SELECT t.is_platform, t.created_at, p.status, p.started_at, p.trial_ends_at
+      `SELECT t.is_platform, t.created_at, p.status, p.started_at, p.trial_ends_at, t.ai_token_limit
          FROM tenants t LEFT JOIN tenant_ai_plans p ON p.tenant_id = t.id WHERE t.id = $1`,
       [tenantId],
     );
     const planTrial = r?.status === 'TRIAL' && r.started_at && r.trial_ends_at
       ? { startedAt: new Date(r.started_at), endsAt: new Date(r.trial_ends_at) } : null;
     const created = r ? new Date(r.created_at) : new Date(0);
-    const pre = trialVerdict({ isPlatform: !!r?.is_platform, tenantCreatedAt: created, planTrial, tokensUsed: 0 }, new Date(), this.trialDays, this.trialTokens);
+    // #5478: у пространства может быть свой лимит (премиум) — его ставит владелец в консоли
+    const limit = Number(r?.ai_token_limit) > 0 ? Number(r!.ai_token_limit) : this.trialTokens;
+    const pre = trialVerdict({ isPlatform: !!r?.is_platform, tenantCreatedAt: created, planTrial, tokensUsed: 0 }, new Date(), this.trialDays, limit);
     // токены месяца: у площадки — незачем, у остальных — лимит 1 млн в месяц (#4779)
     let used = 0;
     if (pre.reason !== 'platform') {
       const u = await this.db.one<{ n: string }>(
-        `SELECT COALESCE(SUM(input_tokens + output_tokens), 0)::text AS n FROM ai_usage WHERE tenant_id = $1 AND created_at >= $2`,
+        // #5478: фоновый помощник — наша инициатива, клиент его не заказывал: в лимит не идёт
+        // (15–17.12 он один съел 0,85 млн у tokenalphabet, и у клиента встал весь ИИ)
+        `SELECT COALESCE(SUM(input_tokens + output_tokens), 0)::text AS n FROM ai_usage
+          WHERE tenant_id = $1 AND created_at >= $2 AND feature IS DISTINCT FROM '${NOT_IN_LIMIT}'`,
         [tenantId, pre.windowStart],
       );
       used = Number(u?.n ?? 0);
     }
-    const v = trialVerdict({ isPlatform: !!r?.is_platform, tenantCreatedAt: created, planTrial, tokensUsed: used }, new Date(), this.trialDays, this.trialTokens);
+    const v = trialVerdict({ isPlatform: !!r?.is_platform, tenantCreatedAt: created, planTrial, tokensUsed: used }, new Date(), this.trialDays, limit);
     await this.alertLimit(tenantId, v).catch(() => undefined);
     this.trialCache.set(tenantId, { at: Date.now(), v });
     if (this.trialCache.size > 5000) this.trialCache.clear();
