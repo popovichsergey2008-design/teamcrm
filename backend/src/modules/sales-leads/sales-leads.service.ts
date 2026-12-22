@@ -3,6 +3,8 @@ import { DbService } from '../../database/db.service';
 import { TasksService } from '../tasks/tasks.service';
 import { runsBackground } from '../../common/process-role';
 import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, looksTest, normEmail, normPhone, repeatNote } from './lead-rules';
+import { leadAlertText } from './lead-alert-rules';
+import { LeadAlertsService } from './lead-alerts.service';
 import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks';
 
 /**
@@ -26,7 +28,7 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
   private board: Promise<{ projectId: string; cols: Map<string, string> }> | null = null;
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly db: DbService, private readonly tasks: TasksService) {}
+  constructor(private readonly db: DbService, private readonly tasks: TasksService, private readonly alerts: LeadAlertsService) {}
 
   // в тестах (e2e) карточки не нужны: каждая регистрация там иначе ходила бы в базу ещё раз
   get enabled(): boolean { return process.env.APP_LOCALE !== 'en' && process.env.LEADS_ENABLED !== '0' && process.env.NODE_ENV !== 'test'; }
@@ -93,20 +95,43 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
                 space_tenant_id = COALESCE(space_tenant_id, $4::bigint), updated_at = now() WHERE id = $1`,
         [dup.id, email, phone, l.spaceTenantId ?? null]).catch(() => undefined);
       if (dup.task_id) await this.note(dup.task_id, repeatNote(l));
+      // #5460: повтор — тоже человек, который ждёт ответа
+      await this.alerts.push(dup.task_id, leadAlertText(l, { url: await this.cardUrl(dup.task_id), repeat: true }));
       return { id: dup.id, taskId: dup.task_id, duplicate: true };
     }
+    let taskId: string;
+    try {
+      taskId = await this.createCard(l);
+    } catch (e) {
+      // #5460 п. 4: карточка не создалась — лид всё равно не теряется, контакты уходят Борису
+      await this.alerts.push(null, leadAlertText(l, { url: null, failed: true }));
+      throw e;
+    }
+    await this.alerts.push(taskId, leadAlertText(l, { url: await this.cardUrl(taskId) }));
+    const row = await this.db.one<{ id: string }>(
+      `INSERT INTO sales_leads (tenant_id, task_id, email_norm, phone_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT DO NOTHING RETURNING id::text`,
+      [t, taskId, email, phone, l.spaceTenantId ?? null, l.source.slice(0, 120)]);
+    this.log.log(`лид: карточка ${taskId} (${l.source})`);
+    return { id: row?.id ?? '', taskId, duplicate: false };
+  }
+
+  private async createCard(l: LeadInput): Promise<string> {
     const { projectId, cols } = await this.ensureBoard();
-    const task = await this.tasks.create(t, {
+    const task = await this.tasks.create(this.tenantId, {
       projectId, columnId: cols.get('Новый лид'), title: leadTitle(l), description: leadDescription(l),
       assigneeId: this.assigneeId, deadlineAt: leadDeadline(l.at).toISOString(), watcherIds: [this.ownerId],
       confirmedWithoutTags: true, confirmWorkload: true,
     } as never, this.ownerId) as { id: string | number };
-    const row = await this.db.one<{ id: string }>(
-      `INSERT INTO sales_leads (tenant_id, task_id, email_norm, phone_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT DO NOTHING RETURNING id::text`,
-      [t, String(task.id), email, phone, l.spaceTenantId ?? null, l.source.slice(0, 120)]);
-    this.log.log(`лид: карточка ${task.id} (${l.source})`);
-    return { id: row?.id ?? '', taskId: String(task.id), duplicate: false };
+    return String(task.id);
+  }
+
+  /** Ссылка на карточку. Доска недоступна — сообщение уйдёт без ссылки. */
+  private async cardUrl(taskId: string | null): Promise<string | null> {
+    if (!taskId) return null;
+    const row = await this.db.one<{ project_id: string }>(`SELECT project_id::text FROM tasks WHERE id = $1`, [taskId]).catch(() => null);
+    const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
+    return row ? `${base}/projects/${row.project_id}/task/${taskId}` : null;
   }
 
   /** Строка в обсуждение карточки — без автора, только для своих. */
@@ -138,6 +163,41 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
       utm: { utm_source: r.src === 'direct' ? null : r.src, utm_medium: r.med, utm_campaign: r.camp, utm_content: r.cont, utm_term: r.term, yclid: r.yclid },
       partner: r.partner, spaceTenantId, consent: { given: !!r.consent_at, at: r.consent_at }, at: new Date(r.at),
     });
+  }
+
+  /**
+   * #5461 п. 4: человек ответил боту — строка в его карточку и сообщение Борису. Карточки нет
+   * (тестовая регистрация, удалили) — заводим: ответ должен увидеть живой человек.
+   */
+  async botReply(p: { spaceTenantId: string; userId: string; text: string; about: string; stop?: boolean }): Promise<void> {
+    const u = await this.db.one<{ email: string; full_name: string | null; space: string | null; phone: string | null }>(
+      `SELECT u.email, u.full_name, t.name AS space, u.contact_whatsapp AS phone FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1 AND t.id = $2`,
+      [p.userId, p.spaceTenantId]);
+    if (!u) throw new Error('пользователь не найден');
+    const l: LeadInput = {
+      name: u.full_name && u.full_name !== u.email.split('@')[0] ? u.full_name : null, company: u.space === 'Моё пространство' ? null : u.space,
+      email: u.email, phone: u.phone, source: 'Ответ в Telegram-боте', spaceTenantId: p.spaceTenantId, message: p.text, at: new Date(),
+    };
+    const lead = await this.db.one<{ id: string; task_id: string | null }>(
+      `SELECT l.id::text, k.id::text AS task_id FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id AND k.deleted_at IS NULL
+        WHERE l.tenant_id = $1 AND (l.space_tenant_id = $2 OR l.email_norm = $3) ORDER BY (k.id IS NOT NULL) DESC, l.id LIMIT 1`,
+      [this.tenantId, p.spaceTenantId, normEmail(u.email)]);
+    let taskId = lead?.task_id ?? null;
+    if (!taskId) {
+      taskId = await this.createCard(l);
+      await this.db.query(
+        lead ? `UPDATE sales_leads SET task_id = $2, updated_at = now() WHERE id = $1`
+          : `INSERT INTO sales_leads (tenant_id, task_id, email_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, 'Ответ в Telegram-боте') ON CONFLICT DO NOTHING`,
+        lead ? [lead.id, taskId] : [this.tenantId, taskId, normEmail(u.email), p.spaceTenantId]);
+    }
+    const head = p.stop ? 'Попросил больше не писать в Telegram' : `Ответ в Telegram-боте на сообщение ${p.about}`;
+    await this.note(taskId, `${head}:\n«${p.text.slice(0, 2000)}»`);
+    const url = await this.cardUrl(taskId);
+    await this.alerts.push(taskId, [
+      head, '', `«${p.text.slice(0, 2000)}»`, '',
+      `Кто: ${[l.name, l.company ? `«${l.company}»` : null].filter(Boolean).join(', ') || '—'}`,
+      `Почта: ${u.email}`, u.phone ? `WhatsApp или ник: ${u.phone}` : null, url ? `Карточка: ${url}` : null,
+    ].filter((x) => x !== null).join('\n'));
   }
 
   /** «Давайте познакомимся»: имя и компания — в название карточки и в поля. */

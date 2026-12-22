@@ -64,10 +64,17 @@ export function leadTitle(l: Pick<LeadInput, 'name' | 'company' | 'email' | 'pho
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'yclid'];
 
+/** Метки рекламы и партнёр одной строкой — в карточке и в сообщении Борису одинаково. */
+export function leadMarks(l: Pick<LeadInput, 'utm' | 'partner'>): string {
+  return [...UTM_KEYS.map((k) => (l.utm?.[k] ? `${k}=${l.utm[k]}` : null)), l.partner ? `партнёр=${l.partner}` : null].filter(Boolean).join('; ');
+}
+
+export const leadWhen = (d: Date): string => fmt(d);
+
 /** Описание карточки по шаблону ТЗ: поля читаются одинаково и в регистрации, и в заявке с сайта. */
 export function leadDescription(l: LeadInput, ownerConsole = 'https://owner.qevo.one'): string {
   const v = (x: unknown) => (String(x ?? '').trim() || '—');
-  const marks = [...UTM_KEYS.map((k) => (l.utm?.[k] ? `${k}=${l.utm[k]}` : null)), l.partner ? `партнёр=${l.partner}` : null].filter(Boolean).join('; ');
+  const marks = leadMarks(l);
   const lines = [
     `Имя: ${v(l.name)}`,
     `Компания: ${v(l.company)}`,
