@@ -831,14 +831,28 @@ export class AnthillRepository {
     );
   }
 
+  /**
+   * Встречи по словам. #5479: раньше искали фразу целиком — «Макет сайта светлый фон»
+   * без двоеточия или в кавычках не находил встречу «Макет сайта: светлый фон и проверка».
+   * Теперь слова по отдельности: подходит встреча, где нашлась большая часть слов
+   * (в названии, проекте или итоге), выше — где совпало больше и в названии.
+   */
   meetings(tenantId: string, q: string | null, limit = 8, viewer?: ProjectViewer) {
-    return this.db.many<{ id: string; title: string; at: Date; status: string; summary: string | null; project_name: string | null }>(
-      `SELECT m.id, m.title, COALESCE(m.happened_at, m.created_at) AS at, m.status, s.summary, p.name AS project_name
-         FROM meetings m LEFT JOIN meeting_summaries s ON s.meeting_id = m.id LEFT JOIN projects p ON p.id = m.project_id
-        WHERE m.tenant_id=$1 AND ($2::text IS NULL OR m.title ILIKE $2 OR p.name ILIKE $2 OR s.summary ILIKE $2)
-          AND ($4::bigint IS NULL OR ${meetingVisibleSql('m', { user: '$4', all: '$5', client: '$6' })})
-        ORDER BY at DESC LIMIT $3`,
-      [tenantId, q ? `%${q}%` : null, limit, ...(viewer ? viewerParams(viewer) : [null, false, false])],
+    const words = meetingWords(q);
+    const need = Math.max(1, Math.ceil(words.length * 0.6));
+    return this.db.many<{ id: string; title: string; at: Date; status: string; summary: string | null; decisions: unknown; project_name: string | null }>(
+      `SELECT id, title, at, status, summary, decisions, project_name FROM (
+         SELECT m.id, m.title, COALESCE(m.happened_at, m.created_at) AS at, m.status, s.summary, s.decisions, p.name AS project_name,
+                (SELECT count(*) FROM unnest($7::text[]) w
+                  WHERE concat_ws(' ', m.title, p.name, s.summary) ILIKE '%' || w || '%')::int AS hits,
+                (SELECT count(*) FROM unnest($7::text[]) w WHERE m.title ILIKE '%' || w || '%')::int AS title_hits
+           FROM meetings m LEFT JOIN meeting_summaries s ON s.meeting_id = m.id LEFT JOIN projects p ON p.id = m.project_id
+          WHERE m.tenant_id=$1
+            AND ($4::bigint IS NULL OR ${meetingVisibleSql('m', { user: '$4', all: '$5', client: '$6' })})
+       ) x
+       WHERE cardinality($7::text[]) = 0 OR hits >= $2
+       ORDER BY title_hits DESC, hits DESC, at DESC LIMIT $3`,
+      [tenantId, need, limit, ...(viewer ? viewerParams(viewer) : [null, false, false]), words],
     );
   }
 
@@ -884,4 +898,13 @@ export class AnthillRepository {
         ORDER BY t.updated_at DESC LIMIT 20`, [tenantId, since, projectQuery, u, all, client]);
     return { items, tasks };
   }
+}
+
+/** #5479: слова запроса о встрече — без кавычек, знаков и служебных слов. */
+export function meetingWords(q: string | null): string[] {
+  const stop = new Set(['встреча', 'встречи', 'встрече', 'встречу', 'созвон', 'созвона', 'созвоне', 'мит', 'мита', 'мите', 'что', 'решили', 'на', 'по', 'про', 'и', 'в', 'с', 'о', 'об', 'the']);
+  return [...new Set(String(q ?? '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/i)
+    .filter((w) => w.length >= 2 && !stop.has(w))
+    // окончание не держим: «макета» найдёт «Макет», «проверку» — «проверка»
+    .map((w) => (w.length > 5 ? w.slice(0, -2) : w.length === 5 ? w.slice(0, -1) : w)))].slice(0, 8);
 }

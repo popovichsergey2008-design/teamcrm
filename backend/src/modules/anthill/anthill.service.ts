@@ -1404,7 +1404,7 @@ const WANTS_WEB = /https?:\/\/|www\.|интернет|в сети|сайт|гу�
 const STATUS_OF: Record<string, string> = {
   search_tasks: 'Ищу задачи…', work_report: 'Собираю отчёт…', get_task: 'Читаю задачу…', search_messages: 'Ищу в переписке…',
   chat_recent: 'Читаю чат…', whats_missed: 'Собираю пропущенное…', get_project: 'Смотрю проект…',
-  search_meetings: 'Ищу миты…', get_meeting: 'Читаю итог мита…', team_status: 'Считаю по доскам…', global_search: 'Ищу по всему…',
+  search_meetings: 'Ищу встречи…', get_meeting: 'Читаю итоги встречи…', team_status: 'Считаю по доскам…', global_search: 'Ищу по всему…',
   list_files: 'Смотрю вложения…', read_file: 'Читаю файл…',
   web_search: 'Ищу в интернете…', read_url: 'Открываю страницу…',
   find_slots: 'Ищу свободное время…', my_events: 'Смотрю календарь…',

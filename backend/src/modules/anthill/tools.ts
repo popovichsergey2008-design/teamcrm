@@ -453,30 +453,34 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     },
     {
       name: 'search_meetings', kind: 'read',
-      description: 'Миты (созвоны и встречи) с итогами: найти по словам или взять последние. Для «что решили на последнем мите по проекту X».',
-      params: { q: 'слова или название проекта (необязательно)' },
+      description: 'Встречи и созвоны с итогами: найти по названию или словам (в том числе без проекта) или взять последние. Для «что решили на встрече X» и «что решили на последнем созвоне по проекту Y». Нашёл одну — возьми решения через get_meeting.',
+      params: { q: 'название встречи, слова или проект (необязательно)' },
       async run(ctx, p) {
         const rows = await repo.meetings(ctx.tenantId, str(p.q, 80) || null, 8, ctx.user);
-        if (!rows.length) return { text: 'Митов не найдено.', sources: [] };
+        // #5479: без служебных слов — человеку так и говорим, что не нашли
+        if (!rows.length) return { text: p.q ? `Встреч по запросу «${str(p.q, 80)}» не нашлось.` : 'Встреч пока нет.', sources: [] };
         return {
-          text: rows.map((m) => `Мит #${m.id} «${m.title}» (${dateRu(m.at, ctx)}${m.project_name ? `, ${m.project_name}` : ''}, ${m.status}): ${m.summary ? clip(m.summary, 600) : 'итога пока нет'}`).join('\n'),
+          text: rows.map((m, i) => {
+            const dec = i < 2 ? decisionsOf(m.decisions) : [];
+            return `Встреча #${m.id} «${m.title}» (${dateRu(m.at, ctx)}${m.project_name ? `, проект ${m.project_name}` : ', без проекта'}, ${meetingStatusRu(m.status)}): ${m.summary ? clip(m.summary, 600) : 'итога пока нет'}${dec.length ? `\nРешения: ${dec.join('; ')}` : ''}`;
+          }).join('\n'),
           sources: rows.map((m) => ({ kind: 'meeting', id: String(m.id), title: m.title, url: `${ctx.base}/chat/meetings#m${m.id}` })),
         };
       },
     },
     {
       name: 'get_meeting', kind: 'read',
-      description: 'Мит целиком: итог, решения, задачи из него.',
+      description: 'Встреча целиком: итог, решения, задачи из неё.',
       params: { meetingId: 'номер мита' },
       async run(ctx, p) {
         const m = await repo.meeting(ctx.tenantId, str(p.meetingId, 20), ctx.user);
-        if (!m) return { text: 'Мит не найден.', sources: [] };
-        const decisions = Array.isArray(m.decisions) ? (m.decisions as unknown[]).map((d) => String(typeof d === 'object' && d ? (d as any).text ?? JSON.stringify(d) : d)) : [];
+        if (!m) return { text: 'Такой встречи не нашлось.', sources: [] };
+        const decisions = decisionsOf(m.decisions);
         const text = [
-          `Мит #${m.id} «${m.title}» — ${dateRu(m.at, ctx)}${m.project_name ? `, проект ${m.project_name}` : ''}, ${m.status}`,
+          `Встреча #${m.id} «${m.title}» — ${dateRu(m.at, ctx)}${m.project_name ? `, проект ${m.project_name}` : ', без проекта'}, ${meetingStatusRu(m.status)}`,
           m.summary ? `Итог: ${clip(m.summary, 3000)}` : 'Итога пока нет.',
           decisions.length ? `Решения: ${decisions.join('; ')}` : '',
-          m.drafts.length ? `Задачи из мита: ${m.drafts.map((d) => `«${d.title}» (${d.task_id ? `создана #${d.task_id}` : d.status})`).join('; ')}` : '',
+          m.drafts.length ? `Задачи из встречи: ${m.drafts.map((d) => `«${d.title}» (${d.task_id ? `создана #${d.task_id}` : d.status})`).join('; ')}` : '',
         ].filter(Boolean).join('\n');
         return { text, sources: [{ kind: 'meeting', id: String(m.id), title: m.title, url: `${ctx.base}/chat/meetings#m${m.id}` }] };
       },
@@ -2061,4 +2065,14 @@ function toUtcDay(y: number, m: number, d: number, tz: string): number {
   const shown = new Date(new Date(guess).toLocaleString('en-US', { timeZone: tz }));
   const utc = new Date(new Date(guess).toLocaleString('en-US', { timeZone: 'UTC' }));
   return guess - (shown.getTime() - utc.getTime());
+}
+
+/** #5479: решения встречи строками — из сводки они приходят то строками, то объектами. */
+function decisionsOf(v: unknown): string[] {
+  return Array.isArray(v) ? (v as unknown[]).map((d) => String(typeof d === 'object' && d ? (d as any).text ?? JSON.stringify(d) : d)).filter(Boolean) : [];
+}
+
+/** #5479: статус встречи словами, а не кодом базы. */
+function meetingStatusRu(s: string): string {
+  return ({ done: 'итоги готовы', recorded: 'есть запись, без расшифровки', transcribing: 'расшифровывается', analyzing: 'разбирается', queued: 'в очереди на разбор', error: 'разбор не удался' } as Record<string, string>)[s] ?? s;
 }
