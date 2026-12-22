@@ -95,10 +95,16 @@ export class NlController {
     if (!file?.buffer?.length) throw AppException.validation('Аудио не получено');
     const name = file.originalname || 'audio.webm';
     const started = Date.now();
-    // #5478: без ключа распознавать нечем — говорим именно это, а не «не распознано»
+    /*
+      #5478: распознавать нечем — говорим почему, а не «не распознано». Своего ключа у
+      пространств обычно нет, они живут на общем ключе с лимитом 1 млн токенов в месяц;
+      кончился лимит — общий ключ не выдаётся, это и есть частая причина. Совсем без
+      ключа — только если ИИ выключен в консоли владельца или общего ключа на сервере нет.
+    */
     if (!(await this.ai.hasSpeech(u.tenantId))) {
-      this.noteEmpty(u, file.buffer.length, 'no_key', started);
-      return { text: '', reason: 'no_key' as const };
+      const reason = (await this.ai.limitExhausted(u.tenantId)) ? 'limit' as const : 'no_key' as const;
+      this.noteEmpty(u, file.buffer.length, reason, started);
+      return { text: '', reason };
     }
     // словарь компании: без него названия и имена латиницей превращаются в похожие
     // по звучанию русские слова — «QEVO» в «Тим Сирей», «Boris» в «Борисом»
@@ -133,7 +139,7 @@ export class NlController {
   }
 
   /** #5478: каждое «не распознано» — в журнал, чтобы видеть такие случаи, а не узнавать со скриншота. */
-  private noteEmpty(u: AuthUser, bytes: number, reason: 'no_key' | 'empty', started: number, retried = false) {
+  private noteEmpty(u: AuthUser, bytes: number, reason: 'no_key' | 'limit' | 'empty', started: number, retried = false) {
     this.log.warn(`распознавание пусто: tenant ${u.tenantId}, ${reason}, ${Math.round(bytes / 1024)} КБ, ${Date.now() - started} мс${retried ? ', после повтора whisper-1' : ''}`);
     this.diag.write({ tenantId: u.tenantId, userId: u.userId, scope: 'app', side: 'server', event: 'stt_empty', data: { reason, bytes, ms: Date.now() - started, retried } });
   }

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import { sttEmptyText } from '../ai/stt-error';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
 import { SecretaryService } from '../secretary/secretary.service';
@@ -59,9 +60,10 @@ export class InboxService {
   async captureVoice(tenantId: string, userId: string, audio: Buffer, filename: string, defaultProjectId?: string) {
     const text = (await this.ai.transcribeAudio(tenantId, audio, filename)).trim();
     // #5478: «нужен ключ» — только когда его правда нет; иначе запись просто не расслышали
-    if (!text) throw AppException.validation(await this.ai.hasSpeech(tenantId)
-      ? 'Не расслышал. Скажите ещё раз чуть громче или ближе к микрофону.'
-      : 'Голос не подключён: нужен ключ OpenAI в «Настройки → Интеграции → ИИ».');
+    if (!text) {
+      const reason = (await this.ai.hasSpeech(tenantId)) ? 'empty' : (await this.ai.limitExhausted(tenantId)) ? 'limit' : 'no_key';
+      throw AppException.validation(sttEmptyText(reason));
+    }
     const item = await this.repo.createItem({
       tenantId, sourceId: null, sender: 'Голосовая заметка', subject: null, body: text.slice(0, 20000),
     });

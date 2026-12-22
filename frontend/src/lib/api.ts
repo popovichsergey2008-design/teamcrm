@@ -1861,7 +1861,7 @@ export const api = {
   voiceRetry: (id: string, currentProjectId?: string | null) =>
     request<VoiceJob>('POST', `/nl/voice/${id}/retry`, currentProjectId ? { currentProjectId } : {}),
 
-  nlTranscribe: async (blob: Blob, signal?: AbortSignal): Promise<{ text: string; reason?: 'no_key' | 'empty' }> => {
+  nlTranscribe: async (blob: Blob, signal?: AbortSignal): Promise<{ text: string; reason?: 'no_key' | 'limit' | 'empty' }> => {
     const fd = new FormData();
     fd.append('audio', blob, 'command.webm');
     const res = await fetch(`${BASE}/nl/transcribe`, { method: 'POST', headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}, body: fd, signal });
