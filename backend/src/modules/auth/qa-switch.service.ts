@@ -58,9 +58,12 @@ export class QaSwitchService {
     const target = await this.users.findById(u.tenantId, id);
     if (!target) throw AppException.forbidden(QA_REFUSAL_TEXT.target_missing);
     await this.journal(u, 'qa.switch', u.userId, id, meta);
-    const tokens = await this.auth.issueFor(target, meta, u.userId);
+    // #5272: тестовый каждый раз начинает с чистого листа
+    await this.repo.resetTarget(u.tenantId, id);
+    const fresh = (await this.users.findById(u.tenantId, id)) ?? target;
+    const tokens = await this.auth.issueFor(fresh, meta, u.userId);
     await this.closeSource(u.sessionId);
-    return { user: toPublicUser(target), ...tokens };
+    return { user: toPublicUser(fresh), ...tokens };
   }
 
   async back(u: AuthUser, meta: SessionMeta) {

@@ -63,8 +63,16 @@ describe('Вход как тестовый сотрудник (e2e)', () => {
     const st = (await http$.get('/api/me').set(H(owner.accessToken)).expect(200)).body.data.qaSwitch;
     expect(st).toMatchObject({ canSwitch: true, targetName: 'qa test', targetId: String(qa.id) });
 
+    // #5272: у тестового «натоптано» — после входа всё личное с нуля
+    await db.query(`UPDATE users SET ui_prefs = '{"tour":{"done":true}}'::jsonb WHERE id = $1`, [qa.id]);
+    await db.query(`INSERT INTO notification_inbox (tenant_id, user_id, event_key, title) VALUES ($1, $2, 'test.reset', 'старое')`, [tenantId, qa.id]);
+
     // вход как qa test
     const as = (await http$.post('/api/auth/qa-switch').set(H(owner.accessToken)).send({}).expect(201)).body.data;
+    const leftover = await db.one<{ n: string; prefs: unknown }>(
+      `SELECT (SELECT count(*) FROM notification_inbox WHERE user_id = $1)::text AS n, (SELECT ui_prefs FROM users WHERE id = $1) AS prefs`, [qa.id]);
+    expect(leftover?.n).toBe('0');
+    expect(leftover?.prefs).toEqual({});
     expect(String(as.user.id)).toBe(String(qa.id));
     const meQa = (await http$.get('/api/me').set(H(as.accessToken)).expect(200)).body.data;
     expect(String(meQa.id)).toBe(String(qa.id));
