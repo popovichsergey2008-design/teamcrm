@@ -9,6 +9,8 @@ import './proposal.css';
 
 interface Proposal {
   id: string; chatId: string; status: 'open' | 'scheduled' | 'cancelled'; topic: string | null; minutes: number; isAuthor: boolean;
+  /** #5463: участник закрыл карточку у себя. */
+  hidden?: boolean;
   members: { id: string; name: string; voted: boolean }[];
   slots: { index: number; startsAt: string; endsAt: string; label: string; votes: number; mine: boolean }[];
   event: { id: string; title: string; label: string; agenda: string | null } | null;
@@ -61,8 +63,23 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
   }
 
   const voted = p?.members.filter((m) => m.voted).length ?? 0;
+  // #5463: закрыли крестиком — автор снял предложение, участник скрыл у себя
+  if (p?.hidden) return null;
+  if (p?.status === 'cancelled') return <div className="prop-card prop-sub">Предложение встречи снято</div>;
+  const close = async () => {
+    setBusy(true); setErr('');
+    try { setP(await request<Proposal>('POST', `/calendar/plus/proposals/${id}/close`, {})); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось'); }
+    finally { setBusy(false); }
+  };
   return (
     <div className="prop-card">
+      {p && p.status === 'open' && (
+        <button type="button" className="prop-close ui-btn ui-btn-ghost ui-btn-icon-sm" disabled={busy} onClick={() => void close()}
+          title={p.isAuthor ? 'Не нужна встреча — убрать предложение' : 'Скрыть у себя'} aria-label={p.isAuthor ? 'Убрать предложение встречи' : 'Скрыть предложение у себя'}>
+          <Icon name="close" size={14} />
+        </button>
+      )}
       {/* #5172: в «Заметках» и чате с одним человеком — личное событие, голосовать не с кем */}
       <div className="prop-head"><span className="prop-badge">QEVO AI</span> {p ? (p.members.length < 2 ? 'Добавить в календарь?' : `Похоже на встречу. Свободны ${p.members.length === 2 ? 'оба' : p.members.length === 3 ? 'все трое' : `все ${p.members.length}`}:`) : body}</div>
       {p && (

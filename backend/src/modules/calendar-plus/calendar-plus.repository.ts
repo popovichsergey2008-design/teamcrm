@@ -419,6 +419,17 @@ export class CalendarPlusRepository {
     ]);
   }
 
+  /** #5463: автор закрыл предложение крестиком — встреча не нужна. */
+  cancelProposal(id: string) {
+    return this.db.query(`UPDATE chat_meeting_proposals SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'open'`, [id]);
+  }
+
+  /** Скрыл ли человек это у себя (calendar_user_prefs.dismissed). */
+  async isDismissed(userId: string, key: string): Promise<boolean> {
+    const r = await this.db.one<{ n: number }>(`SELECT 1 AS n FROM calendar_user_prefs WHERE user_id = $1 AND $2 = ANY(dismissed)`, [userId, key]);
+    return !!r;
+  }
+
   saveVotes(id: string, votes: Record<string, string[]>) {
     return this.db.query(`UPDATE chat_meeting_proposals SET votes = $2::jsonb, updated_at = now() WHERE id = $1 AND status = 'open'`, [id, JSON.stringify(votes)]);
   }

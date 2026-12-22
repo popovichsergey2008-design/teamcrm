@@ -158,10 +158,11 @@ export class ChatMeetingService implements OnModuleInit {
       `SELECT starts_at, ends_at, title FROM calendar_events WHERE id = $1`, [p.event_id]) : null;
     const agenda = p.event_id ? await this.repo.agenda(tenantId, p.event_id) : null;
     const voted = new Set(Object.values(p.votes).flat().map(String));
+    const hidden = await this.repo.isDismissed(userId, `proposal:${p.id}`).catch(() => false);
     const slotZone = (p.slots as { zone?: string }[]).find((x) => x.zone)?.zone;
     return {
       id: p.id, chatId: p.chat_id, status: p.status, topic: p.topic, minutes: p.minutes,
-      isAuthor: String(p.author_id) === String(userId),
+      isAuthor: String(p.author_id) === String(userId), hidden,
       members: names.map((n) => ({ id: n.id, name: n.full_name.split(' ')[0], voted: voted.has(n.id) })),
       slots: p.slots.map((s, i) => ({
         index: i, startsAt: s.startsAt, endsAt: s.endsAt,
@@ -262,6 +263,22 @@ export class ChatMeetingService implements OnModuleInit {
   }
 
   /** «Не предлагать в этом чате». */
+  /**
+   * #5463: крестик на карточке «Похоже на встречу». Автор — предложение снято для всех;
+   * участник — карточка скрыта только у него, голосовать остальным не мешаем.
+   */
+  async close(tenantId: string, userId: string, id: string, viewerTz: string | null = null) {
+    const p = await this.repo.proposal(tenantId, id);
+    if (!p || !p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
+    if (String(p.author_id) === String(userId) && p.status === 'open') {
+      await this.repo.cancelProposal(id);
+      await this.broadcast({ ...p, status: 'cancelled' } as ProposalRow);
+    } else {
+      await this.repo.dismiss(tenantId, userId, `proposal:${id}`);
+    }
+    return this.view(tenantId, userId, id, viewerTz);
+  }
+
   async mute(tenantId: string, userId: string, chatId: string) {
     await this.repo.dismiss(tenantId, userId, `chat:${chatId}`);
     return { muted: true };

@@ -264,6 +264,10 @@ export class CalendarPlusController {
     return this.chat.schedule(u.tenantId, u.userId, id, dto.index, false, u.clientTz ?? null, dto.startsAt ? { startsAt: dto.startsAt, minutes: dto.minutes } : undefined);
   }
 
+  /** #5463: крестик — автор снимает предложение, участник скрывает у себя. */
+  @Post('proposals/:id/close')
+  close(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.chat.close(u.tenantId, u.userId, id, u.clientTz ?? null); }
+
   @Post('proposals/mute')
   mute(@CurrentUser() u: AuthUser, @Body() dto: ProposeDto) { return this.chat.mute(u.tenantId, u.userId, dto.chatId); }
 
