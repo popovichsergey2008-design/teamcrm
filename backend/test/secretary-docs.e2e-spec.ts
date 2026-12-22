@@ -21,7 +21,8 @@ describe('#1476 — функции секретаря (e2e)', () => {
   let http: any;
   const uniq = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
   const H = (t: string) => ({ Authorization: `Bearer ${t}` });
-  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  // дата по Москве, как у пространства: по UTC с полуночи до трёх ночи ещё вчера, и тест падал
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' });
 
   beforeAll(async () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -119,9 +120,9 @@ describe('#1476 — функции секретаря (e2e)', () => {
     const client = (await http.post('/api/clients').set(H(tok)).send({ name: `Ромашка ${uniq()}`, contactName: 'Иван Петров' }).expect(201)).body.data;
     const cardC = (await http.get(`/api/clients/${client.id}`).set(H(tok)).expect(200)).body.data;
     const contactId = cardC.contacts.items[0]?.id;
-    const now = new Date();
+    const [, month, day] = inDays(0).split('-').map(Number);
     const dates = (await http.post(`/api/clients/${client.id}/dates`).set(H(tok))
-      .send({ kind: 'birthday', contactId, month: now.getMonth() + 1, day: now.getDate() }).expect(201)).body.data;
+      .send({ kind: 'birthday', contactId, month, day }).expect(201)).body.data;
     expect(dates[0]).toMatchObject({ kind: 'birthday', person: 'Иван Петров' });
     await http.post(`/api/clients/${client.id}/dates`).set(H(tok)).send({ kind: 'birthday', month: 2, day: 31 }).expect(400);
     await http.post(`/api/clients/${client.id}/dates`).set(H(tok)).send({ kind: 'other', month: 3, day: 1 }).expect(400);

@@ -390,8 +390,8 @@ describe('Новости (e2e)', () => {
 
     await http$.post('/api/feed').set(H(O)).send({ type: 'announcement', body: 'В пятницу общий сбор' }).expect(201);
     await http$.post('/api/feed/polls').set(H(O)).send({ question: 'Куда едем?', options: ['Лес', 'Море'] }).expect(201);
-    const now = new Date();
-    const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    // «сегодня» — по Москве, как у пространства: по UTC ночью ещё вчерашний день
+    const md = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' }).slice(5);
     await http$.patch('/api/me').set(H(mate.token)).send({ birthDate: `1990-${md}` }).expect(200);
     const side = (await http$.get('/api/feed/sidebar').set(H(mate.token)).expect(200)).body.data;
     expect(side.announcements.map((a: any) => a.body)).toEqual(['В пятницу общий сбор']);
