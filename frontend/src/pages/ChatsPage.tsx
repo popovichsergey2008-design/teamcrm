@@ -813,6 +813,14 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     картинка. Раньше каждое такое обновление возвращало человека в самый низ.
   */
   const pinnedRef = useRef(true);
+  /*
+    #5352: своё сообщение отправляется — лента идёт за ним. Временная копия длинного текста
+    удлиняла ленту больше чем на 120 точек, и если в чат в тот же миг приходило ещё что-то,
+    лента решала «человек не внизу» — своё сообщение оставалось за нижним краем: «пропало,
+    а после перезагрузки появилось».
+    Листнул сам — отпускаем. Число — сколько отправок ещё идёт.
+  */
+  const following = useRef(0);
   const [missed, setMissed] = useState(0);
   /** #4681: лента только что открыта или подменена свежей — низ без счёта «пропущенного». */
   const freshFeed = useRef(false);
@@ -917,7 +925,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (!feed) return undefined;
     const stick = () => { if (pinnedRef.current && !jumping.current) feed.scrollTop = feed.scrollHeight; };
     feed.addEventListener('load', stick, true); // load у картинок не всплывает — ловим на погружении
-    return () => feed.removeEventListener('load', stick, true);
+    // #5352: поле ввода выросло или схлопнулось — лента сменила высоту, низ остаётся низом
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(stick);
+    ro?.observe(feed);
+    return () => { feed.removeEventListener('load', stick, true); ro?.disconnect(); };
   }, [activeId, msgLoading]);
 
   /** Есть ли это сообщение в загруженной ленте прямо сейчас. */
@@ -931,9 +942,9 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const onFeedScroll = (el: HTMLDivElement) => {
     // 120 точек — примерно строка-полторы: человек «внизу», даже если чуть отмотал.
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const bottom = gap < 120;
+    const bottom = gap < 120 || following.current > 0;
     atBottomRef.current = bottom;
-    pinnedRef.current = gap < 8;
+    pinnedRef.current = gap < 8 || following.current > 0;
     setAtBottom(bottom);
     if (bottom) setMissed(0);
   };
@@ -1587,6 +1598,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (grew > 0) setMissed((n) => n + grew);
   }, [messages]);
 
+  // #5352: временная копия отправляемого тоже видна сразу; ушла — встаём на настоящее сообщение
+  useEffect(() => {
+    const el = feedRef.current;
+    if (el && following.current > 0 && !hasNewerRef.current) el.scrollTop = el.scrollHeight;
+  }, [outbox]);
+
   /** Докрутили до верха — подшиваем страницу старше, не сдвигая то, что перед глазами. */
   const loadOlder = async () => {
     // Во время перехода к сообщению край ленты трогать нельзя: см. `jumping`.
@@ -1713,6 +1730,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     const outKey = Date.now() + Math.random();
     setOutbox((o) => [...o, { key: outKey, text, files: files.length }]);
     atBottomRef.current = true; pinnedRef.current = true;
+    following.current += 1;
     try {
       // «@AI» — обращение к помощнику, а не к человеку: ответ придёт в этот же чат
       // и его увидят все, кто в разговоре.
@@ -1748,6 +1766,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       if (files.length) void attach(files); // и вложения возвращаем в очередь — переснимать экран обидно
     } finally {
       setOutbox((o) => o.filter((x) => x.key !== outKey));
+      // держим ещё мгновение: последняя отрисовка и её событие прокрутки приходят после ответа
+      window.setTimeout(() => { following.current = Math.max(0, following.current - 1); }, 300);
     }
   };
 
@@ -3419,8 +3439,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
               className={`chat-feed${compact ? ' is-compact' : ''}`}
               ref={feedRef}
               // листает сам человек (колесо, палец) — к черте непрочитанного ленту больше не тянем (#4681)
-              onWheel={() => { userScrolled.current = true; }}
-              onTouchMove={() => { userScrolled.current = true; }}
+              onWheel={() => { userScrolled.current = true; following.current = 0; }}
+              onTouchMove={() => { userScrolled.current = true; following.current = 0; }}
               onScroll={(e) => {
                 closePops();
                 const el = e.currentTarget;
