@@ -31,6 +31,11 @@ interface Tenant {
   /** #5478: свой лимит токенов ИИ в месяц (null — общий) и расход месяца без фонового помощника. */
   ai_token_limit: number | null; ai_used: number;
 }
+/** #5483: уведомление «лимит ИИ заканчивается» — кому ушло. */
+interface LimitAlert {
+  id: string; tenant_id: string; name: string; month: string; level: 80 | 100; tokens_used: number; tokens_limit: number;
+  recipients: { userId: string; name: string | null; why: string }[]; created_at: string;
+}
 /** #5175: источник регистрации — последнее касание полями signup_*, первое — объектом. */
 type Signup = Record<string, string | null> & { first_touch: Record<string, string> | null } ;
 interface Staff {
@@ -320,7 +325,7 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
     try { await pc('POST', `/pc/owner/tenants/${t.id}/test`, { isTest: !t.is_test }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
   };
   const rows = (data ?? []).filter((t) => showTest || !t.is_test);
-  const { data: def } = useLoad(() => pc<{ tokens: number }>('GET', '/pc/owner/ai-limit'), []);
+  const { data: def, reload: reloadDef } = useLoad(() => pc<{ tokens: number; alerts: LimitAlert[] }>('GET', '/pc/owner/ai-limit'), []);
   const mln = (n: number) => `${(n / 1_000_000).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} млн`;
   // #5478: премиум-клиенту — больше общего лимита; пусто — вернуть общий
   const setLimit = async (t: Tenant) => {
@@ -330,7 +335,7 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
     const v = ans.trim().replace(',', '.');
     const tokens = v ? Math.round(Number(v) * 1_000_000) : null;
     if (tokens !== null && !(tokens >= 100_000)) { alert('Число от 0,1 млн'); return; }
-    try { await pc('POST', `/pc/owner/tenants/${t.id}/ai-limit`, { tokens }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
+    try { await pc('POST', `/pc/owner/tenants/${t.id}/ai-limit`, { tokens }); reload(); reloadDef(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
   };
   return (
     <section>
@@ -339,6 +344,25 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
         <span className="dim">Всего: {data?.length ?? '…'}, настоящих: {data?.filter((t) => !t.is_test && !t.is_platform).length ?? '…'}</span>
       </div>
       {err && <p className="pc-err">{err}</p>}
+      {!!def?.alerts.length && (
+        <div className="pc-table-wrap">
+          <h3>Лимит ИИ: заканчивается или закончился</h3>
+          <table className="pc-table">
+            <thead><tr><th>Когда</th><th>Компания</th><th>Порог</th><th>Расход</th><th>Кому ушло уведомление</th></tr></thead>
+            <tbody>
+              {def.alerts.map((a) => (
+                <tr key={a.id}>
+                  <td>{fmtDate(a.created_at)}</td>
+                  <td>{a.name} <span className="dim">#{a.tenant_id}</span></td>
+                  <td style={a.level === 100 ? { color: 'var(--bad)' } : undefined}>{a.level === 100 ? 'закончился' : '80%'}</td>
+                  <td>{mln(a.tokens_used)} из {mln(a.tokens_limit)}</td>
+                  <td>{a.recipients.length ? a.recipients.map((r) => `${r.name ?? 'без имени'} (${r.why})`).join(', ') : <span className="dim">некому</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="pc-table-wrap">
         <table className="pc-table">
           <thead><tr><th>Компания</th><th>Создана</th><th>Людей</th><th>Были в сети</th><th>Подписка</th><th>ИИ за месяц</th><th>Тестовая</th></tr></thead>

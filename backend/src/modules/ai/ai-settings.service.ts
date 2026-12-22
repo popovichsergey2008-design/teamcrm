@@ -139,30 +139,91 @@ export class AiSettingsService implements OnModuleInit {
    * на порог (dedup в очереди писем), копия уходит в Telegram и центр уведомлений.
    * Только если ИИ идёт общим ключом — со своим ключом лимита нет.
    */
+  /**
+   * Лимит ИИ на 80 % и 100 %: кому сказать.
+   *
+   * #5483: раньше письмо получали только владельцы пространства. Теперь ещё создатель
+   * пространства и тот, кто платил (последняя успешная оплата), — письмом и в колокольчик,
+   * а владельцы платформы — письмом и строкой в консоли (owner.qevo.one → «Компании»).
+   * Строка журнала ai_limit_alerts заводится первой: есть уже — значит, всё отправлено.
+   */
   private async alertLimit(tenantId: string, v: TrialVerdict): Promise<void> {
     const level = limitAlert(v.tokensUsed, v.tokensLimit);
-    if (!level || v.reason === 'platform') return;
+    if (!level || v.reason === 'platform' || !v.tokensLimit) return;
     const own = await this.db.one<{ n: number }>(
       `SELECT 1 AS n FROM ai_settings WHERE tenant_id=$1
           AND (openai_key_enc IS NOT NULL OR anthropic_key_enc IS NOT NULL OR openrouter_key_enc IS NOT NULL OR kimi_key_enc IS NOT NULL OR yandex_key_enc IS NOT NULL)`, [tenantId]);
     if (own) return;
-    const month = v.windowStart.toISOString().slice(0, 7);
-    const used = Math.round(v.tokensUsed / 1000).toLocaleString('ru-RU');
+    // месяц по Москве: окно начинается в 21:00 UTC последнего дня прошлого месяца
+    const month = new Date(v.windowStart.getTime() + 3 * 3600_000).toISOString().slice(0, 7);
+    const alert = await this.db.one<{ id: string }>(
+      `INSERT INTO ai_limit_alerts (tenant_id, month, level, tokens_used, tokens_limit)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant_id, month, level) DO NOTHING RETURNING id::text`,
+      [tenantId, month, level, Math.round(v.tokensUsed), v.tokensLimit]);
+    if (!alert) return;
+
+    const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
     const reset = v.endsAt ? v.endsAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : '';
     const subject = level === 100 ? 'Лимит ИИ закончился' : 'Израсходовано 80% лимита ИИ';
     const text = level === 100
       // #5194 п. 11: текст как в «Тариф и ИИ»
       ? `Лимит ИИ на этот месяц закончился. Подключите свой ключ нейросети и оплачивайте её напрямую. Токены сверх лимита идут с вашего ключа, подписка QEVO не меняется. Без ключа ИИ-функции остановятся до ${reset}, остальной QEVO работает. Ключ подключается в «Настройки → Интеграции → ИИ».`
-      : `Пространство израсходовало ${used} тыс. из 1 000 000 токенов ИИ этого месяца. Лимит обновится ${reset}. Чтобы ИИ не остановился, можно заранее подключить ключ Kimi в «Настройки → Интеграции → ИИ».`;
-    const owners = await this.db.many<{ id: string; email: string }>(
-      `SELECT u.id::text, u.email FROM users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND u.is_active AND r.code='owner'`, [tenantId]);
-    for (const o of owners) {
+      : `Пространство израсходовало ${fmt(v.tokensUsed)} из ${fmt(v.tokensLimit)} токенов ИИ этого месяца. Лимит обновится ${reset}. Чтобы ИИ не остановился, можно заранее подключить ключ Kimi в «Настройки → Интеграции → ИИ».`;
+
+    // владельцы + создатель (первый в пространстве) + плательщик (последняя успешная оплата)
+    const people = await this.db.many<{ id: string; email: string; full_name: string | null; why: string }>(
+      `SELECT DISTINCT ON (u.id) u.id::text, u.email, u.full_name, x.why
+         FROM (
+           SELECT u.id, 'владелец' AS why, 1 AS ord FROM users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND r.code='owner'
+           UNION ALL
+           SELECT id, 'создатель', 0 FROM (SELECT id FROM users WHERE tenant_id=$1 ORDER BY created_at, id LIMIT 1) c
+           UNION ALL
+           SELECT created_by, 'плательщик', 2 FROM (SELECT created_by FROM billing_payments
+             WHERE tenant_id=$1 AND status='succeeded' AND created_by IS NOT NULL ORDER BY paid_at DESC NULLS LAST, id DESC LIMIT 1) p
+         ) x JOIN users u ON u.id=x.id
+        WHERE u.is_active AND u.email IS NOT NULL
+        ORDER BY u.id, x.ord`, [tenantId]);
+    for (const o of people) {
       await this.db.query(
         `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
          VALUES ($1,$2,$3,$4,$5,$6,'ai.limit',$7) ON CONFLICT (dedup_key) DO NOTHING`,
         [tenantId, o.id, o.email, subject, text, `<p>${text}</p>`, `ai_limit:${tenantId}:${o.id}:${month}:${level}`],
-      );
+      ).catch(() => undefined);
+      await this.db.query(
+        `INSERT INTO notification_inbox (tenant_id, user_id, event_key, title, body, path, details, dedup_key)
+         VALUES ($1, $2, 'ai.limit', $3, $4, '/settings/ai-plan', $5::jsonb, $6)
+         ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING`,
+        [tenantId, o.id, subject, text.slice(0, 500), JSON.stringify({ level, used: Math.round(v.tokensUsed), limit: v.tokensLimit }),
+          `ai.limit:${month}:${level}`],
+      ).catch(() => undefined);
     }
+    const recipients = people.map((p) => ({ userId: p.id, name: p.full_name, why: p.why }));
+    await this.db.query(`UPDATE ai_limit_alerts SET recipients=$2::jsonb WHERE id=$1`, [alert.id, JSON.stringify(recipients)]).catch(() => undefined);
+
+    // владельцам платформы: письмо со ссылкой на консоль
+    const t = await this.db.one<{ name: string }>(`SELECT name FROM tenants WHERE id=$1`, [tenantId]).catch(() => null);
+    const staff = await this.db.many<{ id: string; email: string }>(
+      `SELECT id::text, email FROM pc_accounts WHERE status='active' AND 'owner' = ANY(roles)`).catch(() => []);
+    const who = recipients.map((r) => `${r.name ?? 'без имени'} (${r.why})`).join(', ') || 'некому: нет активных владельцев';
+    const pcText = `${t?.name ?? 'Компания'} (#${tenantId}): ${level === 100 ? 'лимит ИИ закончился' : 'израсходовано 80% лимита ИИ'} — ${fmt(v.tokensUsed)} из ${fmt(v.tokensLimit)} токенов. Уведомлены: ${who}. Лимит обновится ${reset}. Поднять лимит: owner.qevo.one → «Компании» → «ИИ за месяц».`;
+    for (const a of staff) {
+      await this.db.query(
+        `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
+         VALUES ($1, NULL, $2, $3, $4, $5, 'ai.limit.platform', $6) ON CONFLICT (dedup_key) DO NOTHING`,
+        [tenantId, a.email, `QEVO: ${subject.toLowerCase()} — ${t?.name ?? tenantId}`, pcText, `<p>${pcText}</p>`,
+          `ai_limit_pc:${tenantId}:${a.id}:${month}:${level}`],
+      ).catch(() => undefined);
+    }
+  }
+
+  /** #5483: уведомления о лимите за последние 60 дней — для консоли владельца. */
+  limitAlerts() {
+    return this.db.many<{ id: string; tenant_id: string; name: string; month: string; level: number; tokens_used: number; tokens_limit: number; recipients: unknown; created_at: Date }>(
+      `SELECT a.id::text, a.tenant_id::text, t.name, a.month, a.level, a.tokens_used::float8 AS tokens_used,
+              a.tokens_limit::float8 AS tokens_limit, a.recipients, a.created_at
+         FROM ai_limit_alerts a JOIN tenants t ON t.id=a.tenant_id
+        WHERE a.created_at > now() - interval '60 days' AND NOT t.is_test
+        ORDER BY a.created_at DESC LIMIT 100`);
   }
 
   /** Общие ключи сервера без организации (#4619: демо в Telegram-боте до регистрации). */

@@ -185,7 +185,10 @@ export class PcController {
   }
 
   @Get('owner/ai-limit') @PcNeed('owner.view')
-  aiLimitDefault() { return { tokens: this.aiSettings.defaultTokenLimit }; }
+  async aiLimitDefault() {
+    // #5483: и уведомления «лимит заканчивается» — кому и когда ушли
+    return { tokens: this.aiSettings.defaultTokenLimit, alerts: await this.aiSettings.limitAlerts().catch(() => []) };
+  }
 
   @Post('owner/tenants/:id/ai-limit') @PcNeed('owner.manage') @HttpCode(200)
   async setAiLimit(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: AiLimitDto, @Req() req: Request) {
