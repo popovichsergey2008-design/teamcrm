@@ -86,10 +86,10 @@ export default function TgOffer({ prefs, onClose }: { prefs: TgOfferPrefs; onClo
         : en('Подключите Telegram-бот Qevo, чтобы не пропускать новые сообщения и задачи, когда вы не за компьютером. Туда же будут приходить советы по работе в Qevo.',
           "Connect the Qevo Telegram bot so you don't miss new messages and tasks when you're away from your computer. You'll also get tips on working in Qevo there.")}
       footer={linked
-        ? <Button onClick={() => void finish()}>{en('Готово', 'Done')}</Button>
+        ? <Button variant="primary" onClick={() => void finish()}>{en('Готово', 'Done')}</Button>
         : <>
           <Button variant="ghost" onClick={() => void later()}>{en('Позже', 'Later')}</Button>
-          <Button onClick={() => void connect()} disabled={waiting}>{waiting ? en('Жду подключения…', 'Waiting…') : en('Подключить Telegram', 'Connect Telegram')}</Button>
+          <Button variant="primary" onClick={() => void connect()} disabled={waiting}>{waiting ? en('Жду подключения…', 'Waiting…') : en('Подключить Telegram', 'Connect Telegram')}</Button>
         </>}>
       {waiting && <p className="dim" style={{ marginTop: 0 }}>{en('В Telegram нажмите «Запустить» — бот подключится сам.', 'In Telegram, tap “Start” and the bot will connect.')}</p>}
       {err && <div className="error-text">{err}</div>}
