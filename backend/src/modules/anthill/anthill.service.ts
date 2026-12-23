@@ -459,7 +459,7 @@ export class AnthillService {
       for (const call of calls.slice(0, perWave)) {
         const def = this.tools.find((t) => t.name === call.tool && t.kind === 'read');
         if (!def) continue;
-        const label = STATUS_OF[call.tool] ?? `Проверяю: ${call.tool}…`;
+        const label = STATUS_OF[call.tool] ?? 'Проверяю данные…';
         emit({ type: 'status', text: deep ? `Шаг ${wave + 1} из ${waves}: ${label}` : label });
         const tStart = Date.now();
         const r = await this.runTool(tctx, call.tool, call.params);

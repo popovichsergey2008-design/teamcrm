@@ -773,7 +773,7 @@ export class ProjectHubRepository {
         WHERE c.created_at >= $1 AND c.created_at < $2 AND p.hub_librarian AND t.deleted_at IS NULL
           AND NOT c.is_ai AND NOT COALESCE(c.is_system, FALSE)
           AND c.body ~* '(решили|решено|договорились|утвердили|утверждаю|согласован|итог\\s*:|решение\\s*:|делаем так|отменяется|оставляем|не делаем|не будем делать)'
-          AND length(c.body) BETWEEN 10 AND 3000
+          AND length(c.body) BETWEEN 10 AND 8000
           AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.task_id = t.id AND d.decided_at = c.created_at)
         ORDER BY c.id LIMIT 200`,
       [from, to],
@@ -783,7 +783,8 @@ export class ProjectHubRepository {
   async insertTaskDecision(d: { tenantId: string; projectId: string; taskId: string; commentId: string; authorId: string; text: string; at: Date }) {
     await this.db.query(
       `INSERT INTO decisions (tenant_id, project_id, task_id, text, details, participants, decided_at, created_by)
-       VALUES ($1, $2, $3::bigint, $4, $7::text, ARRAY[$5::bigint], $6, $5::bigint)`,
+       SELECT $1, $2, $3::bigint, $4::text, $7::text, ARRAY[$5::bigint], $6, $5::bigint
+        WHERE NOT EXISTS (SELECT 1 FROM decisions x WHERE x.task_id = $3::bigint AND x.text = $4::text)`,
       [d.tenantId, d.projectId, d.taskId, d.text.slice(0, 1000), d.authorId, d.at, `Из задачи #${d.taskId}`],
     );
   }
@@ -793,6 +794,20 @@ export class ProjectHubRepository {
     const rows = await this.db.many<{ id: string; name: string }>(
       `SELECT id::text, name FROM projects WHERE tenant_id = $1 AND status <> 'archived' AND hub_librarian AND length(btrim(name)) >= 4`, [tenantId]);
     return namedIn(rows, text);
+  }
+
+  /** Решения, взятые библиотекарем из комментариев задач, — на перепроверку текущими правилами. */
+  taskDecisions(): Promise<{ id: string; tenant_id: string; project_id: string; task_id: string; text: string; body: string }[]> {
+    return this.db.many(
+      `SELECT d.id::text, d.tenant_id::text, d.project_id::text, d.task_id::text, d.text, c.body
+         FROM decisions d JOIN task_comments c ON c.task_id = d.task_id AND c.created_at = d.decided_at
+        WHERE d.details = 'Из задачи #' || d.task_id AND d.source_message_id IS NULL AND d.meeting_id IS NULL
+          AND d.revoked_at IS NULL AND d.superseded_by IS NULL
+        ORDER BY d.id LIMIT 1000`, []);
+  }
+
+  async dropTaskDecision(id: string): Promise<void> {
+    await this.db.query(`UPDATE decisions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [id]);
   }
 
   /** Созвон без проекта: проект, где создатель созвона больше всего работал за месяц. */

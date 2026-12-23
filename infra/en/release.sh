@@ -41,7 +41,16 @@ sed -i 's/«/“/g; s/»/”/g; s/№ \?/#/g; s/app\.qevo\.one/web.qevo.app/g' b
 say "сборка образов"
 docker compose build --pull en-api en-web
 say "запуск"
-docker compose up -d --remove-orphans
+# порты звонков 40000–40040 лежат в диапазоне исходящих соединений системы: один из них может быть
+# занят на секунду, и API не стартует, а его контейнер остаётся без сети (23.12). Пробуем заново
+docker compose up -d --remove-orphans || {
+  up=0
+  for i in 1 2 3 4 5; do
+    say "запуск не удался — пробуем ещё раз ($i)"; sleep 5
+    if docker compose up -d --no-deps --force-recreate en-api && docker compose up -d --remove-orphans; then up=1; break; fi
+  done
+  [ "$up" = 1 ] || { say "API не запустился"; exit 1; }
+}
 
 say "ждём здоровья API"
 for i in $(seq 1 60); do

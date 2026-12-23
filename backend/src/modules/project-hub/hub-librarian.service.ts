@@ -226,6 +226,7 @@ export class HubLibrarianService {
     // #5338 п. 5: решения из задач — комментарий постановщика «решили / договорились / итог: …»
     n += await this.fastTaskDecisions(qaFrom, now).catch((e) => { this.log.warn(`решения из задач: ${(e as Error).message}`); return 0; });
     if (first) {
+      await this.cleanTaskDecisions().catch((e) => this.log.warn(`чистка решений: ${(e as Error).message}`));
       await this.cleanQa().catch((e) => this.log.warn(`чистка вопросов: ${(e as Error).message}`));
       // #5489 п. 2: чаты, по которым итогов ещё не было, — не дожидаясь утра
       for (const p of await this.repo.projectsWithChats()) {
@@ -315,6 +316,17 @@ export class HubLibrarianService {
       this.hub.changed(q.tenant_id, q.project_id);
     }
     return n;
+  }
+
+  /** Просьба «подтвердите…» или повтор того же решения в задаче — отозвать то, что записали сами. */
+  private async cleanTaskDecisions(): Promise<void> {
+    const seen = new Set<string>();
+    for (const d of await this.repo.taskDecisions()) {
+      const key = `${d.task_id}|${d.text}`;
+      if (decisionText(d.body) && !seen.has(key)) { seen.add(key); continue; }
+      await this.repo.dropTaskDecision(d.id);
+      this.hub.changed(d.tenant_id, d.project_id);
+    }
   }
 
   /** #5489 п. 3: убрать собранное прежними правилами — отчёты, ссылки с «?» и «@Имя ?». */

@@ -25,7 +25,7 @@ export function decisionText(body: string): string | null {
   if (isReport(body)) return null;
   const t = plain(body);
   const m = HEAD.exec(t);
-  const text = (m ? m[1] : t.split(/\n+/).find((l) => WHOLE.test(l)) ?? '')
+  const text = (m ? m[1] : t.split(/\n+/).find((l) => l.length <= 220 && WHOLE.test(l) && !/подтверд|спасибо|уточни|(?<![\p{L}])если(?![\p{L}])/iu.test(l)) ?? '')
     .split(/\n{2,}|_{5,}/)[0].replace(/^\s*\d+[.)]\s+/, '').trim();
   // «согласовано?», «решили, то нужно…», «чтобы…» — вопрос, условие или обрывок
   if (text.length < 6 || /\?/.test(text.split('\n')[0]) || /^(?:то|чтобы|если|ли|или|и|а|но)(?![\p{L}])/iu.test(text)) return null;
