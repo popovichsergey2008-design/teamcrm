@@ -4281,7 +4281,7 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 
 /* #4997, шаг 0.1–0.2: QEVO Bot — большая круглая кнопка по центру нижней панели; удержать — голос */
 .bn-bot { flex: 1 1 0; display: flex; justify-content: center; align-items: flex-start; background: none; border: 0; padding: 0; position: relative; }
-.mob-avatar { display: none; }
+.mob-avatar, .mob-title { display: none; }
 @media (max-width: 720px) {
   .mob-avatar { display: grid; place-items: center; position: fixed; z-index: 45; top: calc(var(--safe-top, 0px) + 6px); left: 8px; width: 44px; height: 44px; border-radius: 10px; border: 0; background: transparent; color: var(--text); }
 }

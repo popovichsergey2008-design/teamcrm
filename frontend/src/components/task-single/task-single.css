@@ -399,6 +399,9 @@
   .ts3 .ts-tab { min-height: 44px; }
   /* #5432 п. 9: срок одной строкой — «15 дек · просрочено» */
   .ts3 .ts-due > span { white-space: nowrap; }
+  /* #5493 п. 14: «просрочено» не помещалось рядом со значком — значок уступает место слову */
+  .ts3 .ts-due-over { font-size: 13px; padding: 1px 6px; }
+  .ts3 .ts-due-over svg { display: none; }
 }
 /* #5421: вкладка «Время» — кто сколько, отрезки, ручной ввод в одну строку */
 .ts3 .te-block { align-items: start; }

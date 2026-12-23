@@ -37,6 +37,7 @@
 .bb-pop-head { font-size: calc(11px * var(--fs-scale)); text-transform: uppercase; letter-spacing: .04em; color: var(--text-mut); margin-top: 4px; }
 .bb-pop-sep { height: 1px; background: var(--border); margin: 4px 0; }
 .bb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bb-pop-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .bb-note { margin: 0; color: var(--text-mut); font-size: calc(12px * var(--fs-scale)); }
 .bb-seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: var(--radius-sm); background: var(--bg-elev-2); }
 .bb-seg2 button { border: 0; border-radius: var(--radius-sm); padding: 6px; background: transparent; color: var(--text-dim); cursor: pointer; font: inherit; font-size: var(--fs-sm); }
@@ -231,7 +232,8 @@
   }
   .board-v2 .bb-quick::-webkit-scrollbar, .board-v2 .bb-status::-webkit-scrollbar { display: none; }
   .board-v2 .bb-quick > *, .board-v2 .bb-status > * { flex-shrink: 0; }
-  .board-v2 .bb-status .bb-sum { display: none; }
+  /* #5493 п. 12, 13: строка «Показано N» — только когда стоят условия */
+  .board-v2 .bb-status:not(.has-cond) { display: none; }
   .board-v2 .bb-stages { flex-wrap: nowrap; margin-left: 0; }
   .board-v2 .bb-status, .board-v2 .bb-status .bb-link, .board-v2 .bb-quick .bb-link, .board-v2 .bb-stage { font-size: calc(13px * var(--fs-scale)); }
   .board-v2 .bb-chip { font-size: calc(13.5px * var(--fs-scale)); }
@@ -259,4 +261,15 @@
   /* #5432 п. 12: список проектов — пункты под палец */
   .board-switch-pop .chat-pop-row { min-height: 48px; font-size: 16px; }
   .board-switch-pop .ui-input { min-height: 44px; font-size: 16px; }
+}
+
+/* #5493 п. 12: на телефоне список прокрутили — панель доски уступает место задачам; вернуть — кнопкой у названия или прокруткой к началу */
+.bp-tools { display: none; }
+@media (max-width: 720px) {
+  .bp-head { flex-wrap: nowrap; }
+  .board-v2 .bb-search { flex: 1 1 100%; height: 40px; }
+  .board-v2 .bb-search, .bb-fields .ui-select-trigger { max-width: none; width: 100%; }
+  .bp-head .board-switch { min-width: 0; }
+  .board-v2.is-reading .bb { display: none; }
+  .bp-tools { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); }
 }

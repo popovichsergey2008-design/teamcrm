@@ -4,6 +4,7 @@ import { plural } from '../../lib/chat-text';
 import { navigate } from '../../lib/router';
 import { wall } from '../../lib/app-tz';
 import { startOfDay } from '../../lib/calendar-grid';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 
 export interface DueTask {
   id: string; title: string; deadline_at: string; project_id: string; status: string;
@@ -38,6 +39,8 @@ const when = (t: DueTask, today: number) => {
  * списком, название целиком — в карточке задачи (по нажатию).
  */
 export function DeadlinesBar({ tasks, overdue, days }: { tasks: DueTask[]; overdue: DueTask[]; days: Date[] }) {
+  // #5493 п. 3: на телефоне блок — одной строкой, задачи по нажатию: расписание видно сразу
+  const phone = useIsPhone();
   const [more, setMore] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [overdueOpen, setOverdueOpen] = useState(false);
@@ -49,7 +52,7 @@ export function DeadlinesBar({ tasks, overdue, days }: { tasks: DueTask[]; overd
   const done = scope.filter(isDone);
   const open_ = scope.filter((t) => !isDone(t) && !overdueIds.has(t.id));
   const list = showDone ? [...open_, ...done] : open_;
-  const visible = more ? list : list.slice(0, ROWS);
+  const visible = more ? list : list.slice(0, phone ? 0 : ROWS);
   const hidden = list.length - visible.length;
   if (!scope.length && !overdue.length) return null;
 
@@ -63,14 +66,19 @@ export function DeadlinesBar({ tasks, overdue, days }: { tasks: DueTask[]; overd
     <section className="cal-due" aria-label="Задачи со сроком">
       <div className="cal-due-head">
         <Icon name="flag" size={14} />
-        <strong>{label}</strong>
+        {phone ? (
+          <button className="cal-due-fold" aria-expanded={more} disabled={!list.length} onClick={() => setMore((v) => !v)}>
+            <strong>{inToday ? `Сегодня: ${open_.length} ${plural(open_.length, 'задача', 'задачи', 'задач')}` : `Сроки: ${open_.length}`}</strong>
+            {list.length > 0 && <Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} />}
+          </button>
+        ) : <strong>{label}</strong>}
         {overdue.length > 0 && (
           <button className="cal-due-overdue" aria-expanded={overdueOpen} onClick={() => setOverdueOpen((v) => !v)}>
             <Icon name="alert" size={12} /> Просрочено: {overdue.length}
             <Icon name={overdueOpen ? 'chevron-up' : 'chevron-down'} size={12} />
           </button>
         )}
-        {done.length > 0 && (
+        {done.length > 0 && (!phone || more) && (
           <button className="cal-due-link" onClick={() => setShowDone((v) => !v)}>
             {showDone ? 'Скрыть выполненные' : `Выполненные: ${done.length}`}
           </button>
@@ -102,7 +110,7 @@ export function DeadlinesBar({ tasks, overdue, days }: { tasks: DueTask[]; overd
           ))}
         </ul>
       )}
-      {(hidden > 0 || more) && list.length > ROWS && (
+      {!phone && (hidden > 0 || more) && list.length > ROWS && (
         <button className="cal-due-link" onClick={() => setMore((v) => !v)}>
           {more ? 'Свернуть' : `Ещё ${hidden} ${plural(hidden, 'задача', 'задачи', 'задач')}`}
         </button>

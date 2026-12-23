@@ -100,6 +100,12 @@ export const effectText = (e: number) => {
   return r > 0 ? `+${s}` : r < 0 ? s : '±0';
 };
 
+/** #5493 п. 11: «индекс +0,5» непонятен — говорим, что это и хорошо ли. */
+export const effectWords = (e: number) => {
+  const t = effectText(e);
+  return t[0] === '+' ? `станет лучше: ${t} к индексу здоровья` : t[0] === '±' ? 'индекс здоровья не изменится' : `станет хуже: ${t} к индексу здоровья`;
+};
+
 /** Индекс «было → стало»: дробная часть — когда целое не поменялось (одно решение двигает индекс на десятые). */
 export const indexPair = (before: number, after: number) => {
   const same = Math.round(before) === Math.round(after);

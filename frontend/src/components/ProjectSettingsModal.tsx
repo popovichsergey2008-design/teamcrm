@@ -152,7 +152,7 @@ export function ProjectSettingsModal({ project, onClose, onChanged }: {
     } finally { setBusy(false); }
   };
 
-  /** Сюда падают обращения из кнопки «Поддержка». Один проект на компанию. */
+  /** Сюда падают обращения из «Службы заботы». Один проект на компанию. */
   const toggleSupport = async (next: boolean) => {
     setErr(''); setDone(''); setBusy(true);
     setIsSupport(next);
@@ -360,9 +360,9 @@ export function ProjectSettingsModal({ project, onClose, onChanged }: {
 
         <div className="drawer-section">
           <div className="drawer-section-title">Поддержка</div>
-          <label className="notify-row" title="Обращения сотрудников из кнопки «Поддержка» становятся задачами здесь">
+          <label className="notify-row" title="Обращения сотрудников из «Службы заботы» становятся задачами здесь">
             <input type="checkbox" checked={isSupport} disabled={busy} onChange={(e) => toggleSupport(e.target.checked)} />
-            Проект поддержки — сюда попадают обращения из кнопки «Поддержка»
+            Проект поддержки — сюда попадают обращения из «Службы заботы»
           </label>
           <p className="dim">
             Один проект на компанию: отметите здесь — с прежнего пометка снимется. Пока

@@ -1102,14 +1102,14 @@ export function Sidebar({
             className="nav-item nav-help"
             data-care-hold=""
             onClick={() => { setOpen(false); openSupport(); }}
-            title={careOff ? 'Поддержка: инженеры ответят в рабочее время, ИИ-консьерж — сразу' : 'Поддержка: живой инженер на связи'}
-            aria-label="Поддержка"
+            title={careOff ? 'Служба заботы: инженеры ответят в рабочее время, ИИ-консьерж — сразу' : 'Служба заботы: живой инженер на связи'}
+            aria-label="Служба заботы"
           >
             {/* #4877: знак QEVO Bot (как в шапке бота) с сердечком заботы — помощь и бот в одном */}
             <span className="nav-help-ico" aria-hidden="true"><QevoBotMark size={26} /></span>
-            {/* #5117 п. 7: одной строкой «Поддержка · 30 сек» */}
+            {/* #5117 п. 7: одной строкой «Служба заботы · на связи» */}
             {/* #5434 п. 17: реальный статус — «на связи» или «ответим утром», а не обещание 30 секунд всегда */}
-            <span className="nav-label">Поддержка<span className="nav-help-time">{careOff ? ' · ответим утром' : ' · на связи'}</span></span>
+            <span className="nav-label">Служба заботы<span className="nav-help-time">{careOff ? ' · ответим утром' : ' · на связи'}</span></span>
           </button>
           <div className="nav-profile" ref={menuRef} style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: 6 }}>
             {/*

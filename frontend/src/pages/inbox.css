@@ -54,3 +54,12 @@
 .ib-date { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 @media (max-width: 979px) { .ib-list { width: 100%; border-right: 0; } }
 .ib-prefs { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: calc(12px * var(--fs-scale)); }
+
+/* #5493 п. 8, 9: название — в верхней полосе; вкладки помещаются все пять */
+@media (max-width: 720px) {
+  .ib-head { padding-top: 8px; justify-content: flex-end; }
+  .ib-head h1 { display: none; }
+  .ib-tabs { padding: 0 4px; gap: 0; justify-content: space-between; }
+  .ib-tab { padding: 8px 5px; gap: 4px; min-height: 44px; font-size: 13px; }
+  .ib-tab .ib-n { min-width: 0; padding: 0 4px; font-size: 11px; }
+}

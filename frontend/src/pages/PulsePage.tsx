@@ -15,7 +15,7 @@ import { showToast } from '../lib/notifications';
 import { feedback } from '../lib/feedback';
 import { DateInput } from '../components/DateInput';
 import { TaskChanges } from './pulse/TaskChanges';
-import { effectText, ForecastRow as FRow, LoadRow, MainCardView, pulseApi, PulseScreen, StepView } from './pulse/pulse-api';
+import { effectText, effectWords, ForecastRow as FRow, LoadRow, MainCardView, pulseApi, PulseScreen, StepView } from './pulse/pulse-api';
 import { DecisionListDialog, PassportDialog } from './pulse/Passport';
 import { MessageDialog } from './pulse/MessageDialog';
 import { BalanceDialog } from './pulse/BalanceDialog';
@@ -194,7 +194,7 @@ export function PulsePage() {
               <b>{s.title}</b>
               <span className="dim pulse-small">{s.detail}</span>
             </div>
-            <span className={`pulse-effect${s.effect > 0 ? '' : ' is-zero'}`} title="Сколько добавит индексу, если шаг сделан — по формуле индекса">индекс {effectText(s.effect)}</span>
+            <span className={`pulse-effect${s.effect > 0 ? '' : ' is-zero'}`} title="Сколько добавит индексу, если шаг сделан — по формуле индекса">{effectWords(s.effect)}</span>
             {d.can.act && <Button size="sm" variant="primary" onClick={() => runStep(s)}>{s.button}</Button>}
           </div>
         ))}
@@ -331,7 +331,7 @@ function MainCard({ main, canAct, onStart, onPassport, onRemind, onHandoff, onSt
       {(main.cost || main.effect > 0) && (
         <div className="pulse-main-cost">
           {main.cost && <span>≈ {main.cost.minutes} минут на {main.cost.take} самых старых →</span>}
-          {main.effect !== 0 && <span className="pulse-effect">индекс {effectText(main.effect)}</span>}
+          {main.effect !== 0 && <span className={`pulse-effect${main.effect > 0 ? '' : ' is-zero'}`}>{effectWords(main.effect)}</span>}
         </div>
       )}
       <div className="pulse-acts">

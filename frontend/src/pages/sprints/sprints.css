@@ -113,3 +113,19 @@
   .spr-cols { grid-auto-columns: calc(100vw - 40px); scroll-snap-type: x mandatory; }
   .spr-cols > .spr-col { scroll-snap-align: start; }
 }
+
+/* #5493 п. 4: на телефоне шапка — три ряда вместо пяти: проект и ⚙, спринт целиком, ход и «+ Задача» */
+@media (max-width: 720px) {
+  .spr-crumbs, .spr-new, .spr-set-lbl { display: none; }
+  .spr { gap: 8px; }
+  .spr-head { gap: 8px; }
+  .spr-head h1 { font-size: 19px; margin: 0; order: 1; }
+  .spr-head > .ui-select-trigger { order: 2; flex: 1 1 0; min-width: 0; width: auto; }
+  .spr-head-right { display: contents; }
+  .spr-gear { order: 3; min-width: 44px; }
+  .spr-head > .ui-select-trigger.spr-pick { order: 4; flex: 1 1 100%; max-width: none; }
+  .spr-pick .ui-select-value { font-size: 15px; }
+  .spr-pill { order: 5; margin-right: auto; padding: 0; border: 0; }
+  .spr-plus { order: 6; }
+  .spr-load-i { padding: 8px 12px; }
+}

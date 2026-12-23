@@ -599,7 +599,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
               id="task-create-name"
               autoFocus={!isTouch()}
               value={title}
-              placeholder={isTouch() ? 'Название (можно пропустить, заполнит ИИ)' : 'Введите название или ИИ-агент сделает это по описанию'}
+              placeholder={isTouch() ? 'Название (или заполнит ИИ)' : 'Введите название или ИИ-агент сделает это по описанию'}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
             />

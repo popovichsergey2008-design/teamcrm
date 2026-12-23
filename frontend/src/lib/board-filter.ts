@@ -102,7 +102,8 @@ export const reviewerOf = (task: TaskLike) => task.reviewer_id ?? task.created_b
 export function waitsForDecision(task: TaskLike, userId: string, stage?: string): boolean {
   if (task.closed_at) return false;
   const inReview = task.approval_state === 'pending' || (!!stage && REVIEW_STAGES.includes(stage));
-  return inReview && eq(reviewerOf(task), userId);
+  // #5493 п. 1: своя же работа решения не ждёт — то же правило, что у очереди на сервере (decision-queue)
+  return inReview && eq(reviewerOf(task), userId) && !eq(task.assignee_id, userId);
 }
 
 function quickMatch(task: TaskLike, k: QuickKey, o: FilterOpts, stage?: string): boolean {

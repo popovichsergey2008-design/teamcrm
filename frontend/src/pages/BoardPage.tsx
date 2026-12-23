@@ -286,6 +286,15 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   const [accessNote, setAccessNote] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
   const phone = useIsPhone();
+  /** #5493 п. 12: колонку прокрутили вниз — фильтры и поиск убраны, место отдано задачам. */
+  const [reading, setReading] = useState(false);
+  const onReadScroll = (e: React.UIEvent) => {
+    const el = e.target as HTMLElement;
+    if (!phone || !(el.classList.contains('column-tasks') || el.classList.contains('task-list'))) return;
+    // короткую колонку не трогаем: без панели она поместится целиком и прокрутка прыгнет
+    if (el.scrollTop > 60 && el.scrollHeight - el.clientHeight > 320) setReading(true);
+    else if (el.scrollTop < 10) setReading(false);
+  };
   /** Инфоцентр — по кнопке «Инфоцентр проекта» (макет 01), открыт ли — помним на проект. */
   const hubKey = selected ? `qevo.board.hub:${uid}:${selected}` : '';
   const [hubOpenState, setHubOpenState] = useState<{ key: string; open: boolean } | null>(null);
@@ -903,7 +912,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   return (
     <div className="board-layout">
 
-      <main className="board-main board-v2">
+      <main className={`board-main board-v2${phone && reading ? ' is-reading' : ''}`} onScrollCapture={onReadScroll}>
         {error && <div className="tv2-callout tv2-callout-danger board-error" role="alert"><Icon name="alert" size={15} /> {error}</div>}
         {gate && (
           <HandoffGateDialog
@@ -965,6 +974,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
               </span>
               {/* #4713: проект — в избранное, он появится в сайдбаре */}
               <FavoriteStar kind="project" id={String(board.project.id)} title={board.project.name} />
+              {phone && reading && <button type="button" className="bp-tools" onClick={() => setReading(false)} aria-label="Показать поиск и фильтры" title="Показать поиск и фильтры"><Icon name="filter" size={16} /></button>}
               <span className="bp-ctx">
                 {/*
                   #4854: «Все проекты» — реестр проектов, а не второй такой же список.

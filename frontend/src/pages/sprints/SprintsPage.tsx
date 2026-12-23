@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { useAuth } from '../../state/auth';
 import { Select } from '../../components/ui/select';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import { confirmAction } from '../../components/ui/dialog';
 import { toastSaved } from '../../lib/notifications';
 import { TaskCreateModal } from '../../components/TaskCreateModal';
@@ -83,6 +84,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
     return () => window.removeEventListener('teamcrm:tasks-changed', on);
   }, [reload]);
 
+  const phone = useIsPhone();
   const pickTab = (t: Tab) => { setTab(t); writeMem(false, { tab: t }); };
   const space = spaces?.find((s) => s.id === spaceId) ?? null;
   /** Режим страницы — по выбранному проекту: Scrum включён в его ⚙ или нет (баг 11). */
@@ -158,13 +160,13 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         <h1>{title}</h1>
         <Select ariaLabel="Проект" value={spaceId} onValueChange={(v) => { if (v === '__add') { setDialog('enable'); return; } setSpaceId(v); writeMem(full, { space: v }); setSprintId(''); }}
           options={[...spaces.map((s) => ({ value: s.id, label: s.kind === 'team' ? s.title : s.title })), { value: '__add', label: '+ Проект или команда' }]} />
-        <Select ariaLabel="Спринт" value={sprintId} onValueChange={setSprintId}
-          options={sprints.map((s) => ({ value: s.id, label: `${sprintLabel(s)}${s.status === 'closed' ? ' · завершён' : sprintTag(s.label)}` }))} placeholder="Спринт" />
+        <Select ariaLabel="Спринт" className="spr-pick" value={sprintId} onValueChange={(v) => { if (v === '__new') { setDialog('new'); return; } setSprintId(v); }}
+          options={[...sprints.map((s) => ({ value: s.id, label: `${sprintLabel(s)}${s.status === 'closed' ? ' · завершён' : sprintTag(s.label)}` })), ...(phone ? [{ value: '__new', label: '+ Новый спринт' }] : [])]} placeholder="Спринт" />
         {progressPill && <span className="spr-pill">{progressPill}</span>}
         <div className="spr-head-right">
-          <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => setDialog('new')}>Новый спринт</button>
-          <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-label="Настройки спринтов" title="Настройки спринтов" onClick={() => setDialog('settings')}><Icon name="settings" size={15} /> <span className="spr-set-lbl">Настройки спринта</span></button>
-          <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={!d || d.sprint.status === 'closed'} onClick={() => void plusTask()}>+ Задача</button>
+          <button type="button" className="ui-btn ui-btn-outline ui-btn-md spr-new" onClick={() => setDialog('new')}>Новый спринт</button>
+          <button type="button" className="ui-btn ui-btn-outline ui-btn-md spr-gear" aria-label="Настройки спринтов" title="Настройки спринтов" onClick={() => setDialog('settings')}><Icon name="settings" size={15} /> <span className="spr-set-lbl">Настройки спринта</span></button>
+          <button type="button" className="ui-btn ui-btn-primary ui-btn-md spr-plus" disabled={!d || d.sprint.status === 'closed'} onClick={() => void plusTask()}>+ Задача</button>
         </div>
       </div>
       {modeLine}

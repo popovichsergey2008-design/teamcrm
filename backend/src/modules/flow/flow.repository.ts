@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
+import { REVIEW_STAGES_SQL } from '../decision-queue/decision-queue.repository';
+import { stageSql } from '../tasks/responsibility';
 
 /** Строка блоков «Родительская задача» / «Подзадачи» (#4846). */
 export interface FamilyRow {
@@ -283,8 +285,10 @@ export class FlowRepository {
          JOIN projects p ON p.id = t.project_id
          LEFT JOIN users ua ON ua.id = t.assignee_id
          LEFT JOIN users uc ON uc.id = t.created_by
-        WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL AND p.status <> 'archived'
-          AND (t.approval_state = 'pending' OR c.stage_type IN ('testing', 'review', 'approval'))
+        WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL AND p.status <> 'archived' AND NOT p.is_demo
+          -- #5493 п. 1: те же правила, что у DecisionQueueRepository.items: число во «Входящих» = числу в «Фокусе»
+          AND ${stageSql('t')} IN ${REVIEW_STAGES_SQL}
+          AND (t.assignee_id IS NULL OR t.assignee_id <> $2::bigint)
           AND coalesce(t.reviewer_id, t.created_by) = $2::bigint
           AND ${SEES_PROJECT('p', '$2::bigint', boss)}
         ORDER BY coalesce(t.submitted_at, t.updated_at) ASC

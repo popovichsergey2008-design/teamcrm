@@ -194,6 +194,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   }, []);
   useEffect(() => { setLiveDecisions(null); }, [day.waitingDecision]);
   const decisionCount = liveDecisions ?? day.waitingDecision;
+  /** Разбор решений уже стоит карточкой в тройке дня. */
+  const decisionInTop = decisionCount > 1 && !editing && day.top.some((i) => i.kind !== 'task' && i.status !== 'done');
 
   const apply = (next: FocusToday) => {
     if (next.enabled) setDay(next);
@@ -392,6 +394,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           <p className="fd-about fd-bundle-sub">Ждут вашего решения: {decisionCount} · самые старые первыми, по одной карточке</p>
           <div className="fd-actions">
             <Button variant={item.rank === 1 ? 'primary' : 'outline'} size="sm" onClick={() => setRunOpen('inline')}><Icon name="check-circle" size={14} /> Начать разбор</Button>
+            <Button variant="ghost" size="sm" onClick={() => setDecList(true)}>Список</Button>
           </div>
         </article>
       );
@@ -987,7 +990,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
 
       {plus && !runOpen && (
         <ReviewsBlock count={decisionCount} minutes={plus.capacity.reviewsMin} at={reviewsSlot ? new Date(reviewsSlot.startsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : null}
-          decisions={plusDecisions} onStart={() => setRunOpen(true)} onSnoozed={() => { setBacklog(null); void loadPlus(); void reload(); }} />
+          decisions={plusDecisions} onStart={() => setRunOpen(true)} inTop={decisionInTop} onList={() => setDecList(true)} onPassport={() => setDecPassport(true)} onSnoozed={() => { setBacklog(null); void loadPlus(); void reload(); }} />
       )}
       {runOpen === true && (
         <DecisionRun boss={boss} onCount={setLiveDecisions}
@@ -1039,7 +1042,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
         </>
       )}
       {/* #4890, п. 3, 13: то же число и то же определение, что в Пульсе и брифинге; по нажатию — паспорт числа */}
-      {decisionCount > 0 && (
+      {/* #5493 п. 10: одна строка на экран — при плане дня её место занимает блок «Проверки и решения» или карточка тройки */}
+      {decisionCount > 0 && !plus && !decisionInTop && (
         <div className="fd-row fd-secondary fd-row-static">
           <Icon name="handshake" size={15} /> Ждут вашего решения:{' '}
           <button type="button" className="pp-num" title="Что за число" onClick={() => setDecPassport(true)}><b>{decisionCount}</b></button>

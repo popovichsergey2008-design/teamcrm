@@ -5,6 +5,7 @@ import { Checkbox } from '../ui/checkbox';
 import { Select } from '../ui/select';
 import { useDismiss } from '../../hooks/useDismiss';
 import { useFitPopover } from '../../hooks/useFitPopover';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import { TASK_VIEWS, type TaskView } from '../../lib/task-views';
 import type { QuickKey } from '../../lib/board-filter';
 import {
@@ -75,6 +76,7 @@ export function BoardBar({
   /** Справа в строке «Показано N» — вход в Инфоцентр проекта. */
   hubSlot?: React.ReactNode;
 }) {
+  const phone = useIsPhone();
   const [rolesOpen, setRolesOpen] = useState(false);
   /*
     Строка быстрых условий прокручивается вбок (#4841, планшет), а прокрутка обрезает всё,
@@ -181,6 +183,11 @@ export function BoardBar({
                 )}
               </div>
               <p className="bb-note">Исполнитель и «Кто поставил» — разные поля. Счётчики считают только задачи, которые вам видны.</p>
+              {/* #5493 п. 13: как во «Всех задачах» — снять всё и число найденного */}
+              <div className="bb-pop-foot">
+                <Button variant="outline" size="sm" disabled={!hasConditions(query)} onClick={() => onChange(resetConditions(query))}>Сбросить</Button>
+                <Button variant="primary" size="sm" onClick={closeFilters}>Показать {counts.shown}</Button>
+              </div>
               {viewsSlot && (<><div className="bb-pop-head">Сохранённые виды</div>{viewsSlot}</>)}
             </div>
           )}
@@ -240,10 +247,11 @@ export function BoardBar({
             Проверить по очереди →
           </button>
         )}
+        {phone && hubSlot}
       </div>
 
       {/* #4807 §2, строка 4: итог, условия и этапы — одной строкой, Инфоцентр справа */}
-      <div className="bb-row bb-status" aria-live="polite">
+      <div className={`bb-row bb-status${chips.length || hasConditions(query) ? ' has-cond' : ''}`} aria-live="polite">
         <span className="bb-sum" title={query.scope === 'all' ? 'Все задачи на доске' : allRoles ? 'Мои задачи' : rolesLabel}>
           Показано {counts.shown}<span className="bb-totals"> · Активные {counts.active} · Завершённые {counts.done}</span>{query.hideDone ? ' · завершённые скрыты' : ''}
         </span>
@@ -269,7 +277,7 @@ export function BoardBar({
           </span>
         )}
         <span className="bb-spacer" />
-        {hubSlot}
+        {!phone && hubSlot}
       </div>
     </div>
   );

@@ -81,7 +81,7 @@ export const TOURS: Record<TourKey, TourStep[]> = {
     },
     {
       desktop: '.nav-support-fab:not(.nav-bot-fab)',
-      title: 'Поддержка',
+      title: 'Служба заботы',
       text: 'Живые люди на связи. Что-то непонятно — напишите: ответим, а если нужно, покажем прямо на вашем экране.',
     },
     {

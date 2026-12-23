@@ -32,7 +32,7 @@ import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { Toasts } from './components/Toasts';
 import { isConsoleHost, mainSiteHref, navigate, parsePath, Section, useRoute } from './lib/router';
-import { pageTitleFor, TITLE_HINTS_EVENT } from './lib/page-title';
+import { pageTitleFor, phoneTitleFor, TITLE_HINTS_EVENT } from './lib/page-title';
 import { setPageTitle } from './lib/tab-alert';
 import { lastProject } from './lib/last-project';
 import { isTeamCode } from './lib/signup-intent';
@@ -1215,6 +1215,7 @@ export function App() {
       <button className="mob-avatar" onClick={() => window.dispatchEvent(new Event('teamcrm:open-sidebar'))} aria-label="Меню и все разделы" title="Меню">
         <Icon name="menu" size={22} />
       </button>
+      {phoneTitleFor(route) && <b className="mob-title" aria-hidden="true">{phoneTitleFor(route)}</b>}
 
       {/*
         Нижние вкладки — только на телефоне (CSS прячет их шире 720px).

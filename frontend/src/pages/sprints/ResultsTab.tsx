@@ -77,7 +77,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
               ))}
             </div>
           ) : <div className="spr-empty">Столбцы появятся после первого завершённого спринта.</div>}
-          {r.advice && <p className="dim" style={{ margin: '10px 0 0' }}>{/^Совет/.test(r.advice) ? r.advice : `Совет QEVO. ${r.advice}`}{pts ? ' Переключатель «очки / задачи» меняет все цифры и график сгорания.' : ''}</p>}
+          {r.advice && <p className="dim" style={{ margin: '10px 0 0' }}>{/^Совет/.test(r.advice) ? r.advice : `Совет QEVO. ${r.advice[0].toUpperCase()}${r.advice.slice(1)}`}{pts ? ' Переключатель «очки / задачи» меняет все цифры и график сгорания.' : ''}</p>}
         </section>
         {(r.byProject ?? []).length > 0 && (
           <section className="spr-card">
@@ -92,7 +92,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
             <div><b>Что мешало:</b> {r.last.retro.hindered || '—'}</div>
             <div><b>Что меняем:</b> {r.last.retro.change || '—'}</div>
             {/* 01.12 (п. 9, ТЗ 12.4): сколько препятствий снято — строкой в итогах Scrum */}
-            {d.space.scrum && <div><b>Препятствий снято:</b> {impDone} из {imp}</div>}
+            {d.space.scrum && imp > 0 && <div><b>Препятствий снято:</b> {impDone} из {imp}</div>}
           </section>
         )}
         {d.space.scrum && (

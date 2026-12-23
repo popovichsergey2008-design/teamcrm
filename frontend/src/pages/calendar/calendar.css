@@ -367,3 +367,20 @@
   .cal-v2 .cal-event, .cal-v2 .cal-chip { font-size: 12.5px; }
   .cal-due-link { min-height: 36px; }
 }
+
+/* #5493 п. 2, 3, 16: телефон — неделя полосой дней со списком, сроки одной строкой, день под месяцем */
+.cal-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+.cal-strip-day { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; padding: 6px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font: inherit; cursor: pointer; }
+.cal-strip-day span { font-size: 13px; color: var(--text-mut); }
+.cal-strip-day b { font-size: 16px; }
+.cal-strip-day i { font-style: normal; font-size: 12px; line-height: 14px; min-height: 14px; color: var(--accent); font-weight: 600; }
+.cal-strip-day.off { background: var(--bg-elev-2); }
+.cal-strip-day.today b { color: var(--accent); }
+.cal-strip-day.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.cal-due-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.cal-month-day { margin-top: 10px; }
+@media (max-width: 720px) {
+  .cal-month-cell.picked { box-shadow: inset 0 0 0 2px var(--accent); }
+  .cal-due { padding-top: 2px; padding-bottom: 2px; }
+  .cal-due-head { flex-wrap: nowrap; }
+}

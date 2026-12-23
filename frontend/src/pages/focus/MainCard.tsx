@@ -101,7 +101,9 @@ export function MainCard({ card, minutes, onMinutes, onStart, onOpen, onTakeToWo
  * «Начать разбор» (по одной карточке); согласования до 5 минут — «Сделать подряд»;
  * у решения — «Отложить до…» и «Напомнить»: отложенное уходит из счётчика до даты.
  */
-export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed }: {
+export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed, onList, onPassport, inTop }: {
+  /** Число: паспорт и список (#4890); inTop — «Разобрать N» уже стоит в тройке дня, строку не повторяем (#5493 п. 10). */
+  onList: () => void; onPassport: () => void; inTop?: boolean;
   count: number; minutes: number; at: string | null; decisions: FocusCandidate[];
   onStart: (list: FocusCandidate[]) => void; onSnoozed: () => void;
 }) {
@@ -114,14 +116,15 @@ export function ReviewsBlock({ count, minutes, at, decisions, onStart, onSnoozed
     toastSaved(remind ? 'Напомню' : 'Отложено', d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }));
     onSnoozed();
   };
-  if (!count && !decisions.length) return null;
+  if ((!count || inTop) && !quick.length) return null;
   return (
     <section className="fp-card fp-reviews" aria-label="Проверки и решения">
-      <div className="fp-head">
+      {!inTop && <div className="fp-head">
         {/* #4890: то же число, что в Пульсе и брифинге; разбор — по одной карточке, пачками по 10 */}
-        <span><b>Ждут вашего решения: {count}</b> · {perTasks(minutes, count)}{at ? ` · забронировано время с ${at}` : ''}</span>
+        <span><b>Ждут вашего решения: <button type="button" className="pp-num" title="Что за число" onClick={onPassport}>{count}</button></b> · {perTasks(minutes, count)}{at ? ` · забронировано время с ${at}` : ''}</span>
         {count > 0 && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => onStart(reviews)}>Начать разбор · {pcs(Math.min(10, count))}</button>}
-      </div>
+        {count > 0 && <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onList}>Список</button>}
+      </div>}
       {quick.length > 0 && (
         <div className="fp-quick">
           <div className="fp-head"><span className="dim fp-small">Быстрые дела до 5 минут</span>

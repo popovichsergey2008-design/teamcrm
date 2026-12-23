@@ -30,7 +30,7 @@ const GROUPS: { title: string; items: { section: string; label: string; icon: Ic
       { section: 'radar', label: 'Пульс команды', icon: 'chart' },
       { section: 'clients', label: 'Клиенты', icon: 'building' },
       { section: 'reports', label: 'Отчёты', icon: 'file' },
-      { section: 'support', label: 'Поддержка', icon: 'support' },
+      { section: 'support', label: 'Служба заботы', icon: 'support' },
     ],
   },
 ];

@@ -47,6 +47,7 @@ import { EventCardPanel } from './calendar/EventCardPanel';
 import { CommonTimeDialog, PollDialog } from './calendar/MeetingTimeDialogs';
 import { askScope } from './calendar/askScope';
 import { PhraseBar } from './calendar/PhraseBar';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { AssistantPanel } from './calendar/AssistantPanel';
 import { FirstRun, useConnect } from './calendar/ConnectCalendar';
 import { MeetingPrep } from './calendar/MeetingPrep';
@@ -255,6 +256,10 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   /** Панель синхронизации: ссылка на наш календарь и адреса чужих. */
   const [syncOpen, setSyncOpen] = useState(false);
   // на телефоне основной вид — день (#4787, п. 18); выбранный вид запоминается (п. 19)
+  const phone = useIsPhone();
+  /** #5493: день, выбранный на телефоне в месяце или в полосе недели, и поле «одной фразой». */
+  const [picked, setPicked] = useState<Date | null>(null);
+  const [phraseOpen, setPhraseOpen] = useState(false);
   const [view, setView] = useState<View>(() => {
     // #5118 п. 1: «календарь на неделю» из бота — /calendar?view=week; адресный вид главнее запомненного
     const fromUrl = new URLSearchParams(window.location.search).get('view');
@@ -317,6 +322,9 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   useEffect(() => { void loadPrefs(); }, [loadPrefs]);
 
   const days = useMemo(() => daysOf(view, anchor), [view, anchor]);
+  const dayInView = picked && days.some((d) => sameStart(d, picked)) ? picked : null;
+  // в месяце без выбора показываем сегодня, если он на экране
+  const monthDay = dayInView ?? days.find((d) => sameStart(d, new Date())) ?? null;
   const from = days[0];
   const to = addDays(days[days.length - 1], 1);
   /** за какие дни ответ уже пришёл: «Впереди пусто» до ответа — неправда (#5492 п. 8) */
@@ -594,6 +602,8 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
           {/* #5433 п. 6: на телефоне — «+ Создать», микрофон и «Ещё ⋯» с подписанными пунктами вместо голых иконок */}
           <span className="cal-phone-only">
             <DropdownMenu align="end" trigger={<button className="ui-btn ui-btn-outline ui-btn-sm" aria-label="Ещё"><Icon name="more" size={16} /> Ещё</button>}>
+              {/* #5493 п. 3: поле «одной фразой» на телефоне открывается отсюда — над расписанием оно занимало место */}
+              <MenuItem icon={<Icon name="edit" size={15} />} onSelect={() => setPhraseOpen((v) => !v)}>{phraseOpen ? 'Скрыть поле «Событие фразой»' : 'Событие одной фразой'}</MenuItem>
               <MenuItem icon={<Icon name="sparkles" size={15} />} onSelect={() => setAgent('')}>ИИ-агент календаря</MenuItem>
               <MenuItem icon={<Icon name="chart" size={15} />} onSelect={() => setAnalyticsOpen(true)}>Аналитика времени</MenuItem>
               <MenuItem icon={<Icon name="link" size={15} />} onSelect={() => setShareOpen(true)}>Поделиться временем</MenuItem>
@@ -715,7 +725,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
         </div>
       )}
       {connect.dialogs}
-      {(view === 'week' || view === 'day') && (
+      {(phone ? phraseOpen : view === 'week' || view === 'day') && (
         <PhraseBar
           onCreated={() => void reload()}
           onEdit={(d) => setEditing({ title: d.title, description: d.description, startsAt: d.startsAt, endsAt: d.endsAt, allDay: d.allDay, scope: 'personal', participants: d.participantIds.map((id) => ({ userId: id, isOrganizer: false })) as CalEvent['participants'] })}
@@ -737,10 +747,25 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
 
       <div className={`cal-body${planOpen || assistOpen ? ' with-plan' : ''}`}>
         <div className="cal-main">
-          {view === 'list' ? (
+          {phone && view === 'week' ? (
+            <>
+              <WeekStrip days={days} work={work} picked={dayInView} countOf={(d) => busyOn(d, events, showTasks ? tasks : [], blocks)} onPick={(d) => setPicked(dayInView && sameStart(dayInView, d) ? null : d)} />
+              <ListView loading={loadedFor !== rangeKey} days={dayInView ? [dayInView] : days} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond}
+                emptyText={dayInView ? `${dayInView.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — событий нет` : 'На этой неделе событий нет'} />
+            </>
+          ) : view === 'list' ? (
             <ListView loading={loadedFor !== rangeKey} days={days} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond} />
           ) : view === 'month' ? (
-            <MonthGrid days={days} events={events} tasks={showTasks ? tasks : []} work={work} anchor={anchor} onOpen={setEditing} onCreate={(d) => createAt(d, 10)} onPickDay={(d) => { setAnchor(d); setView('day'); }} />
+            <>
+              <MonthGrid days={days} events={events} tasks={showTasks ? tasks : []} work={work} anchor={anchor} picked={phone ? monthDay : null} onOpen={setEditing} onCreate={(d) => createAt(d, 10)} onPickDay={setPicked} />
+              {/* #5493 п. 16: события выбранного дня — списком под месяцем, вид не меняется */}
+              {phone && monthDay && (
+                <div className="cal-month-day">
+                  <ListView loading={loadedFor !== rangeKey} days={[monthDay]} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond}
+                    emptyText={`${monthDay.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} — событий нет`} />
+                </div>
+              )}
+            </>
           ) : (
             <TimeGrid
               days={days}
@@ -1066,9 +1091,41 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
   );
 }
 
+const sameStart = (a: Date, b: Date) => startOfDay(a).getTime() === startOfDay(b).getTime();
+/** Сколько в дне событий, сроков и блоков — для точек под числом. */
+const busyOn = (d: Date, events: CalEvent[], tasks: CalTask[], blocks: CalBlock[]) =>
+  events.filter((e) => splitByDay(e, [d]).length > 0).length + blocks.filter((b) => splitByDay(b, [d]).length > 0).length
+  + tasks.filter((t) => !t.closed_at && sameStart(new Date(t.deadline_at), d)).length;
+
+/**
+ * Неделя на телефоне (#5493, п. 2): семь колонок по 90 px на экран не помещались, а события
+ * накладывались. Вместо сетки — все семь дней полосой и события списком; нажатие на день
+ * оставляет только его, повторное — снова вся неделя.
+ */
+function WeekStrip({ days, work, picked, countOf, onPick }: {
+  days: Date[]; work: Work; picked: Date | null; countOf: (d: Date) => number; onPick: (d: Date) => void;
+}) {
+  return (
+    <div className="cal-strip" role="group" aria-label="Дни недели">
+      {days.map((d) => {
+        const n = countOf(d);
+        const on = !!picked && sameStart(picked, d);
+        return (
+          <button key={d.getTime()} type="button" aria-pressed={on} onClick={() => onPick(d)}
+            className={`cal-strip-day${on ? ' is-on' : ''}${sameStart(d, new Date()) ? ' today' : ''}${isDayOff(d, work) ? ' off' : ''}`}>
+            <span>{d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>
+            <b>{dayNum(d)}</b>
+            <i aria-label={`Событий: ${n}`}>{n || ''}</i>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Месяц: только факт занятости дня — время в такой клетке всё равно не прочитать. */
-function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate, onPickDay }: {
-  days: Date[]; events: CalEvent[]; tasks: CalTask[]; work: Work; anchor: Date;
+function MonthGrid({ days, events, tasks, work, anchor, picked, onOpen, onCreate, onPickDay }: {
+  days: Date[]; events: CalEvent[]; tasks: CalTask[]; work: Work; anchor: Date; picked?: Date | null;
   onOpen: (e: CalEvent) => void; onCreate: (d: Date) => void;
   onPickDay?: (d: Date) => void;
 }) {
@@ -1082,9 +1139,9 @@ function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate, onPick
         return (
           <div
             key={d.getTime()}
-            className={`cal-month-cell ${monthOf(d) !== monthOf(anchor) ? 'other' : ''} ${isDayOff(d, work) ? 'off' : ''} ${startOfDay(d).getTime() === today ? 'today' : ''}`}
+            className={`cal-month-cell ${monthOf(d) !== monthOf(anchor) ? 'other' : ''} ${isDayOff(d, work) ? 'off' : ''} ${startOfDay(d).getTime() === today ? 'today' : ''} ${picked && sameStart(picked, d) ? 'picked' : ''}`}
             onDoubleClick={() => onCreate(d)}
-            // #5433 п. 2: на телефоне тап по дню — этот день целиком (в клетке только число и точки)
+            // #5493 п. 16: на телефоне тап по дню — его события списком под месяцем (в клетке только число и точки)
             onClick={(ev) => { if (onPickDay && window.matchMedia('(max-width: 720px)').matches && !(ev.target as HTMLElement).closest('button')) onPickDay(d); }}
           >
             <span className="cal-month-num">{dayNum(d)}</span>
@@ -1121,9 +1178,11 @@ function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate, onPick
 }
 
 /** Список: ближайшее подряд. Нужен, когда важно прочитать, а не разглядывать сетку. */
-function ListView({ loading, days, events, tasks, blocks, onOpen, onOpenBlock, onRespond }: {
+function ListView({ loading, days, events, tasks, blocks, onOpen, onOpenBlock, onRespond, emptyText }: {
   loading: boolean; days: Date[]; events: CalEvent[]; tasks: CalTask[]; blocks: CalBlock[];
   onOpen: (e: CalEvent) => void; onOpenBlock: (b: CalBlock) => void; onRespond: (id: string, s: 'accepted' | 'declined') => void;
+  /** Короткая строка вместо большой пустой заставки — под месяцем и неделей телефона. */
+  emptyText?: string;
 }) {
   const rows = days.map((d) => ({
     day: d,
@@ -1135,6 +1194,7 @@ function ListView({ loading, days, events, tasks, blocks, onOpen, onOpenBlock, o
 
   // #5492 п. 8: «пусто» — только когда ответ пришёл и событий правда нет
   if (!rows.length && loading) return <div className="dim" style={{ padding: 12 }} role="status">Загружаю события…</div>;
+  if (!rows.length && emptyText) return <div className="dim" style={{ padding: 12 }}>{emptyText}</div>;
   if (!rows.length) {
     return <EmptyState icon="calendar" title="Впереди пусто" hint={isTouch() ? 'На ближайшие две недели событий нет. Нажмите «+ Создать» или скажите встречу голосом.' : 'На ближайшие две недели событий нет. Щёлкните по сетке в виде «Неделя», чтобы назначить встречу.'} />;
   }
