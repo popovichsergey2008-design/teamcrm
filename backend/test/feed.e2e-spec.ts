@@ -262,7 +262,7 @@ describe('Новости (e2e)', () => {
     expect(h.status).toBe('published');
     const post = (await http$.get(`/api/feed/${h.postId}`).set(H(O2)).expect(200)).body.data;
     expect(post.type).toBe('highlight');
-    expect(post.title).toBe('AI-хайлайты дня');
+    expect(post.title).toBe('Главное за день');
     expect(post.byAgent).toBe(true);
     expect(post.body).toContain('закрыто 6 задач');
     // #1526: цифры для плиток карточки
