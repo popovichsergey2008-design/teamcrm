@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { Request } from 'express';
@@ -100,6 +100,8 @@ class PartnerDto {
   @IsString() @MaxLength(160) name!: string;
 }
 class PartnerActiveDto { @IsBoolean() active!: boolean }
+/** #5497: null — снять отметку. */
+class LettersStopDto { @IsOptional() @IsIn(['replied', 'no_write']) stop?: 'replied' | 'no_write' | null }
 
 /**
  * Вход в консоли платформы. @Public — только для guard'а CRM: у консоли своя проверка,
@@ -264,6 +266,14 @@ export class PcController {
   funnel(@Query('from') from?: string, @Query('to') to?: string) {
     const d = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
     return this.partners.funnel(d(from), d(to));
+  }
+
+  /** #5497: отметка у человека — «Ответил» / «Не писать». */
+  @Post('owner/funnel/:id/letters') @PcNeed('owner.manage') @HttpCode(200)
+  async funnelLetters(@CurrentPc() pc: PcAuth, @Param('id', ParseIntPipe) id: number, @Body() dto: LettersStopDto, @Req() req: Request) {
+    const r = await this.partners.setLettersStop(String(id), dto.stop ?? null);
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'signup.letters', target: String(id), meta: { stop: dto.stop ?? null }, ip: req.ip });
+    return r;
   }
 
   /** Выгрузки CSV: строкой в ответе — консоль сохраняет её файлом. */

@@ -24,6 +24,7 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
 const LETTER_NAME: Record<string, string> = {
   'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг',
   'welcome.1': 'Добро пожаловать', 'welcome.2': 'Спасибо, что выбрали Qevo',
+  'care.a': 'А: что доработать', 'care.b': 'Б: один вопрос', 'care.c': 'В: что помешало',
   // #5461: сообщения Telegram-бота от Евгении — в той же колонке
   'tg.t1': 'Telegram: приветствие', 'tg.t2': 'Telegram: подсказка, день 2', 'tg.t3': 'Telegram: всё ли получается', 'tg.t4': 'Telegram: прошла неделя',
   'tg.t5': 'Telegram: конец пробного', 'tg.t6': 'Telegram: спасибо за оплату',
@@ -186,7 +187,7 @@ export class PartnersService {
       email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
       letters: { key: string; at: string; status: string; error: string | null }[] | null;
       tg_letters: { key: string; at: string; status: string; error: string | null; replied: boolean }[] | null; tg_stop: string | null;
-      tg_at: string | null; whatsapp: string | null;
+      tg_at: string | null; whatsapp: string | null; letters_stop: string | null; auto_letters: boolean;
     }>(
       `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
@@ -205,11 +206,12 @@ export class PartnersService {
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
                  FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email) AND o.user_id IS NULL
-                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'welcome.1', 'welcome.2')) AS letters,
+                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c')) AS letters,
               (SELECT json_agg(json_build_object('key', 'tg.' || c.step, 'at', to_char(COALESCE(c.sent_at, c.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', c.status, 'error', c.last_error, 'replied', c.replied_at IS NOT NULL) ORDER BY c.created_at)
                  FROM tg_chain_messages c WHERE c.user_id = a.user_id) AS tg_letters,
-              (SELECT st.reason FROM tg_chain_stops st WHERE st.user_id = a.user_id) AS tg_stop
+              (SELECT st.reason FROM tg_chain_stops st WHERE st.user_id = a.user_id) AS tg_stop,
+              a.letters_stop, a.auto_letters
          FROM signup_attribution a JOIN accounts ac ON ac.id = a.account_id LEFT JOIN tenants t ON t.id = a.tenant_id
         WHERE ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
         ORDER BY a.signup_at DESC LIMIT 1000`, [from ?? null, to ?? null]);
@@ -223,6 +225,7 @@ export class PartnersService {
       return {
         id: r.id, tenantId: r.tenant_id, at: r.at, source: r.src, campaign: r.camp, content: r.cont, test: r.is_test, device,
         mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
+        lettersStop: r.letters_stop, autoLetters: r.auto_letters,
         telegramAt: r.tg_at, whatsapp: r.whatsapp,
         letters: [...(r.letters ?? []), ...(r.tg_letters ?? [])].map((l) => ({
           name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error, replied: 'replied' in l && l.replied,
@@ -230,6 +233,15 @@ export class PartnersService {
         telegramStop: r.tg_stop === 'blocked' ? 'остановил бота' : r.tg_stop === 'asked' ? 'просил не писать' : null,
       };
     });
+  }
+
+  /** #5497 п. 6: «Ответил» или «Не писать» — письма А, Б и В больше не идут; null — снять отметку. */
+  async setLettersStop(accountId: string, stop: 'replied' | 'no_write' | null) {
+    const r = await this.db.one<{ id: string }>(
+      `UPDATE signup_attribution SET letters_stop = $2::varchar, letters_stop_at = CASE WHEN $2::varchar IS NULL THEN NULL ELSE now() END
+        WHERE account_id = $1 RETURNING account_id::text AS id`, [accountId, stop]);
+    if (!r) throw AppException.notFound('Регистрация не найдена');
+    return { id: r.id, lettersStop: stop };
   }
 
   /** #5301: «Не дошли до пространства» — для письма «что помешало» (файл открывается в Excel). */

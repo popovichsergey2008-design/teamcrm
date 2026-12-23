@@ -7,6 +7,8 @@ type Funnel = {
   test: boolean; device: string; mails: number; stop: string;
   steps: { mailSent: boolean; verified: boolean; loggedIn: boolean; named: boolean; firstTask: boolean };
   letters?: { name: string; at: string; status: string; error: string | null; replied?: boolean }[];
+  /** #5497: отметка «Ответил» / «Не писать»; autoLetters — письма А, Б и В идут сами. */
+  lettersStop?: 'replied' | 'no_write' | null; autoLetters?: boolean;
   /** #5467: когда подключил Telegram-бот; номер WhatsApp или ник, оставленный для связи. */
   telegramAt?: string | null; telegramStop?: string | null; whatsapp?: string | null;
 };
@@ -68,6 +70,15 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       .catch(() => { if (live) setFunnel([]); });
     return () => { live = false; };
   }, [from, to]);
+
+  // #5497: «Ответил» / «Не писать» — письма А, Б и В этому человеку больше не идут
+  const mark = async (f: Funnel, stop: 'replied' | 'no_write' | null) => {
+    setErr('');
+    try {
+      await pc('POST', `/pc/owner/funnel/${f.id}/letters`, { stop });
+      setFunnel((list) => list?.map((x) => (x.id === f.id ? { ...x, lettersStop: stop } : x)) ?? null);
+    } catch (e) { fail(e); }
+  };
 
   const add = async (e: FormEvent) => {
     e.preventDefault(); setErr('');
@@ -146,7 +157,16 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                   <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{(f.letters ?? []).length ? (f.letters ?? []).map((l, i) => (
                     <div key={i} title={l.error ?? undefined} style={l.status === 'error' ? { color: 'var(--danger)' } : undefined}>
                       {l.name} · {l.at}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}{l.replied ? ' · ответил' : ''}
-                    </div>)) : '—'}</td>
+                    </div>)) : '—'}
+                    {f.lettersStop ? (
+                      <div className="pc-row" style={{ gap: 6 }}><b>{f.lettersStop === 'replied' ? 'Ответил' : 'Не писать'}</b>
+                        <button type="button" className="pc-btn pc-btn-ghost" disabled={!canManage} onClick={() => void mark(f, null)}>Снять</button></div>
+                    ) : (
+                      <div className="pc-row" style={{ gap: 6 }}>
+                        <button type="button" className="pc-btn pc-btn-ghost" title="Человек ответил: письма А, Б и В больше не придут" disabled={!canManage} onClick={() => void mark(f, 'replied')}>Ответил</button>
+                        <button type="button" className="pc-btn pc-btn-ghost" title="Письма А, Б и В больше не придут" disabled={!canManage} onClick={() => void mark(f, 'no_write')}>Не писать</button></div>
+                    )}
+                    {f.autoLetters === false && !f.lettersStop && <div className="dim">пишем вручную</div>}</td>
                   <td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
                   <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}{f.telegramStop && <div className="dim">{f.telegramStop}</div>}</td>

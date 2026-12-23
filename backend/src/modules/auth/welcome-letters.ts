@@ -22,7 +22,7 @@ const B = 'И ещё: если чего-то не хватает или хоче
 const TG = 'Подключите Telegram, и сюда будут приходить задачи, напоминания и подготовка к встречам: https://app.qevo.one/profile';
 const SIGN = 'Евгения, команда Qevo';
 
-function letter(subject: string, paragraphs: string[]): AuthLetter {
+export function plainLetter(subject: string, paragraphs: string[]): AuthLetter {
   const html = `<!doctype html><html lang="ru"><body style="margin:0;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2430">`
     + paragraphs.map((p) => `<p style="margin:0 0 14px">${esc(p)}</p>`).join('')
     + `</body></html>`;
@@ -32,7 +32,7 @@ function letter(subject: string, paragraphs: string[]): AuthLetter {
 /** Письмо 1. Тема: «Добро пожаловать в Qevo». */
 export function welcomeLetter(name: string | null | undefined): AuthLetter {
   const n = firstName(name);
-  return letter('Добро пожаловать в Qevo', [
+  return plainLetter('Добро пожаловать в Qevo', [
     `${n ? `Здравствуйте, ${n}!` : 'Здравствуйте!'} Меня зовут Евгения, я из команды Qevo. Спасибо, что зарегистрировались, рады видеть вас.`,
     A, TG, B, SIGN,
   ]);
@@ -57,7 +57,7 @@ export function doneText(f: DoneFacts): string {
  */
 export function thanksLetter(name: string | null | undefined, facts: DoneFacts): AuthLetter {
   const n = firstName(name);
-  return letter('Спасибо, что выбрали Qevo', [
+  return plainLetter('Спасибо, что выбрали Qevo', [
     `${n ? `Здравствуйте, ${n}!` : 'Здравствуйте!'} Меня зовут Евгения, я из команды Qevo. Вижу, вы уже ${doneText(facts)}. Спасибо, что выбрали нас!`,
     'Если появятся вопросы или пожелания, которые сделают вашу работу в Qevo лучше, просто ответьте на это письмо. Или давайте созвонимся: ответьте, и подберём удобное время, а вы расскажете, что нам исправить и улучшить, чтобы вам было удобно, комфортно и эффективно работать в нашем приложении.',
     SIGN,

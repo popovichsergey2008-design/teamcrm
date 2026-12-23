@@ -11,7 +11,7 @@ const TICK_MS = 60_000;
  * Тестовая регистрация: пространство отмечено «Тестовая» в консоли или в метках рекламы есть
  * test / тест. Таким письма от Евгении не уходят.
  */
-const NOT_TEST = `NOT COALESCE(t.is_test, FALSE)
+export const NOT_TEST = `NOT COALESCE(t.is_test, FALSE)
   AND NOT EXISTS (SELECT 1 FROM signup_attribution sa WHERE sa.account_id = a.id
                    AND concat_ws(' ', sa.signup_utm_source, sa.signup_utm_medium, sa.signup_utm_campaign, sa.signup_utm_content) ~* '(test|тест)')`;
 
