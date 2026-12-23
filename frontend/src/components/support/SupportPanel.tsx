@@ -19,7 +19,7 @@ import { useEnterSend } from '../../hooks/useEnterSend';
 import type { SupportOpen } from './SupportDock';
 import type { CareProgress } from '../../lib/care-rules';
 import { resetCarePositions, useCareDrag } from './useCareDrag';
-import { IS_EN } from '../../lib/locale';
+import { IS_EN, en } from '../../lib/locale';
 // консьерж (ТЗ-29) — своим куском: панель службы заботы входит в стартовую сборку
 const ConciergeHead = lazy(() => import('./Concierge').then((m) => ({ default: m.ConciergeHead })));
 const ConciergeCards = lazy(() => import('./Concierge').then((m) => ({ default: m.ConciergeCards })));
@@ -719,7 +719,7 @@ export default function SupportPanel({ embedded = false, request, open: openProp
                       : conv?.status === 'waiting_agent'
                         ? 'Подключаем старшего специалиста'
                         : conv
-                          ? 'Служба заботы · на связи'
+                          ? (window as unknown as { __qevoCareOffline?: boolean }).__qevoCareOffline ? en('Служба заботы · ответим, как подключимся', 'QEVO Care · away right now') : 'Служба заботы · на связи'
                           : etaText(desk?.etaSeconds ?? null)}
                     {online.length > 0 && !agent && !conv && <span className="support-online"> · {online.length} на связи</span>}
                   </span>

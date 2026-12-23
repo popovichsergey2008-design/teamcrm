@@ -1,3 +1,4 @@
+import { isNight, nowIn } from '../../common/time/human';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DeadlineCandidate, DeadlineNoticesRepository } from './deadline-notices.repository';
 import { humanDeadline, noticeDue, noticeText, SOON_MS } from './deadline-notice';
@@ -89,6 +90,11 @@ export class DeadlineNoticesScheduler implements OnModuleInit, OnModuleDestroy {
       now,
     });
     if (!kind) return false;
+    /*
+      #5517 п. 2: ночью молчим — скажем утром, в поясе человека. Срок, наступивший ночью, утром
+      назовём прошедшим: проход раз в пять минут, и первый же после тихих часов всё скажет.
+    */
+    if (isNight(nowIn(row.timezone || row.org_timezone || FALLBACK_TZ, now).hm, row.quiet_from, row.quiet_to)) return false;
 
     /*
       Сначала отметка, потом сообщение.

@@ -244,6 +244,8 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
         .then(() => { toastSaved('Таймер остановлен', ''); void act(it.ids, 'done'); })
         .catch((e) => toastSaved('Не получилось', e instanceof ApiError ? e.message : 'Таймер уже остановлен')), true), b('Открыть задачу', () => open(it))];
     }
+    // #5518 п. 18: стендап и спринт — не задача, «Принять в работу» им не подходит
+    if (it.eventKey === 'sprint') return [b(/standup=1/.test(it.path ?? '') ? 'Проверить' : 'Открыть', () => open(it), true)];
     switch (it.kind) {
       case 'mention': case 'comment': return [b('Ответить', () => open(it), true), b('Открыть', () => open(it))];
       case 'assigned': return [b('Принять в работу', () => void takeToWork(it), true), b('Открыть', () => open(it))];

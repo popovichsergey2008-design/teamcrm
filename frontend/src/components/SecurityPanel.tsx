@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { en } from '../lib/locale';
 import { Icon } from './Icon';
 import { EmptyState } from './EmptyState';
 import { api, ApiError, ApiTokenRow, SecurityMember, SecurityPolicy } from '../lib/api';
@@ -19,9 +20,9 @@ type Tab = 'people' | 'policy' | 'audit' | 'reveals' | 'api';
  * запись в базе, которую сервер проверяет на каждом действии. Интерфейс лишь
  * показывает и меняет правила, а не охраняет данные.
  */
-/** Названия событий входа (остальные события журнала пока показываются кодом). */
+/** Названия событий журнала: человек читает фразу, а не «client.created» (#5517 п. 12). */
 const AUDIT_LABEL: Record<string, string> = {
-  'auth.login': 'Вход',
+  'auth.login': en('Вход', 'Login'),
   'auth.login_failed': 'Неверный пароль',
   'auth.login_locked': 'Вход закрыт после серии неверных паролей',
   'auth.registered': 'Регистрация',
@@ -34,7 +35,24 @@ const AUDIT_LABEL: Record<string, string> = {
   'auth.mfa_failed': 'Неверный код при входе',
   'auth.mfa_recovery_used': 'Вход по резервному коду',
   'auth.mfa_recovery_regenerated': 'Выданы новые резервные коды',
+  'client.created': 'Клиент создан', 'client.deleted': 'Клиент удалён', 'client.merged': 'Клиенты объединены', 'client.exported': 'Клиенты выгружены в файл',
+  'client.imported': 'Клиенты загружены из файла', 'client.owner_changed': 'Сменён ответственный за клиента', 'client.file_attached': 'К клиенту приложен файл',
+  'contact.revealed': 'Открыты контакты клиента', 'workload.override': 'Задача поставлена, хотя человек перегружен', 'permission.changed': 'Изменены права',
+  'role.assigned': 'Изменена роль', 'role.deleted': 'Роль удалена', 'security.policy.changed': 'Изменены правила безопасности', 'secretary.settings.changed': 'Изменены настройки ИИ-агента',
+  'secretary.proposal.executed': 'Выполнено предложение ИИ-агента', 'task.deleted': 'Задача удалена', 'task.restored': 'Задача восстановлена', 'task.permanently_deleted': 'Задача удалена навсегда',
+  'task.audio_proof.created': 'К задаче приложен фрагмент созвона', 'task.audio_proof.viewed': 'Прослушан фрагмент созвона', 'task.audio_proof.revoked': 'Фрагмент созвона убран',
+  'support.access.granted': 'Службе заботы открыт доступ', 'support.access.viewed': 'Служба заботы смотрела пространство', 'support.access.revoked': 'Доступ службы заботы закрыт', 'support.diagnostics.viewed': 'Служба заботы смотрела диагностику',
+  'radar.rebalance.executed': 'Задачи перераспределены', 'radar.changes_exported': 'Изменения задач выгружены в файл', 'radar.action.proposed': 'Предложено действие в «Пульсе»', 'radar.action.executed': 'Выполнено действие в «Пульсе»', 'radar.action.failed': 'Действие в «Пульсе» не выполнено',
 };
+/** Незнакомое событие — словами из кода, а не точками: «chat.export_done» → «Chat export done». */
+const auditLabel = (code: string) => AUDIT_LABEL[code] ?? code.replace(/[._]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+/** С чем связано событие; служебных «user 7» не показываем — имя человека, а у остального — слово и номер. */
+const AUDIT_RESOURCE: Record<string, string> = { task: 'задача', client: 'клиент', project: 'проект', chat: 'чат', meeting: 'встреча', file: 'файл', role: 'роль' };
+function auditResource(a: { resource_type?: string | null; resource_id?: string | null }, members: SecurityMember[]): string {
+  if (a.resource_type === 'user') { const m = members.find((x) => String(x.id) === String(a.resource_id)); return m ? ` · ${m.full_name}` : ''; }
+  const word = AUDIT_RESOURCE[String(a.resource_type ?? '')];
+  return word && a.resource_id ? ` · ${word} #${a.resource_id}` : '';
+}
 
 export function SecurityPanel({ onClose }: { onClose: () => void }) {
   useEscape(onClose);
@@ -330,7 +348,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="drawer-section">
-              <div className="drawer-section-title">Вход</div>
+              <div className="drawer-section-title">{en('Вход', 'Login')}</div>
               <div className="field">
                 <label>Двухфакторная проверка</label>
                 <OptionSelect
@@ -357,10 +375,10 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
             {!audit.length && <EmptyState compact icon="list" title="Пока пусто" hint="Здесь появятся входы, изменения прав, удаления и раскрытия контактов." />}
             {audit.map((a) => (
               <div key={a.id} className="sec-audit">
-                <span className="sec-audit-event">{AUDIT_LABEL[a.event_type] ?? a.event_type}</span>
+                <span className="sec-audit-event">{auditLabel(a.event_type)}</span>
                 <span className="dim">
                   {a.actor_name ?? 'система'} · {new Date(a.created_at).toLocaleString('ru-RU')}
-                  {a.resource_type ? ` · ${a.resource_type} ${a.resource_id ?? ''}` : ''}
+                  {auditResource(a, members)}
                 </span>
               </div>
             ))}

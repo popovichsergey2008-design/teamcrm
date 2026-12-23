@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { en } from '../lib/locale';
 import { Icon } from './Icon';
 import { QevoBotMark } from './QevoBotMark';
 import { navigate, Route } from '../lib/router';
@@ -22,7 +23,7 @@ const LEFT: Tab[] = [
 ];
 const RIGHT: Tab[] = [
   { key: 'chat', label: 'Чаты', icon: 'chat', go: () => navigate({ section: 'chat' }), match: (r) => r.section === 'chat' && r.chatId !== 'anthill' },
-  { key: 'stickers', label: 'Стикеры', icon: 'pin', go: () => navigate({ section: 'stickers' }), match: (r) => r.section === 'stickers' },
+  { key: 'stickers', label: en('Стикеры', 'Notes'), icon: 'pin', go: () => navigate({ section: 'stickers' }), match: (r) => r.section === 'stickers' },
 ];
 
 /** Плашка над кнопкой бота: «Слушаю…», «Стикер на завтра» — стилем здесь, стартовый CSS и так на пределе. */

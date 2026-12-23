@@ -1,4 +1,4 @@
-import { whenShort } from '../lib/locale';
+import { whenShort, IS_EN } from '../lib/locale';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsPhone } from '../hooks/useMediaQuery';
 import './meetings.css';
@@ -161,7 +161,7 @@ export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inC
       <div className="drawer-section-title"><Icon name="record" size={16} /> Разбор встреч</div>
       <div className="dim" style={{ fontSize: 12, marginBottom: 10 }}>
         Загрузите запись встречи из Meet, Zoom или диктофона — получите стенограмму, сводку и предложенные задачи.
-        Файл субтитров <b>.vtt/.srt</b> предпочтительнее: там платформа уже разметила, кто что сказал.
+        {' '}{IS_EN ? <>Subtitle files (<b>.vtt</b> or <b>.srt</b>) work best because they already show who said what.</> : <>Файл субтитров <b>.vtt/.srt</b> предпочтительнее: там платформа уже разметила, кто что сказал.</>}
       </div>
 
       <div className="add-user" style={{ maxWidth: 620 }}>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_EN } from '../../lib/locale';
 import { Icon } from '../../components/Icon';
 import { Dialog } from '../../components/ui/dialog';
 import { ApiError } from '../../lib/api';
@@ -6,7 +7,7 @@ import { toastSaved } from '../../lib/notifications';
 import { dur, focusApi, HabitPrefs, WeekSummary } from './focus-api';
 
 const CH: { id: HabitPrefs['channels'][number]; label: string }[] = [
-  { id: 'telegram', label: 'Telegram' }, { id: 'push', label: 'Пуш' }, { id: 'email', label: 'Почта' },
+  ...(IS_EN ? [] : [{ id: 'telegram' as const, label: 'Telegram' }]), { id: 'push', label: 'Пуш' }, { id: 'email', label: 'Почта' },
 ];
 
 /**

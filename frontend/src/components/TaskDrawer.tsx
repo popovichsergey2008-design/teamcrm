@@ -1770,7 +1770,7 @@ function ChecklistTab({ taskId, onRefresh, required, shotsRequired, canSetRequir
         className="ts-ci ts-add"
         onSubmit={async (e) => { e.preventDefault(); if (!text.trim()) return; await api.addChecklist(taskId, text.trim()); setText(''); reload(); onRefresh(); }}
       >
-        <Input ref={addRef} className="ts-input" placeholder="Новый пункт — Enter, чтобы добавить" value={text} onChange={(e) => setText(e.target.value)} aria-label="Новый пункт чек-листа" />
+        <Input ref={addRef} className="ts-input" placeholder={window.matchMedia('(max-width: 720px)').matches ? 'Новый пункт' : 'Новый пункт — Enter, чтобы добавить'} value={text} onChange={(e) => setText(e.target.value)} aria-label="Новый пункт чек-листа" />
         <Button type="submit" size="sm" variant="primary" disabled={!text.trim()}><Icon name="plus" size={14} /> Добавить</Button>
       </form>
     </>

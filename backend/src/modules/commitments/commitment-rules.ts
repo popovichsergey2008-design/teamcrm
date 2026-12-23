@@ -1,4 +1,5 @@
 import { actionInfinitiveStrict, declineName, firstName, guessGender, pastVerb, plural } from '../../common/text/ru-grammar';
+import { serverIsEn } from '../../common/time/human';
 import { isDoneReport } from '../../common/text/question';
 
 /**
@@ -281,6 +282,16 @@ export function commitmentCardText(p: CardTextInput): { text: string; remindLabe
   const waited = p.overdueText
     ? `Срок «${p.overdueText}» прошёл.`
     : `${plural(h, 'Прошёл', 'Прошло', 'Прошло')} ${h} ${plural(h, 'час', 'часа', 'часов')}.`;
+  if (serverIsEn()) {
+    // #5518 п. 7: «You on a call on Saturday promised» → «You promised on Saturday's call»: порядок слов английский
+    const place = p.sourceType === 'meeting' ? 'on a call' : p.sourceType === 'task' ? (p.taskTitle ? `in the task “${p.taskTitle}”` : 'in a task') : p.chatKind === 'dm' ? 'in a direct message' : 'in chat';
+    const act = String(p.action).trim().replace(/[.!]+$/, '');
+    const gone = p.overdueText ? `The due time (“${p.overdueText}”) has passed.` : `${h} ${h === 1 ? 'hour has' : 'hours have'} passed.`;
+    return {
+      text: `${p.self ? 'You' : name} promised ${place} ${p.saidWhen}: “${act}”. ${gone} Create a task or remind ${p.self ? 'yourself' : name} in one click?`,
+      remindLabel: p.self ? 'Remind me tomorrow' : `Remind ${name}`,
+    };
+  }
   const whom = p.self ? 'себе' : declineName(name, 'dat', g);
   return {
     text: `${first} ${waited} Создать задачу в проект или напомнить ${whom} в 1 клик?`,

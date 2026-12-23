@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_EN } from '../lib/locale';
 import { Icon } from './Icon';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
@@ -141,7 +142,7 @@ export function CompanyStepDialog({ company, onClose, onSaved }: {
           Привязка личная: бот пишет человеку в его чат, а не компании. Поэтому ведём
           в профиль, где она уже живёт, вместо того чтобы заводить вторую такую же.
         */}
-        <div className="onb-tg">
+        {!IS_EN && <div className="onb-tg">
           <div>
             <b>Telegram</b>
             <div className="dim tpl-hint">
@@ -155,7 +156,7 @@ export function CompanyStepDialog({ company, onClose, onSaved }: {
           >
             Подключить
           </button>
-        </div>
+        </div>}
 
         {err && <div className="error-text">{err}</div>}
 

@@ -42,7 +42,7 @@ export function GetAppPage() {
       </div>
       {/* ТЗ-34 «Сегодня» п.6.2: магазинов нет (D-03), витрина — эта страница; заголовок слайда стора — дословно */}
       <h1 style={{ margin: 0, textAlign: 'center', fontSize: 'var(--fs-lg)', lineHeight: 1.35, color: 'var(--text)' }}>
-        Рабочее пространство для задач и команды, которое настраивают за вас прямо в чате за 10 минут. Скажите задачу голосом за 5 секунд — живой инженер ответит за 30 секунд
+        {IS_EN ? 'A workspace for your tasks and your team. Say a task out loud and QEVO writes it down with the assignee and due date.' : 'Рабочее пространство для задач и команды, которое настраивают за вас прямо в чате за 10 минут. Скажите задачу голосом за 5 секунд — живой инженер ответит за 30 секунд'}
       </h1>
       <p className="dim auth-sub">Приложение для телефона: задачи, чаты, созвоны и уведомления — в кармане.</p>
 
@@ -57,7 +57,19 @@ export function GetAppPage() {
         <section key="android" className="card getapp-card">
           <h2><Icon name="phone" size={18} /> Android</h2>
           {release === undefined && <p className="dim">Ищем последнюю версию…</p>}
-          {release === null && (
+          {/* #5518 п. 1: выпуска для Android в английской версии нет — ставим сайт значком, это работает сразу */}
+          {release === null && IS_EN && (
+            <>
+              <p>Install QEVO from Chrome in three taps, no app store needed:</p>
+              <ol className="getapp-steps">
+                <li>Open <b>{APP_HOST}</b> in Chrome on your phone.</li>
+                <li>Tap the menu (three dots) in the top right corner.</li>
+                <li>Choose “Add to Home screen”, then “Install”.</li>
+              </ol>
+              <p className="dim">The QEVO icon will appear next to your other apps and open in full screen. Log in with your email and password, then allow notifications.</p>
+            </>
+          )}
+          {release === null && !IS_EN && (
             <p className="dim">Приложение ещё не выпущено. Пока откройте {APP_HOST} в браузере телефона — там работает всё то же самое.</p>
           )}
           {release && (
@@ -98,7 +110,7 @@ export function GetAppPage() {
       )))}
 
       <p className="dim getapp-foot">
-        Вопросы по установке — в службу заботы прямо из приложения или на сайте: кнопка «Помощь» внизу экрана.
+        {IS_EN ? 'Questions about installation? Open the menu in QEVO and choose QEVO Care.' : 'Вопросы по установке — в службу заботы: меню приложения → «Служба заботы».'}
       </p>
     </div>
   );

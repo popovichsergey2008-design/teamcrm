@@ -1,3 +1,4 @@
+import { nowIn } from '../../common/time/human';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
@@ -8,7 +9,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { SprintsService, SpaceRow, Viewer } from './sprints.service';
 import { SprintsReportService, sprintPath } from './sprints-report.service';
 
-const todayMsk = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+
 
 /**
  * Режим Scrum (#5079 п. 12, #5078): ежедневный стендап от QEVO Bot. Черновик «Вчера /
@@ -29,8 +30,14 @@ export class SprintsScrumService {
     @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
+  /** Сегодня у человека: пояс профиля, потом пространства. */
+  private async todayFor(tenantId: string, userId: string): Promise<string> {
+    return nowIn(await this.sprints.tzOf({ tenantId, userId, role: 'owner' })).day;
+  }
+
   /** Черновик стендапа человека за день (создаётся, если ещё нет). */
-  async draftFor(space: SpaceRow, sprintId: string, userId: string, day = todayMsk()) {
+  async draftFor(space: SpaceRow, sprintId: string, userId: string, onDay?: string) {
+    const day = onDay ?? await this.todayFor(space.tenant_id, userId);
     const have = await this.db.one<{ id: string; yesterday: string | null; today: string | null; blockers: string | null; status: string }>(
       `SELECT id::text, yesterday, today, blockers, status FROM sprint_standups WHERE sprint_id = $1 AND user_id = $2 AND day = $3::date`, [sprintId, userId, day]);
     if (have) return have;
@@ -118,7 +125,7 @@ export class SprintsScrumService {
     const space = await this.sprints.space(v, spaceId);
     const cur = await this.sprints.currentSprint(space);
     if (!cur) return { sprint: null, rows: [], impediments: [] };
-    const d = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : todayMsk();
+    const d = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : await this.todayFor(v.tenantId, v.userId);
     const people = await this.report.people(space, cur.id);
     const rows = await this.db.many<{ user_id: string; today: string | null; blockers: string | null; status: string; reminded_at: Date | null }>(
       `SELECT user_id::text, today, blockers, status, reminded_at FROM sprint_standups WHERE sprint_id = $1 AND day = $2::date`, [cur.id, d]);

@@ -1109,7 +1109,7 @@ export function Sidebar({
             <span className="nav-help-ico" aria-hidden="true"><QevoBotMark size={26} /></span>
             {/* #5117 п. 7: одной строкой «Служба заботы · на связи» */}
             {/* #5434 п. 17: реальный статус — «на связи» или «ответим утром», а не обещание 30 секунд всегда */}
-            <span className="nav-label">Служба заботы<span className="nav-help-time">{careOff ? ' · ответим утром' : ' · на связи'}</span></span>
+            <span className="nav-label">Служба заботы<span className="nav-help-time">{careOff ? en(' · ответим утром', ' · away') : ' · на связи'}</span></span>
           </button>
           <div className="nav-profile" ref={menuRef} style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: 6 }}>
             {/*

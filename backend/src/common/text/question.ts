@@ -69,6 +69,15 @@ export function realAnswer(body: string | null | undefined): boolean {
   return !/^[^.!]*\?\s*$/.test(t);
 }
 
+/** Выдержка без разметки: решётки заголовков, звёздочки, служебные метки времени (#5517 п. 10–11). */
+export function plainText(body: string | null | undefined): string {
+  return plainMarks(body)
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, '$2')
+    .replace(/^([ \t]*)[*-][ \t]+/gm, '$1• ')
+    .replace(/`([^`\n]+)`/g, '$1');
+}
+
 /** Служебная метка времени «⟦срок:ISO|текст⟧» в системных сообщениях задачи → её текст (#5488 п. 2). */
 export function plainMarks(body: string | null | undefined): string {
   return String(body ?? '').replace(/⟦[^:|⟧]*:[^|⟧]+\|([^⟧]*)⟧/g, '$1');

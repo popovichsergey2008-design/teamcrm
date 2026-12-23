@@ -1,4 +1,4 @@
-import { plainMarks } from '../../common/text/question';
+import { plainMarks, plainText } from '../../common/text/question';
 import { maskSecrets } from '../../common/secrets';
 import { ProjectViewer } from '../../common/access/project-visibility';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
@@ -440,7 +440,7 @@ ${extracted.text}`,
     return hits.map((h) => ({
       sourceType: h.source_type, sourceId: h.source_id, title: h.title,
       projectId: h.access_scope, projectName: h.access_scope ? names.get(String(h.access_scope)) ?? null : null,
-      snippet: h.content.slice(0, 400), score: Number(h.score),
+      snippet: plainText(h.content).slice(0, 400), score: Number(h.score),
     }));
   }
 
@@ -499,7 +499,7 @@ ${extracted.text}`,
       const anchor = (h.anchor ?? null) as Anchor | null;
       return {
         sourceType: h.source_type, typeLabel: TYPE_LABEL[h.source_type as MemoryType] ?? h.source_type,
-        sourceId: String(h.source_id), title: h.title, snippet: h.content.slice(0, 400), content: h.content,
+        sourceId: String(h.source_id), title: h.title, snippet: plainText(h.content).slice(0, 400), content: h.content,
         link: memoryLink(h.source_type, String(h.source_id), h.access_scope ? String(h.access_scope) : null, anchor),
         sec: anchor?.sec ?? null, at: h.source_at ?? null,
         author: h.author_id ? un.get(String(h.author_id)) ?? null : null,
@@ -556,7 +556,7 @@ ${extracted.text}`,
     }
     return {
       items: rows.map((r) => ({
-        sourceType: r.source_type, sourceId: r.source_id, title: r.title, chunks: r.chunks, snippet: r.snippet,
+        sourceType: r.source_type, sourceId: r.source_id, title: r.title, chunks: r.chunks, snippet: plainText(r.snippet),
         projectId: r.access_scope, projectName: r.access_scope ? names.get(String(r.access_scope)) ?? null : null,
       })),
       limit, offset, hasMore: rows.length === limit,
@@ -599,7 +599,7 @@ ${extracted.text}`,
     if (type === 'regulation') {
       const r = await this.db.one<any>(`SELECT title, body FROM regulations WHERE tenant_id=$1 AND id=$2`, [tenantId, id]);
       if (!r) return null;
-      return { sourceType: type, title: r.title, text: String(r.body ?? '') };
+      return { sourceType: type, title: r.title, text: plainText(r.body) };
     }
     return null;
   }

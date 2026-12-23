@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { weekOrder } from '../lib/locale';
 import { Avatar } from '../components/Avatar';
 import { DatePicker } from '../components/DatePicker';
 import { EmptyState } from '../components/EmptyState';
@@ -982,7 +983,7 @@ function TimeGrid({ days, work, segments, allDayOf, onOpen, onOpenBlock, onCreat
 
       <div className="cal-scroll" style={columns} ref={scrollRef}>
         <div className="cal-hours">
-          {HOURS.map((h) => <div key={h} className="cal-hour"><span>{clock(h)}</span></div>)}
+          {HOURS.map((h) => <div key={h} className="cal-hour"><span>{clock(h).replace(':00 ', ' ')}</span></div>)}
         </div>
         {days.map((d, i) => (
           <div
@@ -1135,7 +1136,7 @@ function MonthGrid({ days, events, tasks, work, anchor, picked, onOpen, onCreate
   const today = startOfDay(new Date()).getTime();
   return (
     <div className="cal-month">
-      {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((d) => <div key={d} className="cal-month-head">{d}</div>)}
+      {weekOrder(['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']).map((d) => <div key={d} className="cal-month-head">{d}</div>)}
       {days.map((d) => {
         const dayEvents = events.filter((e) => splitByDay(e, [d]).length > 0);
         const dayTasks = tasks.filter((t) => startOfDay(new Date(t.deadline_at)).getTime() === startOfDay(d).getTime() && !t.closed_at); // выполненные не кричат (#4787, п. 2)

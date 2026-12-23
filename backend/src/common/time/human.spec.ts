@@ -1,4 +1,4 @@
-import { dateHuman, whenHuman } from './human';
+import { dateHuman, whenHuman, isNight, nowIn } from './human';
 import { installEnClock } from './en-clock';
 
 describe('whenHuman (#5398, #5417)', () => {
@@ -23,5 +23,21 @@ describe('installEnClock (#5417)', () => {
     expect(d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })).toBe('2:00 PM');
     expect(new Intl.DateTimeFormat('en-US', { hour: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(d)).toBe('19');
     expect(d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' })).toBe('22:00');
+  });
+});
+
+describe('расписания по поясу человека (#5517 п. 2)', () => {
+  it('10:06 в Москве — ещё ночь в Нью-Йорке, день недели свой', () => {
+    const at = new Date('2026-12-23T07:06:00Z');
+    expect(nowIn('Europe/Moscow', at)).toEqual({ day: '2026-12-23', hm: '10:06', dow: 3 });
+    expect(nowIn('America/New_York', at)).toEqual({ day: '2026-12-23', hm: '02:06', dow: 3 });
+    expect(nowIn('нет такого пояса', at).hm).toBe('10:06');
+  });
+  it('ночь — свои тихие часы, иначе с 20 до 8', () => {
+    expect(isNight('02:06')).toBe(true);
+    expect(isNight('08:00')).toBe(false);
+    expect(isNight('19:59')).toBe(false);
+    expect(isNight('21:00', '23:00', '07:00')).toBe(false);
+    expect(isNight('13:30', '13:00', '14:00')).toBe(true);
   });
 });

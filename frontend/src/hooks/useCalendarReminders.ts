@@ -38,10 +38,12 @@ export function useCalendarReminders(enabled: boolean): void {
 
     const onReminder = (p: ReminderPayload) => {
       const when = new Date(p.startsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-      const body = `${when}${p.location ? ` · ${p.location}` : ''} · ${inWords(p.minutesBefore)}${p.prep ? ` · ${p.prep}` : ''}`;
+      const body = `${when}${p.location ? ` · ${p.location}` : ''} · ${inWords(Math.min(p.minutesBefore, Math.round((new Date(p.startsAt).getTime() - Date.now()) / 60_000)))}${p.prep ? ` · ${p.prep}` : ''}`;
+      // #5516 п. 1: на экране «через N мин» пересчитывается, пока всплывашка висит
+      const live = () => `${when}${p.location ? ` · ${p.location}` : ''} · ${inWords(Math.round((new Date(p.startsAt).getTime() - Date.now()) / 60_000))}${p.prep ? ` · ${p.prep}` : ''}`;
       const path = p.publicId ? `/meet/${p.publicId}` : undefined;
       // #4749: висит до начала встречи (или пока не нажмут), следующее напоминание её заменяет
-      const keep = { expireAt: new Date(p.startsAt).getTime(), replaceKey: `cal:${p.eventId}` };
+      const keep = { expireAt: new Date(p.startsAt).getTime(), replaceKey: `cal:${p.eventId}`, live };
       showToast(path
         ? { title: `Встреча: ${p.title}`, body: `${body} · нажмите, чтобы войти`, section: 'inbox', inboxPath: path, ...keep }
         : { title: `Встреча: ${p.title}`, body, ...keep });

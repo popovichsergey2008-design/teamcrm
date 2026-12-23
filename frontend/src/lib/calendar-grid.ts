@@ -55,10 +55,10 @@ export function addDays(d: Date, n: number): Date {
   return new Date(zonedToMs(p.y, p.m, p.d + n, p.h, p.min));
 }
 
-/** Понедельник недели, в которую попадает дата. */
+/** Первый день недели, в которую попадает дата: понедельник, в английской версии — воскресенье (#5517 п. 8). */
 export function startOfWeek(d: Date): Date {
   const x = startOfDay(d);
-  return addDays(x, -(zonedParts(x).dow - 1));
+  return addDays(x, -(IS_EN ? zonedParts(x).dow % 7 : zonedParts(x).dow - 1));
 }
 
 /** Число месяца, месяц (0–11), год и день недели (0 = вс) — в поясе профиля. */

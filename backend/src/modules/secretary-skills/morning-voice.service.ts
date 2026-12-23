@@ -1,3 +1,4 @@
+import { clockHuman } from '../../common/time/human';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { meetingVisibleSql } from '../../common/access/project-visibility';
@@ -257,7 +258,7 @@ export class MorningVoiceService implements OnModuleInit {
       this.workload.overloaded(tenantId).catch(() => [] as string[]),
     ]);
     const time = first ? localParts(new Date(first.starts_at), tz) : null;
-    const firstMeeting = first && time ? { title: first.title, time: `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}` } : null;
+    const firstMeeting = first && time ? { title: first.title, time: clockHuman(time.hour, time.minute) } : null;
     return {
       facts: {
         decisions: decisions.map((d) => ({ text: d.text, peer: d.peer, meetingTitle: d.title })),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IS_EN } from '../../lib/locale';
 import { QevoBotMark } from '../QevoBotMark';
 import type { ReactNode } from 'react';
 import { api, ApiError, request } from '../../lib/api';
@@ -597,7 +598,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
             {key === 'ask' && (
               <>
                 <button className="wl-chip" onClick={() => void askInvite()}><Icon name="user-plus" size={14} /> {ASK_INVITE}</button>
-                <button className="wl-chip" onClick={() => void askTelegram()}><Icon name="send" size={14} /> {ASK_TG}</button>
+                {!IS_EN && <button className="wl-chip" onClick={() => void askTelegram()}><Icon name="send" size={14} /> {ASK_TG}</button>}
                 <button className="wl-chip" onClick={askProject}><Icon name="folder" size={14} /> {ASK_PROJECT}</button>
               </>
             )}

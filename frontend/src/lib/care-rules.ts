@@ -1,3 +1,4 @@
+import { en } from './locale';
 /**
  * Отдел заботы (ТЗ-34, #4620) — чистые правила без браузера: время ответа словами,
  * строка прогресса, детектор заминок и встряхивания. Проверяются в scripts/logic-check.
@@ -47,7 +48,7 @@ export function careTooltip(medianSec: number | null | undefined): string {
 
 /** Строка шапки (п. 2.1): «Отдел заботы Qevo на связи • Среднее время ответа сейчас: 24 сек». */
 export function careHeadline(estimate: CareEstimate | null, medianSec: number | null | undefined): string {
-  if (estimate?.kind === 'offline') return 'Отдел заботы Qevo на связи • Сейчас инженеров нет на связи — ответим, как только подключатся';
+  if (estimate?.kind === 'offline') return en('Отдел заботы Qevo • Сейчас инженеров нет на связи — ответим, как только подключатся', 'QEVO Care is away right now. Write to us and an engineer will reply when back.');
   if (estimate?.kind === 'queue' && estimate.minutes) {
     return `Отдел заботы Qevo на связи • Среднее время ответа сейчас: ${estimate.minutes[0]}–${estimate.minutes[1]} мин`;
   }

@@ -3491,7 +3491,9 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                   compact
                   icon="send"
                   title="Здесь пока пусто"
-                  hint={active.kind === 'dm'
+                  hint={active.kind === 'self'
+                    ? 'Пишите сюда что угодно — эти заметки видите только вы.'
+                    : active.kind === 'dm'
                     ? 'Напишите первым — собеседник получит уведомление.'
                     : 'Начните обсуждение: сообщение увидят все участники группы.'}
                 />

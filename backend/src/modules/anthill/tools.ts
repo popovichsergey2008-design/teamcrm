@@ -39,7 +39,7 @@ import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
 import { classify, digestText, unansweredText } from './chat-digest-rules';
 import { BUFFER_MIN, conflicts, dayRu, findSlots, slotRu, timeRu } from './slot-rules';
-import { whenHuman } from '../../common/time/human';
+import { whenHuman, serverIsEn } from '../../common/time/human';
 import { StickersService } from '../stickers/stickers.service';
 import { stripCommand } from '../stickers/sticker-rules';
 
@@ -308,7 +308,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           // #5505 п. 2: спросили про Глеба, а исполнитель другой — Глеб в этой задаче помогает, так и пишем
           assigneeId && String(t.assignee_id) !== assigneeId ? `соисполнитель ${assigneeName}` : null, t.column_name ?? t.status,
           project ? null : `проект «${t.project_name}»`, t.closed_at ? 'завершена' : null].filter(Boolean).join(', ')}`);
-        return { text: `${late ? 'Просрочено' : 'Найдено'} задач${where}: ${total}.${total > items.length ? ` Первые ${items.length}:` : ''}\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
+        return { text: `${serverIsEn() ? `${total} ${late ? 'overdue ' : ''}${total === 1 ? 'task' : 'tasks'}${late ? '' : ' found'}${project ? ` in “${project.name}”` : ''}` : `${late ? 'Просрочено' : 'Найдено'} задач${where}: ${total}`}.${total > items.length ? ` Первые ${items.length}:` : ''}\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
       },
     },
     {

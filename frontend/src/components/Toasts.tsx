@@ -118,7 +118,10 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
       });
       // «Сохранено» гаснет быстрее: это ответ на действие, а не новость, ради
       // которой стоит держать место на экране.
-      if (item.expireAt) arm(item, Math.max(LIFETIME_MS, item.expireAt - Date.now()));
+      // #5516 п. 1: на телефоне напоминание не держим на экране до начала встречи — оно закрывало меню
+      // и кнопки; через 12 секунд уходит в «Пропущенные», запись остаётся во «Входящих»
+      if (item.expireAt && !window.matchMedia('(max-width: 720px)').matches) arm(item, Math.max(LIFETIME_MS, item.expireAt - Date.now()));
+      else if (item.expireAt) arm(item, 12_000);
       else if (!item.sticky) arm(item, item.kind === 'saved' ? SAVED_LIFETIME_MS : LIFETIME_MS);
     };
     window.addEventListener(TOAST_EVENT, onToast);
@@ -157,6 +160,15 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
     });
     return () => { window.removeEventListener(SEEN_EVENT, onSeen); unsub(); };
   }, []);
+
+  // «через N мин» в напоминании о встрече — раз в 20 секунд, пока такое видно
+  const [, retick] = useState(0);
+  const hasLive = items.some((t) => !!t.live);
+  useEffect(() => {
+    if (!hasLive) return;
+    const iv = setInterval(() => retick((n) => n + 1), 20_000);
+    return () => clearInterval(iv);
+  }, [hasLive]);
 
   /** Сообщение прочитано: чат отмечаем на сервере, его всплывашки убираем отовсюду. */
   const markRead = (list: Toast[]) => {
@@ -211,7 +223,7 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
       />
       <span className="toast-text">
         <span className="toast-title">{t.title}</span>
-        <span className="toast-body">{t.body}</span>
+        <span className="toast-body">{t.live ? t.live() : t.body}</span>
       </span>
       {t.chatId && (!t.section || t.section === 'chat') && (
         <span

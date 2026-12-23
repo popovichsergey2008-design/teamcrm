@@ -234,7 +234,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
           <summary>Как доставлять сводки</summary>
           <label><input type="checkbox" checked={prefs.weekdaysOnly} onChange={(e) => void saveDelivery({ weekdaysOnly: e.target.checked })} /> Только в будни</label>
           <label><input type="checkbox" checked={prefs.channels.push} onChange={(e) => void saveDelivery({ channels: { ...prefs.channels, push: e.target.checked } })} /> Уведомлением на телефон <span className="dim">— в приложении сводка будет всегда</span></label>
-          <label><input type="checkbox" checked={prefs.channels.telegram} onChange={(e) => void saveDelivery({ channels: { ...prefs.channels, telegram: e.target.checked } })} /> В Telegram <span className="dim">— если бот привязан в личном кабинете</span></label>
+          {!IS_EN && <label><input type="checkbox" checked={prefs.channels.telegram} onChange={(e) => void saveDelivery({ channels: { ...prefs.channels, telegram: e.target.checked } })} /> В Telegram <span className="dim">— если бот привязан в личном кабинете</span></label>}
         </details>
       )}
 

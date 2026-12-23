@@ -152,7 +152,12 @@
 .cl-merge { width: 100%; border-collapse: collapse; font-size: 14px; }
 .cl-merge th, .cl-merge td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 
+@media (min-width: 721px) { .cl-only-sm { display: none; } }
 @media (max-width: 720px) {
+  /* #5516 п. 8: таблица по ширине экрана, название переносится */
+  .cl-table th, .cl-table td { padding: 8px 6px; }
+  .cl-table .cl-name { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .cl-table td:last-child, .cl-table th:last-child { white-space: normal; }
   .cl-body { padding: 10px 12px 80px; }
   .cl-hide-sm { display: none; }
   .cl-hero { padding: 12px; }

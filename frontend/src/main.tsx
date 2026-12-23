@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import { installEnClock } from './lib/en-clock';
 import ReactDOM from 'react-dom/client';
 import '@fontsource-variable/inter';
 import './index.css';
@@ -19,6 +20,8 @@ import { platform, platformKind, setPlatformBridge } from './platform';
 import { installSupportErrorCapture } from './lib/support-context';
 import { installChunkRecovery } from './lib/chunk-recovery';
 import { ScreenBoundary } from './components/ScreenBoundary';
+
+installEnClock();
 
 const TgApp = lazy(() => import('./tg/TgApp'));
 // запись по ссылке (#4787): страница для гостя без входа — своим лёгким куском

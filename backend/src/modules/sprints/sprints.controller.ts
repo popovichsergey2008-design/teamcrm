@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { CurrentUser } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { TasksService } from '../tasks/tasks.service';
+import { zonedTime } from '../focus/close-day';
 import { SprintsService, Viewer } from './sprints.service';
 import { SprintsAiService } from './sprints-ai.service';
 import { SprintsScrumService } from './sprints-scrum.service';
@@ -124,7 +125,7 @@ export class SprintsController {
     const v = this.v(u);
     const { sprint } = await this.sprints.sprint(v, id);
     const ids = (Array.isArray(dto?.taskIds) ? dto.taskIds : []).map(String).slice(0, 200);
-    const deadline = dto?.deadline === 'sprint_end' ? new Date(`${sprint.ends_on}T18:00:00+03:00`).toISOString()
+    const deadline = dto?.deadline === 'sprint_end' ? zonedTime(sprint.ends_on, '18:00', await this.sprints.tzOf(v)).toISOString()
       : typeof dto?.deadline === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dto.deadline) ? dto.deadline : undefined;
     let done = 0;
     for (const taskId of ids) {

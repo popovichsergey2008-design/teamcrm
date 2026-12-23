@@ -1,3 +1,4 @@
+import { serverIsEn } from '../../common/time/human';
 import { declineName, firstName, plural } from '../../common/text/ru-grammar';
 
 /**
@@ -113,11 +114,16 @@ export function morningCoffee(f: CoffeeFacts): Coffee {
       w.approvals ? `${w.approvals} ${plural(w.approvals, 'согласование', 'согласования', 'согласований')}` : '',
       w.proposals ? `${w.proposals} ${plural(w.proposals, 'предложение', 'предложения', 'предложений')} секретаря` : '',
     ].filter(Boolean);
-    items.push(`Ждут вашего решения: ${parts.join(' и ')}.`);
+    // #5518 п. 6: по-английски фраза строится иначе — собираем целиком
+    const en = [w.approvals ? `${w.approvals} ${w.approvals === 1 ? 'approval' : 'approvals'}` : '', w.proposals ? `${w.proposals} ${w.proposals === 1 ? 'suggestion' : 'suggestions'}` : ''].filter(Boolean).join(' and ');
+    items.push(serverIsEn() ? `${en} ${w.approvals + w.proposals === 1 ? 'is' : 'are'} waiting for your decision.` : `Ждут вашего решения: ${parts.join(' и ')}.`);
   }
   if (f.meetingsToday) {
     const first = f.firstMeeting ? `, первая в ${f.firstMeeting.time} — «${clean(f.firstMeeting.title, 60)}»` : '';
-    items.push(`Сегодня ${f.meetingsToday} ${plural(f.meetingsToday, 'встреча', 'встречи', 'встреч')}${first}.`);
+    const firstEn = f.firstMeeting ? `, ${f.meetingsToday > 1 ? 'the first ' : ''}at ${f.firstMeeting.time}: “${clean(f.firstMeeting.title, 60)}”` : '';
+    items.push(serverIsEn()
+      ? `${f.meetingsToday} ${f.meetingsToday === 1 ? 'meeting' : 'meetings'} today${firstEn}.`
+      : `Сегодня ${f.meetingsToday} ${plural(f.meetingsToday, 'встреча', 'встречи', 'встреч')}${first}.`);
   }
   if (f.overloaded.length) {
     const names = f.overloaded.slice(0, 3).map((n) => firstName(n) || n);

@@ -314,7 +314,9 @@
   /* в половине экрана место отдаём шапке и полю; приветствие — во весь экран */
   .support-dock:not(.support-dock-full) .support-hello { display: none; }
   .support-quick { flex-direction: row; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-  .support-quick-btn { flex: 0 0 min(250px, 74%); }
+  /* #5516 п. 6: строку кнопок сжимало по высоте, и текст резало сверху и снизу */
+  .support-quick { flex-shrink: 0; align-items: stretch; }
+  .support-quick-btn { flex: 0 0 min(250px, 74%); white-space: normal; }
 }
 
 /*
@@ -325,7 +327,7 @@
   и подвал не сжимаются никогда.
 */
 .support-dock .cg-head { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.support-quick { min-height: 0; flex-shrink: 1; overflow-y: auto; }
+@media (min-width: 721px) { .support-quick { min-height: 0; flex-shrink: 1; overflow-y: auto; } }
 .support-ask { flex-shrink: 1; min-height: 0; overflow-y: auto; }
 .support-compose, .support-foot, .support-head { flex-shrink: 0; }
 /* карточка действия в ленте — по высоте текста: «flex-basis 200px» строки в колонке давал пустоту */

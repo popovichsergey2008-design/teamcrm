@@ -66,7 +66,7 @@ export default function TimeEntries({ taskId, estimate, refreshKey }: { taskId: 
         <div className="ts-row">
           <span className="ts-k">План / факт</span>
           <span>
-            {String(est).replace('.', ',')} ч / {hm(spent)}
+            {String(est).replace('.', ',')} ч / {hm(spent)}{' '}
             {pct !== null && <span className={pct > 100 ? 'error-text' : 'dim'} style={{ marginLeft: 6, ...small }}>{pct}% плана{pct > 100 ? ' — больше оценки' : ''}</span>}
           </span>
         </div>

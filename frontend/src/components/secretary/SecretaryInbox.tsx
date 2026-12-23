@@ -573,7 +573,7 @@ function Settings() {
             <Checkbox checked={company.externalSend} onCheckedChange={(v) => void saveCompany({ externalSend: !!v })} label="Разрешить отправку клиентам (после подтверждения)" />
             <Checkbox checked={company.morningAudio} onCheckedChange={(v) => void saveCompany({ morningAudio: !!v })} label="Утренняя сводка голосом" />
             <Checkbox checked={company.secondBrain} onCheckedChange={(v) => void saveCompany({ secondBrain: !!v })} label="Память компании: поиск по чатам и встречам" />
-            <Checkbox checked={company.telegramDelivery} onCheckedChange={(v) => void saveCompany({ telegramDelivery: !!v })} label="Дублировать срочное в Telegram" />
+            {!IS_EN && <Checkbox checked={company.telegramDelivery} onCheckedChange={(v) => void saveCompany({ telegramDelivery: !!v })} label="Дублировать срочное в Telegram" />}
             <label className="sp-field">
               <span>Карточка обещавшему и руководителю через, ч</span>
               <input className="input sp-num" type="number" min={2} max={168} value={company.commitmentCheckHours}

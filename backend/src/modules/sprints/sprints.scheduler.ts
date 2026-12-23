@@ -7,10 +7,9 @@ import { SprintsReportService, sprintPath } from './sprints-report.service';
 import { SprintsScrumService } from './sprints-scrum.service';
 import { SprintsAiService } from './sprints-ai.service';
 import { addDays, plural } from './sprint-rules';
+import { nowIn } from '../../common/time/human';
 
 const TICK_MS = 5 * 60_000;
-/** Время компании — московское (как у остальных расписаний QEVO). */
-const nowMsk = () => { const d = new Date(Date.now() + 3 * 3600_000); return { day: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), dow: ((d.getUTCDay() + 6) % 7) + 1 }; };
 const minus = (hm: string, min: number) => { const [h, m] = hm.split(':').map(Number); const t = Math.max(0, h * 60 + m - min); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 
 /**
@@ -54,7 +53,9 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   private async space(s: SpaceRow) {
-    const now = nowMsk();
+    // #5517 п. 2: часы — по поясу пространства (раньше всегда московские: в Нью-Йорке стендап приходил в 2 ночи)
+    const orgTz = (await this.db.one<{ timezone: string | null }>(`SELECT timezone FROM tenants WHERE id = $1`, [s.tenant_id]))?.timezone || 'Europe/Moscow';
+    const now = nowIn(orgTz);
     const v = this.system(s);
     if (!v.userId) return;
     // завершение по дате (п. 6): кончился, а не закрыт
@@ -134,8 +135,12 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
       }
     }
     // стендап (п. 12.3): черновик в назначенное время, одно напоминание через 30 минут
-    if (s.scrum && s.standup_enabled && cur.status === 'active' && (s.standup_days ?? []).includes(now.dow) && now.hm >= (s.standup_time || '10:00')) {
+    if (s.scrum && s.standup_enabled && cur.status === 'active') {
       for (const u of await this.report.people(s, cur.id)) {
+        // стендап — в назначенный час у самого человека
+        const mineTz = (await this.db.one<{ timezone: string | null }>(`SELECT timezone FROM users WHERE id = $1`, [u.id]))?.timezone || orgTz;
+        const now = nowIn(mineTz);
+        if (!(s.standup_days ?? []).includes(now.dow) || now.hm < (s.standup_time || '10:00')) continue;
         const d = await this.scrum.draftFor(s, cur.id, u.id, now.day);
         if (d.status === 'sent') continue;
         await this.report.notify(v.tenantId, cur.id, u, `standup:${now.day}`, {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hourLabel } from '../../lib/locale';
 import { ApiError, request } from '../../lib/api';
 
 /**
@@ -54,7 +55,7 @@ export function LibrarianToggle({ projectId, initial, onDone }: {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Обход в
             <select className="input" value={hour} disabled={busy} onChange={(e) => { const h = Number(e.target.value); setHour(h); void saveMore({ hubLibrarianHour: h }); }} aria-label="Час утреннего обхода">
-              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
             </select>
           </label>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Сводку слать

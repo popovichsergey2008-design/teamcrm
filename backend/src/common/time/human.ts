@@ -9,6 +9,23 @@ export const serverIsEn = (): boolean => process.env.APP_LOCALE === 'en';
 /** Часы и дата «как на часах» в поясе. */
 export function whenParts(d: Date, tz: string) { return parts(d, tz); }
 
+/** День, часы и день недели (1 = пн) «сейчас» в поясе: расписания идут по нему, а не по Москве (#5517 п. 2). */
+export function nowIn(tz: string | null | undefined, at = new Date()): { day: string; hm: string; dow: number } {
+  let p: ReturnType<typeof parts>;
+  try { p = parts(at, tz || 'Europe/Moscow'); } catch { p = parts(at, 'Europe/Moscow'); }
+  const two = (n: number) => String(n).padStart(2, '0');
+  const day = `${p.y}-${two(p.m)}-${two(p.d)}`;
+  return { day, hm: `${two(p.h)}:${two(p.min)}`, dow: ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1 };
+}
+
+/** Ночь у человека: его тихие часы, а если не заданы — с 20:00 до 08:00. Напоминания ждут утра (#5517 п. 2). */
+export function isNight(hm: string, from?: string | null, to?: string | null): boolean {
+  const own = !!from && !!to && from !== to;
+  const a = own ? from!.slice(0, 5) : '20:00';
+  const b = own ? to!.slice(0, 5) : '08:00';
+  return a < b ? hm >= a && hm < b : hm >= a || hm < b;
+}
+
 function parts(d: Date, tz: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(d).map((x) => [x.type, x.value]));

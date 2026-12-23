@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 import { DatePicker } from './DatePicker';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
-import { humanDate, mergeHolidays, ruHolidays, WEEK_DAYS } from '../lib/holidays';
+import { humanDate, mergeHolidays, ruHolidays, usHolidays, WEEK_DAYS } from '../lib/holidays';
 import { isRuBuild } from '../lib/region';
 
 const RU = isRuBuild();
@@ -101,7 +101,7 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
   };
 
   const addYear = (y: number) => {
-    save({ ...work, holidays: mergeHolidays(work.holidays, ruHolidays(y).map((h) => h.date)) });
+    save({ ...work, holidays: mergeHolidays(work.holidays, (RU ? ruHolidays(y) : usHolidays(y)).map((h) => h.date)) });
   };
 
   return (
@@ -208,6 +208,10 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
                 </button>
               </>
             )}
+            {/* #5517 п. 9: праздники США — списком на год */}
+            {!RU && [year, year + 1].map((y) => (
+              <button key={y} className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(y)}>Add US holidays {y}</button>
+            ))}
           </div>
         )}
         {RU && (

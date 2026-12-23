@@ -1,3 +1,4 @@
+import { clockHuman } from '../../common/time/human';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Readable } from 'stream';
 import { isJunkPhrase } from '../../common/agreement-filter';
@@ -34,7 +35,7 @@ const VOICES = ['alloy', 'nova', 'shimmer', 'echo', 'onyx', 'fable'];
 
 const hhmm = (d: Date, tz: string) => {
   const p = localParts(d, tz);
-  return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+  return clockHuman(p.hour, p.minute); // EN — «10:00 AM» (#5517 п. 7)
 };
 
 /**

@@ -8,6 +8,13 @@ import { navigate } from '../../lib/router';
 import { platform } from '../../platform';
 import { categoryLabel, dayLabel, hostOf, itemIcon, originLabel, originPath, safeHref } from '../../lib/hub';
 import { Linkify } from '../Linkify';
+import { IS_EN } from '../../lib/locale';
+
+/** #5517 п. 13: заголовок, собранный раньше с датой «12/19», читаем как «Dec 19». */
+function hubTitle(t: string): string {
+  if (!IS_EN) return t;
+  return t.replace(/(^|[\s,(—-])(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?=$|[\s,.)—-])/g, (_, a: string, m: string, d: string) => `${a}${new Date(2024, Number(m) - 1, Number(d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+}
 
 /** Текст ошибки сервера по-русски, без кодов. */
 export function errText(e: unknown, fallback: string): string {
@@ -116,10 +123,10 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
       <span className="hub-row-main">
         {openable ? (
           <button type="button" className="hub-row-title hub-linkish" onClick={() => void open()} aria-busy={busy} title={item.url ?? item.fileName ?? item.title}>
-            {item.title}
+            {hubTitle(item.title)}
           </button>
         ) : (
-          <span className="hub-row-title">{item.title}</span>
+          <span className="hub-row-title">{hubTitle(item.title)}</span>
         )}
         {!compact && item.body && (item.kind === 'note' || READABLE.has(item.category ?? '')) && <RowText text={item.body} />}
         {!compact && meta && <span className="hub-row-meta">{meta}</span>}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { en } from '../lib/locale';
 import { Icon } from './Icon';
 import { stampLabel } from '../lib/chat-text';
 import type { SessionInfo } from '../lib/api';
@@ -49,7 +50,7 @@ export function SessionsList({ sessions, onRevoke, busy }: {
           </span>
           {!s.current && (
             <button className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} onClick={() => onRevoke(s.id)} title="Завершить сессию — сразу, не через 15 минут">
-              Выйти
+              {en('Выйти', 'Log out')}
             </button>
           )}
         </div>

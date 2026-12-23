@@ -1,3 +1,4 @@
+import { serverIsEn } from '../../common/time/human';
 /**
  * Письмо клиенту после встречи и утренний бриф (ТЗ-21, этапы 6–7) — чистые правила:
  * шаблон письма без модели, строки брифа и текст для голоса. Проверяются тестами.
@@ -70,10 +71,15 @@ export function briefLines(f: BriefFacts): string[] {
       : '';
     out.push(`Горит: срок сегодня — ${f.dueToday}, просрочено — ${f.overdue}${where}.${hot}`);
   }
-  if (f.decisionsWaiting || f.approvalsWaiting) {
+  if (serverIsEn() && (f.decisionsWaiting || f.approvalsWaiting)) {
+    const n = f.decisionsWaiting + f.approvalsWaiting;
+    out.push(`${[f.decisionsWaiting ? `${f.decisionsWaiting} ${f.decisionsWaiting === 1 ? 'suggestion' : 'suggestions'}` : '', f.approvalsWaiting ? `${f.approvalsWaiting} ${f.approvalsWaiting === 1 ? 'approval' : 'approvals'}` : ''].filter(Boolean).join(' and ')} ${n === 1 ? 'is' : 'are'} waiting for your decision.`);
+  } else if (f.decisionsWaiting || f.approvalsWaiting) {
     out.push(`Ждут вашего решения: ${[f.decisionsWaiting ? `предложений секретаря — ${f.decisionsWaiting}` : null, f.approvalsWaiting ? `согласований — ${f.approvalsWaiting}` : null].filter(Boolean).join(', ')}.`);
   }
-  if (f.meetingsToday) out.push(`Встреч сегодня: ${f.meetingsToday}${f.firstMeeting ? `, первая в ${f.firstMeeting.time} — «${f.firstMeeting.title}»` : ''}.`);
+  if (f.meetingsToday && serverIsEn()) {
+    out.push(`${f.meetingsToday} ${f.meetingsToday === 1 ? 'meeting' : 'meetings'} today${f.firstMeeting ? `, ${f.meetingsToday > 1 ? 'the first ' : ''}at ${f.firstMeeting.time}: “${f.firstMeeting.title}”` : ''}.`);
+  } else if (f.meetingsToday) out.push(`Встреч сегодня: ${f.meetingsToday}${f.firstMeeting ? `, первая в ${f.firstMeeting.time} — «${f.firstMeeting.title}»` : ''}.`);
   if (f.overloaded.length) out.push(`Перегружены: ${f.overloaded.slice(0, 3).join(', ')}${f.overloaded.length > 3 ? ` и ещё ${f.overloaded.length - 3}` : ''}.`);
   const p = f.prepared;
   if (p.replies || p.letters || p.meetingDrafts) {

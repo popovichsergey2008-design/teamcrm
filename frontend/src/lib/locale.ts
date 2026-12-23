@@ -12,6 +12,16 @@ export const UI_LOCALE: string = 'ru-RU';
 /** То же, что !isRuBuild() из ./region (#5190): сборка EN меняет <html lang>. */
 export const IS_EN = !isRuBuild();
 
+/** Час дня: «23:00», в английской версии — «11:00 PM» (#5517 п. 7). */
+export function hourLabel(h: number): string {
+  return IS_EN ? `${h % 12 || 12}:00 ${h >= 12 ? 'PM' : 'AM'}` : `${String(h).padStart(2, '0')}:00`;
+}
+
+/** Дни недели в порядке страны: список с понедельника, в английской версии первым — воскресенье (#5517 п. 8). */
+export function weekOrder<T>(fromMonday: T[]): T[] {
+  return IS_EN ? [fromMonday[6], ...fromMonday.slice(0, 6)] : fromMonday;
+}
+
 /** Русский текст в RU-сборке, английский — в EN (английская строка сборкой не трогается). */
 export function en<T>(ru: T, english: T): T { return IS_EN ? english : ru; }
 

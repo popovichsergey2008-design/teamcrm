@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_EN } from '../lib/locale';
 import { api, ApiError } from '../lib/api';
 import { OptionSelect } from './ui/option-select';
 
@@ -37,7 +38,7 @@ export function AiSettingsSection() {
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500); };
 
   const load = () => api.aiSettingsGet().then((r) => { setS(r); setBrainModel(r.brainModel ?? ''); }).catch(() => undefined);
-  const loadModels = () => api.aiSettingsModels().then(setModels).catch(() => undefined);
+  const loadModels = () => api.aiSettingsModels().then((list) => setModels(IS_EN ? list.filter((m) => !m.startsWith('yandex:')) : list)).catch(() => undefined);
   useEffect(() => { load(); loadModels(); }, []);
 
   const save = async (patch: { openaiKey?: string; anthropicKey?: string; openrouterKey?: string; kimiKey?: string; yandexKey?: string; brainModel?: string }) => {
@@ -72,7 +73,7 @@ export function AiSettingsSection() {
         </div>
         {s.trial?.serverKey && s.trial.reason === 'trial' && (
           <div className="pnl-good" style={{ fontSize: 12, margin: '6px 0' }}>
-            Без своего ключа: использовано {Math.round(s.trial.tokensUsed / 1000).toLocaleString('ru-RU')} тыс. из 1 000 тыс. токенов этого месяца, лимит обновится {s.trial.endsAt ? new Date(s.trial.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '1-го числа'}.
+            {IS_EN ? <>Without your own key: {Math.round(s.trial.tokensUsed / 1000) * 1000 >= 1000 ? (Math.round(s.trial.tokensUsed / 1000) * 1000).toLocaleString('en-US') : s.trial.tokensUsed} of 1,000,000 tokens used this month, resets {s.trial.endsAt ? new Date(s.trial.endsAt).toLocaleDateString('en-US', { day: 'numeric', month: 'long' }) : 'on the 1st'}.</> : <>Без своего ключа: использовано {Math.round(s.trial.tokensUsed / 1000).toLocaleString('ru-RU')} тыс. из 1 000 тыс. токенов этого месяца, лимит обновится {s.trial.endsAt ? new Date(s.trial.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '1-го числа'}.</>}
           </div>
         )}
         <div className="dim" style={{ fontSize: 12 }}>Ваш ключ шифруется на сервере и используется вместо общего — без лимита QEVO.</div>
@@ -93,6 +94,7 @@ export function AiSettingsSection() {
         <input className="input add-user-input" type="password" placeholder="sk-... (ключ Kimi)" value={kimiKey} onChange={(e) => setKimiKey(e.target.value)} />
 
         {/* 16.11: Яндекс — модели на выбор и запасной путь, когда OpenAI или Kimi недоступны из России */}
+        {!IS_EN && <>{/* #5517 п. 1: в английской версии Яндекса нет */}
         <div className="drawer-section-title">Ключ Yandex AI Studio — ЯндексGPT и запасной ИИ</div>
         <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>
           Статус: {s.yandexKeySet ? `задан (каталог ${s.yandexFolder ?? '—'})` : '— не задан —'}.
@@ -101,6 +103,7 @@ export function AiSettingsSection() {
           с ролью ai.languageModels.user — в <a href="https://aistudio.yandex.ru" target="_blank" rel="noreferrer">AI Studio</a>.
         </div>
         <input className="input add-user-input" type="password" placeholder="AQVN... (ключ API Yandex Cloud)" value={yandexKey} onChange={(e) => setYandexKey(e.target.value)} />
+        </>}
 
         <div className="drawer-section-title">Ключ OpenAI (GPT) — речь, голос, поиск</div>
         {/* #4779, п. 6.3 */}

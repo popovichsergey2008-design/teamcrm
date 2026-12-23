@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { en } from '../../lib/locale';
 import { ApiError } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { ForTask, sprintLabel, sprintsApi, sprintTag } from '../../pages/sprints/sprints-api';
@@ -34,7 +35,7 @@ export function SprintFact({ taskId, closed }: { taskId: string; closed: boolean
         <div className="ts-val">
           <select className="input" style={{ maxWidth: '100%', fontWeight: 600 }} value={f.sprintId ?? ''} disabled={busy || closed} aria-label="Спринт" onChange={(e) => void pick(e.target.value)}>
             {opts.map((o) => <option key={o.id} value={o.id}>{sprintLabel(o)}{sprintTag(o.label, ' · ')}</option>)}
-            <option value="">Без спринта (бэклог)</option>
+            <option value="">{en('Без спринта (бэклог)', 'Backlog')}</option>
           </select>
         </div>
       </div>

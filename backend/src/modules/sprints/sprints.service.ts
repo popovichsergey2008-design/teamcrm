@@ -1,3 +1,4 @@
+import { nowIn, serverIsEn } from '../../common/time/human';
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
@@ -35,7 +36,8 @@ const CAMEL: Record<string, string> = {
   retroEnabled: 'retro_enabled', retroTime: 'retro_time', title: 'title', projectIds: 'project_ids',
 };
 const day = (d: Date | string): Day => (typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 10));
-const today = (): Day => day(new Date());
+/** Сегодня: в RU — по Москве, в EN — по времени США (#5517 п. 2): иначе с 16:00 там уже «завтра». */
+const today = (): Day => (serverIsEn() ? nowIn('America/New_York').day : day(new Date()));
 const isBoss = (v: Viewer) => v.role === 'owner' || v.role === 'manager';
 
 /**
@@ -278,6 +280,13 @@ export class SprintsService implements OnModuleInit {
    * у остальных — только даты. Раньше фильтр доски писал «(текущий)», страница спринтов —
    * «следующий», а два запланированных подряд оба звались «следующий».
    */
+  /** Пояс человека, а если не задан — пространства. */
+  async tzOf(v: Viewer): Promise<string> {
+    const r = await this.db.one<{ tz: string | null }>(
+      `SELECT COALESCE(NULLIF(u.timezone, ''), t.timezone) AS tz FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = $1 AND u.id = $2`, [v.tenantId, v.userId]);
+    return r?.tz || 'Europe/Moscow';
+  }
+
   labelOf(s: { id: string; status: string; starts_on?: unknown; ends_on?: unknown }, cur: SprintRow | null, next: SprintRow | null): 'current' | 'next' | null {
     if (s.status === 'closed') return null;
     if (s.status === 'active') return 'current';

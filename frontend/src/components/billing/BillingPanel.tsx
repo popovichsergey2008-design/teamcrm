@@ -110,7 +110,7 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
               {/* #5494 п. 1: тариф, срок и платежи видны при любой подписке */}
               <dl className="bil-facts">
                 <div><dt>Тариф</dt><dd>{planName(v)}</dd></div>
-                <div><dt>Действует до</dt><dd>{v.until && !v.complimentary ? day(v.until) : v.complimentary ? 'без срока' : '—'}</dd></div>
+                <div><dt>Действует до</dt><dd>{v.until && !v.complimentary ? day(v.until) : v.complimentary ? en('без срока', 'No end date') : '—'}</dd></div>
               </dl>
               <div className={v.status === 'READ_ONLY' || v.status === 'GRACE' ? 'error-text' : ''}>{statusLine(v)}</div>
               <div className="dim bil-note">{IS_EN ? `Your team has ${v.members} ${v.members === 1 ? 'person' : 'people'}: you and ${Math.max(0, v.members - 1)} ${v.members - 1 === 1 ? 'member' : 'members'}.` : <>В команде сейчас {v.members} {people(v.members)} — вы и {Math.max(0, v.members - 1)} {colleagues(v.members - 1)}.</>}{v.seats ? (IS_EN ? ` Paid seats: ${v.seats}.` : ` Оплачено мест: ${v.seats}.`) : ''}</div>

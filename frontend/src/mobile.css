@@ -374,4 +374,17 @@
   .meet-fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .meet-fold[open] { padding-bottom: 12px; }
   .st-act, .st-edit, .stk-more, .stk-legend-btn, .stk-overdue-all { min-width: 40px; min-height: 40px; }
+  /* ── #5516: английские слова длиннее — экраны, которые ломались только в EN ── */
+  /* п. 1: всплывашки — под шапкой, а не поверх нижнего меню, «Сохранить» и поля ввода */
+  .toasts:not(.toasts-tab) { top: calc(var(--safe-top, 0px) + 60px); bottom: auto; left: 12px; right: 12px; max-width: none; }
+  /* п. 3: начало и конец рабочего дня — строками, целиком */
+  .work-hours { flex-wrap: wrap; }
+  .work-hours .time-field .time-field-part { min-width: 68px; min-height: 40px; }
+  /* п. 9: имя проекта на доске — одна строка с многоточием, в списке не налезает на число */
+  .board-v2 .board-switch-btn { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .projects-row > td:first-child .link-btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  /* п. 10: спринт в карточке — поле во всю ширину строки */
+  .ts-fact .ts-val { min-width: 0; }
+  .ts-fact .ts-val select.input { width: 100%; text-overflow: ellipsis; }
+  html[lang="en"] .calendar-page .cal-grid, html[lang="en"] .calendar-page .cal-scroll { grid-template-columns: calc(54px * var(--fs-scale, 1)) repeat(var(--cal-days, 7), minmax(90px, 1fr)); }
 }

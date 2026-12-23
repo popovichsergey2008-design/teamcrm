@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { TimeField } from './TimeField';
 import { useIsPhone } from '../hooks/useMediaQuery';
-import { IS_EN } from '../lib/locale';
+import { IS_EN, weekOrder } from '../lib/locale';
 import { zonedParts } from '../lib/app-tz';
 
 interface Props {
@@ -19,7 +19,7 @@ interface Props {
   ariaLabel?: string;
 }
 
-const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+const WEEKDAYS = weekOrder(['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']);
 /** Годы в выпадашке: с 1930-го до +10 лет от текущего (и выбранный, если он вне этого). */
 const YEARS = (cur: number) => {
   const last = Math.max(new Date().getFullYear() + 10, cur);
@@ -109,7 +109,7 @@ export function DatePicker({ value, onChange, withTime = false, placeholder = '�
   /** Сетка месяца: всегда 6 недель, соседние месяцы приглушены — так календарь не «прыгает» по высоте. */
   const grid = useMemo(() => {
     const first = new Date(view.getFullYear(), view.getMonth(), 1);
-    const offset = (first.getDay() + 6) % 7; // неделя с понедельника
+    const offset = IS_EN ? first.getDay() : (first.getDay() + 6) % 7; // неделя с понедельника, в США — с воскресенья
     const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
     return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   }, [view]);

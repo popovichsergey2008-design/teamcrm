@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hourLabel } from '../lib/locale';
 import { assignable } from '../lib/assignable';
 import { Icon } from './Icon';
 import { AiFeedback } from './AiFeedback';
@@ -428,7 +429,7 @@ export function ChatAnalysisPanel({ canManage, onClose }: { canManage: boolean; 
                   disabled={!canManage || busy || !cfg.enabled || !cfg.daily_enabled}
                   onChange={(e) => void save({ dailyHour: Number(e.target.value) })}
                 >
-                  {[18, 19, 20, 21, 22, 23].map((h) => <option key={h} value={h}>{h}:00</option>)}
+                  {[18, 19, 20, 21, 22, 23].map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
                 </OptionSelect>
               </label>
               <label className={`gate-item${canManage ? '' : ' gate-item-ro'}`}>

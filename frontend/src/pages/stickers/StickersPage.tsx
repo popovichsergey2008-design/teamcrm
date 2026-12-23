@@ -1,4 +1,5 @@
 import { wall } from '../../lib/app-tz';
+import { IS_EN, weekOrder } from '../../lib/locale';
 import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -337,7 +338,7 @@ function ColorLegend({ colors, only, onOnly, onRename, onClose }: {
 function MonthGrid({ items, today, onMove, card }: { items: Sticker[]; today: string; onMove: (s: Sticker, d: string | null) => void; card: CardProps }) {
   const [anchor, setAnchor] = useState(() => { const d = parseYmd(today); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [openDay, setOpenDay] = useState<string | null>(null);
-  const start = new Date(anchor); start.setDate(1 - ((anchor.getDay() + 6) % 7));
+  const start = new Date(anchor); start.setDate(1 - (IS_EN ? anchor.getDay() : (anchor.getDay() + 6) % 7));
   const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return ymd(d); });
   const byDay = (d: string) => items.filter((s) => s.date === d);
   return (
@@ -348,7 +349,7 @@ function MonthGrid({ items, today, onMove, card }: { items: Sticker[]; today: st
         <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1))} aria-label="Следующий месяц"><Icon name="chevron-right" size={14} /></Button>
       </div>
       <div className="stk-mgrid">
-        {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((w) => <div key={w} className="stk-mwd dim">{w}</div>)}
+        {weekOrder(['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']).map((w) => <div key={w} className="stk-mwd dim">{w}</div>)}
         {cells.map((d) => {
           const list = byDay(d);
           const other = parseYmd(d).getMonth() !== anchor.getMonth();

@@ -277,7 +277,7 @@ function ClientsList() {
                   <th className="cl-check"><Checkbox checked={allOnPage} onCheckedChange={(v) => setSelected(v ? new Set(data.items.map((c) => c.id)) : new Set())} /></th>
                   <th><button type="button" className="cl-th" onClick={() => toggleSort('name')}>Клиент {sortMark('name')}</button></th>
                   <th className="cl-hide-sm">Контакт</th>
-                  <th><button type="button" className="cl-th" onClick={() => toggleSort('owner')}>Ответственный {sortMark('owner')}</button></th>
+                  <th className="cl-hide-sm"><button type="button" className="cl-th" onClick={() => toggleSort('owner')}>Ответственный {sortMark('owner')}</button></th>
                   <th><button type="button" className="cl-th" onClick={() => toggleSort('status')}>Статус {sortMark('status')}</button></th>
                   {can?.deals && <th className="cl-hide-sm"><button type="button" className="cl-th" onClick={() => toggleSort('deals')}>Сделки {sortMark('deals')}</button></th>}
                   <th className="cl-hide-sm">Задачи</th>
@@ -295,13 +295,14 @@ function ClientsList() {
                       <div className="cl-sub">
                         {c.segment && <Badge tone="outline">{c.segment}</Badge>}
                         {c.city && <span className="dim">{c.city}</span>}
+                        {c.ownerName && <span className="dim cl-only-sm">{c.ownerName}</span>}
                         {c.health.level && c.health.level !== 'healthy' && (
                           <Badge tone={HEALTH[c.health.level].tone} title={c.health.signals.join(' · ')}>{HEALTH[c.health.level].label}</Badge>
                         )}
                       </div>
                     </td>
                     <td className="cl-hide-sm">{c.primaryContact ?? <span className="dim">—</span>}{c.contacts > 1 && <span className="dim"> +{c.contacts - 1}</span>}</td>
-                    <td>{c.ownerName ?? <span className="dim">не назначен</span>}</td>
+                    <td className="cl-hide-sm">{c.ownerName ?? <span className="dim">не назначен</span>}</td>
                     <td><Badge tone={STATUS[c.status]?.tone ?? 'neutral'}>{STATUS[c.status]?.label ?? c.status}</Badge></td>
                     {can?.deals && <td className="cl-hide-sm">{c.openDeals ? <>{c.openDeals} · {money(c.dealsAmount)}</> : <span className="dim">—</span>}</td>}
                     <td className="cl-hide-sm">{c.openTasks ? <>{c.openTasks}{c.overdueTasks ? <span className="cl-late"> · {c.overdueTasks} просроч.</span> : null}</> : <span className="dim">—</span>}</td>

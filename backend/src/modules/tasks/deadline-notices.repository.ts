@@ -19,6 +19,9 @@ export interface DeadlineCandidate {
   assignee_name: string | null;
   /** Часовой пояс исполнителя: срок в тексте должен читаться так же, как в карточке. */
   timezone: string | null;
+  /** Тихие часы исполнителя (профиль); пусто — ночь по умолчанию. */
+  quiet_from?: string | null;
+  quiet_to?: string | null;
   /** Пояс компании — запасной, когда исполнителя нет вовсе. */
   org_timezone: string | null;
   /** Про какие виды с ЭТИМ сроком уже говорили. */
@@ -51,6 +54,7 @@ export class DeadlineNoticesRepository {
       `SELECT t.tenant_id::text, t.id::text AS task_id, t.project_id::text, t.title,
               ${PDL} AS deadline_at, t.created_at, (t.closed_at IS NOT NULL) AS closed,
               t.assignee_id::text, u.full_name AS assignee_name, u.timezone,
+              u.quiet_from::text, u.quiet_to::text,
               org.timezone AS org_timezone,
               COALESCE((
                 SELECT array_agg(n.kind)
