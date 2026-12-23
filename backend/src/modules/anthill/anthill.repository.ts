@@ -882,7 +882,11 @@ export class AnthillRepository {
    * Только видимые спрашивающему проекты.
    */
   async hubNews(tenantId: string, viewer: ProjectViewer, projectQuery: string | null, since: Date, onlySpec = false) {
-    const pq = projectQuery ? `%${plainName(projectQuery)}%` : null;
+    // «по проекту QEVO» — это QEVO, а не заодно «Продажи QEVO»: точное имя сильнее похожего
+    const exact = projectQuery ? plainName(projectQuery) : '';
+    const same = exact ? await this.db.one<{ id: string }>(
+      `SELECT p.id::text FROM projects p WHERE p.tenant_id = $1 AND p.status <> 'archived' AND ${plainNameSql('p.name')} = $2 LIMIT 1`, [tenantId, exact]) : null;
+    const pq = projectQuery ? (same ? exact : `%${exact}%`) : null;
     const [u, all, client] = viewerParams(viewer);
     const vis = projectVisibleSql('p.id', { user: '$4', all: '$5', client: '$6' });
     const items = await this.db.many<{ project_id: string; project: string; title: string; url: string | null; kind: string; section: string; category: string | null; created_at: Date; source: string; file_name: string | null; task_id: string | null }>(
