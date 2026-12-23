@@ -50,7 +50,7 @@ const RECENT_MS = 7 * 24 * 3600 * 1000;
 const autoCache = new Map<string, Promise<Card | null>>();
 
 const err = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
-const dm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '');
+const dm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}${iso.length > 10 ? `, ${iso.slice(11, 16)}` : ''}` : '');
 
 function openSource(s: Source) {
   if (s.kind === 'task') navigate(s.projectId ? { section: 'projects', projectId: String(s.projectId), taskId: s.id } : { section: 'projects' });
@@ -257,7 +257,7 @@ function AssignmentCard({ card, messageId, onChange, onClose }: { card: Card; me
                 ) : <span>{users.find((u) => u.id === d.assigneeId)?.name ?? i.assignee}</span>}
                 <Icon name="calendar" size={12} />
                 {editing || needDue ? (
-                  <input type="date" style={{ ...field, ...(needDue ? lack : {}) }} value={d.deadline} onChange={(e) => set(i.key, { deadline: e.target.value })} aria-label="Срок" />
+                  <input type="datetime-local" style={{ ...field, ...(needDue ? lack : {}) }} value={d.deadline.length === 10 ? `${d.deadline}T18:00` : d.deadline} onChange={(e) => set(i.key, { deadline: e.target.value })} aria-label="Срок" />
                 ) : <span>до {dm(d.deadline)}</span>}
                 {editing && (
                   <label style={{ fontSize: 12 }}><input type="checkbox" checked={d.skip} onChange={(e) => set(i.key, { skip: e.target.checked })} /> не задача</label>

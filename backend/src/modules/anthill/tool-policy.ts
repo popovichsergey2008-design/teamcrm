@@ -89,6 +89,8 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   unanswered: { ...READ, permission: 'chat.view' },
   time_audit: READ,
   my_events: READ,
+  // #5505
+  task_status: READ, chat_period: READ, find_messages: READ, promises: READ, task_spec: READ,
   list_stickers: READ,
 
   // #5118 волна 1: команды разделов

@@ -7,6 +7,7 @@ import { AiService } from '../ai/ai.service';
 import { ChatsRepository } from '../chats/chats.repository';
 import { ChatsService } from '../chats/chats.service';
 import { withSource } from '../chats/chat-task-draft.service';
+import { dueFields, planMessage } from '../chats/message-plan';
 import { NlService } from '../nl/nl.service';
 import { ProjectResolverService } from '../nl/project-resolver.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -108,6 +109,10 @@ export class ChatActionsService {
     return m;
   }
 
+  private async tzOf(v: Viewer): Promise<string> {
+    return (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id = $1 AND id = $2`, [v.tenantId, v.userId]))?.tz || 'Europe/Moscow';
+  }
+
   private team(tenantId: string) {
     return this.db.many<{ id: string; name: string }>(
       `SELECT u.id::text, u.full_name AS name FROM users u JOIN roles r ON r.id = u.role_id
@@ -155,16 +160,29 @@ export class ChatActionsService {
       this.chatsRepo.messageMentions(v.tenantId, m.id).catch(() => [] as { user_id: string }[]),
       m.kind === 'dm' && m.author_id ? this.chatsRepo.dmPeer(v.tenantId, m.chat_id, m.author_id).catch(() => null) : Promise.resolve(null),
     ]);
+    // «завтра» и «к 15:00» — по часам человека, а не сервера
+    const tz = await this.tzOf(v);
+    const localNow = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
     const ctx: AssignmentContext = {
-      users, now: new Date(), authorId: m.author_id, mentionIds: mentions.map((x) => String(x.user_id)),
+      users, now: localNow, authorId: m.author_id, mentionIds: mentions.map((x) => String(x.user_id)),
       dmPeerId: peer ? String(peer.user_id) : null,
     };
-    const rules = extractAssignments(m.body, ctx);
+    /*
+      #5506: тот же разбор, что у «Превратить в задачу»: на одной фразе результат одинаковый. Он нашёл
+      поручения — люди, дни и часы уже точные, модель не нужна; не нашёл — прежний путь.
+    */
+    const plan = planMessage(m.body, { users, now: localNow, authorId: m.author_id });
+    const common = ctx.mentionIds?.length === 1 ? ctx.mentionIds[0] : ctx.dmPeerId ?? null;
+    const exact = plan.length >= 2 || (plan.length === 1 && !!plan[0].assigneeId);
+    const rules: AssignmentItem[] = exact
+      ? plan.map((x, i) => ({ key: String(i + 1), title: x.title, assigneeId: x.assigneeId ?? (plan.some((y) => y.assigneeId || y.assigneeHint) ? null : common),
+        assigneeHint: x.assigneeHint, deadline: x.deadline, quote: x.quote }))
+      : extractAssignments(m.body, ctx);
     if (auto && !rules.length) return null;
 
     let items = rules;
     let source = 'rules';
-    try {
+    if (!exact) try {
       const reply = m.reply_to_id ? await this.db.one<{ body: string }>(
         `SELECT body FROM chat_messages WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL`, [v.tenantId, m.reply_to_id]) : null;
       const today = new Date();
@@ -262,7 +280,8 @@ export class ChatActionsService {
     }
 
     const team = new Set((await this.team(v.tenantId)).map((u) => u.id));
-    const today = new Date().toISOString().slice(0, 10);
+    const tz = await this.tzOf(v);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
     const stored = new Map(claimed.items.map((it) => [String(it.key), it]));
     const items: AssignmentItem[] = claimed.items.map((it) => ({ ...it }));
     for (const x of (input.items ?? []).slice(0, 10)) {
@@ -270,7 +289,7 @@ export class ChatActionsService {
       if (was?.taskId) continue;
       const title = String(x.title ?? was?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 255);
       const assigneeId = x.assigneeId !== undefined ? (x.assigneeId && team.has(String(x.assigneeId)) ? String(x.assigneeId) : null) : was?.assigneeId ?? null;
-      const deadline = x.deadline !== undefined ? (/^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline ?? '')) && String(x.deadline) >= today ? String(x.deadline) : null) : was?.deadline ?? null;
+      const deadline = x.deadline !== undefined ? (/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(String(x.deadline ?? '')) && String(x.deadline).slice(0, 10) >= today ? String(x.deadline) : null) : was?.deadline ?? null;
       const next: AssignmentItem = {
         key: was ? was.key : `n${items.length + 1}`, title, assigneeId, assigneeHint: was?.assigneeHint ?? null, deadline,
         quote: was?.quote ?? title, linkTaskId: x.linkTaskId ? String(x.linkTaskId) : null, skip: x.skip === true,
@@ -307,7 +326,7 @@ export class ChatActionsService {
           intent: 'create_task',
           task: {
             projectId, title: it.title, description: withSource('', it.quote && it.quote !== it.title ? `${m.author ?? 'Автор'}: ${it.quote}` : `${m.author ?? 'Автор'}: ${m.body.slice(0, 2000)}`) || undefined,
-            assigneeId: it.assigneeId ?? undefined, deadline: it.deadline ?? undefined, priority: 'normal',
+            assigneeId: it.assigneeId ?? undefined, ...dueFields(it.deadline, tz), priority: 'normal',
           },
         }, { confirm: 'chat_message' });
         const taskId = String(res?.task?.id ?? '');

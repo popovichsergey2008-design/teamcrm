@@ -26,7 +26,7 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Дай ссылку для записи')?.tool).toBe('booking_link');
     expect(tool('мои встречи сегодня')).toEqual({ tool: 'my_events', params: { from: '2026-12-02', to: '2026-12-02' } });
     expect(tool('Что зависло')?.tool).toBe('secretary_inbox');
-    expect(tool('Кто что обещал')?.tool).toBe('secretary_inbox');
+    expect(tool('Кто что обещал')?.tool).toBe('promises');
     expect(tool('Как дела у команды')?.tool).toBe('team_pulse');
     expect(tool('Кто перегружен')?.tool).toBe('team_pulse');
     expect(tool('Когда закончим проект Сайт')).toEqual({ tool: 'get_project', params: { project: 'сайт' } });
@@ -37,7 +37,7 @@ describe('команды разделов без планировщика (#5118
     expect(tool('Моя реферальная ссылка')?.tool).toBe('referral');
     expect(tool('Сколько я заработал')?.tool).toBe('referral');
     // #5118 п. 9: просьбы новых услуг «Что умеет бот» узнаются правилами — без модели
-    for (const [q, name] of [['Пульс команды', 'team_pulse'], ['Что зависло', 'secretary_inbox'], ['Кто что обещал', 'secretary_inbox'],
+    for (const [q, name] of [['Пульс команды', 'team_pulse'], ['Что зависло', 'secretary_inbox'], ['Кто что обещал', 'promises'],
       ['Что нового', 'news_today'], ['Пригласи сотрудника', 'invite_link'], ['Тихие часы', 'quiet_hours'], ['Мой тариф', 'my_plan'],
       ['Моя реферальная ссылка', 'referral'], ['Партнёрская программа', 'partner_program']] as const) {
       expect([q, tool(q)?.tool]).toEqual([q, name]);

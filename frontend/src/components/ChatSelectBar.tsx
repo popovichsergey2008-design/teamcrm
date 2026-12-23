@@ -13,12 +13,14 @@ import { canDeleteAll, selCopyText } from '../lib/chat-select-actions';
  * «Удалить» — только если каждое выбранное можно удалить и по одному (своё): те же
  * права, что у одиночного удаления, и сервер проверяет их у каждого запроса.
  */
-export function ChatSelectBar({ chatId, selected, userId, onForward, onDeleted, onDone }: {
+export function ChatSelectBar({ chatId, selected, userId, onForward, onTasks, onDeleted, onDone }: {
   chatId: string;
   /** Выбранные — уже в порядке времени. */
   selected: SelMsg[];
   userId: string | number | null | undefined;
   onForward: () => void;
+  /** #5506: поручения из выделенных — тем же разбором, что «Превратить в задачу» */
+  onTasks: () => void;
   onDeleted: (ids: Set<string>) => void;
   onDone: () => void;
 }) {
@@ -46,6 +48,9 @@ export function ChatSelectBar({ chatId, selected, userId, onForward, onDeleted, 
       <b>Выбрано: {n}</b>
       <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={onForward}>
         <Icon name="reply" size={14} /> Переслать
+      </button>
+      <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onTasks} title="Найти поручения в выбранных сообщениях и создать задачи">
+        <Icon name="check-circle" size={14} /> Задачи
       </button>
       <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={copy}>
         <Icon name="copy" size={14} /> Копировать текст

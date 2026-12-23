@@ -53,7 +53,7 @@ export class ChatTaskDraftRepository {
 
   private static readonly COLUMNS = `id::text, tenant_id::text, chat_id::text, message_id::text,
     initiator_id::text, author_id::text, status, title, description, project_id::text,
-    assignee_id::text, assignee_reason, to_char(deadline, 'YYYY-MM-DD') AS deadline, priority,
+    assignee_id::text, assignee_reason, to_char(deadline, 'YYYY-MM-DD') || COALESCE('T' || to_char(deadline_time, 'HH24:MI'), '') AS deadline, priority,
     checklist, files, analysis, question_message_id::text, task_id::text,
     COALESCE(created_task_ids::text[], '{}') AS created_task_ids, created_at, updated_at`;
 
@@ -124,7 +124,12 @@ export class ChatTaskDraftRepository {
     if (p.projectId !== undefined) add('project_id', p.projectId, '::bigint');
     if (p.assigneeId !== undefined) add('assignee_id', p.assigneeId, '::bigint');
     if (p.assigneeReason !== undefined) add('assignee_reason', p.assigneeReason);
-    if (p.deadline !== undefined) add('deadline', p.deadline, '::date');
+    if (p.deadline !== undefined) {
+      // #5506: «к 15:00» — час хранится рядом с днём; день без времени час стирает
+      const d = p.deadline ? String(p.deadline) : null;
+      add('deadline', d ? d.slice(0, 10) : null, '::date');
+      add('deadline_time', d && /T\d{2}:\d{2}/.test(d) ? d.slice(11, 16) : null, '::time');
+    }
     if (p.priority !== undefined) add('priority', p.priority);
     if (p.checklist !== undefined) add('checklist', JSON.stringify(p.checklist), '::jsonb');
     if (p.files !== undefined) add('files', JSON.stringify(p.files), '::jsonb');

@@ -315,6 +315,16 @@ export function App() {
    * ещё не значит «закрыли». Ушли с карточки в другое место — возвращать уже некуда.
    */
   const taskBack = useRef<{ path: string; seen: boolean } | null>(null);
+  // /task/123 — номер без проекта: узнаём проект и открываем карточку по полному адресу
+  useEffect(() => {
+    if (route.section !== 'projects' || !route.taskId || route.projectId) return;
+    let alive = true;
+    const id = route.taskId;
+    api.taskBrief(id)
+      .then((t) => { if (alive) navigate({ section: 'projects', projectId: String(t.projectId), taskId: id }, { replace: true }); })
+      .catch(() => { if (alive) { showToast({ title: 'Задача не открылась', body: 'Её удалили или у вас нет к ней доступа' }); navigate({ section: 'projects' }, { replace: true }); } });
+    return () => { alive = false; };
+  }, [route.section, route.taskId, route.projectId]);
   useEffect(() => {
     if (route.section !== 'projects' || !route.taskId) taskBack.current = null;
   }, [route.section, route.taskId]);

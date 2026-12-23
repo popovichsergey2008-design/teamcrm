@@ -558,7 +558,13 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
    */
   const [ctxFor, setCtxFor] = useState<{ id: string; at: MenuAt; picked: string; link?: string } | null>(null);
   // #4902 п. 7–8: у какого сообщения открыты «Поручения → задачи» или «Спросить про контекст»
-  const [actFor, setActFor] = useState<{ id: string; mode: 'tasks' | 'ask' } | null>(null);
+  const [actFor, setActFor] = useState<{ id: string; mode: 'tasks' | 'ask'; ids?: string[] } | null>(null);
+  /** #5506: «Задачи» для выделенных — карточка поручений под каждым из них; закрытая уходит из списка. */
+  const actMode = (id: string) => (actFor && (actFor.id === id || actFor.ids?.includes(id)) ? actFor.mode : null);
+  const actClose = (id: string) => setActFor((a) => {
+    const ids = a?.ids?.filter((x) => x !== id) ?? [];
+    return a && ids.length ? { ...a, id: ids[0], ids } : null;
+  });
   /** Какой раздел открыт вместо переписки: входящие, треды, сохранённое. */
   const [view, setView] = useState<'chat' | 'inbox' | 'threads' | 'saved' | 'channels' | 'anthill'>('chat');
   /**
@@ -3675,7 +3681,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                           <Suspense fallback={null}><MessageActions
                             messageId={String(m.id)} body={String(m.body)} isAi={!!m.is_ai} createdAt={m.created_at}
                             mine={String(m.author_id) === String(user?.id)} meId={String(user?.id ?? '')}
-                            mode={actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)} noAutoTasks={catcherOn}
+                            mode={actMode(String(m.id))} onClose={() => actClose(String(m.id))} noAutoTasks={catcherOn}
                           /></Suspense>
                         )}
                         {/* Правка своего сообщения — прямо в пузыре: уводить человека
@@ -4049,6 +4055,11 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                   selected={selected}
                   userId={user?.id}
                   onForward={() => setForwardOf({ ids: selected.map((m) => String(m.id)), preview: selected.map((m) => m.body || 'вложение').join(' · ') })}
+                  onTasks={() => {
+                    const ids = selected.filter((m) => !m.is_ai && m.body).map((m) => String(m.id)).slice(0, 10);
+                    if (ids.length) setActFor({ id: ids[0], mode: 'tasks', ids });
+                    setSel(null);
+                  }}
                   onDeleted={(gone) => setMessages((list) => list.filter((m) => !gone.has(String(m.id))))}
                   onDone={() => setSel(null)}
                 />
@@ -4338,7 +4349,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                       <Suspense fallback={null}><MessageActions
                         messageId={String(m.id)} body={String(m.body)} isAi={!!m.is_ai} createdAt={m.created_at}
                         mine={String(m.author_id) === String(user?.id)} meId={String(user?.id ?? '')}
-                        mode={i > 0 && actFor?.id === String(m.id) ? actFor.mode : null} onClose={() => setActFor(null)} noAutoTasks={catcherOn}
+                        mode={i > 0 ? actMode(String(m.id)) : null} onClose={() => actClose(String(m.id))} noAutoTasks={catcherOn}
                       /></Suspense>
                     )}
                     {/*

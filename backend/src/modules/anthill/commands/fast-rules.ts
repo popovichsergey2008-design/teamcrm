@@ -9,6 +9,7 @@
  * Чистая функция: фраза → что сделать. Исполняет AnthillService.
  */
 import { norm } from './nav-rules';
+import { chatPeriod } from './chat-find';
 import { numeralsToDigits } from '../../nl/event-draft';
 
 export type FastCommand =
@@ -75,9 +76,42 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   const tomorrow = localDay(when.now, when.tz, 1);
   let m: RegExpExecArray | null;
 
-  // #5495 п. 5: тот же вопрос по-английски — готовый список с людьми и датами, без модели
-  if (/^(?:(?:show|list|give|tell)(?: me)?(?: all)?(?: the)? |which |what )?(?:my |all |the |our )?(?:tasks? (?:are|is) (?:overdue|late|past due)|overdue(?: tasks?)?|(?:is|are) overdue)(?: (?:right )?now| today)?$/.test(t)) {
+  // #5495 п. 5: тот же вопрос по-английски — готовый список с людьми и датами, без модели;
+  // «Show people and due dates.» вторым предложением — список и так с людьми и датами
+  if (/^(?:(?:show|list|give|tell)(?: me)?(?: all)?(?: the)? |which |what )?(?:my |all |the |our )?(?:tasks? (?:are|is) (?:overdue|late|past due)|overdue(?: tasks?)?|(?:is|are) overdue)(?: (?:right )?now| today| across the (?:whole )?team| in the team| for the (?:whole )?team)?(?: (?:and )?(?:please )?(?:show|list|with|include|give|tell)(?: me)?(?: the| their)?(?: (?:people|person|persons|names?|assignees?|owners?|who|responsible|due|dates?|deadlines?|and|their|the|is|are))+)?$/.test(t)) {
     return { kind: 'tool', tool: 'search_tasks', params: { scope: /^(?:.* )?my /.test(t) || !boss ? 'mine' : 'all', due: 'overdue' } };
+  }
+
+  // ── #5505 ──
+  // п. 6: «#5118 п. 7: какое сочетание клавиш…» — ТЗ задачи с файлами целиком (номер пункта — из исходной фразы: точки ещё на месте)
+  {
+    const sp = /^\s*(?:в\s+)?(?:задач[аеиу]?\s*)?#?(\d{2,9})[\s,.:]+(?:п(?:ункт\S*|\.)?\s*(\d{1,2}(?:\.\d{1,2})*))\s*[:.,—–-]?\s*(.{4,})$/i.exec(text.trim());
+    if (sp) return { kind: 'tool', tool: 'task_spec', params: { taskId: sp[1], item: sp[2], question: sp[3].trim() } };
+  }
+  // п. 1: номер с решёткой и без
+  if ((m = /^(?:а )?(?:какой|какая|какое|скажи|покажи|узнай|кто)?\s*(?:сейчас )?(?:статус|срок|исполнитель|состояние|этап|дедлайн)\s+(?:у |по |для )?(?:задач[аеиу]\s*)?#?\s?(\d{1,9})$/.exec(t))
+    || (m = /^(?:а )?(?:что (?:с|по)|как дела с|на каком этапе|где|в каком статусе)\s+задач(?:а|ей|е|у|и)\s*#?\s?(\d{1,9})$/.exec(t))
+    || (m = /^(?:(?:what is|what s|show)\s+)?(?:the )?status of (?:the )?(?:task )?#?\s?(\d{1,9})$/.exec(t))) {
+    return { kind: 'tool', tool: 'task_status', params: { taskId: m[1] } };
+  }
+  // п. 5: те же записи, что на вкладке «Обещания»
+  if (/^(?:а )?(?:что (?:я|мы) (?:по)?обещал[аи]?|мои обещания|что я (?:кому )?(?:кому то )?обещал[аи]?)(?: кому)?$/.test(t)) return { kind: 'tool', tool: 'promises', params: { side: 'mine' } };
+  if (/^(?:а )?(?:что мне (?:по)?обещали|кто (?:что )?мне (?:что )?(?:по)?обещал[аи]?)$/.test(t)) return { kind: 'tool', tool: 'promises', params: { side: 'theirs' } };
+  if (/^(?:кто что обещал|обещания|все обещания|покажи обещания)$/.test(t)) return { kind: 'tool', tool: 'promises', params: { side: 'all' } };
+  // п. 3: «Что писали в чате «Разработке QEVO Team» сегодня?»
+  if ((m = /^(?:а )?(?:(?:что|кто что|о чем|кто)\s+(?:сегодня |вчера )?(?:писали|пишут|написали|писал|написал|обсуждали|говорили|было|нового|решили)|перескажи|сводка|кратко|итоги)\s+(?:что (?:писали|было)\s+)?(?:в |по |из )?(?:рабоч\S+ |общ\S+ |групп\S+ )?чат[аеу]?\s+(.+)$/.exec(t))) {
+    const tail = /^(.+?)\s+(сегодня|вчера|позавчера|(?:за|в|во|на)\s+(?:эту |эт\S+ |прошл\S+ |последн\S+ )?(?:недел\S+|понедельник|вторник|сред\S|четверг|пятниц\S|суббот\S|воскресень\S|сегодня|вчера|месяц|\d{1,2} \S+)|\d{1,2} \S+)$/.exec(m[1]);
+    const day = tail?.[2] ?? /(?:^|\s)(сегодня|вчера)(?=\s)/.exec(t)?.[1] ?? 'сегодня';
+    if (chatPeriod(day, when.now, when.tz)) return { kind: 'tool', tool: 'chat_period', params: { chat: tail?.[1] ?? m[1], period: day } };
+  }
+  // п. 4: «На какой баг жаловался Константин во вторник?», «Кто предложил вынести … в основное меню?»
+  if ((m = /^(?:а )?(?:на (?:какой|какую|какие|что)|о чем|про что|что|какой|какую|какие)\s*(.*?)\s*((?:по)?жаловал\S+|писал[аи]?|написал[аи]?|спрашивал[аи]?|спросил[аи]?|предлагал[аи]?|предложил[аи]?|просил[аи]?|попросил[аи]?|говорил[аи]?|сказал[аи]?)\s+([а-я]+(?: [а-я]+)?)\s+(сегодня|вчера|позавчера|(?:в|во)\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\d{1,2} \S+|за (?:эту |прошл\S+ )?неделю|на (?:этой|прошлой) неделе)$/.exec(t))
+    && !/^(в|во|на|по|про|о|мне|нам|все|они|мы|я|ты)(?:\s|$)/.test(m[3])) {
+    return { kind: 'tool', tool: 'find_messages', params: { q: m[1], author: m[3], period: m[4] } };
+  }
+  if (/^(?:а )?кто (?:это )?(?:предложил|предлагал|писал|написал|просил|попросил|спрашивал|спросил|жаловался|пожаловался|сообщил|сообщал|упоминал|говорил|сказал)\s+(?!в чате?\s)\S+\s*\S+/.test(t)) {
+    const per = /(?:^|\s)(сегодня|вчера|позавчера|(?:в|во) (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|за (?:эту |прошл\S+ )?неделю|на (?:этой|прошлой) неделе)$/.exec(t)?.[1];
+    return { kind: 'tool', tool: 'find_messages', params: { q: text.trim().slice(0, 300), ...(per ? { period: per } : {}) } };
   }
 
   // ── Фокус дня ──
@@ -139,7 +173,13 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   if (/^(?:а )?(?:что|какие задачи) (?:у меня )?(?:сейчас )?горит (?:у меня )?(?:на )?сегодня$|^(?:а )?что у меня (?:сейчас |сегодня )?горит(?: на сегодня)?$|^горящие задачи(?: на сегодня)?$/.test(t)) return { kind: 'tool', tool: 'tasks_today', params: {} };
   // #5487 п. 1: «Покажи просроченные задачи проекта «Демо Qevo — ролики»» — шло 64 с
   if ((m = /^(?:а )?(?:покажи|дай|выведи|какие|список|перечисли|открой)?\s*(?:мне )?(?:все |список )?(мои |моих )?(?:просроченн\S* задач\S*|задач\S* просрочен\S*|просрочк\S*|просроченн\S*)(?:\s+(?:у меня)?\s*(?:(?:в|по|из)\s+)?проект\S*\s+(.+))?$/.exec(t)) && (m[2] || /задач/.test(t))) {
-    return { kind: 'tool', tool: 'search_tasks', params: { scope: !m[1] && (m[2] || boss) ? 'all' : 'mine', due: 'overdue', ...(m[2] ? { project: m[2].trim() } : {}) } };
+    // #5505 п. 2: «…проекта QEVO, где исполнитель Глеб» — имя не часть названия проекта
+    const by = /^(.*?)\s*(?:(?:где|у которых|с|и)\s+)?(?:исполнител\S+|ответственн\S+|на)\s+([а-яa-z]+(?: [а-яa-z]+)?)$/.exec(m[2] ?? '');
+    const project = (by ? by[1] : m[2])?.trim();
+    return { kind: 'tool', tool: 'search_tasks', params: { scope: !m[1] && (m[2] || boss) ? 'all' : 'mine', due: 'overdue', ...(project ? { project } : {}), ...(by ? { assignee: by[2] } : {}) } };
+  }
+  if ((m = /^(?:а )?(?:покажи|дай|выведи|какие|список)?\s*(?:мне )?(?:все )?(?:просроченн\S* задач\S*|просрочк\S*)\s+(?:(?:где |у которых )?исполнител\S+|у|на)\s+(?!меня|нас|проект)([а-яa-z]+(?: [а-яa-z]+)?)(?:\s+(?:в|по|из)\s+проект\S*\s+(.+))?$/.exec(t))) {
+    return { kind: 'tool', tool: 'search_tasks', params: { scope: 'all', due: 'overdue', assignee: m[1], ...(m[2] ? { project: m[2].trim() } : {}) } };
   }
   // #5487 п. 3: «Что нового в ТЗ по проекту QEVO за вчера?» — список обхода Инфоцентра как есть, со ссылками
   if ((m = /^(?:а )?(?:покажи |какие |расскажи )?(?:что )?нов(?:ого|ое|ые|ых) (в тз|тз|в инфоцентре|материалы)(?:\s+(?:(?:в|по|из)\s+)?проект\S*\s+(.+?)|\s+по\s+(?!проект)(.+?))?(?:\s+(за вчера|вчера|со вчера\S*|за сегодня|сегодня|за (?:эту |прошлую |последнюю )?неделю))?$/.exec(t))) {
@@ -174,7 +214,6 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 
   // ── AI-агент ──
   if (/^(что зависло|что застряло|зависшие обещания|что висит)$/.test(t)) return { kind: 'tool', tool: 'secretary_inbox', params: {} };
-  if (/^(кто что обещал|обещания|кто мне что обещал|что мне обещали)$/.test(t)) return { kind: 'tool', tool: 'secretary_inbox', params: {} };
   if (/^(кто (мне )?не ответил|без ответа|мои вопросы без ответа)$/.test(t)) return { kind: 'tool', tool: 'unanswered', params: {} };
 
   // ── Пульс команды ──
@@ -246,6 +285,7 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 export const FAST_STATUS: Record<string, string> = {
   waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', partner_program: 'Смотрю условия партнёров…', team_people: 'Смотрю команду…', tasks_today: 'Считаю задачи на сегодня…', my_day_card: 'Собираю ваш день…',
   booking_link: 'Беру ссылку для записи…', my_events: 'Смотрю календарь…', secretary_inbox: 'Собираю обещания…', news_today: 'Собираю новости…',
+  task_status: 'Смотрю задачу…', chat_period: 'Читаю чат…', find_messages: 'Ищу в переписке…', promises: 'Собираю обещания…', task_spec: 'Читаю ТЗ и файлы…',
   search_tasks: 'Ищу задачи…', hub_news: 'Смотрю Инфоцентр…', get_project: 'Смотрю проект…',
   call_project_team: 'Смотрю команду проекта…', ai_usage: 'Считаю расход ИИ…', price_quote: 'Считаю цену…', how_to: 'Смотрю справочник…',
 };

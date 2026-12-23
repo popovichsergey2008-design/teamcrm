@@ -41,6 +41,8 @@ export interface MessageTaskDraft {
   split?: { title: string; assigneeId: string | null; deadline: string | null; checklist: string[] }[];
 }
 
+/** День без времени — конец рабочего дня: так его и ставит сервер (#5506: «к 15:00» видно и правится). */
+const withDefaultTime = (v: string | null) => (v && v.length === 10 ? `${v}T18:00` : v ?? '');
 /** Одна из задач, на которые ИИ разложил сообщение (§9). */
 type SplitItem = NonNullable<MessageTaskDraft['split']>[number];
 
@@ -267,7 +269,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
     if (!draft) return;
     const items = (draft.split ?? []).filter((x) => x.title.trim())
       // #5491: у шага чек-листа своего поля срока нет — срок поручения видно в тексте
-      .map((x) => `${x.title.trim()}${x.deadline ? ` — до ${x.deadline.slice(0, 10).split('-').reverse().slice(0, 2).join('.')}` : ''}`);
+      .map((x) => `${x.title.trim()}${x.deadline ? ` — до ${x.deadline.slice(0, 10).split('-').reverse().slice(0, 2).join('.')}${x.deadline.length > 10 ? ` ${x.deadline.slice(11, 16)}` : ''}` : ''}`);
     const own = draft.checklist.filter((x) => !items.includes(x.trim()));
     if (next === 'checklist') void patch({ checklist: [...own, ...items].slice(0, 12) });
     else if (mode === 'checklist') void patch({ checklist: own });
@@ -386,6 +388,12 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
                 maxLength={255}
               />
             </div>
+            {/* #5506: разбор по словам уже готов, ИИ ещё уточняет формулировку — это видно */}
+            {!!draft.analysis?.refining && (
+              <div className="dim nl-hint" role="status" style={{ marginTop: -6 }}>
+                <Icon name="refresh" size={12} /> ИИ ещё уточняет название и описание. Люди, сроки и число поручений уже не изменятся — можно создавать.
+              </div>
+            )}
             <div className="field">
               <label>Описание</label>
               <textarea
@@ -434,7 +442,7 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
               </div>
               <div className="field" style={{ flex: 1 }}>
                 <label>Срок</label>
-                <DatePicker value={draft.deadline ?? ''} onChange={(v) => void patch({ deadline: v || null })} />
+                <DatePicker withTime value={withDefaultTime(draft.deadline)} onChange={(v) => void patch({ deadline: v || null })} />
               </div>
               <div className="field" style={{ flex: 1 }}>
                 <label>Приоритет</label>
@@ -533,7 +541,8 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
                             </OptionSelect>
                             <DatePicker
                               ariaLabel={`Срок задачи ${i + 1}`}
-                              value={x.deadline ?? ''}
+                              withTime
+                              value={withDefaultTime(x.deadline)}
                               onChange={(v) => void patch({ split: put({ deadline: v || null }) })}
                             />
                           </div>

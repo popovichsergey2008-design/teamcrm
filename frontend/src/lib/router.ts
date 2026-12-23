@@ -137,6 +137,8 @@ export function parsePath(pathname: string): Route {
   if (seg[0] === 'meetings' && seg[1] && seg[2] === 'postcall') return { section: 'chat', view: 'postcall', meetingId: seg[1] };
   if (seg[0] === 'postcall' && seg[1] === 'room' && seg[2]) return { section: 'chat', view: 'postcall', roomId: seg[2] };
   // #5429 п. 13: «Пульс команды» по адресу /pulse — тот же раздел, что /radar
+  // короткая ссылка на задачу без проекта: «Похожая открытая задача → Открыть»; проект находит App
+  if (seg[0] === 'task' && /^\d+$/.test(seg[1] ?? '')) return { section: 'projects', taskId: seg[1] };
   if (seg[0] === 'pulse') return { section: 'radar' as Section };
   if (seg[0] === 'meetings') return seg[1] ? { section: 'chat', view: 'meetings', meetingId: seg[1] } : { section: 'chat', view: 'meetings' };
   const section = SECTIONS.includes(seg[0] as Section) ? (seg[0] as Section) : null;
@@ -211,6 +213,7 @@ export function buildPath(r: Route): string {
       if (r.view === 'created' && r.taskIds) return `/tasks/created/${r.taskIds}`;
       return r.view ? `/tasks/${enc(r.view)}` : '/tasks';
     case 'projects':
+      if (!r.projectId && r.taskId) return `/task/${enc(r.taskId)}`;
       if (!r.projectId) return r.view === 'sprints' || r.view === 'scrum' ? `/projects/${r.view}` : '/projects';
       return r.taskId
         ? `/projects/${enc(r.projectId)}/task/${enc(r.taskId)}${r.view === 'check' ? '/check' : ''}`

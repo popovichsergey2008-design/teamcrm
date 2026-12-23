@@ -10,10 +10,11 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { SecurityService } from '../security/security.service';
 import { NlService } from '../nl/nl.service';
 import { ProjectResolverService } from '../nl/project-resolver.service';
-import { matchUserInText } from '../nl/nl.match';
+import { addresseeInText, matchUserInText } from '../nl/nl.match';
 import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
-import { dropDueWords, instructionTitle, matchPart, partDeadlines, shortDay, splitInstructions, stripIntro } from './instruction-split';
+import { dropDueWords, instructionTitle, matchPart, partDeadlines, splitInstructions, stripIntro } from './instruction-split';
+import { dueFields, planLines, planMessage } from './message-plan';
 
 const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** #5420: модель повторила сообщение со вступлением — срезаем его; своё название модели («Созвон: …») не трогаем. */
@@ -53,7 +54,7 @@ export function editSplit(was: unknown, incoming: unknown[]): SplitItem[] | null
       ...it,
       title: title || it.title,
       assigneeId: x.assigneeId !== undefined ? (x.assigneeId ? String(x.assigneeId) : null) : it.assigneeId,
-      deadline: x.deadline !== undefined ? (/^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null) : it.deadline,
+      deadline: x.deadline !== undefined ? (/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(day) ? day : null) : it.deadline,
     };
   });
 }
@@ -559,29 +560,38 @@ export class ChatTaskDraftService {
       окно сразу получает разбор по правилам (название без слов срока, поручения по запятым),
       а ответ модели, когда придёт, дописывает черновик в уже открытом окне (событие chat.task_draft).
     */
-    const ruleParts = splitInstructions(base);
-    // #5491: «завтра» и «до пятницы» — от местного дня того, кто ставит задачу
-    const partDue = ruleParts.length >= 2 ? partDeadlines(ruleParts, await this.localNow(tenantId, userId)) : [];
-    const dueNote = partDue.some(Boolean)
-      ? `Поручения:\n${ruleParts.map((p, i) => `- ${dropDueWords(instructionTitle(p))}${partDue[i] ? ` — до ${shortDay(partDue[i]!)}` : ''}`).join('\n')}` : '';
-    const wantSplit = splitDemoPhrase(base).length >= 2 || ruleParts.length >= 2;
+    /*
+      #5506: кто, что, день и время — правилами, тем же разбором, что у «Поручения → задачи». Нашлось
+      несколько поручений — их число, люди и сроки окончательны сразу: модель их не меняет, поэтому «2»
+      не превращается в «3» на глазах, а нажатое сразу «Создать» ничего не теряет.
+      «Завтра» и «к 15:00» — по часам того, кто ставит задачу (#5491).
+    */
+    const team = (await this.chats.tenantUsers(tenantId)).map((u) => ({ id: String(u.id), name: u.full_name }));
+    const plan = planMessage(base, { users: team, now: await this.localNow(tenantId, userId), authorId: draft.author_id ? String(draft.author_id) : null });
+    const several = plan.length >= 2;
+    const planTitle = plan.map((x) => x.title).join('; ');
+    const planNote = several ? planLines(plan, team) : '';
+    const wantSplit = !several && splitDemoPhrase(base).length >= 2;
     const parseP = this.nl.parse(tenantId, userId, forParse, projectId ?? src.projectHint).then((x: any) => ({ ok: true as const, x }), (e: Error) => ({ ok: false as const, e }));
     const manyP = wantSplit ? this.nl.parseMany(tenantId, userId, forParse, projectId).catch(() => []) : Promise.resolve([]);
     const both = Promise.all([parseP, manyP]);
     const timedOut = Symbol('timeout');
     const fast = await Promise.race([both, new Promise<typeof timedOut>((r) => setTimeout(() => r(timedOut), AI_BUDGET_MS))]);
 
+    // одна задача на всё — со сроком последнего из дел
+    const planDue = plan.map((x) => x.deadline).filter((x): x is string => !!x).sort().pop() ?? null;
     const build = async (parsedRes: { ok: true; x: any } | { ok: false; e: Error } | null, many: any[]) => {
       let patch: Parameters<ChatTaskDraftRepository['patch']>[2];
       if (parsedRes?.ok) {
         const t = parsedRes.x?.task ?? {};
         patch = {
           // #5420: вступление («Проверка …:», «Коллеги, на сегодня:», «По сайту:») — не в название, и у ответа модели тоже
-          title: upperFirst(dropDueWords(introOff(String(t.title ?? base), base))).slice(0, 255),
+          title: (several ? planTitle : upperFirst(dropDueWords(introOff(String(t.title ?? base), base)))).slice(0, 255),
           // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
-          description: withSource([String(t.description ?? ''), dueNote, seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
+          // #5506: поручения — отдельными строками; пересказ модели их склеивал («Прислать отчёт, Глеб»)
+          description: withSource([several ? planNote : String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
           projectId,
-          deadline: /^\d{4}-\d{2}-\d{2}/.test(String(t.deadline ?? '')) ? String(t.deadline) : null,
+          deadline: planDue ?? (/^\d{4}-\d{2}-\d{2}/.test(String(t.deadline ?? '')) ? String(t.deadline).slice(0, 10) : null),
           priority: String(t.priority ?? 'normal'),
           checklist: Array.isArray(t.checklist) ? t.checklist.map(String).slice(0, 12) : [],
           analysis: { note: parsedRes.x?.note ?? null, project: projectSource, projectResolution },
@@ -590,31 +600,26 @@ export class ChatTaskDraftService {
         // Модель недоступна или не успела — фраза по правилам: правится руками за пять секунд
         if (parsedRes && !parsedRes.ok) this.log.warn(`разбор сообщения без модели: ${parsedRes.e.message}`);
         patch = {
-          title: upperFirst(dropDueWords(ruleParts.length >= 2 ? stripIntro(base) : instructionTitle(stripIntro(base)))).slice(0, 255),
-          description: withSource([dueNote, seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
+          title: (several ? planTitle : plan[0]?.title ?? upperFirst(dropDueWords(instructionTitle(stripIntro(base))))).slice(0, 255),
+          deadline: planDue,
+          description: withSource([planNote, seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
           projectId,
           analysis: { note: parsedRes ? 'ИИ недоступен — собрал по самой фразе' : null, project: projectSource, projectResolution },
         };
       }
-      const assignee = await this.pickAssignee(tenantId, draft, {
-        title: String(patch.title ?? base), description: String(patch.description ?? ''), projectId: patch.projectId ?? null,
-      });
+      const named = plan.find((x) => x.assigneeId) ?? null;
+      const assignee = named
+        ? { userId: named.assigneeId, reason: several ? 'назван первым в сообщении' : 'назван в сообщении', detail: { source: 'plan' } as Record<string, unknown> }
+        : await this.pickAssignee(tenantId, draft, { title: base });
       let split: SplitItem[] = (many ?? []).filter((m: any) => m.task?.title).slice(0, 6).map((m: any) => ({
         title: dropDueWords(String(m.task!.title)).slice(0, 255), description: m.task!.description ?? null,
         assigneeId: m.task!.assigneeId ?? null, deadline: m.task!.deadline ?? null,
         checklist: (m.task!.checklist ?? []).map(String).slice(0, 12), priority: m.task!.priority ?? 'normal',
       }));
-      if (ruleParts.length >= 2) {
-        split = split.map((s, i) => {
-          const k = matchPart(s.title, i, ruleParts, split.length === ruleParts.length);
-          return k < 0 ? s : { ...s, deadline: partDue[k] };
-        });
-      }
-      // модель вернула одну задачу (или не успела), а правила видят несколько — берём их
-      if (split.length < 2 && ruleParts.length >= 2) {
-        split = ruleParts.map((p, i) => ({
-          title: dropDueWords(instructionTitle(p)).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: partDue[i] ?? null,
-          checklist: [], priority: 'normal',
+      if (several) {
+        split = plan.map((p) => ({
+          title: p.title, description: withSource('', p.quote) || null, assigneeId: p.assigneeId ?? (plan.some((x) => x.assigneeId) ? null : assignee.userId),
+          deadline: p.deadline, checklist: [], priority: 'normal',
         }));
       }
       if (split.length < 2) split = [];
@@ -630,9 +635,18 @@ export class ChatTaskDraftService {
           const cur = await this.repo.byId(tenantId, String(draft.id));
           if (!cur || !['ready', 'needs_clarification'].includes(cur.status)) return;
           const b = await build(parsedRes, many as any[]);
+          // #5506: дополняем только то, чего человек не успел поменять; число поручений после показа не меняется
+          const was = first.patch;
+          const next: typeof b.patch = { ...b.patch };
+          if (cur.title !== was.title) delete next.title;
+          if (cur.description !== was.description) delete next.description;
+          if ((cur.deadline ?? null) !== (was.deadline ?? null)) delete next.deadline;
+          if (String(cur.project_id ?? '') !== String(was.projectId ?? '')) delete next.projectId;
+          if ((cur.checklist ?? []).length) delete next.checklist;
+          if (cur.priority !== 'normal') delete next.priority;
           const upd = await this.repo.patch(tenantId, String(draft.id), {
-            ...b.patch, assigneeId: b.assignee.userId, assigneeReason: b.assignee.reason,
-            analysis: { ...(cur.analysis ?? {}), ...(b.patch.analysis ?? {}), assignee: b.assignee.detail, split: b.split },
+            ...next,
+            analysis: { ...(cur.analysis ?? {}), ...(b.patch.analysis ?? {}), assignee: b.assignee.detail, split: (cur.analysis as any)?.split ?? [], refining: false },
           });
           if (upd) await this.announce(tenantId, String(draft.chat_id), upd);
         } catch (e) { this.log.warn(`поздний ответ модели, черновик ${draft.id}: ${(e as Error).message}`); }
@@ -645,7 +659,7 @@ export class ChatTaskDraftService {
       files,
       assigneeId: assignee.userId,
       assigneeReason: assignee.reason,
-      analysis: { ...(draft.analysis ?? {}), ...(patch.analysis ?? {}), assignee: assignee.detail, split },
+      analysis: { ...(draft.analysis ?? {}), ...(patch.analysis ?? {}), assignee: assignee.detail, split, refining: late },
       // Без проекта задачу не создать — значит, надо спрашивать. Это и есть та самая
       // просьба заказчика: «если информации нет, агент задаёт вопрос автору».
       status: patch.projectId ? 'ready' : 'needs_clarification',
@@ -677,38 +691,27 @@ export class ChatTaskDraftService {
   /**
    * Кого предложить исполнителем.
    *
-   * Порядок от самого надёжного к догадке: позвали одного через @ — он и делает;
-   * личная переписка — адресат; иначе подбираем по отделу, специализации и загрузке
-   * (тот же механизм, что в быстрой команде). Автор фразы исполнителем не становится
+   * Позвали одного через @ — он и делает; личная переписка — адресат; назван по имени («поручи
+   * Глебу») — он. Больше никого: подбор по отделу и загрузке ставил человека, которого в
+   * сообщении не было (#5506). Не ясно — «не назначен», выбирает постановщик. Автор фразы исполнителем не становится
    * никогда: в переписке задачу описывает тот, кто её просит.
    */
   private async pickAssignee(
-    tenantId: string, draft: DraftRow, task: { title: string; description: string; projectId: string | null },
+    tenantId: string, draft: DraftRow, task: { title: string },
   ): Promise<{ userId: string | null; reason: string | null; detail: Record<string, unknown> }> {
     const mentioned = await this.chats.messageMentions(tenantId, String(draft.message_id));
     if (mentioned.length === 1) {
       return { userId: String(mentioned[0].user_id), reason: 'назван в сообщении через @', detail: { source: 'mention' } };
     }
     const chat = await this.chats.get(tenantId, String(draft.chat_id));
+    const users = (await this.chats.tenantUsers(tenantId)).map((u) => ({ id: String(u.id), name: u.full_name }));
+    const said = addresseeInText(task.title, users);
+    if (said) return { userId: said, reason: 'назван в сообщении', detail: { source: 'named' } };
     if (!mentioned.length && chat?.kind === 'dm' && draft.author_id) {
       const peer = await this.chats.dmPeer(tenantId, String(draft.chat_id), String(draft.author_id));
       if (peer) return { userId: String(peer.user_id), reason: 'личная переписка — адресат сообщения', detail: { source: 'dm' } };
     }
-    try {
-      // #4615, 23.10: одно правило — роль/имя, руководитель отдела направления, тимлид, специалист, загрузка
-      const s = await this.nl.assigneeFor(tenantId, draft.author_id ? String(draft.author_id) : null, {
-        title: task.title, description: task.description, projectId: task.projectId,
-      });
-      if (!s.userId) return { userId: null, reason: null, detail: { source: 'none', why: s.reason } };
-      return {
-        userId: String(s.userId),
-        reason: s.reason || 'подобран по навыкам и загрузке',
-        detail: { source: 'routing', rule: s.source, skill: s.skill, noLeadFor: s.noLeadFor },
-      };
-    } catch (e) {
-      this.log.warn(`подбор исполнителя для черновика не вышел: ${(e as Error).message}`);
-      return { userId: null, reason: null, detail: { source: 'failed' } };
-    }
+    return { userId: null, reason: null, detail: { source: 'none' } };
   }
 
   async get(tenantId: string, user: { userId: string; role: string }, draftId: string) {
@@ -772,7 +775,11 @@ export class ChatTaskDraftService {
       const msg = await this.chats.messageBody(tenantId, String(draft.message_id));
       const t = await this.repo.transcript(tenantId, String(draft.message_id));
       const source = (bodyless(msg?.body) ? '' : String(msg?.body ?? '').trim()) || String(t?.transcript ?? draft.title);
-      const many = await this.nl.parseMany(tenantId, user.userId, `${source}\n(раздели на ${splitInto} задачи)`, draft.project_id).catch(() => []);
+      const plan = planMessage(source, { users: named, now: await this.localNow(tenantId, user.userId), authorId: draft.author_id ? String(draft.author_id) : null });
+      // #5506: просят столько, сколько в сообщении и есть, — люди и сроки из него, без догадок модели
+      const exact: SplitItem[] | null = plan.length === splitInto
+        ? plan.map((p) => ({ title: p.title, description: withSource('', p.quote) || null, assigneeId: p.assigneeId, deadline: p.deadline, checklist: [], priority: 'normal' })) : null;
+      const many = exact ? [] : await this.nl.parseMany(tenantId, user.userId, `${source}\n(раздели на ${splitInto} задачи)`, draft.project_id).catch(() => []);
       const parts = splitInstructions(source);
       const due = partDeadlines(parts, await this.localNow(tenantId, user.userId));
       const split = many.filter((x) => x.task?.title).slice(0, 6).map((x) => ({
@@ -783,10 +790,10 @@ export class ChatTaskDraftService {
         return k < 0 ? s : { ...s, deadline: due[k] };
       });
       // модель не разделила — делим по пунктам шагов: каждый шаг — задача
-      const fallback = split.length >= 2 ? split : (draft.checklist ?? []).slice(0, 6).map((c) => ({
+      const fallback = exact ?? (split.length >= 2 ? split : (draft.checklist ?? []).slice(0, 6).map((c) => ({
         title: String(c).slice(0, 255), description: null, assigneeId: draft.assignee_id, deadline: draft.deadline,
         checklist: [], priority: draft.priority,
-      }));
+      })));
       if (fallback.length >= 2) next.analysis = { ...(draft.analysis ?? {}), split: fallback };
     }
     if (!Object.keys(next).length) throw AppException.validation('Не понял, что поменять. Например: «срок пятница», «поставь Глеба», «разбей на 2»');
@@ -796,8 +803,12 @@ export class ChatTaskDraftService {
   }
 
   /** Местные дата и время человека: правила сроков читают их у Date как местные. */
+  private async tzOf(tenantId: string, userId: string): Promise<string> {
+    return (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, userId]))?.tz || 'Europe/Moscow';
+  }
+
   private async localNow(tenantId: string, userId: string): Promise<Date> {
-    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, userId]))?.tz ?? 'Europe/Moscow';
+    const tz = await this.tzOf(tenantId, userId);
     try { return new Date(new Date().toLocaleString('en-US', { timeZone: tz })); } catch { return new Date(); }
   }
 
@@ -957,6 +968,7 @@ export class ChatTaskDraftService {
     const split = Array.isArray((draft.analysis as any)?.split) ? (draft.analysis as any).split as SplitItem[] : [];
     if (tags?.mode === 'split' && split.length >= 2) return this.confirmSplit(tenantId, user, draft, split, tags);
 
+    const tz = await this.tzOf(tenantId, user.userId);
     // страж нагрузки (ТЗ-21, §24 ТЗ-26): человек сидит в окне и может ответить — предупреждение до создания
     const res: any = await this.nl.apply(tenantId, user.userId, {
       intent: 'create_task',
@@ -965,7 +977,7 @@ export class ChatTaskDraftService {
         title: draft.title,
         description: draft.description || undefined,
         assigneeId: draft.assignee_id ? String(draft.assignee_id) : undefined,
-        deadline: draft.deadline ?? undefined,
+        ...dueFields(draft.deadline, tz),
         priority: draft.priority,
         checklist: draft.checklist,
         confirmWorkload: tags?.confirmWorkload === true,
@@ -1070,6 +1082,7 @@ export class ChatTaskDraftService {
     const chatId = String(draft.chat_id);
     const messageId = String(draft.message_id);
     const items = split.map((x) => ({ ...x }));
+    const tz = await this.tzOf(tenantId, user.userId);
     const created: string[] = [];
     for (const [i, it] of items.entries()) {
       if (it.taskId) { created.push(String(it.taskId)); continue; }
@@ -1077,7 +1090,7 @@ export class ChatTaskDraftService {
         intent: 'create_task',
         task: {
           projectId: String(draft.project_id), title: it.title, description: it.description || undefined,
-          assigneeId: it.assigneeId ? String(it.assigneeId) : undefined, deadline: it.deadline ?? undefined,
+          assigneeId: it.assigneeId ? String(it.assigneeId) : undefined, ...dueFields(it.deadline, tz),
           priority: it.priority, checklist: it.checklist,
           ...(tags.tagsConfirmed !== undefined || tags.confirmedWithoutTags !== undefined
             ? { tagIds: tags.tagIds ?? [], suggestedTagIds: tags.suggestedTagIds ?? [], tagsConfirmed: tags.tagsConfirmed === true, confirmedWithoutTags: tags.confirmedWithoutTags === true }

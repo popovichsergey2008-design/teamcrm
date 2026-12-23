@@ -57,6 +57,8 @@ import { DbService } from '../../database/db.service';
 import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
 import { meetingPhrase } from '../calendar-plus/phrase-rules';
 import { buildExtraTools } from './commands/extra-tools';
+import { buildFindTools } from './commands/find-tools';
+import { CommitmentsService } from '../commitments/commitments.service';
 import { serverIsEn } from '../../common/time/human';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
@@ -157,12 +159,16 @@ export class AnthillService {
       @Optional() private readonly botTexts?: BotTextsService,
     // #5406, п. 9: «сколько часов команда потратила на проект X за неделю»
     @Optional() timeTracking?: TimeTrackingService,
+    // #5505, п. 5: «что я обещал» — те же записи, что на вкладке «Обещания»
+    @Optional() commitments?: CommitmentsService,
   ) {
     this.tools = [
       ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi, platformKb, timeTracking }),
       // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
       // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
       ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search, focusSessions, pulse, aiSettings }),
+      // #5505: задача по номеру, чат по названию и дню, сообщения по автору, обещания, пункт ТЗ из файла
+      ...buildFindTools({ db, files, commitments }),
     ];
   }
 

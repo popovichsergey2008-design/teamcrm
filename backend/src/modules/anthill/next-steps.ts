@@ -50,6 +50,9 @@ const MAIL = new Set(['mail_inbox', 'mail_search', 'mail_read']);
 const RECURRABLE = /(сводк|итог|обзор|что нового|что пропустил|план дня|мой день|прогресс|статус|просроч|пульс|загрузк|новост)/i;
 const ALREADY_SCHEDULED = /(кажд(ый|ую|ое)|по будням|ежедневн|еженедельн|регулярн)/i;
 
+/** Ответ инструмента «ничего нет» — короткой первой фразой. */
+const NOTHING = /^[^\n]{0,160}(?:не наш[ёле]\S*|не найден\S*|ничего не нашлось|нет или он[аи]? вам не вид|недоступ[её]?н|задач[^\n]{0,60} нет\.|пока пусто)[^\n]{0,200}$/i;
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Слоты из ответа find_slots: строки «N. … — ISO 2026-11-14T11:00:00.000Z». */
@@ -68,7 +71,14 @@ export function nextSteps(input: {
   tz: string | null;
 }): NextButton[] {
   const tz = input.tz || 'Europe/Moscow';
-  const tools = new Set(input.used.map((u) => u.tool));
+  // #5509 п. 12: инструмент ничего не нашёл — кнопки к его ответу («Поставить срок», «Скачать в Excel») ни к чему
+  const empty = (tool: string) => {
+    const own = input.findings.filter((f) => f.startsWith(`[${tool}]`));
+    return own.length > 0 && own.every((f) => NOTHING.test(f.slice(tool.length + 2).trim()));
+  };
+  const found = input.used.filter((u) => !empty(u.tool));
+  if (input.used.length && !found.length) return [];
+  const tools = new Set(found.map((u) => u.tool));
   const out: NextButton[] = [];
   const add = (b: NextButton) => { if (out.length < 4 && !out.some((x) => x.label === b.label)) out.push(b); };
 

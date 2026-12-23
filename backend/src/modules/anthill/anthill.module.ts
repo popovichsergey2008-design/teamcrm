@@ -37,6 +37,7 @@ import { BookingModule } from '../booking/booking.module';
 import { MediaModule } from '../media/media.module';
 import { AuthModule } from '../auth/auth.module';
 import { FocusModule } from '../focus/focus.module';
+import { CommitmentsModule } from '../commitments/commitments.module';
 import { NavService } from './commands/nav.service';
 import { BotPromptsService } from './bot-prompts.service';
 
@@ -72,6 +73,8 @@ import { BotPromptsService } from './bot-prompts.service';
     BillingModule, AccountModule, InvitesModule, BookingModule, MediaModule, AuthModule,
     // #5118 волна 2, п. 6: «Мой день» одной карточкой — тройка дня тем же расчётом, что в «Фокусе»
     FocusModule,
+    // #5505: «что я обещал»
+    CommitmentsModule,
   ],
   controllers: [AnthillController],
   providers: [AnthillService, AnthillRepository, AnthillScheduler, AnthillAdminService, IntegrationCryptoService, BotDelivery, BriefRepository, BriefService, BotStartService, NavService, BotPromptsService],
