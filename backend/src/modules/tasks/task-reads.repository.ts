@@ -85,15 +85,15 @@ export class TaskReadsRepository {
   }
 
   /** Непрочитанное по задачам одного проекта: доска раскрашивается одним запросом. */
-  byProject(tenantId: string, userId: string, projectId: string): Promise<{ task_id: string; n: string }[]> {
+  byProject(tenantId: string, userId: string, projectId: string, ids: string[] | null = null): Promise<{ task_id: string; n: string }[]> {
     return this.db.many(
       `SELECT a.task_id, COUNT(*) AS n
          FROM task_activity a
          JOIN tasks t ON t.id = a.task_id
     LEFT JOIN task_reads r ON r.task_id = a.task_id AND r.user_id = $2
-        WHERE a.tenant_id = $1 AND t.project_id = $3 AND ${MINE} AND ${ALIVE} AND ${FRESH}
+        WHERE a.tenant_id = $1 AND t.project_id = $3 AND ($4::bigint[] IS NULL OR t.id = ANY($4::bigint[])) AND ${MINE} AND ${ALIVE} AND ${FRESH}
         GROUP BY a.task_id`,
-      [tenantId, userId, projectId],
+      [tenantId, userId, projectId, ids],
     );
   }
 

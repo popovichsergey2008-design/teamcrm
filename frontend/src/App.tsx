@@ -301,6 +301,7 @@ export function App() {
    * он же ключ пересоздания. Обычное переключение разделов доску не трогает: она
    * остаётся жить в скрытой панели со всеми загруженными задачами.
    */
+  const [boardWanted, setBoardWanted] = useState(!!route.projectId);
   const [boardJump, setBoardJump] = useState<{ projectId?: string; taskId?: string; nonce: number }>(
     () => ({ projectId: route.projectId, taskId: route.taskId, nonce: 0 }),
   );
@@ -631,6 +632,7 @@ export function App() {
     if (route.projectId === boardReported.current.projectId && route.taskId === boardReported.current.taskId) return;
     boardReported.current = { projectId: route.projectId, taskId: route.taskId };
     setBoardJump((j) => ({ projectId: route.projectId, taskId: route.taskId, nonce: j.nonce + 1 }));
+    if (route.projectId) setBoardWanted(true);
   }, [route.section, route.view, route.projectId, route.taskId]);
 
   // Раздел, куда человеку закрыт вход, не должен оставаться в адресе: уводим на фокус.
@@ -986,7 +988,8 @@ export function App() {
               <ProjectsPage onOpen={(projectId) => navigate({ section: 'projects', projectId })} />
             )}
             <div className="pane-fill" style={{ display: route.projectId ? 'flex' : 'none' }}>
-            <BoardPage
+            {/* #5435: под «Спринтами» и списком проектов доска не грузится, пока её ни разу не открыли */}
+            {boardWanted && <BoardPage
               key={boardJump.nonce}
               onVoiceTask={() => setNl({ voice: true })}
               initial={boardJump.projectId ? { projectId: boardJump.projectId, taskId: boardJump.taskId } : undefined}
@@ -1011,7 +1014,7 @@ export function App() {
                   { replace: true },
                 );
               }}
-            />
+            />}
             </div>
           </Pane>
         )}

@@ -266,7 +266,11 @@ export class TasksRepository {
     return row?.timezone ?? null;
   }
 
-  listByProject(tenantId: string, projectId: string): Promise<TaskRow[]> {
+  /**
+   * `only` — одна задача (карточка по ссылке); `recentDays` — без завершённых раньше этого срока:
+   * на них приходилось 80% веса доски, а на экране они свёрнуты (#5435).
+   */
+  listByProject(tenantId: string, projectId: string, pick: { only?: string; recentDays?: number } = {}): Promise<TaskRow[]> {
     return this.db.many<TaskRow>(
       // Удалённые в корзину на доске не показываем — см. `trash`.
       // длина фрагмента созвона (ТЗ-25) — значок «🎙 15 сек» на карточке доски
@@ -274,9 +278,19 @@ export class TasksRepository {
               (SELECT round((a.end_ms - a.start_ms) / 1000.0)::int FROM task_audio_proofs a
                 WHERE a.task_id = tasks.id AND a.status = 'ready') AS audio_proof_sec
          FROM tasks WHERE tenant_id = $1 AND project_id = $2 AND deleted_at IS NULL
+          AND ($3::bigint IS NULL OR id = $3::bigint)
+          AND ($4::int IS NULL OR closed_at IS NULL OR closed_at > now() - make_interval(days => $4::int))
         ORDER BY column_id, position ASC`,
-      [tenantId, projectId],
+      [tenantId, projectId, pick.only ?? null, pick.recentDays ?? null],
     );
+  }
+
+  /** Сколько задач не вошло в «недавнее» — по колонкам: счётчик колонки остаётся полным. */
+  olderByColumn(tenantId: string, projectId: string, recentDays: number): Promise<{ column_id: string; n: number }[]> {
+    return this.db.many(
+      `SELECT column_id::text, count(*)::int AS n FROM tasks
+        WHERE tenant_id = $1 AND project_id = $2 AND deleted_at IS NULL AND closed_at <= now() - make_interval(days => $3::int)
+        GROUP BY column_id`, [tenantId, projectId, recentDays]);
   }
 
   /**
@@ -685,7 +699,7 @@ export class TasksRepository {
    * По одному запросу на карточку доска бы легла: на большом проекте это сотни
    * обращений ради подписи «+2».
    */
-  participantsByProject(tenantId: string, projectId: string): Promise<{
+  participantsByProject(tenantId: string, projectId: string, ids: string[] | null = null): Promise<{
     task_id: string; user_id: string; role: string; full_name: string;
   }[]> {
     return this.db.many(
@@ -693,8 +707,8 @@ export class TasksRepository {
          FROM task_participants tp
          JOIN tasks t ON t.id = tp.task_id
          JOIN users u ON u.id = tp.user_id
-        WHERE tp.tenant_id = $1 AND t.project_id = $2`,
-      [tenantId, projectId],
+        WHERE tp.tenant_id = $1 AND t.project_id = $2 AND ($3::bigint[] IS NULL OR t.id = ANY($3::bigint[]))`,
+      [tenantId, projectId, ids],
     );
   }
 

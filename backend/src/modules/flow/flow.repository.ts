@@ -63,15 +63,15 @@ export class FlowRepository {
    * Когда задача попала на нынешний этап и когда по ней было хоть что-то — для «В работе
    * 3 дня» и «Нет обновления 5 дней». Причину задержки отсюда не выводим.
    */
-  timingByProject(tenantId: string, projectId: string) {
+  timingByProject(tenantId: string, projectId: string, ids: string[] | null = null) {
     return this.db.many<{ task_id: string; stage_since: Date | null; last_activity_at: Date | null; handoff_version: number | null }>(
       `SELECT t.id::text AS task_id,
               (SELECT max(s.changed_at) FROM task_status_transitions s WHERE s.task_id = t.id) AS stage_since,
               (SELECT max(a.created_at) FROM task_activity a WHERE a.task_id = t.id) AS last_activity_at,
               (SELECT max(h.version) FROM task_handoffs h WHERE h.task_id = t.id) AS handoff_version
          FROM tasks t
-        WHERE t.tenant_id = $1 AND t.project_id = $2 AND t.deleted_at IS NULL`,
-      [tenantId, projectId],
+        WHERE t.tenant_id = $1 AND t.project_id = $2 AND t.deleted_at IS NULL AND ($3::bigint[] IS NULL OR t.id = ANY($3::bigint[]))`,
+      [tenantId, projectId, ids],
     );
   }
 

@@ -1,6 +1,6 @@
 import { claimFresh, setActiveTenant, funnelGoal } from '../lib/metrika';
 import { createContext, Fragment, useContext, useEffect, useState, ReactNode } from 'react';
-import { api, SIGNED_OUT_EVENT, tokens } from '../lib/api';
+import { api, ApiError, SIGNED_OUT_EVENT, tokens } from '../lib/api';
 import { disconnectSocket, reconnectSocket } from '../lib/socket';
 import { forgetRegisteredDevice, registeredDeviceId } from '../hooks/useDeviceRegistration';
 import { setAppTimeZone } from '../lib/app-tz';
@@ -36,9 +36,29 @@ export let authNotice = '';
 
 /** Список пространств с прошлого входа (#5428 п. 6). */
 const ORGS_KEY = 'teamcrm.orgs';
+/**
+ * Профиль с прошлого открытия (#5435): приложение рисуется сразу, а сервер в это время отвечает,
+ * кто вошёл, — раньше каждый экран ждал этот ответ. Права всё равно проверяет сервер у каждого
+ * запроса; профиль берём, только если он от того же человека и пространства, что и ключ входа.
+ */
+const ME_KEY = 'teamcrm.me';
+function savedMe(): User | null {
+  try {
+    const t = tokens.access;
+    if (!t || new URLSearchParams(location.search).get('tglogin')) return null;
+    const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string; tenantId?: string; role?: string; mfa?: string };
+    const me = JSON.parse(localStorage.getItem(ME_KEY) || 'null') as User | null;
+    return me && !p.mfa && String(me.id) === String(p.sub) && String(me.tenantId) === String(p.tenantId) && me.role === p.role ? me : null;
+  } catch { return null; }
+}
+
+const forgetMe = () => { try { localStorage.removeItem(ME_KEY); } catch { /* приватный режим */ } };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(savedMe);
+  useEffect(() => {
+    try { if (user) localStorage.setItem(ME_KEY, JSON.stringify(user)); } catch { /* приватный режим */ }
+  }, [user]);
   // #5039: цели Метрики привязываем к пространству, зарегистрированному в этом браузере
   const uTenant = user?.tenantId ?? null; const uEmail = user?.email ?? null;
   useEffect(() => { setActiveTenant(uTenant); claimFresh(uEmail, uTenant); }, [uTenant, uEmail]);
@@ -52,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (uOwner && uNamed && uTenant != null) funnelGoal('team_created', uTenant); }, [uOwner, uNamed, uTenant]);
   // #5419: время во всём приложении — по поясу профиля; сменили пояс — всё перерисовывается сразу (key ниже)
   const uTz = user?.timezone ?? null;
-  const [tzKey, setTzKey] = useState<string | null>(null);
+  const [tzKey, setTzKey] = useState<string | null>(() => { if (uTz) setAppTimeZone(uTz); return uTz; });
   useEffect(() => { setAppTimeZone(uTz); setTzKey(uTz); }, [uTz]);
   /*
     #5428 п. 6: список пространств — сразу из прошлого входа, пока сервер не ответил. Раньше
@@ -66,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (organizations.length) localStorage.setItem(ORGS_KEY, JSON.stringify(organizations.map((x) => ({ tenantId: x.tenantId, name: x.name, role: x.role, logoFileId: x.logoFileId ?? null }))));
     } catch { /* приватный режим */ }
   }, [organizations]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!user);
   /** Токен второго шага: живёт только в памяти, пять минут — на ввод шести цифр. */
   const [mfaToken, setMfaToken] = useState<string | null>(null);
 
@@ -85,13 +105,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (tokens.access) {
         try {
+          const saved = savedMe();
+          const orgs = saved ? api.organizations().catch(() => null) : null;
           const me = await api.me();
           if (active) {
-            setUser(me);
-            api.organizations().then((o) => active && setOrganizations(o)).catch(() => undefined);
+            // то же самое — не перерисовываем приложение заново
+            setUser((was) => (was && JSON.stringify(was) === JSON.stringify(me) ? was : me));
+            void (orgs ?? api.organizations().catch(() => null)).then((o) => { if (active && o) setOrganizations(o); });
           }
-        } catch {
-          tokens.clear();
+        } catch (e) {
+          // нет сети — остаёмся в приложении с сохранённым профилем; отказ сервера — на экран входа
+          const denied = e instanceof ApiError && ['UNAUTHORIZED', 'FORBIDDEN'].includes(e.code);
+          if (denied || !savedMe()) {
+            tokens.clear();
+            if (active) { setUser(null); forgetMe(); }
+          }
         }
       }
       if (active) setLoading(false);
@@ -109,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * это единственное, что он может сделать.
    */
   useEffect(() => {
-    const onSignedOut = () => { setUser(null); setOrganizations([]); };
+    const onSignedOut = () => { setUser(null); setOrganizations([]); forgetMe(); };
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
   }, []);
@@ -197,6 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setOrganizations([]);
     try { localStorage.removeItem(ORGS_KEY); } catch { /* приватный режим */ }
+    forgetMe();
   };
 
   return (

@@ -463,6 +463,8 @@ export interface BoardColumn {
   name: string;
   position: number;
   tasks: Task[];
+  /** Завершённые давно ещё едут (#5435): сколько их — чтобы счётчик колонки был полным сразу. */
+  older_count?: number;
   /** ТЗ-30: тип этапа — работа, проверка, согласование, ждём клиента, готово */
   stage_type?: StageType;
   stage_type_manual?: boolean;

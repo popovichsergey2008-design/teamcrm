@@ -120,6 +120,7 @@ export function ColumnView({
   */
   const [showOlder, setShowOlder] = useState(false);
   const isDoneCol = stageNow === 'done';
+  const total = column.tasks.length + (column.older_count ?? 0);
   const crowded = !isFirst && !isDoneCol && column.tasks.length > 15;
   const split = useMemo(() => (isDoneCol ? splitDone(column.tasks) : { recent: column.tasks, older: [] }), [isDoneCol, column.tasks]);
   // #4909: при поиске «Готово» не прячет найденное за «Показать более ранние»
@@ -172,14 +173,14 @@ export function ColumnView({
         role="button"
         tabIndex={0}
         title={`Развернуть «${column.name}»`}
-        aria-label={`Колонка «${column.name}», ${column.tasks.length} — развернуть`}
+        aria-label={`Колонка «${column.name}», ${total} — развернуть`}
         onClick={() => onToggleCollapse?.(column.id)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleCollapse?.(column.id); } }}
         onDragOver={(e) => { if (canEdit && !isColumnDrag(e)) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={canEdit ? onDropColumn : undefined}
       >
-        <span className="kv2-count">{column.tasks.length}</span>
+        <span className="kv2-count">{total}</span>
         <span className="col-vert">{column.name}</span>
       </div>
     );
@@ -234,7 +235,7 @@ export function ColumnView({
           </span>
         )}
         <span className="col-head-right">
-          <span className="kv2-count">{column.tasks.length}</span>
+          <span className="kv2-count">{total}</span>
           {/* ТЗ 10.11: больше 15 задач в колонке — «· много»; в первой колонке и «Готово» много задач — норма */}
           {(!!overWip.length || crowded) && (
             <span className="col-many" title={[crowded ? `В колонке ${column.tasks.length} задач — больше 15. Возможно, стоит разгрузить этап.` : '', overWip.length ? `Больше ${wipLimit} у человека: ${overWip.join(', ')}. Проверьте, что сейчас важнее.` : ''].filter(Boolean).join(' ')}>· много</span>

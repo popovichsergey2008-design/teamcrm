@@ -330,13 +330,13 @@ export class TaskCardRepository {
   }
 
   // ---- board enrichment (метки + счётчики + прогресс чеклиста по проекту) ----
-  async boardMeta(tenantId: string, projectId: string) {
-    const labels = await this.db.many<{ task_id: string; id: string; name: string; color: string }>(
+  async boardMeta(tenantId: string, projectId: string, ids: string[] | null = null) {
+    const labelsP = this.db.many<{ task_id: string; id: string; name: string; color: string }>(
       `SELECT tl.task_id, l.id, l.name, l.color FROM task_labels tl JOIN labels l ON l.id=tl.label_id
-        WHERE tl.tenant_id=$1 AND tl.task_id IN (SELECT id FROM tasks WHERE tenant_id=$1 AND project_id=$2)`,
-      [tenantId, projectId],
+        WHERE tl.tenant_id=$1 AND tl.task_id IN (SELECT id FROM tasks WHERE tenant_id=$1 AND project_id=$2) AND ($3::bigint[] IS NULL OR tl.task_id = ANY($3::bigint[]))`,
+      [tenantId, projectId, ids],
     );
-    const counts = await this.db.many<{ task_id: string; comments: string; attachments: string; cl_total: string; cl_done: string; sub_total: string; sub_done: string }>(
+    const countsP = this.db.many<{ task_id: string; comments: string; attachments: string; cl_total: string; cl_done: string; sub_total: string; sub_done: string }>(
       `SELECT t.id AS task_id,
               (SELECT COUNT(*) FROM task_comments c WHERE c.task_id=t.id) AS comments,
               (SELECT COUNT(*) FROM task_attachments a WHERE a.task_id=t.id) AS attachments,
@@ -345,9 +345,10 @@ export class TaskCardRepository {
               -- #4846: подзадачи на карточке доски — «3/5», как чек-лист
               (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id=t.id AND s.deleted_at IS NULL) AS sub_total,
               (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id=t.id AND s.deleted_at IS NULL AND s.closed_at IS NOT NULL) AS sub_done
-         FROM tasks t WHERE t.tenant_id=$1 AND t.project_id=$2`,
-      [tenantId, projectId],
+         FROM tasks t WHERE t.tenant_id=$1 AND t.project_id=$2 AND ($3::bigint[] IS NULL OR t.id = ANY($3::bigint[]))`,
+      [tenantId, projectId, ids],
     );
+    const [labels, counts] = await Promise.all([labelsP, countsP]);
     return { labels, counts };
   }
 }

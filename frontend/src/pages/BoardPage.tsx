@@ -443,14 +443,30 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
       firstCard.current = null;
       ready.then((b) => { if (b.columns.some((c) => c.tasks.length)) setEarly(b); }).catch(() => undefined);
     }
-    api
-      .getBoard(selected)
-      .then((b) => { dispatch({ type: 'SET', board: b }); setEarly(null); })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Ошибка загрузки доски'));
+    /*
+      #5435: доска впервые — сначала то, что на экране (без давно завершённых, они свёрнуты), а вся
+      история едет следом, когда экран уже нарисован. Полная сразу — на телефоне это 2 МБ и секунды.
+    */
+    let alive = true; let later = 0;
+    const full = () => api.getBoard(selected)
+      .then((b) => { if (alive) { dispatch({ type: 'SET', board: b }); setEarly(null); } });
+    const fail = (e: unknown) => { if (alive) setError(e instanceof ApiError ? e.message : 'Ошибка загрузки доски'); };
+    if (seen) void full().catch(fail);
+    else {
+      api.getBoardRecent(selected)
+        .then((b) => {
+          if (!alive) return;
+          dispatch({ type: 'SET', board: b });
+          if (b.columns.some((c) => c.older_count)) later = window.setTimeout(() => void full().catch(() => undefined), 4000);
+          else setEarly(null);
+        })
+        .catch(fail);
+    }
     if (showFinance) {
       api.getPnl(selected).then(setPnl).catch(() => setPnl(null));
       api.getProjectCostOfWork(selected).then(setCow).catch(() => setCow(null));
     }
+    return () => { alive = false; window.clearTimeout(later); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, isClient]);
 
@@ -716,7 +732,9 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     [activeTimerTask],
   );
 
-  const cardBoard = board && String(board.project.id) === String(selected) ? board : early;
+  // задача из давно завершённых: пока едет вся доска, карточку держит доска из одной задачи
+  const boardNow = board && String(board.project.id) === String(selected) ? board : null;
+  const cardBoard = boardNow && !(early && openTaskId && !boardNow.columns.some((c) => c.tasks.some((t) => String(t.id) === String(openTaskId)))) ? boardNow : early;
   const openTask = cardBoard?.columns.flatMap((c) => c.tasks).find((t) => t.id === openTaskId) ?? null;
   const filterOpts = toFilter(query, uid);
   /**

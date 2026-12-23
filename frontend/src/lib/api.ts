@@ -1454,6 +1454,8 @@ export const api = {
     request<Task>('POST', `/tasks/${taskId}/project`, { projectId }),
   deleteProject: (id: string) => request<{ deleted: boolean }>('DELETE', `/projects/${id}`),
   /** taskId — только эта задача (и колонки): карточка по ссылке не ждёт всю доску (#5492). */
+  /** #5435: доска без давно завершённых — в пять раз легче; полная приезжает следом. */
+  getBoardRecent: (projectId: string) => request<Board>('GET', `/projects/${projectId}/board?recent=1`),
   getBoard: (projectId: string, taskId?: string) => request<Board>('GET', `/projects/${projectId}/board${taskId ? `?task=${taskId}` : ''}`),
   // колонки доски
   addColumn: (projectId: string, name: string) => request<any>('POST', `/projects/${projectId}/columns`, { name }),

@@ -16,6 +16,9 @@ function toClientTask(t: TaskRow & { risk_pct?: unknown }) {
   return rest;
 }
 
+/** Столько дней завершённые видны в «Готово» сразу — как RECENT_DONE_DAYS на экране, с запасом в день. */
+const RECENT_DAYS = 15;
+
 @Injectable()
 export class BoardService {
   constructor(
@@ -27,7 +30,7 @@ export class BoardService {
     private readonly flow: FlowRepository,
   ) {}
 
-  async getBoard(tenantId: string, projectId: string, role: string, userId: string, onlyTask?: string) {
+  async getBoard(tenantId: string, projectId: string, role: string, userId: string, onlyTask?: string, recent = false) {
     const project = await this.projects.findById(tenantId, projectId);
     if (!project) throw AppException.notFound('Project not found');
     /*
@@ -42,23 +45,28 @@ export class BoardService {
     }
 
     // #5492: запросы доски независимы — ждём их вместе, а не друг за другом
-    const [columns, allTasks, people, meta, parts, unread, blockers, links, timing] = await Promise.all([
+    // #5435: одна карточка и «недавнее» — сначала какие задачи, потом подробности только по ним
+    const picked = onlyTask || recent
+      ? await this.tasks.listByProject(tenantId, projectId, onlyTask ? { only: onlyTask } : { recentDays: RECENT_DAYS }) : null;
+    const ids = picked ? picked.map((t) => String(t.id)) : null;
+    const [columns, tasks, people, meta, parts, unread, blockers, links, timing] = await Promise.all([
       this.projects.listColumns(tenantId, projectId),
-      this.tasks.listByProject(tenantId, projectId),
+      picked ?? this.tasks.listByProject(tenantId, projectId),
       this.users.listByTenant(tenantId),
-      this.card.boardMeta(tenantId, projectId),
+      this.card.boardMeta(tenantId, projectId, ids),
       // соисполнители и наблюдатели — одним запросом на доску, а не по запросу на карточку
-      this.tasks.participantsByProject(tenantId, projectId),
-      this.reads.byProject(tenantId, userId, projectId),
+      this.tasks.participantsByProject(tenantId, projectId, ids),
+      this.reads.byProject(tenantId, userId, projectId, ids),
       /*
         #4798 / #4799: чей сейчас ход и почему задача стоит — препятствие, ожидание другой
         задачи, сколько она на этапе и когда по ней было хоть что-то.
       */
       this.flow.blockersByProject(tenantId, projectId),
       this.flow.linksByProject(tenantId, projectId),
-      this.flow.timingByProject(tenantId, projectId),
+      this.flow.timingByProject(tenantId, projectId, ids),
     ]);
-    const tasks = onlyTask ? allTasks.filter((t) => String(t.id) === onlyTask) : allTasks;
+    const older = new Map(recent && !onlyTask
+      ? (await this.tasks.olderByColumn(tenantId, projectId, RECENT_DAYS)).map((x) => [String(x.column_id), x.n]) : []);
     const isClient = role === 'client';
 
     // карта id → имя для подписи исполнителя/руководителя на карточках
@@ -155,6 +163,7 @@ export class BoardService {
         stage_type: c.stage_type ?? 'work',
         stage_type_manual: !!c.stage_type_manual,
         tasks: tasksByColumn.get(c.id) ?? [],
+        ...(recent && !onlyTask ? { older_count: older.get(String(c.id)) ?? 0 } : {}),
       })),
     };
   }

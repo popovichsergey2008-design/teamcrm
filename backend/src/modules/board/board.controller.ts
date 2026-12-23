@@ -12,8 +12,8 @@ export class BoardController {
   constructor(private readonly board: BoardService) {}
 
   @Get(':id/board')
-  getBoard(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('task') task?: string) {
+  getBoard(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('task') task?: string, @Query('recent') recent?: string) {
     // #5492: карточка по ссылке не ждёт всю доску — колонки и одна нужная задача
-    return this.board.getBoard(user.tenantId, id, user.role, user.userId, task && /^\d{1,18}$/.test(task) ? task : undefined);
+    return this.board.getBoard(user.tenantId, id, user.role, user.userId, task && /^\d{1,18}$/.test(task) ? task : undefined, recent === '1');
   }
 }
