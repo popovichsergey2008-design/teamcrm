@@ -814,6 +814,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     картинка. Раньше каждое такое обновление возвращало человека в самый низ.
   */
   const pinnedRef = useRef(true);
+  /** Где лента стояла при прошлом событии прокрутки. */
+  const lastTop = useRef(0);
   /*
     #5352: своё сообщение отправляется — лента идёт за ним. Временная копия длинного текста
     удлиняла ленту больше чем на 120 точек, и если в чат в тот же миг приходило ещё что-то,
@@ -953,7 +955,13 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
     const bottom = gap < 120 || following.current > 0;
     atBottomRef.current = bottom;
-    pinnedRef.current = gap < 8 || following.current > 0;
+    /*
+      #5496 п. 1: событие прокрутки приходит и тогда, когда сообщения подросли сразу после открытия:
+      низ отъехал, а человек ленту не трогал. Отпускаем низ, только если её повели вверх.
+    */
+    const up = el.scrollTop < lastTop.current - 1;
+    lastTop.current = el.scrollTop;
+    pinnedRef.current = gap < 8 || following.current > 0 || (pinnedRef.current && !up);
     setAtBottom(bottom);
     if (bottom) setMissed(0);
   };

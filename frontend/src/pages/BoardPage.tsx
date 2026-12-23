@@ -347,6 +347,8 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
 
   /** доска из одной задачи — пока едет вся (#5492) */
   const [early, setEarly] = useState<Board | null>(null);
+  /** ссылка на задачу: её запрос уходит сразу, не дожидаясь списка проектов */
+  const firstCard = useRef<{ key: string; load: Promise<Board> } | null>(null);
 
   const reloadBoard = useCallback(() => {
     if (!selected) return;
@@ -393,6 +395,11 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   }, []);
 
   useEffect(() => {
+    if (initial?.projectId && initial.taskId) {
+      const load = api.getBoard(String(initial.projectId), String(initial.taskId));
+      load.catch(() => undefined); // нет доступа — скажет обычная загрузка доски
+      firstCard.current = { key: `${initial.projectId}:${initial.taskId}`, load };
+    }
     // тянем сразу с архивом: он лежит на отдельной вкладке, второй запрос ради счётчика не нужен
     api
       .listProjects(true)
@@ -432,7 +439,9 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     if (seen && String(board?.project?.id ?? '') !== String(selected)) dispatch({ type: 'SET', board: seen });
     // #5492: пришли по ссылке на задачу — карточку открываем сразу, доска догрузится за ней
     if (openTaskId && !seen) {
-      api.getBoard(selected, String(openTaskId)).then((b) => { if (b.columns.some((c) => c.tasks.length)) setEarly(b); }).catch(() => undefined);
+      const ready = firstCard.current?.key === `${selected}:${openTaskId}` ? firstCard.current.load : api.getBoard(selected, String(openTaskId));
+      firstCard.current = null;
+      ready.then((b) => { if (b.columns.some((c) => c.tasks.length)) setEarly(b); }).catch(() => undefined);
     }
     api
       .getBoard(selected)
