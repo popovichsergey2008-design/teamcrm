@@ -319,13 +319,14 @@ export class ChatsController {
   @Get(':id/messages')
   messages(
     @CurrentUser() u: AuthUser, @Param('id') id: string,
-    @Query('before') before?: string, @Query('after') after?: string,
+    @Query('before') before?: string, @Query('after') after?: string, @Query('peek') peek?: string,
   ) {
-    return this.chats.messages(u.tenantId, id, u, before, after);
+    return this.chats.messages(u.tenantId, id, u, before, after, peek === '1');
   }
 
   @Post(':id/messages')
-  send(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: SendDto) {
+  async send(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: SendDto) {
+    await this.chats.clearUnreadMark(u.tenantId, id, u.userId);
     return this.chats.send(u.tenantId, id, u, dto.body ?? '', null, {
       rootId: dto.threadRootId ?? null,
       alsoInChannel: dto.alsoInChannel === true,
@@ -620,8 +621,8 @@ export class ChatsController {
   }
 
   @Post(':id/read')
-  read(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.chats.markRead(u.tenantId, id, u);
+  read(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('auto') auto?: string) {
+    return this.chats.markRead(u.tenantId, id, u, auto === '1');
   }
 
   /** «Пометить как непрочитанное»: вернуться к разговору позже, как в Telegram. */

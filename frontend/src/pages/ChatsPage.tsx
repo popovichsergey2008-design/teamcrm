@@ -1200,8 +1200,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
           чате, пока по нему не щёлкнешь ещё раз. Ровно на это и жаловались.
         */
         if (!document.hidden && onScreen()) {
-          api.markChatRead(p.chatId)
-            .then(() => { markChatReadLocal(String(p.chatId)); loadInbox(); notifyChatsChanged(); })
+          api.markChatReadAuto(p.chatId)
+            .then((r) => { if (r.read) markChatReadLocal(String(p.chatId)); else void reload(); loadInbox(); notifyChatsChanged(); })
             .catch(() => reload());
           if (p.message?.thread_root_id || view === 'threads') void loadThreads();
           return;
@@ -1301,7 +1301,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       const chatId = String(activeId);
       readTimer = window.setTimeout(() => {
         readTimer = null;
-        api.chatMessages(chatId).then((list) => {
+        api.chatMessagesPeek(chatId).then((list) => {
           const fresh = new Map(list.map((x) => [String(x.id), x]));
           setMessages((prev) => prev.map((m) => {
             const f = fresh.get(String(m.id));
@@ -1358,13 +1358,19 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       Перечитываем то, что сейчас на экране: список чатов, открытую переписку,
       открытую ветку и счётчики. Дёшево и ровно в тот момент, когда нужно.
     */
+    // догнали пропущенное, а чат на глазах — он прочитан; помеченный вручную сервер не тронет (#5503)
+    const readOpen = (id: string) => {
+      if (document.hidden || !onScreen() || activeIdRef.current !== id) return;
+      api.markChatReadAuto(id).then((r) => { if (r.read) { markChatReadLocal(id); notifyChatsChanged(); } }).catch(() => undefined);
+    };
     const onReconnect = () => {
       reload();
       void loadThreads();
       loadInbox();
       if (activeId) {
         // хвост поверх экрана без дублей; ответ про уже закрытый чат — мимо (#4634)
-        api.chatMessages(activeId).then((list) => {
+        api.chatMessagesPeek(activeId).then((list) => {
+          readOpen(String(activeId));
           if (resyncRef.current === onReconnect && !hasNewerRef.current) setMessages((prev) => mergeTail(prev, list));
         }).catch(() => undefined);
         // через ссылку, а не через замыкание: ветку могли открыть уже после того,
@@ -1381,12 +1387,12 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       const d = (e as CustomEvent<SyncDetail>).detail;
       if (d.reset) { onReconnect(); return; }
       if (activeId && syncTouches(d, { type: 'chat_message', parentId: activeId })) {
-        api.chatMessages(activeId).then(setMessages).catch(() => undefined);
+        api.chatMessagesPeek(activeId).then((list) => { setMessages(list); readOpen(String(activeId)); }).catch(() => undefined);
         reload();
       }
     };
     const onFlushed = () => {
-      if (activeId) api.chatMessages(activeId).then(setMessages).catch(() => undefined);
+      if (activeId) api.chatMessagesPeek(activeId).then(setMessages).catch(() => undefined);
       reload();
     };
     window.addEventListener(SYNC_EVENT, onSync);
@@ -1502,7 +1508,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (!activeId) return;
     const onBack = () => {
       if (document.hidden || !onScreen()) return;
-      api.markChatRead(activeId)
+      // #5503: вкладка с этим чатом просто получила фокус — ручную пометку «непрочитанное» не снимаем
+      api.markChatReadAuto(activeId)
         .then(() => { reload(); loadInbox(); notifyChatsChanged(); })
         .catch(() => undefined);
     };

@@ -279,7 +279,7 @@ export class ChatsService {
 
   async messages(
     tenantId: string, chatId: string, user: { userId: string; role: string },
-    beforeId?: string, afterId?: string,
+    beforeId?: string, afterId?: string, peek = false,
   ) {
     const chat = await this.access(tenantId, chatId, user);
     const rows = await this.repo.messages(tenantId, chatId, beforeId ?? null, PAGE, user.userId, afterId ?? null);
@@ -289,8 +289,12 @@ export class ChatsService {
       Человек тянет ленту вверх, чтобы перечитать позавчерашнее, — и в этот момент
       гасились счётчики новых сообщений, до которых он ещё не дошёл. То же самое
       делает и переход к сообщению из поиска.
+
+      `peek` (#5503): экран сам перечитал ленту — обновить галочки, догнать обрыв связи.
+      Человек чат не открывал, и пометка «непрочитанное» с него слетать не должна.
     */
-    if (!beforeId && !afterId) {
+    const opened = !beforeId && !afterId && !peek;
+    if (opened) {
       await this.repo.markRead(tenantId, chatId, user.userId);
       void this.push.chatRead(tenantId, user.userId, chatId);
     }
@@ -303,7 +307,7 @@ export class ChatsService {
 
       Только при первой странице: подгрузка старого вверх чтением не является.
     */
-    if (!beforeId && !afterId) await this.announceRead(tenantId, chat, user.userId);
+    if (opened) await this.announceRead(tenantId, chat, user.userId);
     return rows;
   }
 
@@ -370,7 +374,9 @@ export class ChatsService {
     // Ответив, человек ветку прочитал: иначе собственная реплика тут же
     // возвращалась бы к нему непрочитанной в разделе «Треды».
     if (rootId) await this.repo.markThreadRead(tenantId, rootId, user.userId);
-    await this.repo.markRead(tenantId, chatId, user.userId); // своё сообщение прочитанным считаем сразу
+    // своё сообщение прочитанным считаем сразу; ручную пометку не снимаем: сюда же приходят
+    // отложенные, записи о звонках и напоминания — их шлёт не рука человека (#5503)
+    await this.repo.markRead(tenantId, chatId, user.userId, true);
     void this.push.chatRead(tenantId, user.userId, chatId, rootId);
 
     const to = await this.recipients(chat, tenantId);
@@ -1722,9 +1728,15 @@ export class ChatsService {
     return { read: todo.length };
   }
 
-  async markRead(tenantId: string, chatId: string, user: { userId: string; role: string }) {
+  /** Человек сам пишет в чат из поля ввода: пометку «непрочитанное» снимаем (#5503). */
+  async clearUnreadMark(tenantId: string, chatId: string, userId: string) {
+    await this.repo.clearUnreadMark(tenantId, chatId, userId);
+  }
+
+  /** `auto` — чат просто на экране, его не открывали: помеченный вручную остаётся непрочитанным (#5503). */
+  async markRead(tenantId: string, chatId: string, user: { userId: string; role: string }, auto = false) {
     const chat = await this.access(tenantId, chatId, user);
-    await this.repo.markRead(tenantId, chatId, user.userId);
+    if (!(await this.repo.markRead(tenantId, chatId, user.userId, auto))) return { read: false };
     void this.push.chatRead(tenantId, user.userId, chatId);
     /*
       Собеседник должен увидеть вторую галочку СРАЗУ, а не после перезагрузки чата.

@@ -2010,6 +2010,8 @@ export const api = {
     const q = before ? `?before=${before}` : after ? `?after=${after}` : '';
     return request<any[]>('GET', `/chats/${chatId}/messages${q}`);
   },
+  /** Перечитать ленту, не отмечая чат прочитанным: экран обновился сам, человек чат не открывал (#5503). */
+  chatMessagesPeek: (chatId: string) => request<any[]>('GET', `/chats/${chatId}/messages?peek=1`),
   /**
    * Сообщение в чат.
    *
@@ -2037,6 +2039,9 @@ export const api = {
   },
   // #4832: прочитанный чат гасит и свои всплывашки (Toasts слушает SEEN_EVENT)
   markChatRead: (chatId: string) => request<any>('POST', `/chats/${chatId}/read`).then((r) => (seen({ chatId: String(chatId) }), r)),
+  /** #5503: чат просто на экране, его не открывали. Помеченный вручную непрочитанным сервер не трогает (read: false). */
+  markChatReadAuto: (chatId: string) => request<{ read: boolean }>('POST', `/chats/${chatId}/read?auto=1`)
+    .then((r) => { if (r.read) seen({ chatId: String(chatId) }); return r; }),
   markAllChatsRead: () => request<{ read: number }>('POST', '/chats/read-all'),
   chatMembers: (chatId: string) => request<{
     canManage: boolean; createdBy: string | null; members: { userId: string; fullName: string }[];

@@ -126,6 +126,18 @@ describe('Чаты команды (e2e)', () => {
     expect(feed.find((m: any) => String(m.id) === String(msg.id)).read_by).toBe(1);
     expect(byChat((await http$.get('/api/chats').set(O).expect(200)).body.data).markedUnread).toBe(false);
 
+    // #5503: чат висит открытым в другой вкладке — экран перечитал ленту, поймал фокус
+    await http$.get(`/api/chats/${chat.id}/messages?peek=1`).set(M).expect(200);
+    expect((await http$.post(`/api/chats/${chat.id}/read?auto=1`).set(M).expect(201)).body.data.read).toBe(false);
+    const kept = byChat((await http$.get('/api/chats').set(M).expect(200)).body.data);
+    expect(kept.markedUnread).toBe(true);
+
+    // сам ответил — пометка отработала; без пометки чтение «само собой» работает как раньше
+    await http$.post(`/api/chats/${chat.id}/messages`).set(M).send({ body: 'Посмотрел' }).expect(201);
+    expect(byChat((await http$.get('/api/chats').set(M).expect(200)).body.data).markedUnread).toBe(false);
+    expect((await http$.post(`/api/chats/${chat.id}/read?auto=1`).set(M).expect(201)).body.data.read).toBe(true);
+
+    await http$.post(`/api/chats/${chat.id}/unread`).set(M).expect(201);
     // открыл чат — пометка снята
     await http$.get(`/api/chats/${chat.id}/messages`).set(M).expect(200);
     expect(byChat((await http$.get('/api/chats').set(M).expect(200)).body.data).markedUnread).toBe(false);

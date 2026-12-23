@@ -40,7 +40,8 @@ export function linkMenuItems(body: unknown, clicked = ''): MsgMenuItem[] {
   // #5203: один пункт — нажатая ссылка или первая в сообщении; три одинаковых пункта путали
   const url = clicked || linksIn(String(body ?? ''))[0];
   if (!url) return [];
-  return [{ label: 'Копировать ссылку', icon: 'link', group: 'more', onClick: () => { void navigator.clipboard?.writeText(url).catch(() => undefined); } }];
+  // #5504: рядом с «Копировать текст», а не под «Ещё» — ссылку копируют часто
+  return [{ label: 'Копировать ссылку', icon: 'link', group: 'main', onClick: () => { void navigator.clipboard?.writeText(url).catch(() => undefined); } }];
 }
 
 /**

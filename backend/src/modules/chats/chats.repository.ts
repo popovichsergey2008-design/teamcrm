@@ -1314,13 +1314,19 @@ export class ChatsRepository {
   /**
    * Отметка прочтения. Для чатов проектов строка участия создаётся здесь же.
    * Снимает и ручную пометку «непрочитанное»: открыл чат — вернулся к нему.
+   *
+   * `keepMark` (#5503) — чтение само собой: чат висит открытым в другой вкладке или на
+   * телефоне, ушло отложенное сообщение. Помеченный вручную чат так не читается вовсе.
+   * Возвращает, отмечен ли чат прочитанным.
    */
-  async markRead(tenantId: string, chatId: string, userId: string): Promise<void> {
-    await this.db.query(
+  async markRead(tenantId: string, chatId: string, userId: string, keepMark = false): Promise<boolean> {
+    const res = await this.db.query(
       `INSERT INTO chat_members (chat_id, user_id, tenant_id, last_read_at) VALUES ($1,$2,$3, now())
-       ON CONFLICT (chat_id, user_id) DO UPDATE SET last_read_at = now(), marked_unread = false`,
-      [chatId, userId, tenantId],
+       ON CONFLICT (chat_id, user_id) DO UPDATE SET last_read_at = now(), marked_unread = false
+         WHERE NOT ($4::boolean AND chat_members.marked_unread)`,
+      [chatId, userId, tenantId, keepMark],
     );
+    if (keepMark && !res.rowCount) return false;
     /*
       Прочитал чат — прочитал и упоминания в его ленте (#1538). Раньше они гасли только
       заходом во «Входящие»: сообщение давно прочитано, а уведомление о нём висит.
@@ -1343,6 +1349,15 @@ export class ChatsRepository {
           AND event_key IN ('chat.message', 'chat.mention')
           AND path ~ ('^/chat/' || $3::text || '([?#]|$)')`,
       [tenantId, userId, String(chatId)],
+    );
+    return true;
+  }
+
+  /** Человек сам ответил в помеченном чате — пометка «непрочитанное» отработала (#5503). */
+  async clearUnreadMark(tenantId: string, chatId: string, userId: string): Promise<void> {
+    await this.db.query(
+      'UPDATE chat_members SET marked_unread = false WHERE tenant_id=$1 AND chat_id=$2 AND user_id=$3 AND marked_unread',
+      [tenantId, chatId, userId],
     );
   }
 
