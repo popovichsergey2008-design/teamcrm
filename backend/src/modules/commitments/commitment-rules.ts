@@ -1,4 +1,5 @@
 import { actionInfinitiveStrict, declineName, firstName, guessGender, pastVerb, plural } from '../../common/text/ru-grammar';
+import { isDoneReport } from '../../common/text/question';
 
 /**
  * Обещания (ТЗ-21, §13–25) — распознавание правилами, без модели.
@@ -61,21 +62,50 @@ export type DeadlineHint =
   | { kind: 'local'; date: string; time: string; text: string }
   | { kind: 'relative'; minutes: number; text: string };
 
+/**
+ * #5490 п. 1: понятно ли из фразы, ЧТО сделать. «отправлю на», «ещё раз я тебе покажу», «сейчас отвечу» —
+ * обрывки живой речи: глагол есть, предмета нет. Ищем хоть одно слово по делу, кроме глагола
+ * обещания, местоимений, частиц и слов о времени.
+ */
+const EMPTY_WORDS = new Set(('я ты вы мы он она оно они мне меня мной тебе тебя тобой вам вас вами нам нас ему его ей её ее им их ними себе себя сам сама сами '
+  + 'это этот эта эти этого этому этим этой этом этих то тот та те того тому тем той том тех вот так такой такая такое такие там тут здесь туда сюда оттуда где куда откуда когда что чего чему чем как какой какая какое какую какие кто кого '
+  + 'все всё всего всем весь вся всю один одну одна раз разок еще ещё снова опять уже просто только лишь даже же ли бы ведь ну да нет не ни ок окей ага угу хорошо ладно давай давайте короче говоря говорю значит типа вообще кстати наверное '
+  + 'и а но или либо если чтобы потому поэтому потом затем дальше далее тогда сейчас щас счас сразу быстро быстренько скоро позже попозже секунду секунда секундочку минуту минутку минуточку подожди подождите погоди момент моменты '
+  + 'сегодня завтра послезавтра утром днем днём вечером ночью понедельник вторник среду среда четверг пятницу пятница пятницы субботу воскресенье неделе неделю недели день дня дней час часа часов минут начале конце конца '
+  + 'в во на к ко с со у о об от до по из за для при без над под про через есть было был будет будут может можно надо нужно должен должна должно тоже также пока вроде то-то чего-то что-то кое-что штука вещь зайду пойду приеду гляну посмотрю '
+  + 'понял поняла понятно спасибо пожалуйста привет беру мной итоге принципе общем пойду пойдем смотри смотрите думай ничего').split(' '));
+const VERB_SET = new Set(VERBS);
+/** Фраза оборвана на союзе, предлоге или связке — расшифровка разрезала её посередине. */
+const CUT_TAIL_RE = new RegExp(`${before}(?:и|а|но|или|что|чтобы|как|где|если|на|в|во|к|ко|с|со|о|об|от|до|по|из|за|для|у|там|какой|какую|который|которую|он|она|это|должен|должна|должно)[\\s,.…–—-]*$`, 'iu');
+
+export function hasSubject(action: string): boolean {
+  const t = String(action ?? '').replace(/^\s*(?:я\s*,\s*)?[А-ЯЁ][а-яё]+\s*,\s*(?=бер)/iu, '');
+  if (/(?:https?:\/\/|[#№]\s*\d+)/u.test(t)) return true;
+  return (t.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu) ?? [])
+    .some((w) => w.length > 1 && !/^\d+$/u.test(w) && !EMPTY_WORDS.has(w) && !VERB_SET.has(w));
+}
+
+/** Точка внутри даты, версии или адреса («23.12», «v1.2», «qevo.one») — не конец предложения. */
+const isStop = (text: string, i: number) => !(text[i] === '.' && /[\p{L}\d]/u.test(text[i - 1] ?? '') && /[a-z\d]/u.test(text[i + 1] ?? ''));
+
 /** Одно предложение: от начала глагола до конца фразы. */
-function sentenceAround(text: string, index: number): string {
+function sentenceAround(source: string, index: number): string {
+  // точки внутри дат прячем на время поиска границ: длина строки не меняется
+  const text = [...Array(source.length).keys()].map((i) => (isStop(source, i) ? source[i] : '\u0001')).join('');
   const startCut = Math.max(text.lastIndexOf('.', index), text.lastIndexOf('!', index), text.lastIndexOf('\n', index), text.lastIndexOf(';', index));
   const rest = text.slice(index);
   const endRel = rest.search(/[.!?;\n]/u);
-  return text.slice(startCut + 1, endRel === -1 ? text.length : index + endRel + (rest[endRel] === '?' ? 1 : 0)).trim();
+  return source.slice(startCut + 1, endRel === -1 ? source.length : index + endRel + (rest[endRel] === '?' ? 1 : 0)).trim();
 }
 
 /**
  * Обещание в сообщении. `local` — местные дата, время и день недели автора: «завтра»
  * и «до пятницы» считаются от его часов, а не от сервера.
  */
-export function detectCommitment(raw: string, local: { date: string; hour: number; minute: number; isoDow: number }): Detected | null {
+export function detectCommitment(raw: string, local: { date: string; hour: number; minute: number; isoDow: number }, o: { meeting?: boolean } = {}): Detected | null {
   const text = fixTypos(String(raw ?? '').trim());
   if (text.length < 5 || text.length > 2000) return null;
+  if (isDoneReport(text)) return null;
   // цитата и пересланное — чужие слова (§16)
   const own = text.split('\n').filter((l) => !l.trim().startsWith('>')).join('\n');
   const ready = READY_RE.exec(own);
@@ -97,6 +127,12 @@ export function detectCommitment(raw: string, local: { date: string; hour: numbe
     .trim();
   if (action.length < 4) return null;
   const deadline = parseDeadline(sentence, local);
+  /*
+    #5490 п. 1. На созвоне без предмета — всегда обрывок речи. В переписке «проверю завтра» — ответ
+    на чужое сообщение, предмет в нём: такое оставляем, но только с названным сроком.
+  */
+  if (!hasSubject(action) && (o.meeting || !deadline || /^(?:сейчас|сегодня)$/u.test(deadline.text) && /сейчас|щас/iu.test(sentence))) return null;
+  if (o.meeting && (CUT_TAIL_RE.test(action) || action.length > 120 || (action.match(/,/g) ?? []).length >= 4 || /секунд|минуточку|подожди/iu.test(action))) return null;
   let confidence = 0.78;
   if (/^я\s/iu.test(m[0]) || new RegExp(`${before}я${after}`, 'iu').test(sentence)) confidence += 0.06;
   if (deadline) confidence += 0.06;
@@ -248,4 +284,18 @@ export function commitmentCardText(p: CardTextInput): { text: string; remindLabe
     text: `${first} ${waited} Создать задачу в проект или напомнить ${whom} в 1 клик?`,
     remindLabel: p.self ? 'Напомнить мне завтра' : `Напомнить ${whom}`,
   };
+}
+
+/**
+ * #5490 п. 1–3: старое и мусорное, что накопилось до новых правил. Открытое обещание остаётся,
+ * только если по сегодняшним правилам оно всё ещё обещание и ему не вышел срок давности:
+ * две недели после названного срока или месяц без срока.
+ */
+export function staleCommitment(c: { quote: string; sourceType: string; detectedBy?: string | null; sourceAt: Date | string; deadlineAt: Date | string | null; linkedTaskId?: string | null }, now = Date.now()): boolean {
+  const DAY = 86_400_000;
+  if (c.deadlineAt ? new Date(c.deadlineAt).getTime() < now - 14 * DAY : new Date(c.sourceAt).getTime() < now - 30 * DAY) return true;
+  // по обещанию уже есть задача — человек его принял, слова не перепроверяем
+  if (c.linkedTaskId || (c.detectedBy ?? 'rules') !== 'rules') return false;
+  const at = new Date(c.sourceAt);
+  return !detectCommitment(c.quote, { date: at.toISOString().slice(0, 10), hour: at.getUTCHours(), minute: at.getUTCMinutes(), isoDow: at.getUTCDay() || 7 }, { meeting: c.sourceType === 'meeting' });
 }

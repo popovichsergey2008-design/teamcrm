@@ -1,3 +1,4 @@
+import { fromWall, sameAppDay, wall } from './app-tz';
 /**
  * Варианты «напомнить мне».
  *
@@ -20,14 +21,14 @@ const EVENING_HOUR = 18;
 const MORNING_HOUR = 9;
 
 const at = (base: Date, days: number, hour: number): Date => {
-  const d = new Date(base);
+  const d = wall(base); // #5488: «завтра утром» — по часам профиля
   d.setDate(d.getDate() + days);
   d.setHours(hour, 0, 0, 0);
-  return d;
+  return fromWall(d);
 };
 
 export function remindOptions(now = new Date()): RemindOption[] {
-  const hour = now.getHours();
+  const hour = wall(now).getHours();
   const out: RemindOption[] = [
     { key: 'hour', label: 'Через час', at: new Date(now.getTime() + 3600_000) },
   ];
@@ -42,8 +43,8 @@ export function remindOptions(now = new Date()): RemindOption[] {
 /** Подпись выбранного времени: «завтра в 09:00» понятнее, чем дата с секундами. */
 export function remindLabel(when: Date, now = new Date()): string {
   const time = when.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const sameDay = when.toDateString() === now.toDateString();
-  const tomorrow = new Date(now.getTime() + 86400000).toDateString() === when.toDateString();
+  const sameDay = sameAppDay(when, now);
+  const tomorrow = sameAppDay(now.getTime() + 86400000, when);
   if (sameDay) return `сегодня в ${time}`;
   if (tomorrow) return `завтра в ${time}`;
   return `${when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} в ${time}`;

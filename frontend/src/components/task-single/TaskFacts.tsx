@@ -6,7 +6,7 @@ import { Icon } from '../Icon';
 import { initialsOf } from '../../lib/initials';
 import type { Task, User } from '../../types';
 import { clock } from '../../lib/region';
-import { zonedParts } from '../../lib/app-tz';
+import { fromZonedInput, zonedParts } from '../../lib/app-tz';
 import { en } from '../../lib/locale';
 
 /**
@@ -45,7 +45,8 @@ const plural = (n: number, a: string, b: string, c: string) => {
 /** Срок словами, как на карточке доски: сегодня / завтра и позже / просрочено (ТЗ п. 2, a-3). */
 export function dueView(value: string, closed: boolean, now = new Date()): { tone: 'none' | 'today' | 'future' | 'over'; main: string; sub: string } {
   if (!value) return { tone: 'none', main: 'не задан', sub: '' };
-  const d = new Date(value);
+  // #5488: значение поля — уже настенное время профиля; new Date() читал его часами устройства и сдвигал срок
+  const d = fromZonedInput(value);
   if (Number.isNaN(d.getTime())) return { tone: 'none', main: 'не задан', sub: '' };
   const days = dayNum(d) - dayNum(now);
   const time = hm(d);

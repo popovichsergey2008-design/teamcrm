@@ -1,3 +1,4 @@
+import { sameAppDay } from '../../lib/app-tz';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { activityText } from '../TaskChat';
@@ -42,8 +43,8 @@ export function HistoryRows({ taskId, version }: { taskId: string; version?: num
     const today = new Date();
     const y = new Date(Date.now() - 86_400_000);
     const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    if (d.toDateString() === today.toDateString()) return `сегодня ${t}`;
-    if (d.toDateString() === y.toDateString()) return `вчера ${t}`;
+    if (sameAppDay(d, today)) return `сегодня ${t}`;
+    if (sameAppDay(d, y)) return `вчера ${t}`;
     return `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} ${t}`;
   };
   return (

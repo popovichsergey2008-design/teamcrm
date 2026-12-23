@@ -1,3 +1,4 @@
+import { fromWall, wall } from '../lib/app-tz';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconName } from './Icon';
 import { VoiceStatus } from './VoiceStatus';
@@ -285,9 +286,9 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
     const overdue = (t: any) => (t.personal_overdue !== undefined ? !!t.personal_overdue
       : t.deadline_at && !t.closed_at && new Date(t.deadline_at) < new Date());
     const endOfDayMinutes = () => {
-      const end = new Date();
+      const end = wall();
       end.setHours(23, 59, 59, 999);
-      return Math.max(1, Math.round((end.getTime() - Date.now()) / 60_000));
+      return Math.max(1, Math.round((fromWall(end).getTime() - Date.now()) / 60_000));
     };
 
     switch (cmd.kind) {
@@ -364,7 +365,7 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
             const f = busy.get(String(u.id));
             return {
               key: `wf:${u.id}`, group: 'Кто чем занят', title: u.fullName ?? u.full_name ?? u.email,
-              hint: f ? (f.note || 'занят') + (f.until ? ` до ${new Date(f.until).getHours()}:${String(new Date(f.until).getMinutes()).padStart(2, '0')}` : '') : 'свободен',
+              hint: f ? (f.note || 'занят') + (f.until ? ` до ${wall(f.until).getHours()}:${String(wall(f.until).getMinutes()).padStart(2, '0')}` : '') : 'свободен',
               icon: (f ? 'clock' : 'check-circle') as IconName,
               run: () => go({ section: 'settings', tab: 'team' }),
             };
@@ -409,8 +410,8 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
           api.navCounters().catch(() => null),
           api.myTasks('mine', true).catch(() => []),
         ]);
-        const today = new Date().toDateString();
-        const closedToday = (mine as any[]).filter((t) => t.closed_at && new Date(t.closed_at).toDateString() === today).length;
+        const today = wall().toDateString();
+        const closedToday = (mine as any[]).filter((t) => t.closed_at && wall(t.closed_at).toDateString() === today).length;
         const late = (mine as any[]).filter(overdue).length;
         // Только посчитанное по данным: никаких «вы молодец» и придуманных процентов.
         const rows: Item[] = [

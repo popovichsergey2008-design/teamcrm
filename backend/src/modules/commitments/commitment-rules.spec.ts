@@ -1,4 +1,4 @@
-import { commitmentCardText, detectCommitment, looksCancelled, looksFulfilled, parseDeadline, similarity } from './commitment-rules';
+import { commitmentCardText, detectCommitment, looksCancelled, looksFulfilled, parseDeadline, similarity, staleCommitment } from './commitment-rules';
 
 const MON = { date: '2026-10-12', hour: 11, minute: 0, isoDow: 1 };
 
@@ -120,5 +120,41 @@ describe('#5416 п. 1: просьба к собеседнику — не обе�
   });
   it('обычное обещание остаётся', () => {
     expect(detectCommitment('я протестирую завтра', local)).not.toBeNull();
+  });
+});
+
+describe('#5490: только понятные обещания', () => {
+  const m = { meeting: true };
+  it('обрывки созвона — не обещания', () => {
+    for (const t of ['Сейчас, подожди секунду, сейчас отвечу. Так, где ты у меня?', 'отправлю на', 'Еще раз я тебе покажу.',
+      'А где? Я вот закрывал. Вот сейчас я мит закрою и все, и у меня ничего нету, ничего.', 'Да, то есть вот это вот сделаю.',
+      'Ладно, я тебе скину.', 'соцсети. Я этим займусь и', 'Я посмотрю.', 'Это учебная встреча. Я, Борис, беру']) {
+      expect([t, detectCommitment(t, MON, m)]).toEqual([t, null]);
+    }
+  });
+  it('понятное обещание на созвоне остаётся', () => {
+    expect(detectCommitment('Хорошо, я пришлю смету по кровле в пятницу.', MON, m)?.action).toContain('смету');
+    expect(detectCommitment('Новый номер пришлю сюда', MON)).not.toBeNull();
+    expect(detectCommitment('Завтра утром подготовлю КП', MON)).not.toBeNull();
+  });
+  it('отчёт о сделанном — не обещание', () => {
+    for (const t of ['Сделано в app.qevo.one: 1. «Изучено нового» — мысль целиком. Проверю на сводке 23.12.',
+      'Выложено: ТЗ попадает в Инфоцентр сразу. Утром проверю созвоны.',
+      'Сергей, сделано: письмо уходит в течение минуты. Проверю на первой регистрации.',
+      `Правила Ловца доработаны по четырём группам, набор прогнан заново. ${'Итог по разметке: плашек 49, верных 46. '.repeat(5)} Спорные случаи добавлю в набор.`]) {
+      expect([t, detectCommitment(t, MON)]).toEqual([t, null]);
+    }
+    expect(detectCommitment('Сделаю отчёт до пятницы', MON)).not.toBeNull();
+  });
+  it('точка в дате и адресе не рвёт фразу', () => {
+    expect(detectCommitment('Утром 22.12 проверю созвоны и пришлю снимки', MON)?.action).toBe('Утром 22.12 проверю созвоны и пришлю снимки');
+  });
+  it('старое снимается: две недели после срока, месяц без срока', () => {
+    const now = Date.parse('2026-12-23T10:00:00Z');
+    const c = { quote: 'Я пришлю смету по кровле', sourceType: 'chat', linkedTaskId: null };
+    expect(staleCommitment({ ...c, sourceAt: '2026-11-19T10:00:00Z', deadlineAt: '2026-11-23T15:00:00Z' }, now)).toBe(true);
+    expect(staleCommitment({ ...c, sourceAt: '2026-11-19T10:00:00Z', deadlineAt: null }, now)).toBe(true);
+    expect(staleCommitment({ ...c, sourceAt: '2026-12-20T10:00:00Z', deadlineAt: '2026-12-22T15:00:00Z' }, now)).toBe(false);
+    expect(staleCommitment({ ...c, quote: 'отправлю на', sourceType: 'meeting', sourceAt: '2026-12-20T10:00:00Z', deadlineAt: null }, now)).toBe(true);
   });
 });

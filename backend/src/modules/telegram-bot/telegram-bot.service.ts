@@ -102,7 +102,7 @@ export class TelegramBotService {
     if (route.kind === 'focus_callback') {
       this.answer(update.callback_query);
       const chatId = String(update?.callback_query?.message?.chat?.id ?? from?.id);
-      const text = actor ? await focusTelegramButton(String(actor.tenant_id), String(actor.user_id), route.data) : 'Сначала привяжите Telegram в QEVO: Личный кабинет → «Открыть бота».';
+      const text = actor ? await focusTelegramButton(String(actor.tenant_id), String(actor.user_id), route.data) : 'Сначала привяжите Telegram в QEVO: Настройки → «Открыть бота».';
       return this.say(chatId, { text });
     }
     // привязанный сотрудник (этап 4): пересылка/поручение → задача, дейлик — по правилу staffIntent

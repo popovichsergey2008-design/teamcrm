@@ -1,3 +1,5 @@
+import { pickDeadline } from '../nl/task-draft';
+
 /**
  * #5399: несколько поручений в одном сообщении — правилами, без модели.
  *
@@ -44,6 +46,29 @@ export function splitInstructions(text: string): string[] {
   if (parts.length < 2 || !isImperativeStart(parts[0])) return [];
   return parts.map((p) => p.replace(/[.!?]+$/, '').trim()).filter((p) => p.length >= 4).slice(0, 6);
 }
+
+/**
+ * #5491: у каждого поручения — свой срок, и только тот, что назван в нём самом. «Обнови цены до
+ * пятницы, поправь футер и позвони завтра» → пятница, без срока, завтра. Модель сроки теряла или
+ * ставила один на всех, поэтому дату из слов считает правило.
+ */
+export function partDeadlines(parts: string[], now: Date): (string | null)[] {
+  return parts.map((p) => pickDeadline(p, now));
+}
+
+const stems = (s: string) => new Set((s.toLowerCase().replace(/ё/g, 'е').match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.slice(0, 5)));
+
+/** Какой части сообщения соответствует задача, названная моделью: по общим словам, при равном числе — по порядку. */
+export function matchPart(title: string, index: number, parts: string[], sameCount: boolean): number {
+  const t = stems(title);
+  const score = parts.map((p) => [...stems(instructionTitle(p))].filter((w) => t.has(w)).length);
+  const best = Math.max(0, ...score);
+  if (sameCount && score[index] === best) return index;
+  return best > 0 && score.filter((x) => x === best).length === 1 ? score.indexOf(best) : sameCount ? index : -1;
+}
+
+/** «2026-12-25» → «25.12» — срок поручения строкой. */
+export const shortDay = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('.');
 
 /** Частые глаголы, у которых правило ниже ошибается. */
 const IRREGULAR: Record<string, string> = {

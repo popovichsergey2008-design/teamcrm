@@ -19,6 +19,7 @@ export interface CommitmentRow {
   deadline_at: Date | null;
   deadline_text: string | null;
   confidence: string;
+  detected_by?: string | null;
   status: string;
   linked_task_id: string | null;
   check_at: Date;
@@ -209,6 +210,13 @@ export class CommitmentsRepository {
     );
   }
 
+  /** Все открытые обещания — для уборки старых и неясных (#5490). */
+  allOpen(limit = 2000) {
+    return this.db.many<CommitmentRow>(
+      `SELECT * FROM commitments WHERE status IN ('detected','tracked','needs_followup') ORDER BY source_at LIMIT $1`, [limit],
+    );
+  }
+
   /** Пора проверить (§21). */
   due(limit = 200) {
     return this.db.many<CommitmentRow>(
@@ -327,8 +335,9 @@ export class CommitmentsRepository {
           AND (c.status IN ('detected','tracked','needs_followup') OR c.updated_at > now() - interval '7 days')
           -- #5427 п. 7: старые автообещания (срок прошёл больше двух недель назад, никто их не трогал) — в архив,
           -- без срока и старше месяца — тоже: это куски расшифровок, а не дела
-          AND NOT (c.status = 'detected' AND (c.deadline_at < now() - interval '14 days'
-                   OR (c.deadline_at IS NULL AND c.source_at < now() - interval '30 days')))
+          -- #5490 п. 2: и те, о которых уже напомнили — раньше исключались только «detected»
+          AND NOT (c.deadline_at IS NOT NULL AND c.deadline_at < now() - interval '14 days')
+          AND NOT (c.deadline_at IS NULL AND c.source_at < now() - interval '30 days')
         ORDER BY (c.status IN ('detected','tracked','needs_followup')) DESC, COALESCE(c.deadline_at, c.check_at)
         LIMIT 100`,
       [tenantId, userId],

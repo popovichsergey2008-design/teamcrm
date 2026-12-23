@@ -3,6 +3,7 @@
  * задача стоит. Всё — из фактического состояния задачи; причину задержки не придумываем.
  */
 
+import { wall } from './app-tz';
 import { PAUSED_STAGES, REVIEW_STAGES, reviewerOf } from './board-filter';
 
 export interface CardTask {
@@ -78,8 +79,9 @@ export function dueText(deadline: string | null | undefined, closed: boolean, pa
   const d = new Date(deadline);
   if (Number.isNaN(d.getTime())) return null;
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((day(d) - day(now)) / 86_400_000);
-  const hm = d.getHours() || d.getMinutes() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+  const w = wall(d); // #5488: день — в поясе профиля
+  const days = Math.round((day(w) - day(wall(now))) / 86_400_000);
+  const hm = w.getHours() || w.getMinutes() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   const date = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
   if (closed) return { text: date, tone: 'done' };
   if (days < 0 || (days === 0 && d < now)) {

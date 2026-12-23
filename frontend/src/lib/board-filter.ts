@@ -11,6 +11,7 @@
  * в одном списке значит смешивать «что мне делать» и «что с меня спросят».
  */
 
+import { sameAppDay } from './app-tz';
 import type { TaskView } from './task-views';
 
 /**
@@ -92,10 +93,7 @@ export interface FilterOpts {
 }
 
 /** Срок — на сегодняшнюю дату по часам человека. Просроченная задача сюда не входит. */
-const sameLocalDay = (iso: string, now: Date) => {
-  const d = new Date(iso);
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-};
+const sameLocalDay = (iso: string, now: Date) => sameAppDay(iso, now);
 
 /** Чьего решения ждёт сданная работа: назначенного проверяющего, иначе постановщика. */
 export const reviewerOf = (task: TaskLike) => task.reviewer_id ?? task.created_by ?? null;

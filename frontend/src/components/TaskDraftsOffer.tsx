@@ -1,3 +1,4 @@
+import { sameAppDay } from '../lib/app-tz';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { Button } from './ui/button';
@@ -8,7 +9,7 @@ import './task-drafts.css';
 export function draftWhen(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const today = new Date().toDateString() === d.toDateString();
+  const today = sameAppDay(d);
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   return today ? `сегодня, ${time}` : `${d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}, ${time}`;
 }

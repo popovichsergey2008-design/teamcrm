@@ -1,3 +1,4 @@
+import { sameAppDay } from '../lib/app-tz';
 import { IS_EN } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { EmptyState } from './EmptyState';
@@ -1366,7 +1367,7 @@ export function TaskChat({
         ))}
         {shown.map((c, i) => {
           const prev = shown[i - 1];
-          const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(c.created_at).toDateString();
+          const newDay = !prev || !sameAppDay(prev.created_at, c.created_at);
           /*
             Системная строка — предупреждение о сроке.
 
@@ -1940,9 +1941,10 @@ export function TaskChat({
 /**
  * #5424 п. 4: в системной строке «⟦срок:ISO|текст⟧» — срок задачи; время подставляем по поясу профиля
  * смотрящего (как в карточке), а не исполнителя, в чьём поясе строку написал сервер.
+ * #5488: слово до двоеточия — любое: в английской сборке сервер пишет «⟦due date:…⟧».
  */
 function systemText(body: string): string {
-  return String(body ?? '').replace(/⟦срок:([^|⟧]+)\|([^⟧]*)⟧/g, (_, iso: string, fallback: string) => {
+  return String(body ?? '').replace(/⟦[^:|⟧]*:([^|⟧]+)\|([^⟧]*)⟧/g, (_, iso: string, fallback: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return fallback;
     return IS_EN

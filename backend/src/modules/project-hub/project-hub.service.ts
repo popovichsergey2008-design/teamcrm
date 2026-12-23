@@ -140,7 +140,7 @@ export class ProjectHubService {
   async get(u: HubUser, projectId: string) {
     const p = await this.access(u, projectId);
     const [items, members, decisions, lastRun, unseen, clientContacts] = await Promise.all([
-      this.repo.items(u.tenantId, projectId),
+      this.repo.items(u.tenantId, projectId, u.userId),
       this.repo.members(u.tenantId, projectId),
       this.repo.decisions(u.tenantId, u, projectId, { limit: 5 }),
       this.repo.lastRun(u.tenantId, projectId),
@@ -250,12 +250,12 @@ export class ProjectHubService {
     if (!id) throw AppException.conflict('Эта ссылка уже есть в Инфоцентре');
     void this.knowledge.enqueue(u.tenantId, 'hub', id);
     this.changed(u.tenantId, projectId);
-    return itemOut((await this.repo.item(u.tenantId, projectId, id))!);
+    return itemOut((await this.repo.item(u.tenantId, projectId, id, u.userId))!);
   }
 
   async updateItem(u: HubUser, projectId: string, itemId: string, dto: UpdateItemDto) {
     await this.access(u, projectId);
-    const cur = await this.repo.item(u.tenantId, projectId, itemId);
+    const cur = await this.repo.item(u.tenantId, projectId, itemId, u.userId);
     if (!cur || cur.removed_at) throw AppException.notFound('Запись не найдена');
     const section = dto.section ?? cur.section;
     const category = dto.category !== undefined ? clean(dto.category) : (dto.section && dto.section !== cur.section ? null : cur.category);
@@ -276,7 +276,7 @@ export class ProjectHubService {
     if (!ok) throw AppException.notFound('Запись не найдена');
     void this.knowledge.enqueue(u.tenantId, 'hub', itemId);
     this.changed(u.tenantId, projectId);
-    return itemOut((await this.repo.item(u.tenantId, projectId, itemId))!);
+    return itemOut((await this.repo.item(u.tenantId, projectId, itemId, u.userId))!);
   }
 
   /** «Убрать» — мягко: ИИ-запись, убранную человеком, библиотекарь не вернёт. */
@@ -314,7 +314,7 @@ export class ProjectHubService {
     const run = await this.repo.run(u.tenantId, projectId, runId);
     if (!run) throw AppException.notFound('Прогон не найден');
     const [items, decisions] = await Promise.all([
-      this.repo.runItems(u.tenantId, runId),
+      this.repo.runItems(u.tenantId, runId, u.userId),
       this.repo.decisions(u.tenantId, u, projectId, { from: run.window_start, to: run.window_end, limit: 100 }),
     ]);
     return {
@@ -337,7 +337,7 @@ export class ProjectHubService {
   /** #5110 «Изучить сейчас»: файл или ссылку Инфоцентра — в очередь памяти, не дожидаясь прохода. */
   async learn(u: HubUser, projectId: string, itemId: string) {
     await this.access(u, projectId);
-    const it = await this.repo.item(u.tenantId, projectId, itemId);
+    const it = await this.repo.item(u.tenantId, projectId, itemId, u.userId);
     if (!it || it.removed_at) throw AppException.notFound('Запись не найдена');
     this.knowledge.enqueue(u.tenantId, 'hub', String(it.id));
     return { queued: true };

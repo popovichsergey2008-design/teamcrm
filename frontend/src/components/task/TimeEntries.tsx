@@ -1,3 +1,4 @@
+import { appToday, fromZonedInput, toZonedInput } from '../../lib/app-tz';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { ApiError, request } from '../../lib/api';
@@ -8,9 +9,9 @@ interface Entry { id: string; userId: string; name: string; start: string; end: 
 interface Detail { totalSec: number; byUser: { userId: string; name: string; sec: number }[]; estimateHours: number | null; canSeeTeam: boolean; entries: Entry[] }
 
 const hm = (sec: number) => { const h = Math.floor(sec / 3600); const m = Math.round((sec % 3600) / 60); return h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
-const pad = (n: number) => String(n).padStart(2, '0');
-const dayIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const timeOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// #5488: в поясе профиля — как и подписи дат рядом
+const dayIso = (d: Date) => appToday(d);
+const timeOf = (d: Date) => toZonedInput(d).slice(11);
 const dayShort = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
 const when = (s: string, e: string | null) => {
   const a = new Date(s);
@@ -39,7 +40,7 @@ export default function TimeEntries({ taskId, estimate, refreshKey }: { taskId: 
 
   const save = async () => {
     if (!form) return;
-    const start = new Date(`${form.date}T${form.from}`); const end = new Date(`${form.date}T${form.to}`);
+    const start = fromZonedInput(`${form.date}T${form.from}`); const end = fromZonedInput(`${form.date}T${form.to}`);
     if (end <= start) { setErr('Конец должен быть позже начала'); return; }
     setBusy(true); setErr('');
     try {

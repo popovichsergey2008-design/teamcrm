@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
@@ -24,7 +25,7 @@ export function PlanDayDialog({ onClose, onSaved }: { onClose: () => void; onSav
   const [err, setErr] = useState('');
   useEffect(() => { api.calendarPlanTasks().then(setTasks).catch(() => setTasks([])); }, []);
 
-  const day = useMemo(() => { const d = new Date(); if (date === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d); }, [date]);
+  const day = useMemo(() => { const d = wall(); if (date === 'tomorrow') d.setDate(d.getDate() + 1); return ymd(d); }, [date]);
   const toggle = (t: PlanTask) => setPicked((p) => {
     const n = { ...p };
     if (n[t.id]) delete n[t.id]; else n[t.id] = t.estimateMin && t.estimateMin <= 480 ? t.estimateMin : 60;

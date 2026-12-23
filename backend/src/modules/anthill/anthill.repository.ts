@@ -1,4 +1,4 @@
-import { meetingVisibleSql, projectVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
+import { meetingVisibleSql, hubItemVisibleSql, projectVisibleSql, ProjectViewer, viewerParams } from '../../common/access/project-visibility';
 import { maskBodies } from '../../common/secrets';
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
@@ -785,7 +785,7 @@ export class AnthillRepository {
               COALESCE((SELECT json_agg(json_build_object('text', ci.text, 'done', ci.is_done) ORDER BY ci.position)
                           FROM task_checklist_items ci WHERE ci.task_id = t.id), '[]'::json) AS checklist,
               COALESCE((SELECT json_agg(x) FROM (
-                          SELECT u.full_name AS author, c.body, c.created_at AS at,
+                          SELECT u.full_name AS author, regexp_replace(c.body, '⟦[^:|⟧]*:[^|⟧]+[|]([^⟧]*)⟧', '\\1', 'g') AS body, c.created_at AS at,
                                  -- #5171 п. 2: файлы реплики (новый список и старое file_id) — раньше такие реплики были пустыми
                                  COALESCE((SELECT json_agg(json_build_object('id', ff.id, 'name', ff.file_name) ORDER BY cf.position)
                                              FROM task_comment_files cf JOIN files ff ON ff.id = cf.file_id WHERE cf.comment_id = c.id),
@@ -814,10 +814,11 @@ export class AnthillRepository {
     );
   }
 
+  /** Проект по части названия; кавычки, тире и «ё» в вопросе и в названии не мешают (#5487). */
   projectByName(tenantId: string, name: string) {
     return this.db.one<{ id: string; name: string }>(
-      `SELECT id, name FROM projects WHERE tenant_id=$1 AND status <> 'archived' AND lower(name) LIKE lower($2) ORDER BY length(name) LIMIT 1`,
-      [tenantId, `%${name}%`],
+      `SELECT id, name FROM projects WHERE tenant_id=$1 AND status <> 'archived' AND ${plainNameSql('name')} LIKE $2 ORDER BY length(name) LIMIT 1`,
+      [tenantId, `%${plainName(name)}%`],
     );
   }
 
@@ -880,25 +881,35 @@ export class AnthillRepository {
    * заметки (утренний обход и ручные добавления) плюс задачи, где за это время поменяли описание.
    * Только видимые спрашивающему проекты.
    */
-  async hubNews(tenantId: string, viewer: ProjectViewer, projectQuery: string | null, since: Date) {
+  async hubNews(tenantId: string, viewer: ProjectViewer, projectQuery: string | null, since: Date, onlySpec = false) {
+    const pq = projectQuery ? `%${plainName(projectQuery)}%` : null;
     const [u, all, client] = viewerParams(viewer);
     const vis = projectVisibleSql('p.id', { user: '$4', all: '$5', client: '$6' });
-    const items = await this.db.many<{ project_id: string; project: string; title: string; url: string | null; kind: string; section: string; category: string | null; created_at: Date; source: string }>(
-      `SELECT p.id::text AS project_id, p.name AS project, i.title, i.url, i.kind, i.section, i.category, i.created_at, i.source
+    const items = await this.db.many<{ project_id: string; project: string; title: string; url: string | null; kind: string; section: string; category: string | null; created_at: Date; source: string; file_name: string | null; task_id: string | null }>(
+      `SELECT p.id::text AS project_id, p.name AS project, i.title, i.url, i.kind, i.section, i.category, i.created_at, i.source,
+              f.file_name, CASE WHEN i.origin->>'type' = 'task' THEN COALESCE(i.origin->>'taskId', i.origin->>'id') END AS task_id
          FROM project_hub_items i JOIN projects p ON p.id = i.project_id
+    LEFT JOIN files f ON f.id = i.file_id
         WHERE i.tenant_id = $1 AND i.removed_at IS NULL AND i.created_at >= $2
-          AND ($3::text IS NULL OR p.name ILIKE '%' || $3 || '%') AND ${vis}
-        ORDER BY p.name, i.created_at DESC LIMIT 60`, [tenantId, since, projectQuery, u, all, client]);
+          AND ($3::text IS NULL OR ${plainNameSql('p.name')} LIKE $3) AND ${vis}
+          AND (NOT $7::boolean OR i.category = 'spec') AND ${hubItemVisibleSql('i', '$4')}
+        ORDER BY p.name, i.created_at DESC LIMIT 300`, [tenantId, since, pq, u, all, client, onlySpec]);
+    // спросили только про ТЗ — задачи с правкой описания туда не подмешиваем: их ТЗ уже в списке выше
+    if (onlySpec) return { items, tasks: [] };
     const tasks = await this.db.many<{ project_id: string; project: string; id: string; title: string }>(
       `SELECT p.id::text AS project_id, p.name AS project, t.id::text, t.title
          FROM tasks t JOIN projects p ON p.id = t.project_id
         WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND COALESCE(t.description, '') <> ''
           AND (t.created_at >= $2 OR t.updated_at >= $2)
-          AND ($3::text IS NULL OR p.name ILIKE '%' || $3 || '%') AND ${vis}
-        ORDER BY t.updated_at DESC LIMIT 20`, [tenantId, since, projectQuery, u, all, client]);
+          AND ($3::text IS NULL OR ${plainNameSql('p.name')} LIKE $3) AND ${vis}
+        ORDER BY t.updated_at DESC LIMIT 20`, [tenantId, since, pq, u, all, client]);
     return { items, tasks };
   }
 }
+
+/** Название проекта для сравнения: строчные, «ё» → «е», знаки и лишние пробелы — одним пробелом. */
+export const plainName = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim();
+const plainNameSql = (col: string) => `regexp_replace(replace(lower(${col}), 'ё', 'е'), '[^a-zа-я0-9]+', ' ', 'g')`;
 
 /** #5479: слова запроса о встрече — без кавычек, знаков и служебных слов. */
 export function meetingWords(q: string | null): string[] {

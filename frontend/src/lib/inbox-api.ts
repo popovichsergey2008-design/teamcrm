@@ -3,6 +3,7 @@
  * страница и счётчик в меню, а не первый экран целиком.
  */
 import { request } from './api';
+import { fromWall, wall } from './app-tz';
 
 export type InboxKind = 'decision' | 'mention' | 'assigned' | 'ai' | 'meeting' | 'comment' | 'change' | 'system';
 export type InboxTab = 'important' | 'ai' | 'all' | 'snoozed' | 'done';
@@ -54,11 +55,11 @@ export const inboxApi = {
 /** «Отложить»: через час, завтра 9:00, в понедельник 9:00 — по часам человека. */
 export function snoozeTime(preset: 'hour' | 'tomorrow' | 'monday', now = new Date()): Date {
   if (preset === 'hour') return new Date(now.getTime() + 3600_000);
-  const d = new Date(now);
+  const d = wall(now);
   d.setHours(9, 0, 0, 0);
   if (preset === 'tomorrow') d.setDate(d.getDate() + 1);
   else d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
-  return d;
+  return fromWall(d);
 }
 
 /*

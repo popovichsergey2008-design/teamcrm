@@ -31,7 +31,7 @@ import { SecurityService } from '../security/security.service';
 import { can, PermissionMap } from '../security/permissions';
 import { TaskActivityRepository } from '../tasks/task-activity.repository';
 import { AgentSettings } from './anthill-admin.service';
-import { decide, maxRisk, permissionFor, policyOf, wantsPreview } from './tool-policy';
+import { decide, maxRisk, permissionFor, policyOf, TOOL_POLICY, wantsPreview } from './tool-policy';
 import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
@@ -120,7 +120,7 @@ export function meetingFast(text: string, tz: string, nowMs = Date.now()): FastC
 }
 
 /** #5223: ответы, где нужна сильная модель: сводки отчётов, документы, созвоны, аналитика. */
-const HEAVY_TOOLS = new Set(['staff_reports', 'read_file', 'read_url', 'get_meeting', 'time_audit', 'team_pulse', 'chat_digest', 'mail_read', 'plan_sprint', 'my_day', 'client_overview']);
+const HEAVY_TOOLS = new Set(['staff_reports', 'read_file', 'read_url', 'get_meeting', 'time_audit', 'team_pulse', 'chat_digest', 'mail_read', 'plan_sprint', 'client_overview']);
 
 @Injectable()
 export class AnthillService {
@@ -550,7 +550,9 @@ export class AnthillService {
       */
       // #5242: порог 40 тыс. знаков (был 16): справочник + поиск по базе часто дают 16–20 тыс., и простой
       // вопрос уходил сильной модели — 28 с вместо 2–6; быстрая модель читает такой объём без потерь
-      const heavy = deep || !!skill || attachments.length > 0 || findings.join('').length > 40000
+      // #5487 п. 1: навык, который бот подобрал сам, — не повод ждать минуту: «Проверка просроченного» отвечала
+      // 64 с. Сильная модель — когда навык выбрал человек
+      const heavy = deep || !!forcedSkillId || attachments.length > 0 || findings.join('').length > 40000
         || used.some((u) => HEAVY_TOOLS.has(u.tool)) || process.env.ANTHILL_FAST_ANSWER === 'off';
       trace.answerFast = !heavy;
       answer = await this.ai.generateStream(tenantId, system, payload, (d, meta) => { if (aborted()) return; if (meta?.replace) { answer = d; emit({ type: 'delta', text: d, replace: true }); } else { answer += d; emit({ type: 'delta', text: d }); } }, deep ? 'anthill_deep' : 'anthill_answer', { params: { max_tokens: deep ? 4000 : 2500 }, promptVersionId: answerPrompt.versionId, ...(heavy ? {} : { fast: true }) });
@@ -559,7 +561,7 @@ export class AnthillService {
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
     // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
-    const clean = enQuotes(dropTechLines(dropOrphanRefs(answer, uniq.length)));
+    const clean = enQuotes(screenNames(dropTechLines(dropOrphanRefs(answer, uniq.length))));
     if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({
@@ -1444,9 +1446,41 @@ export function enQuotes(answer: string, en = serverIsEn()): string {
  * отчёта [1–10]» — человеку не нужны: источники и так показаны ссылками под ответом.
  */
 export function dropTechLines(answer: string): string {
-  return answer.split('\n')
+  return dropToolWords(answer).split('\n')
     .filter((l) => !/^\s*(?:-{3,}|_{3,}|\*{3,}|—)\s*$/.test(l) && !/^\s*[*_]*(?:Источники|Источник|Sources?)[*_]*\s*:/i.test(l))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * #5487 п. 3: имена инструментов и «findings» — внутренняя кухня («Что нашёл: hub_news в findings»).
+ * Строка только о них уходит целиком; в осмысленной строке убираем сами слова вместе со скобками.
+ */
+const TOOL_WORD = `(?:${[...new Set([...Object.keys(TOOL_POLICY), ...Object.keys(STATUS_OF), ...Object.keys(FAST_STATUS)])].filter((n) => n.includes('_')).join('|')}|findings?)`;
+export function dropToolWords(answer: string): string {
+  const has = new RegExp(`(?<![A-Za-z0-9_/.-])${TOOL_WORD}(?![A-Za-z0-9_/-])`, 'i');
+  if (!has.test(answer)) return answer;
+  const word = `[\`*"'«“\\[]*(?<![A-Za-z0-9_/.-])${TOOL_WORD}(?![A-Za-z0-9_/-])[\`*"'»”\\]]*`;
+  return answer.split('\n').flatMap((line) => {
+    if (!has.test(line)) return [line];
+    const rest = line
+      .replace(new RegExp(`\\s*\\((?:[^()]*\\s)?${word}[^()]*\\)`, 'gi'), '')
+      .replace(new RegExp(`\\s*(?:(?:в|из|по|через|с помощью|данным|данные|инструмент[а-яё]*)\\s+)*${word}`, 'gi'), '')
+      .replace(/\s+([.,;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trimEnd();
+    // осталась только подводка («Что нашёл:», «Использовал:») — строки нет
+    const words = rest.replace(/^[\s>*#-]+/, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+    return words.length <= 2 || /:\s*$/.test(rest) ? [] : [rest];
+  }).join('\n');
+}
+
+/**
+ * #5487 п. 5: раздел в меню называется «Настройки», а личные настройки открываются через своё имя
+ * внизу слева. Старое имя осталось в истории разговоров и правках владельца — приводим к экрану.
+ */
+export function screenNames(answer: string): string {
+  if (!answer.includes('Личн')) return answer;
+  return answer
+    .replace(/(?:«Ещё»\s*→\s*)?«?Личный кабинет»?\s*→\s*(«?)Профиль/g, 'меню под вашим именем внизу слева → $1Профиль')
+    .replace(/Личный кабинет/g, 'Настройки').replace(/Личном кабинете/g, 'Настройках').replace(/личном кабинете/g, 'настройках');
 }
 
 /** Из ответа берём только те источники, на которые модель сослалась номером [n]; без ссылок — первые пять. */

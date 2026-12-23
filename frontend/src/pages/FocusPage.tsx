@@ -1,3 +1,4 @@
+import { fromWall, sameAppDay, wall } from '../lib/app-tz';
 import { useCallback, useEffect, useState, Suspense, lazy } from 'react';
 import { Icon } from '../components/Icon';
 import { BottomSheet, SheetAction } from '../components/BottomSheet';
@@ -56,19 +57,19 @@ const isOverdue = (t: CrossTask) => !!t.deadline_at && !t.closed_at && new Date(
 
 /** Дата в формате ГГГГ-ММ-ДД по местным часам: сервер живёт в UTC, а день — у человека. */
 function localDay(offsetDays = 0): string {
-  const d = new Date();
+  const d = wall();
   d.setDate(d.getDate() + offsetDays);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function endOfToday(): number {
-  const d = new Date();
+  const d = wall();
   d.setHours(23, 59, 59, 999);
-  return d.getTime();
+  return fromWall(d).getTime();
 }
 
 function greeting(): string {
-  const h = new Date().getHours();
+  const h = wall().getHours();
   if (h < 5) return 'Доброй ночи';
   if (h < 12) return 'Доброе утро';
   if (h < 18) return 'Добрый день';
@@ -274,7 +275,7 @@ function LegacyFocusPage({ onOpenTask, onJoinCall, active = true }: FocusProps) 
     || t.focus_date === day
     || t.priority === 'urgent');
   const rest = open.filter((t) => !today.includes(t));
-  const doneToday = mine.filter((t) => t.closed_at && new Date(t.closed_at).toDateString() === new Date().toDateString());
+  const doneToday = mine.filter((t) => t.closed_at && sameAppDay(t.closed_at));
   const planned = today.length + doneToday.length;
   const donePct = planned ? Math.round((doneToday.length / planned) * 100) : 0;
 

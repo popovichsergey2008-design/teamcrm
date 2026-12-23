@@ -98,7 +98,9 @@ export function originLabel(origin: HubOrigin | null | undefined): string {
   switch (origin?.type) {
     case 'chat_message': return 'из сообщения в чате проекта';
     case 'meeting': return 'из созвона';
-    case 'task': return 'из закрытой задачи';
+    case 'task': return 'из задачи';
+    case 'chat': return 'из рабочего чата';
+    case 'task_comment':
     case 'comment': return 'из комментария к задаче';
     default: return 'собрал ИИ-библиотекарь';
   }
@@ -108,6 +110,7 @@ export function originLabel(origin: HubOrigin | null | undefined): string {
 export function originPath(origin: HubOrigin | null | undefined): string | null {
   if (!origin?.id) return null;
   if (origin.type === 'meeting') return `/meetings/${origin.id}`;
+  if (origin.type === 'chat') return `/chat/${origin.id}`;
   if (origin.type === 'chat_message' && origin.chatId) return `/chat/${origin.chatId}?m=${origin.id}`;
   if (origin.type === 'task' && origin.projectId) return `/projects/${origin.projectId}/task/${origin.id}`;
   return null;

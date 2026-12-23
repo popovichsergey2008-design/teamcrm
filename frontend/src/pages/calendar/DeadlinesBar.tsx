@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { plural } from '../../lib/chat-text';
 import { navigate } from '../../lib/router';
+import { wall } from '../../lib/app-tz';
 import { startOfDay } from '../../lib/calendar-grid';
 
 export interface DueTask {
@@ -18,7 +19,8 @@ const open = (t: DueTask) => navigate({ section: 'projects', projectId: String(t
  */
 export function isTimeless(iso: string): boolean {
   const d = new Date(iso);
-  const hm = d.getHours() * 60 + d.getMinutes();
+  const w = wall(d);
+  const hm = w.getHours() * 60 + w.getMinutes();
   return hm === 0 || hm === 23 * 60 + 59 || (d.getUTCHours() === 18 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0);
 }
 

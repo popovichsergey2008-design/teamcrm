@@ -2,6 +2,7 @@
  * Календарь #4892 — вызовы сервера. Отдельно от общего api.ts: страница календаря
  * ленивая, и эти функции не должны утяжелять первый экран.
  */
+import { wall, zonedToMs } from '../../lib/app-tz';
 import { request } from '../../lib/api';
 
 export interface CalPrefs {
@@ -63,10 +64,11 @@ export const calApi = {
   bestTime: (b: { participantIds: string[]; optionalIds?: string[]; minutes: number; exceptEventId?: string; days?: number }) =>
     request<BestTimeResult>('POST', '/calendar/plus/best-time', b),
   phrase: (text: string) => {
-    const d = new Date();
+    const d = wall(); // #5488: «завтра в 9» — по часам профиля
+    const offset = Math.floor(Date.now() / 60_000) - zonedToMs(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), 'UTC') / 60_000;
     const pad = (n: number) => String(n).padStart(2, '0');
     const now = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return request<PhrasePreview>('POST', '/calendar/plus/phrase', { text, now, offset: d.getTimezoneOffset() });
+    return request<PhrasePreview>('POST', '/calendar/plus/phrase', { text, now, offset });
   },
   create: (b: { title: string; startsAt: string; endsAt: string; participantIds?: string[]; description?: string; repeat?: string | null; via: string; agendaTaskIds?: string[]; allDay?: boolean; location?: string | null }) =>
     request<{ id: string; meeting?: { publicId: string } | null }>('POST', '/calendar/plus/events', { ...b, repeat: b.repeat || undefined, location: b.location || undefined }),
@@ -84,8 +86,9 @@ export const calApi = {
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 export const dayLabel = (iso: string) => {
   const d = new Date(iso);
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - t0.getTime()) / 86_400_000);
+  const w = wall(d);
+  const t0 = wall(); t0.setHours(0, 0, 0, 0);
+  const diff = Math.round((new Date(w.getFullYear(), w.getMonth(), w.getDate()).getTime() - t0.getTime()) / 86_400_000);
   if (diff === 0) return 'сегодня';
   if (diff === 1) return 'завтра';
   return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });

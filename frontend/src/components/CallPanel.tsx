@@ -1317,7 +1317,8 @@ export function CallPanel({ meetingId, inviteUserIds = [], calleeLabel, guest, s
                       : 'Включить ИИ: записать созвон для стенограммы, сводки и задач'}
             >
               <Icon name={recording ? 'stop' : 'robot'} size={15} />
-              <span className="call-btn-label">ИИ: {recording ? 'вкл' : 'выкл'}</span>
+              {/* #5487 п. 5: на компьютере было «ИИ: выкл», а справка и бот пишут «Включить ИИ» — подпись одна везде */}
+              <span className="call-btn-label"> {recording ? 'ИИ вкл' : 'Включить ИИ'}</span>
               <span className="call-btn-cap">{recording ? 'ИИ вкл' : 'Включить ИИ'}</span>
             </button>
           )}

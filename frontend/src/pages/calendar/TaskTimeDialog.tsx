@@ -1,4 +1,4 @@
-import { fromZonedInput, toZonedInput } from '../../lib/app-tz';
+import { fromZonedInput, toZonedInput, wall } from '../../lib/app-tz';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
@@ -13,8 +13,9 @@ export const DURATIONS = [25, 30, 50, 60, 90, 120];
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 export const dayLabel = (iso: string) => {
   const d = new Date(iso);
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - t0.getTime()) / 86_400_000);
+  const w = wall(d);
+  const t0 = wall(); t0.setHours(0, 0, 0, 0);
+  const diff = Math.round((new Date(w.getFullYear(), w.getMonth(), w.getDate()).getTime() - t0.getTime()) / 86_400_000);
   if (diff === 0) return 'Сегодня';
   if (diff === 1) return 'Завтра';
   return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase());

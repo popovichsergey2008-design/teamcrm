@@ -1,3 +1,4 @@
+import { fromWall, fromZonedInput, wall } from '../lib/app-tz';
 import { callNoteText } from '../lib/call-note';
 import { useIsPhone } from '../hooks/useMediaQuery';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1947,13 +1948,13 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (laterRepeat === 'daily') {
       const [h, m] = laterTime.split(':').map(Number);
       if (Number.isNaN(h) || Number.isNaN(m)) { setErr('Укажите время'); return; }
-      const at = new Date();
+      const at = wall();
       at.setHours(h, m, 0, 0);
-      if (at.getTime() < Date.now() + 60_000) at.setDate(at.getDate() + 1);
-      void scheduleDraft(at, 'daily');
+      if (fromWall(at).getTime() < Date.now() + 60_000) at.setDate(at.getDate() + 1);
+      void scheduleDraft(fromWall(at), 'daily');
       return;
     }
-    const at = new Date(laterAt);
+    const at = fromZonedInput(laterAt);
     if (Number.isNaN(at.getTime())) { setErr('Укажите дату и время'); return; }
     void scheduleDraft(at, 'none');
   };

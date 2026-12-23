@@ -130,6 +130,17 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   if (/^(что я поручил|мои поручения|что я делегировал|поставленные мной)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'delegated' } };
   // #5222: «найди задачю про шапку сайта» — поиск задач по словам, без модели
   if ((m = /^(?:найди|найти|поищи|ищи)\s+задач\S*\s+(?:про|о|об|по)\s+(.+)$/.exec(t))) return { kind: 'tool', tool: 'search_tasks', params: { q: m[1].trim(), scope: 'all' } };
+  // #5487 п. 1–2: «Что у меня горит сегодня?» — 30 с через модель и одни числа; список «на сегодня» готов сразу
+  if (/^(?:а )?(?:что|какие задачи) (?:у меня )?(?:сейчас )?горит (?:у меня )?(?:на )?сегодня$|^(?:а )?что у меня (?:сейчас |сегодня )?горит(?: на сегодня)?$|^горящие задачи(?: на сегодня)?$/.test(t)) return { kind: 'tool', tool: 'tasks_today', params: {} };
+  // #5487 п. 1: «Покажи просроченные задачи проекта «Демо Qevo — ролики»» — шло 64 с
+  if ((m = /^(?:а )?(?:покажи|дай|выведи|какие|список|перечисли|открой)?\s*(?:мне )?(?:все |список )?(мои |моих )?(?:просроченн\S* задач\S*|задач\S* просрочен\S*|просрочк\S*|просроченн\S*)(?:\s+(?:у меня)?\s*(?:(?:в|по|из)\s+)?проект\S*\s+(.+))?$/.exec(t)) && (m[2] || /задач/.test(t))) {
+    return { kind: 'tool', tool: 'search_tasks', params: { scope: !m[1] && (m[2] || boss) ? 'all' : 'mine', due: 'overdue', ...(m[2] ? { project: m[2].trim() } : {}) } };
+  }
+  // #5487 п. 3: «Что нового в ТЗ по проекту QEVO за вчера?» — список обхода Инфоцентра как есть, со ссылками
+  if ((m = /^(?:а )?(?:покажи |какие |расскажи )?(?:что )?нов(?:ого|ое|ые|ых) (в тз|тз|в инфоцентре|материалы)(?:\s+(?:(?:в|по|из)\s+)?проект\S*\s+(.+?)|\s+по\s+(?!проект)(.+?))?(?:\s+(за вчера|вчера|со вчера\S*|за сегодня|сегодня|за (?:эту |прошлую |последнюю )?неделю))?$/.exec(t))) {
+    const project = m[2] ?? m[3];
+    return { kind: 'tool', tool: 'hub_news', params: { period: /недел/.test(m[4] ?? '') ? 'неделя' : /сегодня/.test(m[4] ?? '') ? 'сегодня' : 'вчера', ...(/тз/.test(m[1]) ? { only: 'spec' } : {}), ...(project ? { project: project.trim() } : {}) } };
+  }
   if (/^(мои просрочки|что (у меня )?просрочено|что горит у меня|просроченные)$/.test(t)) return { kind: 'tool', tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } };
   if ((m = /^(?:что горит|просрочки|что просрочено)(?: (?:в|по) проекте? (.+))?$/.exec(t))) {
     return m[1] ? { kind: 'tool', tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: m[1] } } : { kind: 'tool', tool: 'search_tasks', params: { scope: boss ? 'all' : 'mine', due: 'overdue' } };
@@ -171,7 +182,7 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   // ── Новости ──
   if (/^(что нового|новости( компании)?|что важного( сегодня| произошло)?|хайлайт дня|что происходит)$/.test(t)) return { kind: 'tool', tool: 'news_today', params: {} };
 
-  // ── Личный кабинет ──
+  // ── Настройки ──
   if (/^((пригласи|пригласить|добавь|добавить) (сотрудника|человека|коллегу|нового сотрудника|в команду)|ссылк\S* (для )?приглашени\S*|дай ссылку (на )?приглашени\S*|приглашение в команду)$/.test(t)) {
     return { kind: 'tool', tool: 'invite_link', params: { role: 'member' } };
   }
@@ -230,6 +241,6 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
 export const FAST_STATUS: Record<string, string> = {
   waiting_for_me: 'Смотрю, что ждёт вашего решения…', my_plan: 'Смотрю тариф…', referral: 'Смотрю приглашения…', partner_program: 'Смотрю условия партнёров…', team_people: 'Смотрю команду…', tasks_today: 'Считаю задачи на сегодня…', my_day_card: 'Собираю ваш день…',
   booking_link: 'Беру ссылку для записи…', my_events: 'Смотрю календарь…', secretary_inbox: 'Собираю обещания…', news_today: 'Собираю новости…',
-  search_tasks: 'Ищу задачи…', get_project: 'Смотрю проект…',
+  search_tasks: 'Ищу задачи…', hub_news: 'Смотрю Инфоцентр…', get_project: 'Смотрю проект…',
   call_project_team: 'Смотрю команду проекта…', ai_usage: 'Считаю расход ИИ…', price_quote: 'Считаю цену…', how_to: 'Смотрю справочник…',
 };

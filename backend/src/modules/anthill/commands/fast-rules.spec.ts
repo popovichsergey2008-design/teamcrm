@@ -154,3 +154,21 @@ describe('#5311: длинные запросы отчёта — без моде�
   });
 });
 
+
+describe('#5487: частые вопросы — без модели', () => {
+  it('«что у меня горит сегодня» — список на сегодня', () => {
+    for (const t of ['Что у меня горит сегодня?', 'что у меня горит', 'Что горит сегодня?', 'что горит у меня на сегодня']) expect([t, tool(t)?.tool]).toEqual([t, 'tasks_today']);
+  });
+  it('просроченные задачи проекта', () => {
+    expect(tool('Покажи просроченные задачи проекта «Демо Qevo — ролики»')).toEqual({ tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: 'демо qevo — ролики' } });
+    expect(tool('какие просрочки по проекту Сайт', 'member')).toEqual({ tool: 'search_tasks', params: { scope: 'all', due: 'overdue', project: 'сайт' } });
+    expect(tool('покажи мои просроченные задачи')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } });
+    expect(tool('просроченные задачи', 'member')).toEqual({ tool: 'search_tasks', params: { scope: 'mine', due: 'overdue' } });
+  });
+  it('что нового в ТЗ', () => {
+    expect(tool('Что нового в ТЗ по проекту QEVO за вчера?')).toEqual({ tool: 'hub_news', params: { period: 'вчера', only: 'spec', project: 'qevo' } });
+    expect(tool('что нового в ТЗ за неделю')).toEqual({ tool: 'hub_news', params: { period: 'неделя', only: 'spec' } });
+    expect(tool('что нового в тз по Tokenalphabet за сегодня')).toEqual({ tool: 'hub_news', params: { period: 'сегодня', only: 'spec', project: 'tokenalphabet' } });
+    expect(tool('что нового')?.tool).toBe('news_today');
+  });
+});

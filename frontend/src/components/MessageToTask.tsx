@@ -265,7 +265,9 @@ export function MessageToTask({ chatId, messageId, messageText, draft: outside, 
   /** #5354: чек-лист появляется, только если его выбрали; передумал — шаги из поручений уходят. */
   const pickMode = (next: 'single' | 'checklist' | 'split') => {
     if (!draft) return;
-    const items = (draft.split ?? []).map((x) => x.title.trim()).filter(Boolean);
+    const items = (draft.split ?? []).filter((x) => x.title.trim())
+      // #5491: у шага чек-листа своего поля срока нет — срок поручения видно в тексте
+      .map((x) => `${x.title.trim()}${x.deadline ? ` — до ${x.deadline.slice(0, 10).split('-').reverse().slice(0, 2).join('.')}` : ''}`);
     const own = draft.checklist.filter((x) => !items.includes(x.trim()));
     if (next === 'checklist') void patch({ checklist: [...own, ...items].slice(0, 12) });
     else if (mode === 'checklist') void patch({ checklist: own });

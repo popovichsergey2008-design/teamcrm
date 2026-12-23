@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { api, ApiError, request } from '../../lib/api';
@@ -105,7 +106,8 @@ const dateFmt = { format: (d: Date | number) => new Intl.DateTimeFormat('ru-RU',
 const timeFmt = { format: (d: Date | number) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d) }; // #5424: пояс профиля на момент показа
 function deadlineText(iso: string) {
   const d = new Date(iso);
-  return d.getHours() === 0 && d.getMinutes() === 0 ? dateFmt.format(d) : timeFmt.format(d);
+  const w = wall(d);
+  return w.getHours() === 0 && w.getMinutes() === 0 ? dateFmt.format(d) : timeFmt.format(d);
 }
 function sizeText(n: number) {
   if (n < 1024) return `${n} Б`;
@@ -119,7 +121,7 @@ function comments(n: number) {
 }
 /** Срок по умолчанию — завтра в 18:00, в формате поля `datetime-local`. */
 function tomorrow() {
-  const d = new Date(Date.now() + 86_400_000);
+  const d = wall(Date.now() + 86_400_000);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T18:00`;
 }

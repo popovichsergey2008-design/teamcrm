@@ -1,3 +1,4 @@
+import { sameAppDay, wall } from './app-tz';
 /**
  * Разбор текста сообщения на части: обычный текст, упоминания и ссылки.
  *
@@ -101,7 +102,7 @@ export function linksIn(text: string): string[] {
 /** Подпись дня над сообщениями: «Сегодня» читается быстрее, чем «2 сентября». */
 export function dayLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const same = sameAppDay;
   const yesterday = new Date(now.getTime() - 86400000);
   if (same(d, now)) return 'Сегодня';
   if (same(d, yesterday)) return 'Вчера';
@@ -120,10 +121,10 @@ export function dayLabel(iso: string, now = new Date()): string {
 export function stampLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const same = sameAppDay;
   if (same(d, now)) return `сегодня ${time}`;
   if (same(d, new Date(now.getTime() - 86400000))) return `вчера ${time}`;
-  const withYear = d.getFullYear() !== now.getFullYear();
+  const withYear = wall(d).getFullYear() !== wall(now).getFullYear();
   const day = d.toLocaleDateString('ru-RU', withYear
     ? { day: 'numeric', month: 'long', year: 'numeric' }
     : { day: 'numeric', month: 'long' });
@@ -147,7 +148,7 @@ export function sameGroup(
   if (String(prev.author_id ?? '') !== String(cur.author_id ?? '')) return false;
   const a = new Date(prev.created_at).getTime();
   const b = new Date(cur.created_at).getTime();
-  if (new Date(a).toDateString() !== new Date(b).toDateString()) return false;
+  if (!sameAppDay(a, b)) return false;
   return b - a <= gapMinutes * 60_000;
 }
 

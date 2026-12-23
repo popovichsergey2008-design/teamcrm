@@ -13,7 +13,7 @@ import { ProjectResolverService } from '../nl/project-resolver.service';
 import { matchUserInText } from '../nl/nl.match';
 import { matchProjectInText, pickDeadline } from '../nl/task-draft';
 import { splitDemoPhrase } from '../onboarding/ai-demo-rules';
-import { dropDueWords, instructionTitle, splitInstructions, stripIntro } from './instruction-split';
+import { dropDueWords, instructionTitle, matchPart, partDeadlines, shortDay, splitInstructions, stripIntro } from './instruction-split';
 
 const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** #5420: модель повторила сообщение со вступлением — срезаем его; своё название модели («Созвон: …») не трогаем. */
@@ -560,6 +560,10 @@ export class ChatTaskDraftService {
       а ответ модели, когда придёт, дописывает черновик в уже открытом окне (событие chat.task_draft).
     */
     const ruleParts = splitInstructions(base);
+    // #5491: «завтра» и «до пятницы» — от местного дня того, кто ставит задачу
+    const partDue = ruleParts.length >= 2 ? partDeadlines(ruleParts, await this.localNow(tenantId, userId)) : [];
+    const dueNote = partDue.some(Boolean)
+      ? `Поручения:\n${ruleParts.map((p, i) => `- ${dropDueWords(instructionTitle(p))}${partDue[i] ? ` — до ${shortDay(partDue[i]!)}` : ''}`).join('\n')}` : '';
     const wantSplit = splitDemoPhrase(base).length >= 2 || ruleParts.length >= 2;
     const parseP = this.nl.parse(tenantId, userId, forParse, projectId ?? src.projectHint).then((x: any) => ({ ok: true as const, x }), (e: Error) => ({ ok: false as const, e }));
     const manyP = wantSplit ? this.nl.parseMany(tenantId, userId, forParse, projectId).catch(() => []) : Promise.resolve([]);
@@ -575,7 +579,7 @@ export class ChatTaskDraftService {
           // #5420: вступление («Проверка …:», «Коллеги, на сегодня:», «По сайту:») — не в название, и у ответа модели тоже
           title: upperFirst(dropDueWords(introOff(String(t.title ?? base), base))).slice(0, 255),
           // #4895: исходная просьба — в описании дословно: формулировка модели может промахнуться
-          description: withSource([String(t.description ?? ''), seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
+          description: withSource([String(t.description ?? ''), dueNote, seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
           projectId,
           deadline: /^\d{4}-\d{2}-\d{2}/.test(String(t.deadline ?? '')) ? String(t.deadline) : null,
           priority: String(t.priority ?? 'normal'),
@@ -587,7 +591,7 @@ export class ChatTaskDraftService {
         if (parsedRes && !parsedRes.ok) this.log.warn(`разбор сообщения без модели: ${parsedRes.e.message}`);
         patch = {
           title: upperFirst(dropDueWords(ruleParts.length >= 2 ? stripIntro(base) : instructionTitle(stripIntro(base)))).slice(0, 255),
-          description: withSource(seen ? `На скриншотах: ${seen}` : '', base),
+          description: withSource([dueNote, seen ? `На скриншотах: ${seen}` : ''].filter(Boolean).join('\n\n'), base),
           projectId,
           analysis: { note: parsedRes ? 'ИИ недоступен — собрал по самой фразе' : null, project: projectSource, projectResolution },
         };
@@ -600,10 +604,16 @@ export class ChatTaskDraftService {
         assigneeId: m.task!.assigneeId ?? null, deadline: m.task!.deadline ?? null,
         checklist: (m.task!.checklist ?? []).map(String).slice(0, 12), priority: m.task!.priority ?? 'normal',
       }));
+      if (ruleParts.length >= 2) {
+        split = split.map((s, i) => {
+          const k = matchPart(s.title, i, ruleParts, split.length === ruleParts.length);
+          return k < 0 ? s : { ...s, deadline: partDue[k] };
+        });
+      }
       // модель вернула одну задачу (или не успела), а правила видят несколько — берём их
       if (split.length < 2 && ruleParts.length >= 2) {
-        split = ruleParts.map((p) => ({
-          title: dropDueWords(instructionTitle(p)).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: null,
+        split = ruleParts.map((p, i) => ({
+          title: dropDueWords(instructionTitle(p)).slice(0, 255), description: null, assigneeId: assignee.userId ?? null, deadline: partDue[i] ?? null,
           checklist: [], priority: 'normal',
         }));
       }
@@ -763,10 +773,15 @@ export class ChatTaskDraftService {
       const t = await this.repo.transcript(tenantId, String(draft.message_id));
       const source = (bodyless(msg?.body) ? '' : String(msg?.body ?? '').trim()) || String(t?.transcript ?? draft.title);
       const many = await this.nl.parseMany(tenantId, user.userId, `${source}\n(раздели на ${splitInto} задачи)`, draft.project_id).catch(() => []);
+      const parts = splitInstructions(source);
+      const due = partDeadlines(parts, await this.localNow(tenantId, user.userId));
       const split = many.filter((x) => x.task?.title).slice(0, 6).map((x) => ({
         title: String(x.task!.title).slice(0, 255), description: x.task!.description ?? null, assigneeId: x.task!.assigneeId ?? null,
         deadline: x.task!.deadline ?? null, checklist: (x.task!.checklist ?? []).map(String).slice(0, 12), priority: x.task!.priority ?? 'normal',
-      }));
+      })).map((s, i, all) => {
+        const k = parts.length ? matchPart(s.title, i, parts, all.length === parts.length) : -1;
+        return k < 0 ? s : { ...s, deadline: due[k] };
+      });
       // модель не разделила — делим по пунктам шагов: каждый шаг — задача
       const fallback = split.length >= 2 ? split : (draft.checklist ?? []).slice(0, 6).map((c) => ({
         title: String(c).slice(0, 255), description: null, assigneeId: draft.assignee_id, deadline: draft.deadline,
@@ -778,6 +793,12 @@ export class ChatTaskDraftService {
     const updated = (await this.repo.patch(tenantId, draftId, next)) ?? draft;
     void this.announce(tenantId, String(draft.chat_id), updated);
     return { draft: this.view(updated), context: await this.context(tenantId, user, updated), already: null, voice: await this.voiceInfo(tenantId, updated) };
+  }
+
+  /** Местные дата и время человека: правила сроков читают их у Date как местные. */
+  private async localNow(tenantId: string, userId: string): Promise<Date> {
+    const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, userId]))?.tz ?? 'Europe/Moscow';
+    try { return new Date(new Date().toLocaleString('en-US', { timeZone: tz })); } catch { return new Date(); }
   }
 
   /** Открытые черновики чата: по ним рисуются строки состояния под сообщениями. */

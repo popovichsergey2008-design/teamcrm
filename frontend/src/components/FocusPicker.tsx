@@ -1,3 +1,4 @@
+import { fromWall, wall } from '../lib/app-tz';
 import { useState } from 'react';
 import { Icon, IconName } from './Icon';
 import { api } from '../lib/api';
@@ -35,9 +36,9 @@ const DURATIONS: { label: string; minutes: () => number }[] = [
     // «До конца дня» считаем по часам человека, а не по серверным:
     // в 19:00 это полтора часа, а не «до полуночи по UTC».
     minutes: () => {
-      const end = new Date();
+      const end = wall();
       end.setHours(23, 59, 59, 999);
-      return Math.max(1, Math.round((end.getTime() - Date.now()) / 60_000));
+      return Math.max(1, Math.round((fromWall(end).getTime() - Date.now()) / 60_000));
     },
   },
 ];

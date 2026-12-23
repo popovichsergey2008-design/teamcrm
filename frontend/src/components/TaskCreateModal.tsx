@@ -1,4 +1,4 @@
-import { fromZonedInput } from '../lib/app-tz';
+import { fromZonedInput, wall } from '../lib/app-tz';
 import { useEffect, useRef, useState } from 'react';
 import { assignable } from '../lib/assignable';
 import { DatePicker } from './DatePicker';
@@ -53,7 +53,7 @@ interface Props {
 
 /** «Через N дней» в значение поля срока: к 18:00, как и при ручной постановке. */
 function inDays(days: number): string {
-  const d = new Date();
+  const d = wall();
   d.setDate(d.getDate() + days);
   d.setHours(18, 0, 0, 0);
   const pad = (n: number) => String(n).padStart(2, '0');

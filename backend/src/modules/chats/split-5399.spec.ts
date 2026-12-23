@@ -53,3 +53,19 @@ describe('#5420: вступление не попадает в название'
     expect(stripIntro('Обновить баннер на главной')).toBe('Обновить баннер на главной');
   });
 });
+
+describe('#5491: свой срок у каждого поручения', () => {
+  const { matchPart, partDeadlines, splitInstructions } = jest.requireActual('./instruction-split');
+  const now = new Date(2026, 11, 23, 10, 0); // среда
+  it('пятница, без срока, завтра', () => {
+    const parts = splitInstructions('По сайту: обнови раздел цен до пятницы, поправь футер и позвони клиенту завтра');
+    expect(parts).toHaveLength(3);
+    expect(partDeadlines(parts, now)).toEqual(['2026-12-25', null, '2026-12-24']);
+  });
+  it('задачи модели сопоставляются с поручениями и не по порядку', () => {
+    const parts = ['обнови раздел цен до пятницы', 'поправь футер', 'позвони клиенту завтра'];
+    expect(matchPart('Позвонить клиенту', 0, parts, true)).toBe(2);
+    expect(matchPart('Поправить футер', 1, parts, true)).toBe(1);
+    expect(matchPart('Подготовить отчёт', 0, parts, false)).toBe(-1);
+  });
+});

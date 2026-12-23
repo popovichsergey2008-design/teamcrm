@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { useEffect, useState } from 'react';
 import { Dialog } from '../ui/dialog';
 import { ApiError } from '../../lib/api';
@@ -50,7 +51,7 @@ export default function BotStart(p: BotStartProps & { name?: string | null; onAl
     else if (a.kind === 'link') navigate(a.href);
     else if (a.kind === 'connect') { if (a.source === 'mail') p.onConnectMail(); else navigate({ section: 'calendar' }); }
   };
-  const h = new Date().getHours();
+  const h = wall().getHours(); // #5488: по поясу профиля, как в «Фокусе дня»
   const hello = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   const first = (p.name ?? '').trim().split(' ')[0];
   const cards = (screen?.cards ?? []).slice(0, p.compact ? 2 : 3);

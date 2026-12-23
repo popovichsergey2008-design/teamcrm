@@ -5,11 +5,13 @@
  * в Амстердаме видит 08:00 (ТЗ-14, §18).
  */
 
+import { wall } from './app-tz';
+
 /** «сегодня в 09:00», «завтра в 09:00», «вторник, 6 октября в 09:00». */
 export function meetingWhen(iso: string, now = Date.now()): string {
   const d = new Date(iso);
-  const day = new Date(d); day.setHours(0, 0, 0, 0);
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const day = wall(d); day.setHours(0, 0, 0, 0);
+  const today = wall(now); today.setHours(0, 0, 0, 0);
   const diff = Math.round((day.getTime() - today.getTime()) / 86_400_000);
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const date = diff === 0 ? 'сегодня' : diff === 1 ? 'завтра' : diff === -1 ? 'вчера'

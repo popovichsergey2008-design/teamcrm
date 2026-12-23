@@ -47,7 +47,7 @@ function dueText(c: CatcherCard): string {
 
 const box: React.CSSProperties = {
   margin: '6px 0 2px', padding: '8px 10px', border: '1px solid var(--accent)', borderRadius: 'var(--radius)',
-  background: 'var(--surface, transparent)', fontSize: 13, maxWidth: 520,
+  background: 'var(--bg-elev)', fontSize: 13, maxWidth: 520,
 };
 
 export function CatcherPlaque({ cards, onChanged, onEdit, onCreated, asOf }: {

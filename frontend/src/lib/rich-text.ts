@@ -14,8 +14,8 @@
  * молча — съедает звёздочку из «5*3», делает ссылкой «т.д.» или теряет картинку.
  *
  * Поддерживаем ровно то, что есть на панели редактора, и ничего сверх: заголовок,
- * жирный, курсив, зачёркнутый, два вида списков, ссылка, картинка. Таблиц, цитат
- * и кода нет — их некому вставлять, а правила разбора они усложняют втрое.
+ * жирный, курсив, зачёркнутый, два вида списков, ссылка, картинка, цитата («> …», #5487).
+ * Таблиц и кода нет — их некому вставлять, а правила разбора они усложняют втрое.
  */
 
 import { hrefOf, splitMessage } from './chat-text';
@@ -81,6 +81,8 @@ export function inlineToHtml(text: string): string {
 
 const HEADING = /^(#{1,3})\s+(.*\S)\s*$/;
 const BULLET = /^\s*[-*•]\s+(.*)$/;
+/** Цитата: «> слова» — ими отвечает QEVO-бот, когда приводит сообщение дословно (#5487 п. 4). */
+const QUOTE = /^\s*(?:&gt;|>)\s?(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 
 /**
@@ -98,6 +100,7 @@ export function mdToHtml(md: string, opts: { keepBlank?: boolean } = {}): string
   const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
   let para: string[] = [];
+  let quote: string[] = [];
   let list: { kind: 'ul' | 'ol'; items: string[] } | null = null;
   let gaps = 0;
   // пустые строки ставим только МЕЖДУ блоками: в начале и в конце сообщения они не нужны
@@ -110,12 +113,22 @@ export function mdToHtml(md: string, opts: { keepBlank?: boolean } = {}): string
   const flushPara = () => {
     if (para.length) { block(`<p>${para.map(inlineToHtml).join('<br>')}</p>`); para = []; }
   };
+  const flushQuote = () => {
+    const rows = quote.map((q) => q.trim());
+    quote = [];
+    while (rows.length && !rows[0]) rows.shift();
+    while (rows.length && !rows[rows.length - 1]) rows.pop();
+    if (rows.length) block(`<blockquote>${rows.map(inlineToHtml).join('<br>')}</blockquote>`);
+  };
   const flushList = () => {
     if (list) { block(`<${list.kind}>${list.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join('')}</${list.kind}>`); list = null; }
   };
 
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '');
+    const q = QUOTE.exec(line);
+    if (q) { flushPara(); flushList(); quote.push(q[1]); continue; }
+    flushQuote();
     if (!line.trim()) { flushPara(); flushList(); if (opts.keepBlank) gaps += 1; continue; }
 
     const h = HEADING.exec(line);
@@ -143,7 +156,7 @@ export function mdToHtml(md: string, opts: { keepBlank?: boolean } = {}): string
     flushList();
     para.push(line);
   }
-  flushPara(); flushList();
+  flushPara(); flushList(); flushQuote();
   return out.join('');
 }
 
@@ -258,7 +271,15 @@ function blockMd(node: NodeLike, out: string[]): void {
       out.push('');
       return;
     }
-    case 'p': case 'div': case 'blockquote': case 'section': case 'article': case 'li': {
+    case 'blockquote': {
+      // строки цитаты — обратно с «> »: без этого правка описания в редакторе снимала бы её
+      const inner: string[] = [];
+      if (kids.some((k) => isEl(k) && BLOCK.test(k.nodeName))) blocksOf(kids, inner); else inner.push(inlineMd(node));
+      const t = inner.join('\n').replace(/^\n+|\n+$/g, '');
+      if (t.trim()) { out.push(...t.split('\n').map((l) => `> ${l}`.trimEnd())); out.push(''); }
+      return;
+    }
+    case 'p': case 'div': case 'section': case 'article': case 'li': {
       // блок из блоков (div внутри div — так contentEditable делает Enter) — вглубь
       if (kids.some((k) => isEl(k) && BLOCK.test(k.nodeName))) {
         blocksOf(kids, out);

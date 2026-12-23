@@ -1,3 +1,4 @@
+import { plainMarks } from '../../common/text/question';
 import { maskSecrets } from '../../common/secrets';
 import { ProjectViewer } from '../../common/access/project-visibility';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
@@ -124,7 +125,7 @@ export class KnowledgeService implements OnModuleInit {
       );
       if (!r || !String(r.body ?? '').trim()) return null;
       return {
-        text: r.body, accessScope: r.project_id, title: r.task_title,
+        text: plainMarks(r.body), accessScope: r.project_id, title: r.task_title,
         anchor: { taskId: r.task_id }, sourceAt: r.created_at, authorId: r.author_id,
       };
     }
@@ -283,7 +284,9 @@ ${extracted.text}`,
          FROM project_hub_items i
          JOIN projects p ON p.id = i.project_id
          LEFT JOIN files f ON f.id = i.file_id
-        WHERE i.tenant_id = $1 AND i.id = $2 AND i.removed_at IS NULL`,
+        WHERE i.tenant_id = $1 AND i.id = $2 AND i.removed_at IS NULL
+          -- #5489: итог закрытой группы в общую память не кладём — её читают все, кому виден проект
+          AND NOT EXISTS (SELECT 1 FROM chats hc WHERE hc.id = (i.origin->>'chatId')::bigint AND hc.is_private AND hc.kind <> 'project')`,
       [tenantId, id],
     );
     if (!r) return null;
@@ -586,7 +589,7 @@ ${extracted.text}`,
       const r = await this.db.one<any>(
         `SELECT c.body, t.title AS task_title, t.project_id FROM task_comments c JOIN tasks t ON t.id=c.task_id WHERE c.tenant_id=$1 AND c.id=$2`, [tenantId, id]);
       if (!r) return null;
-      return { sourceType: type, title: r.task_title, text: String(r.body ?? ''), projectName: await projName(r.project_id) };
+      return { sourceType: type, title: r.task_title, text: plainMarks(r.body), projectName: await projName(r.project_id) };
     }
     if (type === 'gdoc') {
       const r = await this.db.one<any>(`SELECT title, text, url, project_id FROM google_docs WHERE tenant_id=$1 AND id=$2`, [tenantId, id]);

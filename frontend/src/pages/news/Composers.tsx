@@ -1,3 +1,4 @@
+import { fromZonedInput } from '../../lib/app-tz';
 import { useEffect, useMemo, useState } from 'react';
 import { DatePicker } from '../../components/DatePicker';
 import { Icon } from '../../components/Icon';
@@ -292,7 +293,7 @@ export function PollDialog({ open, team, onClose, onPublished }: {
     try {
       const p = await api.feedPoll({
         question: question.trim(), options: filled, anonymous, multiple,
-        deadlineAt: deadline ? new Date(deadline).toISOString() : undefined,
+        deadlineAt: deadline ? fromZonedInput(deadline).toISOString() : undefined,
         visibility, groupIds: visibility === 'department' ? groupIds : undefined,
         userIds: visibility === 'custom' ? userIds : undefined, projectId: visibility === 'project' && projectId ? projectId : undefined,
       });

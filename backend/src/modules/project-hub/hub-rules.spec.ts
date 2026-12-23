@@ -1,4 +1,5 @@
-import { decisionText, isSpecText } from './hub-librarian.service';
+import { decisionText } from './chat-digest';
+import { isSpecText } from './hub-librarian.service';
 import {
   addedLabel, addedTotal, buildCandidates, classifyFile, contextTitle, classifyUrl, extractUrls, isJunkFile, isJunkUrl,
   normalizeUrl, parseJsonLoose, phoneInText, placeByRules, telegramInText, validateModelAnswer, validCategory,

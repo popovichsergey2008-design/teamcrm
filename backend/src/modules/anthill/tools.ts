@@ -12,7 +12,8 @@ import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
 import { AnthillRepository, Source } from './anthill.repository';
 import { personMatches } from './commands/nav-rules';
-import { parsePeriod, reportText } from './commands/work-report';
+import { hubNewsText } from './commands/hub-news';
+import { parsePeriod, reportText, taskLink } from './commands/work-report';
 import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
@@ -269,12 +270,15 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
 
   return [
     {
-      name: 'search_tasks', kind: 'read',
+      // #5487 п. 1: по понятной фразе («просроченные задачи проекта X») ответ уходит сразу, без модели
+      name: 'search_tasks', kind: 'read', direct: true,
       description: 'Найти задачи по словам, номеру, проекту, исполнителю или сроку. scope: mine — я исполнитель, delegated — я поставил, all — все задачи компании. due: overdue — просроченные, today — срок сегодня, week — срок на неделе, none — без срока.',
       params: { q: 'слова или номер (необязательно)', scope: 'mine|delegated|all', due: 'overdue|today|week|none (необязательно)', project: 'название проекта (необязательно)', assignee: 'имя исполнителя, в любой форме: «у Алины», «Глебу» (необязательно)', closed: 'true — включая завершённые' },
       async run(ctx, p) {
-        let projectId: string | null = null;
-        if (p.project) projectId = (await repo.projectByName(ctx.tenantId, str(p.project)))?.id ?? null;
+        const project = p.project ? await repo.projectByName(ctx.tenantId, str(p.project)) : null;
+        // раньше незнакомый проект молча превращался в «все проекты»
+        if (p.project && !project) return { text: `Проект «${str(p.project, 80)}» не нашёл — уточните название.`, sources: [] };
+        const projectId: string | null = project?.id ?? null;
         /*
           #5222: «Сколько просрочек у Алины?» — модель искала имя в названиях задач. Исполнитель —
           по имени в любой форме; не нашёлся или нашлось несколько — так и говорим, а не «задач нет».
@@ -294,9 +298,15 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           ...(assigneeId ? { assigneeId } : {}),
         } as any);
         const items = (r.items ?? []).slice(0, 25) as any[];
-        if (!items.length) return { text: 'Задач по этому условию не найдено.', sources: [] };
-        const lines = items.map((t) => `#${t.id} «${t.title}» — ${t.column_name ?? t.status}${t.assignee_name ? `, исполнитель ${t.assignee_name}` : ''}${t.deadline_at ? `, срок ${dateRu(t.deadline_at, ctx)}` : ''}${t.closed_at ? ' (завершена)' : ''}, проект «${t.project_name}»`);
-        return { text: `Найдено задач: ${r.total ?? items.length}. Первые:\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
+        const late = str(p.due) === 'overdue';
+        const where = project ? ` в проекте «${project.name}»` : '';
+        if (!items.length) return { text: late ? `Просроченных задач${where} нет.` : `Задач по этому условию${where} не найдено.`, sources: [] };
+        const total = Number(r.total ?? items.length);
+        const lines = items.map((t) => `- ${taskLink(ctx.base, String(t.project_id), String(t.id), String(t.title))} — ${[
+          t.deadline_at ? `${late ? 'срок был' : 'срок'} ${dateRu(t.deadline_at, ctx)}` : null,
+          t.assignee_name ? `исполнитель ${t.assignee_name}` : 'без исполнителя', t.column_name ?? t.status,
+          project ? null : `проект «${t.project_name}»`, t.closed_at ? 'завершена' : null].filter(Boolean).join(', ')}`);
+        return { text: `${late ? 'Просрочено' : 'Найдено'} задач${where}: ${total}.${total > items.length ? ` Первые ${items.length}:` : ''}\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
       },
     },
     {
@@ -1310,9 +1320,10 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     },
     {
       // #5339, п. 5: «что нового в ТЗ по Tokenalphabet за вчера» — по утреннему обходу Инфоцентра
-      name: 'hub_news', kind: 'read',
-      description: 'Что нового изучено в Инфоцентре проектов за период: ТЗ, файлы, ссылки (Google Docs, Диск), заметки и задачи, где поменяли описание, — со ссылками. Для «что нового в ТЗ по проекту X за вчера», «что появилось в Инфоцентре», «какие новые материалы по проекту». project — часть названия проекта (необязательно), period — вчера (по умолчанию) | сегодня | неделя.',
-      params: { project: 'часть названия проекта (необязательно)', period: 'вчера | сегодня | неделя' },
+      // #5487 п. 3: список отдаётся как есть — модель сокращала его до четырёх строк и писала «hub_news в findings»
+      name: 'hub_news', kind: 'read', direct: true,
+      description: 'Что нового изучено в Инфоцентре проектов за период: ТЗ, файлы, ссылки (Google Docs, Диск), заметки и задачи, где поменяли описание, — со ссылками. Для «что нового в ТЗ по проекту X за вчера», «что появилось в Инфоцентре», «какие новые материалы по проекту». project — часть названия проекта (необязательно), period — вчера (по умолчанию) | сегодня | неделя, only: spec — только ТЗ.',
+      params: { project: 'часть названия проекта (необязательно)', period: 'вчера | сегодня | неделя', only: 'spec — только ТЗ (необязательно)' },
       async run(ctx, p) {
         const tz = ctx.timezone || 'Europe/Moscow';
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ctx.now);
@@ -1321,17 +1332,13 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const per = str(p.period, 20).toLowerCase();
         const since = /недел/.test(per) ? new Date(startToday.getTime() - 7 * 86_400_000) : /сегодн/.test(per) ? startToday : new Date(startToday.getTime() - 86_400_000);
         const q = str(p.project, 80) || null;
-        const { items, tasks } = await repo.hubNews(ctx.tenantId, { userId: ctx.user.userId, role: ctx.user.role } as never, q, since);
+        const onlySpec = str(p.only, 10) === 'spec';
+        const { items, tasks } = await repo.hubNews(ctx.tenantId, { userId: ctx.user.userId, role: ctx.user.role } as never, q, since, onlySpec);
         const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
         const label = /недел/.test(per) ? 'за неделю' : /сегодн/.test(per) ? 'за сегодня' : 'со вчерашнего дня';
-        if (!items.length && !tasks.length) return { text: `В Инфоцентре${q ? ` проекта «${q}»` : ''} ${label} нового нет.`, sources: [] };
-        const byProject = new Map<string, string[]>();
-        for (const it of items) {
-          const kind = it.category === 'spec' ? 'ТЗ' : it.kind === 'file' ? 'файл' : it.kind === 'link' ? 'ссылка' : it.kind === 'note' ? 'заметка' : it.kind;
-          (byProject.get(it.project) ?? byProject.set(it.project, []).get(it.project)!).push(`• ${kind}: ${it.title}${it.url ? ` — ${it.url}` : ''}`);
-        }
-        for (const t of tasks) (byProject.get(t.project) ?? byProject.set(t.project, []).get(t.project)!).push(`• задача #${t.id} «${t.title}» — описание новое или изменено: ${base}/projects/${t.project_id}/task/${t.id}`);
-        const text = [`Новое в Инфоцентре ${label}:`, ...[...byProject].flatMap(([name, lines]) => ['', `«${name}»`, ...lines.slice(0, 15)])].join('\n');
+        const what = onlySpec ? 'новых ТЗ' : 'нового';
+        if (!items.length && !tasks.length) return { text: `В Инфоцентре${q ? ` проекта «${q}»` : ''} ${label} ${what} нет.`, sources: [] };
+        const text = hubNewsText({ items, tasks, base, label, onlySpec });
         return { text, sources: [] };
       },
     },
@@ -1384,7 +1391,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const scope = [projectName && `проект «${projectName}»`, r.team ? '' : 'только ваше время'].filter(Boolean).join(', ');
         if (!r.totalSec) return { text: `За ${from} — ${to}${scope ? ` (${scope})` : ''} по таймеру задач времени не записано.`, sources: [] };
         const lines = r.rows.slice(0, 12).map((x) => `• ${x.label} — ${fmtH(x.sec)}`);
-        return { text: `Время по таймеру задач за ${from} — ${to}${scope ? ` (${scope})` : ''}: всего ${fmtH(r.totalSec)}.\n${lines.join('\n')}\nПодробно и выгрузка в Excel — «Личный кабинет → Отчёты → Время».`, sources: [] };
+        return { text: `Время по таймеру задач за ${from} — ${to}${scope ? ` (${scope})` : ''}: всего ${fmtH(r.totalSec)}.\n${lines.join('\n')}\nПодробно и выгрузка в Excel — «Настройки → Отчёты → Время».`, sources: [] };
       },
     },
     {

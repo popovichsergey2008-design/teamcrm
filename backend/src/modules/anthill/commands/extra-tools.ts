@@ -1,3 +1,4 @@
+import { hubItemVisibleSql } from '../../../common/access/project-visibility';
 import { AppException } from '../../../common/http/app-exception';
 import { DbService } from '../../../database/db.service';
 import { AccountService } from '../../account/account.service';
@@ -20,6 +21,7 @@ import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 import { assigneeOwesSql, personalDeadlineSql } from '../../tasks/responsibility';
 import { personMatches } from './nav-rules';
+import { taskLink } from './work-report';
 
 /** #5219: партнёрская программа — отдельно от акции для коллег; условия из 13_partnerskaya_programma.md. */
 export const PARTNER_NOTE = 'Партнёрская программа — отдельно: партнёру 20 % с оплат приведённых компаний в течение года, 30 % — блогеру или каналу, который бесплатно размещает рекламу QEVO. Отдельной ставки за 10 компаний нет. Условия — qevo.one/partners/.';
@@ -145,7 +147,8 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
           `SELECT i.id::text, i.title, i.file_id::text, f.file_name, i.url, f.size_bytes::text
              FROM project_hub_items i LEFT JOIN files f ON f.id = i.file_id
             WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.removed_at IS NULL AND (i.kind = 'file' OR i.category = 'doc' OR i.url IS NOT NULL)
-            ORDER BY i.section, i.sort_order, i.id DESC LIMIT 60`, [ctx.tenantId, proj.id]);
+              AND ${hubItemVisibleSql('i', '$3')}
+            ORDER BY i.section, i.sort_order, i.id DESC LIMIT 60`, [ctx.tenantId, proj.id, ctx.user.userId]);
         if (!rows.length) return { text: `В Инфоцентре проекта «${proj.name}» файлов и документов нет.`, sources: [] };
         const lines = rows.map((r) => (r.file_id ? `файл #${r.file_id} ${r.file_name ?? r.title}${r.size_bytes ? ` (${Math.max(1, Math.round(Number(r.size_bytes) / 1024))} КБ)` : ''}` : `ссылка: ${r.title} — ${r.url}`));
         return { text: `Инфоцентр «${proj.name}»:\n${lines.join('\n')}\nФайл читается через read_file по номеру; содержимое файлов также ищется через search_knowledge.`, sources: [{ kind: 'project', id: proj.id, title: `Инфоцентр «${proj.name}»`, url: `${ctx.base}/projects/${proj.id}` }] };
@@ -332,7 +335,13 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
           late.length ? `Ещё ${late.length} ${plural(late.length, 'просроченная', 'просроченные', 'просроченных')} — они тоже в плане дня.` : '',
           rows.length ? `Всего на сегодня ${n(rows.length)}, как у «Фокуса дня» в меню.` : '',
         ].filter(Boolean);
-        for (const r of [...today, ...late].slice(0, 8)) lines.push(`— ${clip(r.title, 90)}${r.overdue ? ` (срок был ${dateRu(r.due, tz)})` : ''}`);
+        // #5487 п. 2: номер, название и срок каждой задачи — ссылкой, а не одни числа
+        const SHOW = 30;
+        const row = (r: (typeof rows)[number]) => `- ${taskLink(ctx.base, r.project_id, r.id, r.title)} — ${r.overdue ? 'срок был' : 'срок'} ${dateRu(r.due, tz)}`;
+        if (today.length) lines.push('', '**Срок сегодня**', ...today.slice(0, SHOW).map(row));
+        if (late.length) lines.push('', '**Просрочено**', ...late.slice(0, SHOW).map(row));
+        const more = Math.max(0, today.length - SHOW) + Math.max(0, late.length - SHOW);
+        if (more) lines.push('', `И ещё ${more} — в «Фокусе дня».`);
         return {
           text: lines.join('\n'),
           sources: [...today, ...late].slice(0, 8).map((r) => ({ kind: 'task' as const, id: r.id, title: r.title, url: `${ctx.base}/projects/${r.project_id}/task/${r.id}` })),

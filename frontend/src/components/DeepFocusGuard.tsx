@@ -1,3 +1,4 @@
+import { wall } from '../lib/app-tz';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { Button } from './ui/button';
@@ -9,7 +10,7 @@ import { clock } from '../lib/region';
 
 const hm = (iso: string | null) => {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = wall(iso);
   return clock(d.getHours(), d.getMinutes());
 };
 

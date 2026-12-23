@@ -63,7 +63,7 @@ export function linkHowTo(base: string): { text: string; markup: Keyboard } {
   return {
     text: [
       'Привязка занимает минуту:',
-      '1. Откройте QEVO → Личный кабинет → Профиль.',
+      '1. Откройте QEVO → меню под вашим именем внизу слева → Профиль.',
       '2. Нажмите «Получить код привязки» и затем «Открыть бота и привязать» — аккаунт привяжется сам.',
       '3. Или пришлите мне код из профиля сообщением — 10 символов.',
     ].join('\n'),
@@ -71,7 +71,7 @@ export function linkHowTo(base: string): { text: string; markup: Keyboard } {
   };
 }
 
-export const LINK_CODE_BAD = 'Код не подошёл или устарел. Получите новый в QEVO: Личный кабинет → Профиль → «Получить код привязки» — и пришлите его сюда.';
+export const LINK_CODE_BAD = 'Код не подошёл или устарел. Получите новый в QEVO: меню под вашим именем внизу слева → Профиль → «Получить код привязки» — и пришлите его сюда.';
 
 /** Привязанному сотруднику /start — приветствие, а не дейлик. */
 export function welcomeBack(name: string | null, daysLeft: number | null, base: string): { text: string; markup: Keyboard } {

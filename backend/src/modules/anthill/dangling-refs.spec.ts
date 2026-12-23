@@ -1,4 +1,19 @@
-import { dropOrphanRefs, dropTechLines } from './anthill.service';
+import { dropOrphanRefs, dropTechLines, screenNames } from './anthill.service';
+
+describe('#5487: без внутренней кухни и со словами с экрана', () => {
+  it('имя инструмента и findings не попадают в ответ', () => {
+    expect(dropTechLines('Новых ТЗ четыре.\n\nЧто нашёл: `hub_news` в findings')).toBe('Новых ТЗ четыре.');
+    expect(dropTechLines('По данным hub_news за вчера добавили четыре документа.')).toBe('за вчера добавили четыре документа.');
+    expect(dropTechLines('Просрочено девять задач (search_tasks).')).toBe('Просрочено девять задач.');
+    expect(dropTechLines('- метка utm_source пустая')).toBe('- метка utm_source пустая');
+    expect(dropTechLines('https://x.ru/hub_news/1 открыта')).toBe('https://x.ru/hub_news/1 открыта');
+  });
+  it('«Личный кабинет» — старое имя раздела', () => {
+    expect(screenNames('Откройте «Личный кабинет → Профиль → Уведомления»')).toBe('Откройте меню под вашим именем внизу слева → Профиль → Уведомления»');
+    expect(screenNames('«Личный кабинет» → «Профиль» → «Уведомления»')).toBe('меню под вашим именем внизу слева → «Профиль» → «Уведомления»');
+    expect(screenNames('«Ещё» → «Личный кабинет» → «Почта»')).toBe('«Ещё» → «Настройки» → «Почта»');
+  });
+});
 
 describe('#5341: ссылки на источники без источника', () => {
   it('«[5]» при трёх источниках убирается, «[2]» остаётся', () => {

@@ -30,7 +30,7 @@ export function TzMismatchPrompt() {
   return (
     <div role="dialog" aria-label={en('Часовой пояс', 'Time zone')}
       style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', zIndex: 1200, maxWidth: 'min(520px, calc(100vw - 24px))',
-        background: 'var(--surface, #fff)', color: 'var(--text, #111)', border: '1px solid var(--border, #e3e3e8)', borderRadius: 12,
+        background: 'var(--bg-elev)', color: 'var(--text)', border: '1px solid var(--border-2)', borderRadius: 12,
         boxShadow: '0 8px 28px rgba(0,0,0,.18)', padding: '12px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ flex: '1 1 240px', fontSize: 14 }}>
         {en(`На устройстве другой часовой пояс (${name}). Сменить в профиле?`, `Your device is in a different time zone (${name}). Update your profile?`)}

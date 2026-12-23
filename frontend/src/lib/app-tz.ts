@@ -125,11 +125,37 @@ export function setAppTimeZone(tz: string | null | undefined): void {
  * Части даты «как на часах» в поясе приложения: для сеток и «сегодня» (getHours() у Date —
  * всегда часы устройства). { y, m (1–12), d, h, min, dow (1 = пн … 7 = вс) }.
  */
+const partsFmt = new Map<string, Intl.DateTimeFormat>();
 export function zonedParts(d: Date | number, tz = appTimeZone()) {
-  const p = Object.fromEntries(new OrigDTF('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' })
-    .formatToParts(new Date(d)).map((x) => [x.type, x.value]));
+  // форматтер на пояс — один: создавать его на каждую карточку доски дорого
+  let fmt = partsFmt.get(tz);
+  if (!fmt) { fmt = new OrigDTF('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }); partsFmt.set(tz, fmt); }
+  const p = Object.fromEntries(fmt.formatToParts(new Date(d)).map((x) => [x.type, x.value]));
   const dows: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
   return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), min: Number(p.minute), dow: dows[p.weekday as string] ?? 1 };
+}
+
+/**
+ * #5488: «настенные часы» пояса профиля — Date, у которой getHours()/getDate()/toDateString() и
+ * setHours() дают время профиля, а не устройства. Только для счёта дней и часов: печатать её через
+ * toLocale… нельзя (пояс применится второй раз), а чтобы получить настоящий момент — fromWall().
+ */
+export function wall(d: Date | number | string = new Date()): Date {
+  const src = new Date(d);
+  if (!APP_TZ || Number.isNaN(src.getTime())) return src;
+  const p = zonedParts(src);
+  return new Date(p.y, p.m - 1, p.d, p.h, p.min, src.getSeconds(), src.getMilliseconds());
+}
+
+/** Обратно: настенное время профиля → настоящий момент. */
+export function fromWall(w: Date): Date {
+  if (!APP_TZ || Number.isNaN(w.getTime())) return new Date(w);
+  return new Date(zonedToMs(w.getFullYear(), w.getMonth() + 1, w.getDate(), w.getHours(), w.getMinutes()) + w.getSeconds() * 1000 + w.getMilliseconds());
+}
+
+/** Один и тот же день в поясе профиля. */
+export function sameAppDay(a: Date | number | string, b: Date | number | string = new Date()): boolean {
+  return wall(a).toDateString() === wall(b).toDateString();
 }
 
 /** «Сегодня» в поясе приложения строкой YYYY-MM-DD. */

@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { api, ApiError, AssistantProposal, Commitment, ProactivePrefs, ProactiveQuality, ProactiveQualityExtra, ProactiveSettings, ProposalSummary } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
@@ -53,9 +54,9 @@ const SecretaryDocs = lazy(() => import('./SecretaryDocs').then((m) => ({ defaul
 
 function when(iso: string | null): string {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = wall(iso);
   const time = clock(d.getHours(), d.getMinutes());
-  return d.toDateString() === new Date().toDateString() ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
+  return d.toDateString() === wall().toDateString() ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
 }
 
 export type SecretaryTab = 'inbox' | 'commitments' | 'docs' | 'settings';

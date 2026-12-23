@@ -1,3 +1,4 @@
+import { wall } from './app-tz';
 import type { RoleCode } from '../types';
 
 /** Русские подписи уровней доступа (RBAC-роли). */
@@ -49,9 +50,9 @@ export function deadlineBadge(deadlineAt?: string | null, closed = false, paused
 
   const today = new Date();
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(due) - startOfDay(today)) / DAY_MS);
+  const days = Math.round((startOfDay(wall(due)) - startOfDay(wall(today))) / DAY_MS);
 
-  const sameYear = due.getFullYear() === today.getFullYear();
+  const sameYear = wall(due).getFullYear() === wall(today).getFullYear();
   // #5432 п. 6, 9: один формат даты на всех карточках — «15 дек», как на доске; год — только если не этот
   const date = due.toLocaleDateString('ru-RU', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: '2-digit' }).replace('.', '').replace(/ г\.?$/, '');
   const title = `Срок: ${due.toLocaleDateString('ru-RU')}`;
@@ -61,7 +62,7 @@ export function deadlineBadge(deadlineAt?: string | null, closed = false, paused
   if (paused && days < 0) return { text: `⏰ ${date} · на проверке`, cls: 'badge badge-warn', title: `${title} — срок задачи прошёл; исполнитель сдал работу, задержка на проверке`, label: `${date} · на проверке`, tone: 'warn' };
   if (days < 0) return { text: `⏰ ${date} · просрочено`, cls: 'badge badge-danger', title: `${title} — просрочено на ${-days} дн.`, label: `${date} · просрочено`, tone: 'danger' };
   // #4798 §2: красный — только просрочка; «сегодня» — предупреждение, со временем, если оно задано
-  const hm = due.getHours() || due.getMinutes() ? due.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+  const hm = wall(due).getHours() || wall(due).getMinutes() ? due.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   if (days === 0) return { text: `⏰ сегодня${hm ? `, ${hm}` : ''}`, cls: 'badge badge-warn', title, label: `сегодня${hm ? `, ${hm}` : ''}`, tone: 'warn' };
   if (days === 1) return { text: '⏰ завтра', cls: 'badge badge-warn', title, label: 'завтра', tone: 'warn' };
   if (days <= 3) return { text: `⏰ ${date}`, cls: 'badge badge-warn', title: `${title} — через ${days} дн.`, label: date, tone: 'warn' };

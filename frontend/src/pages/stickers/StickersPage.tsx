@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,7 +20,7 @@ type Col = { key: string; title: string; date: string | null; kind: 'overdue' | 
 
 /** Лёгкий наклон «как настоящие» — от номера, чтобы не прыгал при перерисовке. */
 const tilt = (id: string) => `${((Number(id) * 37) % 5) - 2}deg`.replace('-0deg', '0deg');
-const nowHm = (plusMin = 0) => { const d = new Date(Date.now() + plusMin * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const nowHm = (plusMin = 0) => { const d = wall(Date.now() + plusMin * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /**
  * Раздел «Стикеры» (#4997, пункты 3–5, 9). Доска по датам: «Просрочено» (если есть), «Сегодня»,
@@ -80,7 +81,7 @@ export function StickersPage() {
   const recolor = (s: Sticker, color: StickerColor) => void stickersApi.update(s.id, { color }).then(load);
   const retext = (s: Sticker, text: string) => void stickersApi.update(s.id, { text }).then(load).catch((e) => setErr(e instanceof ApiError ? e.message : 'Не сохранилось'));
 
-  const today = data?.today ?? ymd(new Date());
+  const today = data?.today ?? ymd(wall());
   const items = useMemo(() => (data?.items ?? []).filter((s) =>
     (!onlyColor || s.color === onlyColor)
     && (!q.trim() || `${s.text} ${s.body ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))), [data, onlyColor, q]);

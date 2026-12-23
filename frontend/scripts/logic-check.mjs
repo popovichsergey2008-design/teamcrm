@@ -1945,6 +1945,8 @@ test('Инфоцентр: откуда взял ИИ и кто запускае�
   assert.equal(h.originPath({ type: 'task', id: '5', projectId: '2' }), '/projects/2/task/5');
   assert.equal(h.originPath(null), null);
   assert.equal(h.originLabel({ type: 'meeting', id: '1' }), 'из созвона');
+  assert.equal(h.originLabel({ type: 'task', id: '1' }), 'из задачи');
+  assert.equal(h.originPath({ type: 'chat', id: '3' }), '/chat/3');
   assert.equal(h.canCollect('manager', '1', null), true);
   assert.equal(h.canCollect('member', '1', '1'), true);
   assert.equal(h.canCollect('member', '1', '2'), false);

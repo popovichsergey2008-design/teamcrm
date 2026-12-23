@@ -52,3 +52,13 @@ export function meetingVisibleSql(m: string, p: { user: string; all: string; cli
                      AND (mc.kind = 'project'
                           OR EXISTS (SELECT 1 FROM chat_members mcm WHERE mcm.chat_id = mc.id AND mcm.user_id = ${p.user}::bigint)))))`;
 }
+
+/**
+ * Записи Инфоцентра, собранные из закрытой группы (#5489: итог дня, вопросы и ответы), видят только
+ * её участники — даже если проект открыт всей компании. `i` — алиас project_hub_items.
+ */
+export function hubItemVisibleSql(i: string, user: string): string {
+  return `(${i}.origin->>'chatId' IS NULL
+    OR NOT EXISTS (SELECT 1 FROM chats hc WHERE hc.id = (${i}.origin->>'chatId')::bigint AND hc.is_private AND hc.kind <> 'project')
+    OR EXISTS (SELECT 1 FROM chat_members hm WHERE hm.chat_id = (${i}.origin->>'chatId')::bigint AND hm.user_id = ${user}::bigint))`;
+}

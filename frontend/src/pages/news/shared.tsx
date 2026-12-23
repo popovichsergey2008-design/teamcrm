@@ -1,3 +1,4 @@
+import { sameAppDay } from '../../lib/app-tz';
 import { useEffect, useState } from 'react';
 import { api, NewsFile, NewsPost, NewsType } from '../../lib/api';
 import type { IconName } from '../../components/Icon';
@@ -33,7 +34,7 @@ export const REACTIONS = ['❤️', '🔥', '👏', '🎉', '💡'];
 
 export const when = (iso: string) => {
   const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
+  const today = sameAppDay(d);
   return today
     ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

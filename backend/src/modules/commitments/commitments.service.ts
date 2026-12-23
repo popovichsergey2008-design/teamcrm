@@ -13,7 +13,7 @@ import { fingerprint, snoozeTarget } from '../proactive/proactive-rules';
 import { actionInfinitive, firstName, guessGender, pastVerb, whenSaid } from '../../common/text/ru-grammar';
 import type { ProposalRow } from '../proactive/proactive.repository';
 import { TasksService } from '../tasks/tasks.service';
-import { commitmentCardText, detectCommitment, DeadlineHint, looksCancelled, looksFulfilled, normalizeAction, similarity } from './commitment-rules';
+import { commitmentCardText, detectCommitment, DeadlineHint, looksCancelled, looksFulfilled, normalizeAction, similarity, staleCommitment } from './commitment-rules';
 import { CommitmentRow, CommitmentsRepository, MessageRow } from './commitments.repository';
 
 const dateRu = (d: Date | string, tz: string) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -47,6 +47,8 @@ export class CommitmentsService implements OnModuleInit {
   onModuleInit(): void {
     this.proactive.register({ skill: 'commitment', execute: (a, p, action, params) => this.execute(a, p, action, params) });
     this.scheduler.add('обещания: поиск', () => this.scanAll());
+    // уборка раньше проверки: по обрывку или отчёту новая карточка уже не уйдёт
+    this.scheduler.add('обещания: уборка', () => this.tidy());
     this.scheduler.add('обещания: проверка', () => this.checkDue());
   }
 
@@ -136,7 +138,7 @@ export class CommitmentsService implements OnModuleInit {
       for (const s of await this.repo.segments(mt.id)) {
         const at = new Date(mt.at);
         const l = localParts(at, s.tz);
-        const d = detectCommitment(s.text, { date: l.date, hour: l.hour, minute: l.minute, isoDow: l.dow === 0 ? 7 : l.dow });
+        const d = detectCommitment(s.text, { date: l.date, hour: l.hour, minute: l.minute, isoDow: l.dow === 0 ? 7 : l.dow }, { meeting: true });
         if (!d || d.confidence < minConf) continue;
         const deadlineAt = this.toAbs(d.deadline, at, s.tz);
         const linked = await this.findTask(tenantId, s.speaker_user_id, d.action, null);
@@ -163,6 +165,27 @@ export class CommitmentsService implements OnModuleInit {
     const exact = rows.find((r) => r.from_message);
     if (exact) return exact;
     return rows.find((r) => similarity(action, r.title) >= 0.6) ?? null;
+  }
+
+  private tidyAt = 0;
+
+  /**
+   * #5490: обрывки речи, отчёты «Сделано…» и давно просроченное снимаются сами, вместе с
+   * карточками в ящике. Раз в час: новые записи и так проходят правила при поиске.
+   */
+  async tidy(): Promise<void> {
+    if (Date.now() < this.tidyAt) return;
+    this.tidyAt = Date.now() + 3600_000;
+    let n = 0;
+    for (const c of await this.repo.allOpen()) {
+      if (!this.stale(c)) continue;
+      try { await this.close(c, 'dismissed', null); n++; } catch (e) { this.log.warn(`уборка обещания ${c.id}: ${(e as Error).message}`); }
+    }
+    if (n) this.log.log(`обещания: снято старых и неясных — ${n}`);
+  }
+
+  private stale(c: CommitmentRow): boolean {
+    return staleCommitment({ quote: c.quote, sourceType: c.source_type, detectedBy: c.detected_by, sourceAt: c.source_at, deadlineAt: c.deadline_at, linkedTaskId: c.linked_task_id });
   }
 
   // ───────────────────────── проверка ─────────────────────────
@@ -415,7 +438,7 @@ export class CommitmentsService implements OnModuleInit {
 
   async list(a: Actor) {
     const rows = await this.repo.forUser(a.tenantId, a.userId);
-    return rows.map((c) => {
+    return rows.filter((c) => !this.stale(c)).map((c) => {
       const src = this.sourceOf(c);
       return {
         id: String(c.id), action: c.action_text, quote: c.quote.slice(0, 300), status: c.status,

@@ -1,3 +1,4 @@
+import { wall } from '../lib/app-tz';
 import { TaskLink } from '../components/TaskLink';
 import { memo, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
@@ -27,7 +28,7 @@ const GROUPS: { status: Status[]; title: string; main?: boolean }[] = [
 
 const hm = (iso: string | null) => {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = wall(iso);
   return clock(d.getHours(), d.getMinutes());
 };
 

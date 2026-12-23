@@ -99,9 +99,13 @@ export interface ReportTask { id: string; title: string; projectId: string; proj
 const day = (d: Date, tz: string) => dateHuman(d, tz) ?? '—';
 const dueDay = (d: Date, tz: string) => whenHuman(d, tz) ?? '—';
 
+/** Ссылка на задачу с номером и названием; скобки в названии ломали бы разметку «[текст](адрес)». */
+export const taskLink = (base: string, projectId: string, id: string, title: string): string =>
+  `[#${id} ${title.replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim()}](${base}/projects/${projectId}/task/${id})`;
+
 /** Отчёт тремя блоками: Сделано (с датой готовности), В работе (со сроком), Просрочено. */
 export function reportText(who: string, period: Period, done: ReportTask[], open: ReportTask[], now: Date, tz: string, base: string): string {
-  const link = (t: ReportTask) => `[#${t.id} ${t.title}](${base}/projects/${t.projectId}/task/${t.id})`;
+  const link = (t: ReportTask) => taskLink(base, t.projectId, t.id, t.title);
   const overdue = open.filter((t) => t.deadlineAt && t.deadlineAt.getTime() < now.getTime());
   // «В работе» — все открытые задачи (просроченные тоже, с пометкой); «Просрочено» — те из них, где срок прошёл
   const inWork = open;

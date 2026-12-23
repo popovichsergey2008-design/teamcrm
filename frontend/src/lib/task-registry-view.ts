@@ -11,6 +11,7 @@
  * съехавшее окно страниц — и до последней страницы не добраться.
  */
 
+import { fromWall, wall } from './app-tz';
 import { LEGACY_VIEWS, TaskView } from './task-views';
 
 export type RegistryScope = TaskView | 'all';
@@ -166,9 +167,9 @@ export function toScope(value: string | undefined | null): RegistryScope {
  * сегодня» у вечерних задач считаются на день мимо. `now` параметром — чтобы проверять.
  */
 export function endOfTodayIso(now = new Date()): string {
-  const d = new Date(now.getTime());
+  const d = wall(now);
   d.setHours(23, 59, 59, 999);
-  return d.toISOString();
+  return fromWall(d).toISOString();
 }
 
 /**

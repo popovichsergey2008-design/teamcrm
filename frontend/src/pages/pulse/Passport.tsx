@@ -1,3 +1,4 @@
+import { sameAppDay } from '../../lib/app-tz';
 import { pcs } from '../../lib/locale';
 import { useEffect, useState } from 'react';
 import './passport.css';
@@ -10,7 +11,7 @@ import type { Passport } from './pulse-api';
 
 const updated = (iso: string) => {
   const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
+  const today = sameAppDay(d);
   return `${today ? 'сегодня' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 };
 

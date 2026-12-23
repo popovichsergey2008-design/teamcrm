@@ -1,3 +1,4 @@
+import { wall } from '../lib/app-tz';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/button';
@@ -79,7 +80,7 @@ const readHidden = (): string[] => { try { return JSON.parse(localStorage.getIte
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 function dayOf(iso: string): 'Сегодня' | 'Вчера' | 'Ранее' {
-  const d = new Date(iso); const t = new Date(); t.setHours(0, 0, 0, 0);
+  const d = wall(iso); const t = wall(); t.setHours(0, 0, 0, 0);
   if (d >= t) return 'Сегодня';
   t.setDate(t.getDate() - 1);
   return d >= t ? 'Вчера' : 'Ранее';

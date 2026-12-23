@@ -290,6 +290,39 @@ function fileCaption(f: { text?: string | null; origin: Origin }): string {
   return f.origin.type === 'task' ? '' : f.text ?? '';
 }
 
+/** Проекты, чьё имя целым словом есть в тексте: «QEVO» — да, «QEVOlution» — нет. */
+export function namedIn(projects: { id: string; name: string }[], text: string): string[] {
+  const t = String(text ?? '').toLowerCase();
+  return projects.filter((p) => {
+    const n = p.name.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return n.length >= 4 && new RegExp(`(?<![\\p{L}\\p{N}])${n}(?![\\p{L}\\p{N}])`, 'u').test(t);
+  }).map((p) => p.id);
+}
+
+/** В какие Инфоцентры положить созвон (#5489 п. 1): указан проект — только туда. */
+export function meetingProjects(m: { project_id: string | null; task_projects?: string[]; draft_projects?: string[] }, named: string[], main: string | null): string[] {
+  if (m.project_id) return [m.project_id];
+  const own = m.task_projects?.length ? m.task_projects : (m.draft_projects ?? []).slice(0, 1);
+  // и основной проект автора: созвон без проекта должен быть виден там, где он работает
+  return [...new Set([...own, ...named, ...(main ? [main] : [])])];
+}
+
+/**
+ * #5489 п. 5: один файл — одна запись. К задаче прикладывают «24 тз.docx» дважды или заменяют новой
+ * версией с тем же именем: показываем закреплённую, иначе самую свежую.
+ */
+export function dedupeFiles<T extends { id: string; kind: string; file_id: string | null; file_name: string | null; pinned: boolean; source: string; origin: any }>(items: T[]): T[] {
+  const best = new Map<string, T>();
+  const keyOf = (i: T) => (i.kind === 'file' && i.source === 'ai' && i.file_name && i.origin?.taskId ? `${i.origin.taskId}|${i.file_name.trim().toLowerCase()}` : null);
+  for (const i of items) {
+    const k = keyOf(i);
+    if (!k) continue;
+    const b = best.get(k);
+    if (!b || (i.pinned && !b.pinned) || (i.pinned === b.pinned && Number(i.file_id ?? 0) > Number(b.file_id ?? 0))) best.set(k, i);
+  }
+  return items.filter((i) => { const k = keyOf(i); return !k || best.get(k) === i; });
+}
+
 export function buildCandidates(
   finds: RawFind[], known: { urls: Set<string>; fileIds: Set<string> }, ctx: UrlContext = {},
 ): Candidate[] {

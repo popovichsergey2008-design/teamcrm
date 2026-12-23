@@ -1,3 +1,4 @@
+import { fromWall, wall } from '../../lib/app-tz';
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
@@ -17,8 +18,8 @@ export function StickerToTask({ sticker, onClose, onDone }: { sticker: Sticker; 
   const [err, setErr] = useState('');
   const text = sticker.body ?? sticker.text;
   /** #5032: время события — со стикера; нет даты/времени — выбирают здесь (по умолчанию ближайший час). */
-  const [date, setDate] = useState(() => sticker.date ?? ymd(new Date()));
-  const [time, setTime] = useState(() => sticker.time ?? (() => { const d = new Date(Date.now() + 60 * 60_000); return `${String(d.getHours()).padStart(2, '0')}:00`; })());
+  const [date, setDate] = useState(() => sticker.date ?? ymd(wall()));
+  const [time, setTime] = useState(() => sticker.time ?? (() => { const d = wall(Date.now() + 60 * 60_000); return `${String(d.getHours()).padStart(2, '0')}:00`; })());
   const [minutes, setMinutes] = useState(30);
 
   const toTask = () => {
@@ -32,9 +33,10 @@ export function StickerToTask({ sticker, onClose, onDone }: { sticker: Sticker; 
     if (!date || !/^\d{1,2}:\d{2}$/.test(time)) { setErr('Укажите дату и время'); return; }
     setBusy(true); setErr('');
     try {
-      const start = parseYmd(date);
+      const at = parseYmd(date);
       const [h, m] = time.split(':').map(Number);
-      start.setHours(h, m, 0, 0);
+      at.setHours(h, m, 0, 0);
+      const start = fromWall(at);
       const end = new Date(start.getTime() + minutes * 60_000);
       const ev = await api.calendarCreate({ title: sticker.text.slice(0, 255), description: sticker.body ?? undefined, startsAt: start.toISOString(), endsAt: end.toISOString() });
       const eventId = String(ev?.id ?? ev?.event?.id ?? '');

@@ -4,6 +4,7 @@ import { Dialog } from '../../components/ui/dialog';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { useHoldToTalk } from '../../hooks/useHoldToTalk';
 import { ApiError, request } from '../../lib/api';
+import { fromZonedInput, toZonedInput } from '../../lib/app-tz';
 import { plural } from '../../lib/chat-text';
 import { toastSaved } from '../../lib/notifications';
 import { fmtMinutes } from './TaskTimeDialog';
@@ -19,8 +20,8 @@ const when = (iso: string, timeZone?: string) => {
   const f = (tz?: string) => `${new Date(iso).toLocaleDateString('ru-RU', { weekday: 'short', timeZone: tz })} ${new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: tz })}`;
   try { return f(timeZone); } catch { return f(); }
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-const local = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+/** Поле времени — по поясу профиля, а не часам компьютера (#5488 п. 1). */
+const local = (iso: string) => toZonedInput(new Date(iso));
 
 /**
  * ИИ-агент календаря (#4892, п. 13): «перенеси все мои встречи завтра после 15:00 на
@@ -75,7 +76,7 @@ export function CalendarAgent({ initial, onClose, onApplied }: { initial?: strin
     if (!p) return p;
     const items = [...p.items];
     const dur = Date.parse(items[i].endsAt) - Date.parse(items[i].startsAt);
-    const s = new Date(v).getTime();
+    const s = v ? fromZonedInput(v).getTime() : NaN;
     if (Number.isNaN(s)) return p;
     items[i] = { ...items[i], startsAt: new Date(s).toISOString(), endsAt: new Date(s + dur).toISOString(), status: 'вы выбрали время', ok: true };
     return { ...p, items };

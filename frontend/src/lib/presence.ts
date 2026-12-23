@@ -1,3 +1,4 @@
+import { sameAppDay } from './app-tz';
 /**
  * Подпись присутствия под именем в Chat Bar.
  *
@@ -34,9 +35,9 @@ export function agoLabel(at: string | Date, now = new Date()): string {
   if (min < 1) return 'только что';
   if (min < 60) return `${min} мин назад`;
   const hours = Math.floor(min / 60);
-  if (hours < 24 && d.toDateString() === now.toDateString()) return `${hours} ч назад`;
+  if (hours < 24 && sameAppDay(d, now)) return `${hours} ч назад`;
   const yesterday = new Date(now.getTime() - 86_400_000);
-  if (d.toDateString() === yesterday.toDateString()) return 'вчера';
+  if (sameAppDay(d, yesterday)) return 'вчера';
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 }
 

@@ -1,3 +1,4 @@
+import { wall } from '../lib/app-tz';
 import type { Focus } from '../types';
 import type { FocusSession } from '../lib/api';
 import { clock } from '../lib/region';
@@ -25,7 +26,7 @@ export function focusLine(focus: Focus | null): string {
   if (!focus) return 'Фокус не задан';
   const what = focus.note?.trim() || FOCUS_LABEL[focus.kind];
   if (!focus.until) return what;
-  const till = new Date(focus.until);
+  const till = wall(focus.until);
   return `${what} до ${clock(till.getHours(), till.getMinutes())}`;
 }
 
@@ -39,7 +40,7 @@ export function focusSessionLine(s: FocusSession, receivedAt: number): string {
   // #4782, п. 3: «Глубокий фокус · до 15:20 · #1326, #1476»
   const nums = tasks.length ? ` · ${tasks.map((t) => `#${t.id}`).join(', ')}` : '';
   if (s.status === 'paused') return `Глубокий фокус на паузе${nums}`;
-  const end = new Date(receivedAt + s.remainingSeconds * 1000);
+  const end = wall(receivedAt + s.remainingSeconds * 1000);
   return `Глубокий фокус · до ${clock(end.getHours(), end.getMinutes())}${nums}`;
 }
 

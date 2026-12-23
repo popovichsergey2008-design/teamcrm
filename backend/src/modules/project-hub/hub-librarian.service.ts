@@ -1,20 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AppException } from '../../common/http/app-exception';
+import { realAnswer, realQuestion } from '../../common/text/question';
 import { AiPlanService } from '../ai-plan/ai-plan.service';
 import { AiService } from '../ai/ai.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { PromptsService } from '../prompts/prompts.service';
 import {
-  Added, buildCandidates, Candidate, hostOf, ModelAnswer, normalizeUrl, Origin, parseJsonLoose, placeByRules, Placement, RawFind,
+  Added, buildCandidates, Candidate, hostOf, meetingProjects, ModelAnswer, normalizeUrl, Origin, parseJsonLoose, placeByRules, Placement, RawFind,
   UrlContext, validateModelAnswer,
 } from './hub-rules';
+import { CHAT_DAY_SYSTEM, ChatDigest, DayMessage, decisionText, digestFromModel, ruleDigest } from './chat-digest';
 import { ProjectHubRepository } from './project-hub.repository';
 import { decisionOut, HubUser, itemOut, ProjectHubService, runOut } from './project-hub.service';
 
 const DAY_MS = 24 * 3600_000;
 /** Первый сбор проекта — за месяц: иначе новый Инфоцентр пуст, пока не накопится свежее. */
 const FIRST_DAYS = 30;
+/** Созвоны первый проход догоняет глубже: итог месячной давности ещё нужен. */
+const FIRST_MEETING_DAYS = 60;
 /** Местный час утреннего прогона по умолчанию (#5339: 06:00, до начала рабочего дня); у проекта — свой. */
 const MORNING_HOUR = 6;
 /** Сколько проектов за один тик: остальные дождутся следующего, через 5 минут. */
@@ -62,13 +66,13 @@ export function summaryLines(
   items: { title: string; body: string | null; url: string | null }[],
   specs: { id: string; title: string; no_assignee: boolean; no_deadline: boolean }[],
   questions: { task_id: string; title: string; author: string; body: string }[],
-  src: { files: number; meetings: number; messages: number; chats: number },
+  src: { files: number; meetings: number; messages: number; chats: number; meetingTitles?: string[] },
 ): string[] {
   const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
   const lines: string[] = [`Утренний обход Инфоцентра · «${projectName}»`];
   lines.push('', 'За сутки:');
   lines.push(`• Файлы: ${src.files ? plural(src.files, 'новый', 'новых', 'новых') : 'нового нет'}`);
-  lines.push(`• Созвоны: ${src.meetings ? plural(src.meetings, 'созвон', 'созвона', 'созвонов') : 'нового нет'}`);
+  lines.push(`• Созвоны: ${src.meetings ? plural(src.meetings, 'созвон', 'созвона', 'созвонов') : 'нового нет'}${src.meetingTitles?.length ? ` — ${src.meetingTitles.slice(0, 5).map((t) => `«${wholeThought(t, 90)}»`).join(', ')}` : ''}`);
   lines.push(`• Чаты: ${src.messages ? `${plural(src.messages, 'сообщение', 'сообщения', 'сообщений')} в ${plural(src.chats, 'чате', 'чатах', 'чатах')}` : 'нового нет'}`);
   const conflicts = items.filter((it) => CONFLICT.test(`${it.title} ${it.body ?? ''}`));
   const learned = items.filter((it) => !conflicts.includes(it));
@@ -122,7 +126,7 @@ export class HubLibrarianService {
       if (!runId) continue; // занял другой экземпляр
       await this.process(p.tenant_id, p.project_id, runId, from, now);
       // #5338 п. 3: итог рабочих чатов за сутки — до сводки, чтобы он в неё попал
-      await this.chatSummaries(p.tenant_id, p.project_id, runId, new Date(now.getTime() - DAY_MS), now).catch((e) => this.log.warn(`итог чатов, проект ${p.project_id}: ${(e as Error).message}`));
+      await this.chatSummaries(p.tenant_id, p.project_id, runId).catch((e) => this.log.warn(`итог чатов, проект ${p.project_id}: ${(e as Error).message}`));
       // #5339: утренняя сводка руководителю — одно сообщение; нечего сказать — молчим
       await this.morningSummary(p.tenant_id, p.project_id, runId, from).catch((e) => this.log.warn(`сводка, проект ${p.project_id}: ${(e as Error).message}`));
       done++;
@@ -142,7 +146,7 @@ export class HubLibrarianService {
     if (!to) return false;
     const now = new Date();
     const [items, specs, questions, src] = await Promise.all([
-      this.repo.runAdded(runId), this.repo.specsWithoutOwner(tenantId, projectId, from), this.repo.openQuestions(tenantId, projectId, from),
+      this.repo.runAdded(runId, String(to)), this.repo.specsWithoutOwner(tenantId, projectId, from), this.repo.openQuestions(tenantId, projectId, from),
       this.repo.sourcesActivity(tenantId, projectId, from, now),
     ]);
     const anySource = src.files + src.meetings + src.messages > 0;
@@ -193,18 +197,22 @@ export class HubLibrarianService {
         return 0;
       });
     }
-    const meetFrom = first ? new Date(now.getTime() - FIRST_DAYS * DAY_MS) : from;
+    const meetFrom = first ? new Date(now.getTime() - FIRST_MEETING_DAYS * DAY_MS) : from;
     for (const m of await this.repo.summarizedMeetings(meetFrom, now)) {
-      // #5338 п. 2: созвон без проекта — проект, где больше всего работает его создатель; не нашли — спросить
-      if (!m.project_id && m.created_by) m.project_id = await this.repo.creatorProject(m.tenant_id, m.created_by).catch(() => null);
-      if (!m.project_id) {
+      // созвон без проекта — проекты его задач, названные в итогах и основной проект автора; не нашли — спросить
+      const named = m.project_id ? [] : await this.repo.namedProjects(m.tenant_id, `${m.title}\n${m.summary ?? ''}`).catch(() => []);
+      const main = !m.project_id && m.created_by ? await this.repo.creatorProject(m.tenant_id, m.created_by).catch(() => null) : null;
+      const projects = meetingProjects(m, named, main);
+      if (!projects.length) {
         if (!first) await this.askMeetingProject(m).catch(() => undefined);
         continue;
       }
-      n += await this.fastMeeting(m).catch((e) => {
-        this.log.warn(`быстрый проход, созвон ${m.id}: ${(e as Error).message}`);
-        return 0;
-      });
+      for (const project_id of projects) {
+        n += await this.fastMeeting({ ...m, project_id }).catch((e) => {
+          this.log.warn(`быстрый проход, созвон ${m.id}: ${(e as Error).message}`);
+          return 0;
+        });
+      }
     }
     if (first) {
       // текст ТЗ из Google-документов — в базу знаний: раньше там лежали только названия
@@ -217,6 +225,13 @@ export class HubLibrarianService {
     n += await this.fastQa(qaFrom, now).catch((e) => { this.log.warn(`вопросы и ответы: ${(e as Error).message}`); return 0; });
     // #5338 п. 5: решения из задач — комментарий постановщика «решили / договорились / итог: …»
     n += await this.fastTaskDecisions(qaFrom, now).catch((e) => { this.log.warn(`решения из задач: ${(e as Error).message}`); return 0; });
+    if (first) {
+      await this.cleanQa().catch((e) => this.log.warn(`чистка вопросов: ${(e as Error).message}`));
+      // #5489 п. 2: чаты, по которым итогов ещё не было, — не дожидаясь утра
+      for (const p of await this.repo.projectsWithChats()) {
+        n += await this.chatSummaries(p.tenant_id, p.project_id, null).catch((e) => { this.log.warn(`итог чатов, проект ${p.project_id}: ${(e as Error).message}`); return 0; });
+      }
+    }
     this.fastFrom = now;
     return n;
   }
@@ -264,13 +279,13 @@ export class HubLibrarianService {
    * ТЗ из описания задачи: ссылка на задачу, текст ТЗ — в базу знаний (бот читает его целиком).
    * Описание поменяли — запись обновляется («новая версия заменяет старую»), дубля нет.
    */
-  private async taskSpec(tenantId: string, projectId: string, t: { id: string; title: string; description: string | null }): Promise<number> {
+  private async taskSpec(tenantId: string, projectId: string, t: { id: string; title: string; description: string | null; created_at?: Date }): Promise<number> {
     if (!isSpecText(t.description)) return 0;
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
     const r = await this.repo.upsertAiItem({
       tenantId, projectId, category: 'spec', title: `ТЗ: #${t.id} ${t.title}`.slice(0, 200),
       url: `${base}/projects/${projectId}/task/${t.id}`, body: String(t.description).slice(0, 8000),
-      origin: { type: 'task', id: String(t.id), taskId: String(t.id) },
+      origin: { type: 'task', id: String(t.id), taskId: String(t.id) }, at: t.created_at ?? null,
     });
     if (!r?.changed) return 0;
     void this.knowledge.enqueue(tenantId, 'hub', r.id);
@@ -283,15 +298,16 @@ export class HubLibrarianService {
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
     let n = 0;
     for (const q of await this.repo.qaPairs(null, null, from, to)) {
-      const question = clean(q.question).slice(0, 1500);
-      const answer = clean(q.answer).slice(0, 1500);
-      if (!question || !answer) continue;
+      const question = realQuestion(q.question);
+      const a = (q.answers ?? []).find((x) => realAnswer(x.body));
+      const answer = a ? clean(a.body).slice(0, 1200) : '';
+      if (!question || !a || !answer) continue;
       const r = await this.repo.upsertAiItem({
         tenantId: q.tenant_id, projectId: q.project_id, category: 'qa',
         title: `#${q.task_id}: ${question.replace(/\s+/g, ' ').slice(0, 150)}`,
         url: `${base}/projects/${q.project_id}/task/${q.task_id}?qa=${q.q_id}`,
-        body: `Задача #${q.task_id} «${q.title}»\nВопрос (${q.q_author}): ${question}\nОтвет (${q.a_author}): ${answer}`,
-        origin: { type: 'task_comment', id: q.q_id, taskId: q.task_id },
+        body: `Задача #${q.task_id} «${q.title}»\nВопрос (${q.q_author}): ${question}\nОтвет (${a.author}): ${answer}`,
+        origin: { type: 'task_comment', id: q.q_id, taskId: q.task_id }, at: a.at,
       });
       if (!r?.changed) continue;
       n++;
@@ -299,6 +315,17 @@ export class HubLibrarianService {
       this.hub.changed(q.tenant_id, q.project_id);
     }
     return n;
+  }
+
+  /** #5489 п. 3: убрать собранное прежними правилами — отчёты, ссылки с «?» и «@Имя ?». */
+  private async cleanQa(): Promise<void> {
+    for (const i of await this.repo.aiQaItems()) {
+      const answer = /\n(?:Ответ|Answer|Reply|Response) \([^)\n]*\): ([\s\S]*)$/.exec(i.body ?? '')?.[1];
+      if (realQuestion(i.q_body) && realAnswer(answer)) continue;
+      await this.repo.hideAiItem(i.id);
+      void this.knowledge.enqueue(i.tenant_id, 'hub', i.id);
+      this.hub.changed(i.tenant_id, i.project_id);
+    }
   }
 
   /** Решения из задач (#5338 п. 5): «Решили: …» в комментарии — в «Решения» проекта. */
@@ -326,32 +353,72 @@ export class HubLibrarianService {
   }
 
   /**
-   * Итог рабочих чатов проекта за сутки (#5338 п. 3): что решили и что поручили, без переписки.
-   * Личные чаты не трогаем. Нечего сказать — записи нет.
+   * Итог рабочих чатов проекта по дням (#5338 п. 3, #5489 п. 2): что обсудили, решили и поручили, —
+   * плюс вопросы с ответами и решения из той же переписки. Личные чаты не трогаем. С моделью — по
+   * переписке, без неё — правилами. Нечего сказать — записи нет. Записи из закрытой группы видят
+   * только её участники.
    */
-  async chatSummaries(tenantId: string, projectId: string, runId: string | null, from: Date, to: Date): Promise<number> {
+  async chatSummaries(tenantId: string, projectId: string, runId: string | null): Promise<number> {
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
-    const day = new Date(to.getTime() - 3600_000).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' });
-    const dayKey = to.toISOString().slice(0, 10);
     let n = 0;
-    for (const c of await this.repo.projectChatsActive(tenantId, projectId, from, to)) {
-      const { decided, agreed } = await this.repo.chatDay(tenantId, c.id, from, to);
-      if (!decided.length && !agreed.length) continue;
-      const body = [
-        `Сообщений за день: ${c.n}.`,
-        decided.length ? `Решили:\n${decided.map((d) => `• ${d}`).join('\n')}` : null,
-        agreed.length ? `Поручили:\n${agreed.map((a) => `• ${a.title}${a.who ? ` — ${a.who}` : ''}${a.due_at ? `, срок ${new Date(a.due_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' })}` : ''}`).join('\n')}` : null,
-      ].filter(Boolean).join('\n\n');
-      const r = await this.repo.upsertAiItem({
-        tenantId, projectId, category: 'chat', title: `Итог чата «${c.title ?? 'Чат проекта'}» за ${day}`,
-        url: `${base}/chat/${c.id}?day=${dayKey}`, body, origin: { type: 'chat', id: c.id, chatId: c.id }, runId,
-      });
-      if (!r?.changed) continue;
-      n++;
-      void this.knowledge.enqueue(tenantId, 'hub', r.id);
+    for (const c of await this.repo.chatDaysToSum(tenantId, projectId)) {
+      if (!await this.repo.claimChatDay(c.chat_id, projectId, c.day)) continue;
+      try {
+        const [msgs, facts] = await Promise.all([this.repo.chatDayMessages(c.chat_id, c.from, c.to), this.repo.chatDay(tenantId, c.chat_id, c.from, c.to)]);
+        const digest = (await this.modelDigest(tenantId, msgs)) ?? ruleDigest(msgs);
+        for (const d of digest.decisions) {
+          const m = msgs.find((x) => x.id === d.id)!;
+          await this.repo.insertChatDecision({ tenantId, projectId, chatId: c.chat_id, messageId: d.id, authorId: m.author_id, text: d.text, at: m.at });
+        }
+        const day = c.day.split('-').reverse().slice(0, 2).join('.');
+        const decided = [...new Set([...facts.decided, ...digest.decisions.map((d) => d.text)])];
+        const list = (head: string, xs: string[]) => (xs.length ? `${head}:\n${xs.map((x) => `• ${x}`).join('\n')}` : null);
+        const parts = [
+          list('Обсудили', digest.topics), list('Решили', decided),
+          list('Поручили', facts.agreed.map((a) => `${a.title}${a.who ? ` — ${a.who}` : ''}${a.due_at ? `, срок ${new Date(a.due_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' })}` : ''}`)),
+        ].filter(Boolean);
+        if (!parts.length && !digest.qa.length) continue;
+        if (parts.length) {
+          const r = await this.repo.upsertAiItem({
+            tenantId, projectId, category: 'chat', title: `Итог чата «${c.title ?? 'Чат проекта'}» за ${day}`,
+            url: `${base}/chat/${c.chat_id}?day=${c.day}`, body: [`Сообщений за день: ${c.n}.`, ...parts].join('\n\n').slice(0, 7900),
+            origin: { type: 'chat', id: c.chat_id, chatId: c.chat_id }, runId, at: c.to,
+          });
+          if (r?.changed) { n++; if (!c.is_private) void this.knowledge.enqueue(tenantId, 'hub', r.id); }
+        }
+        for (const q of digest.qa) {
+          const ask = msgs.find((x) => x.id === q.q)!;
+          const ans = msgs.find((x) => x.id === q.a)!;
+          const r = await this.repo.upsertAiItem({
+            tenantId, projectId, category: 'qa', title: q.question.slice(0, 150),
+            url: `${base}/chat/${c.chat_id}?m=${q.q}`,
+            body: `Чат «${c.title ?? 'Чат проекта'}», ${day}\nВопрос (${ask.author}): ${q.question}\nОтвет (${ans.author}): ${q.answer}`.slice(0, 7900),
+            origin: { type: 'chat_message', id: q.q, chatId: c.chat_id }, runId, at: ans.at,
+          });
+          if (r?.changed) { n++; if (!c.is_private) void this.knowledge.enqueue(tenantId, 'hub', r.id); }
+        }
+      } catch (e) {
+        await this.repo.releaseChatDay(c.chat_id, projectId, c.day).catch(() => undefined);
+        throw e;
+      }
     }
     if (n) this.hub.changed(tenantId, projectId);
     return n;
+  }
+
+  /** Разбор дня чата моделью; нет ключа, потолок исчерпан или ответ негодный — null, работаем правилами. */
+  private async modelDigest(tenantId: string, msgs: DayMessage[]): Promise<ChatDigest | null> {
+    if (!await this.canUseModel(tenantId)) return null;
+    let budget = 24_000;
+    const lines: string[] = [];
+    for (const m of msgs) {
+      const l = `[${m.id}] ${m.author}: ${m.body.replace(/\s+/g, ' ').slice(0, 700)}`;
+      if ((budget -= l.length) < 0) break;
+      lines.push(l);
+    }
+    const r = await this.ai.generateWithModel(tenantId, CHAT_DAY_SYSTEM, lines.join('\n'), 'hub_librarian', { promptKey: 'hub.chat_day', promptTitle: 'Инфоцентр: итог рабочего чата за день' })
+      .catch((e) => { this.log.warn(`итог чата: модель — ${(e as Error).message}`); return null; });
+    return !r || r.degraded ? null : digestFromModel(parseJsonLoose(r.text), msgs);
   }
 
   /** #5338 п. 2: созвону выбрали проект — итоги и расшифровка в Инфоцентр сразу. */
@@ -371,7 +438,7 @@ export class HubLibrarianService {
       tenantId: m.tenant_id, projectId, section: 'knowledge', kind: 'link', category: 'meeting',
       title: `Созвон «${m.title}» ${day} — итоги и расшифровка`.slice(0, 200),
       url: `${base}/meetings/${m.id}`, fileId: null, body: body || null, contact: null,
-      source: 'ai', origin: { type: 'meeting', id: String(m.id), meetingId: String(m.id) }, runId: null, createdBy: null,
+      source: 'ai', origin: { type: 'meeting', id: String(m.id), meetingId: String(m.id) }, runId: null, createdBy: null, at: m.at,
     });
     const linked = await this.repo.linkMeetingDecisions(m.tenant_id, m.id, projectId);
     if (id) void this.knowledge.enqueue(m.tenant_id, 'hub', id);
@@ -390,7 +457,7 @@ export class HubLibrarianService {
     await this.process(u.tenantId, projectId, runId, from, now);
     const run = (await this.repo.run(u.tenantId, projectId, runId))!;
     const [items, decisions] = await Promise.all([
-      this.repo.runItems(u.tenantId, runId),
+      this.repo.runItems(u.tenantId, runId, u.userId),
       this.repo.decisions(u.tenantId, u, projectId, { from, to: now, limit: 100 }),
     ]);
     return {
@@ -603,12 +670,4 @@ export function isSpecText(d: string | null | undefined): boolean {
 /** Текст комментария без разметки ссылок и лишних пробелов. */
 function clean(s: string | null | undefined): string {
   return String(s ?? '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[ \t]+/g, ' ').trim();
-}
-
-/** «Решили: делаем так-то» → «делаем так-то»; без сути после слова — не решение. */
-export function decisionText(body: string): string | null {
-  const t = clean(body);
-  const m = /(?:^|\n|\s)(?:решили|договорились|утвердили|утверждаю|согласовано|итог\s*:|решение\s*:|делаем так)\s*[:,—-]?\s*([\s\S]{6,})/i.exec(t);
-  const text = (m ? m[1] : '').split(/\n{2,}/)[0].trim();
-  return text.length >= 6 ? text.slice(0, 600) : null;
 }

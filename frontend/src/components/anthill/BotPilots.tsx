@@ -1,3 +1,4 @@
+import { fromWall, wall } from '../../lib/app-tz';
 import { plural } from '../../lib/locale';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
@@ -100,8 +101,8 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
     if (r.secretary === 'meeting') return `за ${v === '60' ? 'час' : `${v} мин`} до ближайшей встречи`;
     if (r.secretary) {
       const [h, m] = v.split(':').map(Number);
-      const at = new Date(); at.setHours(h, m, 0, 0);
-      return `${at.getTime() > Date.now() ? 'сегодня' : 'завтра'} в ${v}`;
+      const at = wall(); at.setHours(h, m, 0, 0);
+      return `${fromWall(at).getTime() > Date.now() ? 'сегодня' : 'завтра'} в ${v}`;
     }
     try { return (await botApi.schedulePreview(phraseOf(r.id, v))).firstRun; } catch { return phraseOf(r.id, v); }
   };
