@@ -216,11 +216,11 @@ export class AiSettingsService implements OnModuleInit {
 
   /** #5483: уведомления о лимите за последние 60 дней — для консоли владельца. */
   limitAlerts() {
-    return this.db.many<{ id: string; tenant_id: string; name: string; month: string; level: number; tokens_used: number; tokens_limit: number; recipients: unknown; created_at: Date }>(
+    return this.db.many<{ id: string; tenant_id: string; name: string; month: string; level: number; tokens_used: number; tokens_limit: number; is_test: boolean; recipients: unknown; created_at: Date }>(
       `SELECT a.id::text, a.tenant_id::text, t.name, a.month, a.level, a.tokens_used::float8 AS tokens_used,
-              a.tokens_limit::float8 AS tokens_limit, a.recipients, a.created_at
+              a.tokens_limit::float8 AS tokens_limit, t.is_test, a.recipients, a.created_at
          FROM ai_limit_alerts a JOIN tenants t ON t.id=a.tenant_id
-        WHERE a.created_at > now() - interval '60 days' AND NOT t.is_test
+        WHERE a.created_at > now() - interval '60 days'
         ORDER BY a.created_at DESC LIMIT 100`);
   }
 

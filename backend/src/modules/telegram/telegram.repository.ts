@@ -33,7 +33,9 @@ export class TelegramRepository {
       await client.query(
         `INSERT INTO telegram_accounts (tenant_id, user_id, telegram_user_id)
          VALUES ($1,$2,$3)
-         ON CONFLICT (telegram_user_id) DO UPDATE SET user_id=EXCLUDED.user_id, tenant_id=EXCLUDED.tenant_id`,
+         ON CONFLICT (telegram_user_id) DO UPDATE SET user_id=EXCLUDED.user_id, tenant_id=EXCLUDED.tenant_id,
+           linked_at = CASE WHEN telegram_accounts.user_id = EXCLUDED.user_id THEN telegram_accounts.linked_at ELSE now() END,
+           lead_synced_at = CASE WHEN telegram_accounts.user_id = EXCLUDED.user_id THEN telegram_accounts.lead_synced_at END`,
         [tenantId, userId, telegramUserId],
       );
     });

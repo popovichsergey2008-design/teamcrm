@@ -10,7 +10,7 @@ type Funnel = {
   /** #5497: отметка «Ответил» / «Не писать»; autoLetters — письма А, Б и В идут сами. */
   lettersStop?: 'replied' | 'no_write' | null; autoLetters?: boolean;
   /** #5467: когда подключил Telegram-бот; номер WhatsApp или ник, оставленный для связи. */
-  telegramAt?: string | null; telegramStop?: string | null; whatsapp?: string | null;
+  telegramAt?: string | null; telegramNick?: string | null; telegramName?: string | null; telegramStop?: string | null; whatsapp?: string | null;
 };
 
 interface Partner {
@@ -169,7 +169,9 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                     {f.autoLetters === false && !f.lettersStop && <div className="dim">пишем вручную</div>}</td>
                   <td>{m(f.steps.verified)}</td><td>{m(f.steps.loggedIn)}</td>
                   <td>{m(f.steps.named)}</td><td>{m(f.steps.firstTask)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}{f.telegramStop && <div className="dim">{f.telegramStop}</div>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{f.telegramAt ? `✓ ${f.telegramAt}` : '—'}
+                    {f.telegramAt && f.telegramNick && <div><a href={`https://t.me/${f.telegramNick}`} target="_blank" rel="noreferrer">@{f.telegramNick}</a>{f.telegramName && <span className="dim"> {f.telegramName}</span>}</div>}
+                    {f.telegramAt && f.telegramNick === null && <div className="dim">ника нет{f.telegramName ? `, ${f.telegramName}` : ''}</div>}{f.telegramStop && <div className="dim">{f.telegramStop}</div>}</td>
                   <td>{f.whatsapp ?? '—'}</td>
                   <td><b>{f.stop}</b></td>
                 </tr>

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
 import type { Request } from 'express';
 import { Public } from '../../common/auth/decorators';
 import { CurrentPc, PcAuth, PcNeed, PcStepUp } from '../pconsole/pc.guard';
@@ -59,7 +60,8 @@ class SettingDraftDto {
 class EvalDto {
   @IsString() @MaxLength(80) key!: string;
   @IsOptional() @IsString() @MaxLength(200) name?: string;
-  @IsOptional() cases?: unknown[];
+  // #5508: без этого вложенные {input, expected} превращались в пустые списки при разборе запроса
+  @IsOptional() @Transform(({ obj }) => (obj as { cases?: unknown }).cases) cases?: unknown[];
 }
 class EvalRunDto {
   @IsOptional() version?: number;

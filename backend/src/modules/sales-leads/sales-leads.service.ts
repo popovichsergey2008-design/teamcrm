@@ -2,8 +2,8 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { DbService } from '../../database/db.service';
 import { TasksService } from '../tasks/tasks.service';
 import { runsBackground } from '../../common/process-role';
-import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, looksTest, normEmail, normPhone, repeatNote } from './lead-rules';
-import { leadAlertText } from './lead-alert-rules';
+import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, looksTest, normEmail, normPhone, leadMarks, leadWhen, repeatNote } from './lead-rules';
+import { leadAlertText, TgAccountInfo, tgAccountText, withTelegram } from './lead-alert-rules';
 import { LeadAlertsService } from './lead-alerts.service';
 import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks';
 
@@ -170,34 +170,72 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
    * (тестовая регистрация, удалили) — заводим: ответ должен увидеть живой человек.
    */
   async botReply(p: { spaceTenantId: string; userId: string; text: string; about: string; stop?: boolean }): Promise<void> {
-    const u = await this.db.one<{ email: string; full_name: string | null; space: string | null; phone: string | null }>(
-      `SELECT u.email, u.full_name, t.name AS space, u.contact_whatsapp AS phone FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1 AND t.id = $2`,
-      [p.userId, p.spaceTenantId]);
-    if (!u) throw new Error('пользователь не найден');
-    const l: LeadInput = {
-      name: u.full_name && u.full_name !== u.email.split('@')[0] ? u.full_name : null, company: u.space === 'Моё пространство' ? null : u.space,
-      email: u.email, phone: u.phone, source: 'Ответ в Telegram-боте', spaceTenantId: p.spaceTenantId, message: p.text, at: new Date(),
-    };
-    const lead = await this.db.one<{ id: string; task_id: string | null }>(
-      `SELECT l.id::text, k.id::text AS task_id FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id AND k.deleted_at IS NULL
-        WHERE l.tenant_id = $1 AND (l.space_tenant_id = $2 OR l.email_norm = $3) ORDER BY (k.id IS NOT NULL) DESC, l.id LIMIT 1`,
-      [this.tenantId, p.spaceTenantId, normEmail(u.email)]);
-    let taskId = lead?.task_id ?? null;
-    if (!taskId) {
-      taskId = await this.createCard(l);
-      await this.db.query(
-        lead ? `UPDATE sales_leads SET task_id = $2, updated_at = now() WHERE id = $1`
-          : `INSERT INTO sales_leads (tenant_id, task_id, email_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, 'Ответ в Telegram-боте') ON CONFLICT DO NOTHING`,
-        lead ? [lead.id, taskId] : [this.tenantId, taskId, normEmail(u.email), p.spaceTenantId]);
-    }
+    const { taskId, lead: l, email, phone, tg } = await this.cardOf(p.spaceTenantId, p.userId, { source: 'Ответ в Telegram-боте', message: p.text, at: new Date() });
     const head = p.stop ? 'Попросил больше не писать в Telegram' : `Ответ в Telegram-боте на сообщение ${p.about}`;
     await this.note(taskId, `${head}:\n«${p.text.slice(0, 2000)}»`);
     const url = await this.cardUrl(taskId);
     await this.alerts.push(taskId, [
       head, '', `«${p.text.slice(0, 2000)}»`, '',
       `Кто: ${[l.name, l.company ? `«${l.company}»` : null].filter(Boolean).join(', ') || '—'}`,
-      `Почта: ${u.email}`, u.phone ? `WhatsApp или ник: ${u.phone}` : null, url ? `Карточка: ${url}` : null,
+      `Почта: ${email}`, phone ? `WhatsApp или ник: ${phone}` : null, tg ? `Telegram: ${tgAccountText(tg)}` : null, url ? `Карточка: ${url}` : null,
     ].filter((x) => x !== null).join('\n'));
+  }
+
+  /** #5513: подключил бота — аккаунт Telegram в карточку; notify — сообщить о нём. */
+  async telegramLinked(p: { spaceTenantId: string; userId: string; tg: TgAccountInfo; at: Date; notify: boolean }): Promise<void> {
+    const { taskId, lead: l, email } = await this.cardOf(p.spaceTenantId, p.userId, { source: 'Подключил Telegram-бота', at: p.at });
+    const card = await this.db.one<{ description: string | null }>(`SELECT description FROM tasks WHERE id = $1`, [taskId]);
+    const next = withTelegram(card?.description ?? null, p.tg);
+    if (next !== null) {
+      await this.db.query(`UPDATE tasks SET description = $2, updated_at = now() WHERE id = $1`, [taskId, next]);
+      await this.note(taskId, `Подключил Telegram-бота ${leadWhen(p.at)} (МСК). Аккаунт: ${tgAccountText(p.tg)}`);
+    }
+    if (!p.notify) return;
+    const url = await this.cardUrl(taskId);
+    await this.alerts.push(taskId, [
+      'Новый лид подключил Telegram-бота', '',
+      `Имя: ${l.name ?? '—'}`, `Пространство: ${l.company ? `«${l.company}»` : 'ещё не названо'} (#${p.spaceTenantId})`,
+      `Почта: ${email}`, `Telegram: ${tgAccountText(p.tg)}`, `Метки: ${leadMarks(l) || '—'}`, `Время: ${leadWhen(p.at)} (МСК)`,
+      '', url ? `Карточка: ${url}` : null,
+    ].filter((x) => x !== null).join('\n'));
+  }
+
+  /** Карточка человека по его пространству или почте; нет или удалена — заводим одну. */
+  private async cardOf(spaceTenantId: string, userId: string, more: Pick<LeadInput, 'source' | 'message' | 'at'>) {
+    const u = await this.db.one<{
+      email: string; full_name: string | null; space: string | null; phone: string | null; linked: boolean; tg_nick: string | null; tg_name: string | null;
+      src: string | null; med: string | null; camp: string | null; cont: string | null; term: string | null; yclid: string | null; partner: string | null;
+    }>(
+      `SELECT u.email, u.full_name, t.name AS space, u.contact_whatsapp AS phone, (ta.id IS NOT NULL) AS linked,
+              COALESCE(ta.username, b.username) AS tg_nick, COALESCE(ta.tg_name, b.first_name) AS tg_name,
+              a.signup_utm_source AS src, a.signup_utm_medium AS med, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont,
+              a.signup_utm_term AS term, a.signup_yclid AS yclid, COALESCE(a.partner_code, t.signup_ref) AS partner
+         FROM users u JOIN tenants t ON t.id = u.tenant_id
+         LEFT JOIN signup_attribution a ON a.tenant_id = t.id
+         LEFT JOIN telegram_accounts ta ON ta.user_id = u.id AND ta.tenant_id = t.id
+         LEFT JOIN telegram_bot_users b ON b.telegram_user_id = ta.telegram_user_id
+        WHERE u.id = $1 AND t.id = $2`,
+      [userId, spaceTenantId]);
+    if (!u) throw new Error('пользователь не найден');
+    const l: LeadInput = {
+      name: u.full_name && u.full_name !== u.email.split('@')[0] ? u.full_name : null, company: u.space === 'Моё пространство' ? null : u.space,
+      email: u.email, phone: u.phone, spaceTenantId, partner: u.partner,
+      utm: { utm_source: u.src === 'direct' ? null : u.src, utm_medium: u.med, utm_campaign: u.camp, utm_content: u.cont, utm_term: u.term, yclid: u.yclid },
+      ...more,
+    };
+    const lead = await this.db.one<{ id: string; task_id: string | null }>(
+      `SELECT l.id::text, k.id::text AS task_id FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id AND k.deleted_at IS NULL
+        WHERE l.tenant_id = $1 AND (l.space_tenant_id = $2 OR l.email_norm = $3) ORDER BY (k.id IS NOT NULL) DESC, l.id LIMIT 1`,
+      [this.tenantId, spaceTenantId, normEmail(u.email)]);
+    let taskId = lead?.task_id ?? null;
+    if (!taskId) {
+      taskId = await this.createCard(l);
+      await this.db.query(
+        lead ? `UPDATE sales_leads SET task_id = $2, updated_at = now() WHERE id = $1`
+          : `INSERT INTO sales_leads (tenant_id, task_id, email_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+        lead ? [lead.id, taskId] : [this.tenantId, taskId, normEmail(u.email), spaceTenantId, more.source]);
+    }
+    return { taskId, lead: l, email: u.email, phone: u.phone, tg: u.linked ? { username: u.tg_nick, name: u.tg_name } as TgAccountInfo : null };
   }
 
   /** «Давайте познакомимся»: имя и компания — в название карточки и в поля. */

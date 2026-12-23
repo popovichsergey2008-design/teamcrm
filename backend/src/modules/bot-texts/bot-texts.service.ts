@@ -58,10 +58,10 @@ export class BotTextsService {
 
   async draft(kind: BotTextKind, name: string, body: Record<string, unknown>, note: string | null, by: string | null) {
     const row = await this.db.withTransaction(async (c) => {
-      await c.query(`SELECT pg_advisory_xact_lock(hashtext('bot_texts:' || $1 || ':' || $2))`, [kind, name]);
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext('bot_texts:' || $1::text || ':' || $2::text))`, [kind, name]);
       return (await c.query<{ version: number }>(
         `INSERT INTO bot_texts (kind, name, version, body, status, note, created_by)
-         VALUES ($1, $2, COALESCE((SELECT max(version) FROM bot_texts WHERE kind=$1 AND name=$2), 0) + 1, $3::jsonb, 'draft', $4, $5) RETURNING version`,
+         VALUES ($1::varchar, $2::varchar, COALESCE((SELECT max(version) FROM bot_texts WHERE kind=$1::varchar AND name=$2::varchar), 0) + 1, $3::jsonb, 'draft', $4, $5) RETURNING version`,
         [kind, name, JSON.stringify(body), note, by])).rows[0];
     });
     return { kind, name, version: row.version, status: 'draft' };

@@ -187,7 +187,7 @@ export class PartnersService {
       email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
       letters: { key: string; at: string; status: string; error: string | null }[] | null;
       tg_letters: { key: string; at: string; status: string; error: string | null; replied: boolean }[] | null; tg_stop: string | null;
-      tg_at: string | null; whatsapp: string | null; letters_stop: string | null; auto_letters: boolean;
+      tg_at: string | null; tg_nick: string | null; tg_name: string | null; whatsapp: string | null; letters_stop: string | null; auto_letters: boolean;
     }>(
       `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
@@ -201,6 +201,9 @@ export class PartnersService {
               EXISTS (SELECT 1 FROM tasks x JOIN projects pr ON pr.id = x.project_id WHERE x.tenant_id = a.tenant_id AND NOT pr.is_demo) AS first_task,
               -- #5467: подключил ли Telegram-бот (когда) и оставил ли WhatsApp для связи
               (SELECT to_char(min(ta.linked_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI') FROM telegram_accounts ta WHERE ta.user_id = a.user_id) AS tg_at,
+              -- #5513: чей это аккаунт Telegram
+              (SELECT COALESCE(ta.username, b.username) FROM telegram_accounts ta LEFT JOIN telegram_bot_users b USING (telegram_user_id) WHERE ta.user_id = a.user_id ORDER BY ta.linked_at LIMIT 1) AS tg_nick,
+              (SELECT COALESCE(ta.tg_name, b.first_name) FROM telegram_accounts ta LEFT JOIN telegram_bot_users b USING (telegram_user_id) WHERE ta.user_id = a.user_id ORDER BY ta.linked_at LIMIT 1) AS tg_name,
               (SELECT u.contact_whatsapp FROM users u WHERE u.id = a.user_id) AS whatsapp,
               -- #5443 п. 6: какие письма ушли человеку — подтверждение, «Остался один шаг», письма Евгении
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
@@ -226,7 +229,7 @@ export class PartnersService {
         id: r.id, tenantId: r.tenant_id, at: r.at, source: r.src, campaign: r.camp, content: r.cont, test: r.is_test, device,
         mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
         lettersStop: r.letters_stop, autoLetters: r.auto_letters,
-        telegramAt: r.tg_at, whatsapp: r.whatsapp,
+        telegramAt: r.tg_at, ...(withEmail ? { telegramNick: r.tg_nick, telegramName: r.tg_name } : {}), whatsapp: r.whatsapp,
         letters: [...(r.letters ?? []), ...(r.tg_letters ?? [])].map((l) => ({
           name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error, replied: 'replied' in l && l.replied,
         })),

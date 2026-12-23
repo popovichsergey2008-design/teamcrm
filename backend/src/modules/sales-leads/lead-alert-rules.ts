@@ -39,6 +39,30 @@ export function leadAlertText(l: LeadInput, o: AlertOpts): string {
   return lines.filter((x) => x !== null).join('\n').trim();
 }
 
+/** Аккаунт Telegram человека: ник и имя, как он назвал себя в Telegram. */
+export interface TgAccountInfo { username: string | null; name: string | null }
+
+/** «@nick — https://t.me/nick (Имя)»; ника нет — так и пишем (#5513 п. 3). */
+export function tgAccountText(a: TgAccountInfo): string {
+  const nick = (a.username ?? '').trim().replace(/^@/, '');
+  const name = (a.name ?? '').trim();
+  if (nick) return `@${nick} — https://t.me/${nick}${name ? ` (${name})` : ''}`;
+  return `ника нет, имя в Telegram: ${name || 'не указано'}`;
+}
+
+/** Описание карточки со строкой «Telegram»; null — менять нечего. Вписанное человеком не затираем. */
+export function withTelegram(description: string | null, a: TgAccountInfo): string | null {
+  const line = `Telegram: ${tgAccountText(a)}`;
+  const lines = String(description ?? '').split('\n');
+  const i = lines.findIndex((x) => /^Telegram:/.test(x));
+  if (i < 0) return [...(description ? lines : []), line].join('\n');
+  const was = lines[i].slice('Telegram:'.length).trim();
+  if (lines[i].trim() === line || (a.username && was.toLowerCase().includes(a.username.toLowerCase()) && was.includes('t.me/'))) return null;
+  lines[i] = !was || was === '—' || was.startsWith('ника нет') || (a.username && was.replace(/^@/, '').toLowerCase() === a.username.toLowerCase())
+    ? line : `${lines[i].trim()}; в боте: ${tgAccountText(a)}`;
+  return lines.join('\n');
+}
+
 /** Сколько ждать до следующей попытки; null — хватит, отправляем письмо. */
 export function alertRetrySec(attempts: number): number | null {
   return [20, 60, 180][attempts - 1] ?? null;
