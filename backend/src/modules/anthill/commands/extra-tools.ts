@@ -131,7 +131,7 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         const proj = p.project ? await projectByName(ctx, String(p.project)) : null;
         const hits = await d.knowledge.memory(ctx.tenantId, q, { userId: ctx.user.userId, role: ctx.user.role }, { types: ['hub', 'file', 'regulation', 'gdoc'], projectId: proj?.id ?? null }, 8);
         if (!hits.length) return { text: `В Инфоцентрах, файлах и регламентах про «${q}» ничего нет${proj ? ` (проект «${proj.name}»)` : ''}. Если материал есть — добавьте его в Инфоцентр проекта: бот прочитает файл и будет отвечать по нему.`, sources: [] };
-        const lines = hits.map((h, i) => `[${i + 1}] ${h.typeLabel}${h.projectName ? ` · «${h.projectName}»` : ''}: ${h.title ?? ''}\n${h.content.slice(0, 1200)}`);
+        const lines = hits.map((h, i) => `[${i + 1}] ${h.typeLabel}${h.projectName ? ` · «${h.projectName}»` : ''}: ${h.title ?? ''}\n${h.content.slice(0, 2700)}`);
         const sources: Source[] = hits.map((h) => ({ kind: 'project' as const, id: `${h.sourceType}:${h.sourceId}`, title: `${h.typeLabel}: ${h.title ?? ''}`.slice(0, 160), url: h.link ? `${ctx.base}${h.link}` : `${ctx.base}/settings/knowledge` }));
         return { text: `Найдено в знаниях компании (${hits.length}):\n${lines.join('\n\n')}`, sources };
       },
@@ -143,14 +143,14 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
       async run(ctx, p) {
         const proj = await projectByName(ctx, String(p.project ?? ''));
         if (!proj) return { text: 'Проект не найден — назовите его точнее.', sources: [] };
-        const rows = await d.db.many<{ id: string; title: string; file_id: string | null; file_name: string | null; url: string | null; size_bytes: string | null }>(
-          `SELECT i.id::text, i.title, i.file_id::text, f.file_name, i.url, f.size_bytes::text
+        const rows = await d.db.many<{ id: string; title: string; file_id: string | null; file_name: string | null; url: string | null; size_bytes: string | null; trust: string | null }>(
+          `SELECT i.id::text, i.title, i.file_id::text, f.file_name, i.url, f.size_bytes::text, i.trust
              FROM project_hub_items i LEFT JOIN files f ON f.id = i.file_id
             WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.removed_at IS NULL AND (i.kind = 'file' OR i.category = 'doc' OR i.url IS NOT NULL)
               AND ${hubItemVisibleSql('i', '$3')}
             ORDER BY i.section, i.sort_order, i.id DESC LIMIT 60`, [ctx.tenantId, proj.id, ctx.user.userId]);
         if (!rows.length) return { text: `В Инфоцентре проекта «${proj.name}» файлов и документов нет.`, sources: [] };
-        const lines = rows.map((r) => (r.file_id ? `файл #${r.file_id} ${r.file_name ?? r.title}${r.size_bytes ? ` (${Math.max(1, Math.round(Number(r.size_bytes) / 1024))} КБ)` : ''}` : `ссылка: ${r.title} — ${r.url}`));
+        const lines = rows.map((r) => (r.trust === 'standard' ? '[эталон] ' : r.trust === 'off' ? '[не использовать: устарел] ' : '') + (r.file_id ? `файл #${r.file_id} ${r.file_name ?? r.title}${r.size_bytes ? ` (${Math.max(1, Math.round(Number(r.size_bytes) / 1024))} КБ)` : ''}` : `ссылка: ${r.title} — ${r.url}`));
         return { text: `Инфоцентр «${proj.name}»:\n${lines.join('\n')}\nФайл читается через read_file по номеру; содержимое файлов также ищется через search_knowledge.`, sources: [{ kind: 'project', id: proj.id, title: `Инфоцентр «${proj.name}»`, url: `${ctx.base}/projects/${proj.id}` }] };
       },
     },

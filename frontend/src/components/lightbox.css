@@ -73,3 +73,6 @@
   .lightbox-close, .lightbox-actions .ui-btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .lightbox-actions .lightbox-zoom, .lightbox-btn-label { display: none; }
 }
+/* #5110: распознанный текст под снимком — своей прокруткой, снимок не выталкивает */
+.lightbox-ocr { flex: none; padding: 6px 14px calc(8px + var(--safe-bottom, 0px)); }
+.lightbox-ocr .ocr-text { max-height: 26vh; }

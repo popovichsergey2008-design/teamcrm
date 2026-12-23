@@ -264,7 +264,7 @@ export class AiService {
     if (feature === 'embedding') return 'index';
     if (feature.includes('summary') || feature.includes('digest') || feature.includes('standup')) return 'background';
     // утренний разбор Инфоцентра (#4659) никто не ждёт на экране — уступает людям
-    if (feature === 'hub_librarian') return 'background';
+    if (feature === 'hub_librarian' || feature === 'hub_learning') return 'background';
     return 'user';
   }
 

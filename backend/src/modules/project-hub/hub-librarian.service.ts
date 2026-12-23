@@ -162,7 +162,7 @@ export class HubLibrarianService {
   }
 
   /** Сообщение от QEVO Bot человеку: в «Заметки» и уведомлением (бот, push, Telegram — как настроено). */
-  private async botNote(tenantId: string, userId: string, title: string, text: string, eventKey: string): Promise<void> {
+  async botNote(tenantId: string, userId: string, title: string, body: string | ((chatId: string) => string), eventKey: string): Promise<void> {
     // require внутри: чаты и бот тянут полприложения — кольцевой импорт не нужен
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { ChatsService } = require('../chats/chats.service');
@@ -172,6 +172,7 @@ export class HubLibrarianService {
     const role = (await this.repo.roleOf(tenantId, userId).catch(() => null)) ?? 'member';
     const user = { userId, role };
     const self = await chats.selfChat(tenantId, user);
+    const text = typeof body === 'string' ? body : body(String(self.id));
     await chats.send(tenantId, String(self.id), user, `🐜 ${text}`.slice(0, 3900), null);
     try {
       const delivery = this.moduleRef.get(BotDelivery, { strict: false });

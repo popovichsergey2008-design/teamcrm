@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { api } from '../lib/api';
 import { useBackClose } from '../lib/overlay';
 import './lightbox.css';
+
+const OcrText = lazy(() => import('./OcrText'));
 
 /**
  * Один снимок в просмотре. Либо готовый адрес (лента компании), либо номер файла —
@@ -334,6 +336,8 @@ export function Lightbox({ items, index = 0, onClose }: {
             </button>
           )}
         </div>
+        {/* #5110: «Распознать текст» — только у файла с сервера; локальный снимок ещё не загружен */}
+        {!isVideo && item.fileId && <Suspense fallback={null}><OcrText key={item.fileId} fileId={item.fileId} className="lightbox-ocr" /></Suspense>}
       </div>
     </div>,
     document.body,

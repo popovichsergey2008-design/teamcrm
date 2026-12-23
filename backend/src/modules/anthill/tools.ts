@@ -25,7 +25,6 @@ import { CalendarService } from '../calendar/calendar.service';
 import { namedZoneNote } from '../calendar-plus/phrase-rules';
 import { validTimezone } from '../../common/auth/jwt.types';
 import { TaskCardService } from '../taskcard/taskcard.service';
-import { extractText } from '../knowledge/file-text';
 import { buildDocx, DOCX_MIME } from '../../common/files/docx.util';
 import { TasksService } from '../tasks/tasks.service';
 import { ChatsService } from '../chats/chats.service';
@@ -677,18 +676,19 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     },
     {
       name: 'read_file', kind: 'read',
-      description: 'Прочитать содержимое файла: PDF, docx, xlsx, txt, csv, md. Сначала возьми номер файла из list_files. Картинки и сканы без текстового слоя прочитать нельзя.',
+      description: 'Прочитать содержимое файла: PDF, docx, xlsx, txt, csv, md. Сначала возьми номер файла из list_files. Картинка и скан читаются, если у файла нажали «Распознать текст».',
       params: { fileId: 'номер файла из list_files' },
       async run(ctx, p) {
         const fileId = str(p.fileId, 20);
         const meta = await repo.fileMeta(ctx.tenantId, fileId);
-        if (!meta) return { text: 'Такого файла нет.', sources: [] };
+        // файл закрытого проекта или чужой переписки по номеру не читаем — то же правило, что у скачивания
+        if (!meta || !(await files.canDownload(ctx.tenantId, fileId, ctx.user))) return { text: 'Такого файла нет.', sources: [] };
         const buf = await fileBuffer(ctx.tenantId, fileId);
-        const got = await extractText(buf, meta.file_name, meta.content_type);
+        const got = await knowledge.textOf(ctx.tenantId, fileId, buf, meta.file_name, meta.content_type);
         if (!got) {
           // Честно говорим, что содержимого нет: молчаливый пустой ответ человек
           // принимает за «в файле ничего важного», и это худший исход.
-          return { text: `Файл «${meta.file_name}» прочитать не удалось: это картинка, скан без текста или защищённый документ.`, sources: [] };
+          return { text: `Файл «${meta.file_name}» прочитать не удалось: это картинка, скан без текста или защищённый документ. Картинку и скан я прочитаю, если нажать у файла «Распознать текст».`, sources: [] };
         }
         return { text: `Файл «${meta.file_name}»:\n${clip(got.text, 12000)}`, sources: [] };
       },

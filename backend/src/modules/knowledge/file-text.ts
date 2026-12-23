@@ -7,9 +7,8 @@
  *   • docx и xlsx — это zip с XML внутри, разбираются без тяжёлых библиотек;
  *   • pdf — самый частый формат договоров и счетов, ради него взята pdf-parse.
  *
- * Чего НЕ делаем: распознавания текста на картинках и сканах. Это отдельный
- * распознаватель с ценой за страницу, и делать вид, что скан проиндексирован,
- * нельзя — человек будет искать в нём и не находить, считая, что система сломалась.
+ * Чего НЕ делаем здесь: распознавания текста на картинках и сканах. Это отдельный
+ * распознаватель с ценой за страницу — по кнопке «Распознать текст» (file-ocr.service).
  */
 import JSZip from 'jszip';
 // Точечный импорт: у пакета в index.js есть отладочная ветка, читающая тестовый файл с диска.
@@ -38,6 +37,13 @@ export function detectKind(fileName: string, contentType = ''): Kind {
   if (['txt', 'md', 'csv', 'log', 'json', 'yml', 'yaml'].includes(e)) return 'plain';
   if (ct.startsWith('text/') || ct === 'application/json') return 'plain';
   return null;
+}
+
+/** Что умеет «Распознать текст» (#5110): картинка или PDF без текстового слоя. */
+export function ocrKind(fileName: string, contentType = ''): 'image' | 'pdf' | null {
+  const e = ext(fileName);
+  if (e === 'pdf' || /^application\/pdf/i.test(contentType)) return 'pdf';
+  return ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(e) || /^image\/(png|jpe?g|webp|gif)/i.test(contentType) ? 'image' : null;
 }
 
 /** XML в текст: теги прочь, абзацы и ячейки — через перевод строки. */

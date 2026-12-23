@@ -44,6 +44,7 @@
 /* #5110: статус изучения файла ботом */
 .hub-learned-learned { color: var(--ok); }
 .hub-learned-unreadable { color: var(--warn, #b26a00); }
+.hub-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .hub-linkish.hub-more { padding: 0; margin-top: 2px; font-size: var(--fs-xs); }
 .hub-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .hub-hint { margin: 0; font-size: var(--fs-xs); color: var(--text-mut); line-height: 1.45; }

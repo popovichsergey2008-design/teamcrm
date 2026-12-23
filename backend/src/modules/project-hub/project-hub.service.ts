@@ -3,7 +3,7 @@ import { AppException } from '../../common/http/app-exception';
 import { BrainService } from '../brain/brain.service';
 import { ClientsService } from '../clients/clients.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
-import { detectKind, MAX_FILE_BYTES } from '../knowledge/file-text';
+import { detectKind, MAX_FILE_BYTES, ocrKind } from '../knowledge/file-text';
 import { memoryLink } from '../knowledge/memory-rules';
 import { ProjectsService } from '../projects/projects.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -14,7 +14,7 @@ import { HubDecisionRow, HubItemRow, HubMemberRow, HubProjectRow, HubRunRow, Pro
 export interface HubUser { tenantId: string; userId: string; role: string }
 
 /** #5110: выучен ли файл ботом — для статуса в Инфоцентре (БOT_KNOWLEDGE п. 2). */
-export type Learned = { status: 'learned' | 'pending' | 'unreadable'; at: Date | null; reason: string | null };
+export type Learned = { status: 'learned' | 'pending' | 'unreadable' | 'off'; at: Date | null; reason: string | null; canRecognize?: boolean };
 
 /** Запись Инфоцентра наружу — форма из контракта для интерфейса (разбор ТЗ-39, «API»). */
 export function itemOut(r: HubItemRow, learned: Learned | null = null) {
@@ -23,20 +23,24 @@ export function itemOut(r: HubItemRow, learned: Learned | null = null) {
     fileId: r.file_id, fileName: r.file_name, body: r.body, contact: r.contact ?? null, pinned: !!r.pinned,
     source: r.source as 'manual' | 'ai', origin: r.origin ?? null, createdAt: r.created_at,
     createdBy: r.created_by ? { id: String(r.created_by), name: r.created_by_name ?? '' } : null,
+    trust: r.trust ?? null, rulesCount: r.rules_count ?? 0,
     ...(learned ? { learned } : {}),
   };
 }
 
 /**
- * Статус изучения файла: формат и размер — сразу; «изучен» — когда в памяти есть не только
- * название (у строки «Файл: имя» один короткий кусок, у прочитанного файла — текст).
+ * Статус изучения файла: «изучен» — в памяти есть его текст, а не только название; формат и размер —
+ * сразу; прочитан, но текста нет — картинка или скан, ждут кнопки «Распознать текст» (#5110).
  */
-export function learnedOf(r: HubItemRow, st: { chunks: number; at: Date; chars: number } | undefined): Learned | null {
+export function learnedOf(r: HubItemRow, st: { at: Date; has_text: boolean } | undefined): Learned | null {
   if (r.kind !== 'file' || !r.file_id) return null;
+  if (r.trust === 'off') return { status: 'off', at: null, reason: null };
+  if (st?.has_text) return { status: 'learned', at: st.at, reason: null };
+  const canRecognize = !!ocrKind(r.file_name ?? '', r.file_type ?? '') && Number(r.file_size ?? 0) <= MAX_FILE_BYTES;
+  if (canRecognize && ocrKind(r.file_name ?? '', r.file_type ?? '') === 'image') return { status: 'unreadable', at: null, reason: 'это картинка', canRecognize };
   if (!detectKind(r.file_name ?? '', r.file_type ?? '')) return { status: 'unreadable', at: null, reason: 'формат не поддержан — нужен docx, pdf с текстом, xlsx, pptx или txt' };
   if (Number(r.file_size ?? 0) > MAX_FILE_BYTES) return { status: 'unreadable', at: null, reason: 'файл больше 15 МБ' };
-  const headLen = (r.title?.length ?? 0) + (r.file_name?.length ?? 0) + 80;
-  if (st && (st.chunks > 1 || st.chars > headLen)) return { status: 'learned', at: st.at, reason: null };
+  if (st) return { status: 'unreadable', at: null, reason: canRecognize ? 'в файле нет текста — похоже на скан' : 'в файле не нашлось текста', canRecognize };
   return { status: 'pending', at: null, reason: null };
 }
 

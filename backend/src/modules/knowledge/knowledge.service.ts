@@ -14,7 +14,7 @@ import { KnowledgeRepository } from './knowledge.repository';
 import { chunkDoc } from './doc-chunks';
 import { FilesService } from '../files/files.service';
 import { Anchor, clock, ftsQuery, groupLines, hubSectionLabel, Line, memoryLink, MemoryType, Part, TYPE_LABEL } from './memory-rules';
-import { MemoryFilters } from './knowledge.repository';
+import { MemoryFilters, SearchHit } from './knowledge.repository';
 
 export type SourceType = MemoryType;
 interface IndexMsg { tenantId: string; sourceType: SourceType; sourceId: string; }
@@ -186,7 +186,7 @@ export class KnowledgeService implements OnModuleInit {
       }
       const buf = await this.download(msg.tenantId, String(f.id));
       if (!buf) return null;
-      const extracted = await extractText(buf, f.file_name, f.content_type);
+      const extracted = await this.textOf(msg.tenantId, String(f.id), buf, f.file_name, f.content_type);
       if (!extracted) {
         // Ни ошибки, ни тишины: человек должен понимать, почему скан не находится поиском.
         this.log.log(`из файла ${f.file_name} текст не извлечён (формат не поддержан или это скан)`);
@@ -284,7 +284,7 @@ ${extracted.text}`,
          FROM project_hub_items i
          JOIN projects p ON p.id = i.project_id
          LEFT JOIN files f ON f.id = i.file_id
-        WHERE i.tenant_id = $1 AND i.id = $2 AND i.removed_at IS NULL
+        WHERE i.tenant_id = $1 AND i.id = $2 AND i.removed_at IS NULL AND i.trust IS DISTINCT FROM 'off'
           -- #5489: итог закрытой группы в общую память не кладём — её читают все, кому виден проект
           AND NOT EXISTS (SELECT 1 FROM chats hc WHERE hc.id = (i.origin->>'chatId')::bigint AND hc.is_private AND hc.kind <> 'project')`,
       [tenantId, id],
@@ -311,7 +311,7 @@ ${extracted.text}`,
       if (Number(r.size_bytes ?? 0) > MAX_FILE_BYTES) this.log.warn(`инфоцентр ${id}: файл ${r.file_name} больше лимита — только название`);
       else {
         const buf = await this.download(tenantId, String(r.file_id));
-        const got = buf ? await extractText(buf, String(r.file_name ?? ''), String(r.content_type ?? '')) : null;
+        const got = buf ? await this.textOf(tenantId, String(r.file_id), buf, String(r.file_name ?? ''), String(r.content_type ?? '')) : null;
         if (got?.text) docText = `Текст файла:\n${got.text}`;
         else this.log.log(`инфоцентр ${id}: из файла ${r.file_name} текст не извлечён (формат не поддержан или скан)`);
       }
@@ -365,7 +365,7 @@ ${extracted.text}`,
    * Читаем потоком с ограничением: размер в базе может врать (файл подменили в хранилище),
    * а разбор гигантского документа заблокировал бы очередь эмбеддингов.
    */
-  private async download(tenantId: string, fileId: string): Promise<Buffer | null> {
+  async download(tenantId: string, fileId: string): Promise<Buffer | null> {
     try {
       const { stream } = await this.files.getForDownload(tenantId, fileId);
       const chunks: Buffer[] = [];
@@ -380,6 +380,39 @@ ${extracted.text}`,
       this.log.warn(`не удалось прочитать файл ${fileId}: ${e instanceof Error ? e.message : e}`);
       return null;
     }
+  }
+
+  /** Текст файла: сам файл, а у картинки и скана — то, что распознали по кнопке (#5110). */
+  async textOf(tenantId: string, fileId: string, buf: Buffer, name: string, contentType = ''): Promise<{ text: string } | null> {
+    return (await extractText(buf, name, contentType)) ?? this.recognized(tenantId, fileId);
+  }
+
+  async recognized(tenantId: string, fileId: string): Promise<{ text: string } | null> {
+    const r = await this.db.one<{ text: string | null }>(`SELECT text FROM file_texts WHERE tenant_id = $1 AND file_id = $2 AND status = 'done'`, [tenantId, fileId]);
+    return r?.text ? { text: r.text } : null;
+  }
+
+  /**
+   * #5110: слово человека важнее документа. Помеченное «не использовать» из найденного убираем,
+   * «эталон» поднимаем и подписываем, исправленные и снятые правила пишем рядом с фрагментом.
+   */
+  private async applyMarks(tenantId: string, hits: SearchHit[]): Promise<(SearchHit & { note: string })[]> {
+    const ids = (t: string) => [...new Set(hits.filter((h) => h.source_type === t).map((h) => String(h.source_id)))];
+    const marks = await this.repo.marks(tenantId, ids('hub'), ids('file'));
+    if (!marks.length) return hits.map((h) => ({ ...h, note: '' }));
+    const out: (SearchHit & { note: string })[] = [];
+    for (const h of hits) {
+      const m = marks.filter((x) => (h.source_type === 'hub' ? x.id === String(h.source_id) : h.source_type === 'file' && x.file_id === String(h.source_id)));
+      if (m.some((x) => x.trust === 'off')) continue;
+      const best = m.some((x) => x.trust === 'standard');
+      const notes = [...new Map(m.flatMap((x) => x.notes).map((n) => [n.was, n])).values()].slice(0, 12);
+      const note = [
+        best ? 'ЭТАЛОН: если другой источник говорит иначе, верить этому.' : '',
+        notes.length ? `Поправки человека к этому документу (важнее текста): ${notes.map((n) => (n.now ? `вместо «${n.was}» верно: ${n.now}` : `не использовать: «${n.was}»`)).join('; ')}` : '',
+      ].filter(Boolean).join('\n').slice(0, 1500);
+      out.push({ ...h, score: Number(h.score) * (best ? 1.3 : 1), note });
+    }
+    return out.sort((a, b) => Number(b.score) - Number(a.score));
   }
 
   /** Идемпотентная индексация источника: маскирование PII → чанкинг → эмбеддинги → замена чанков. */
@@ -427,7 +460,7 @@ ${extracted.text}`,
 
   /** Поиск по готовому вектору (переиспользуется в AI Brain / кэше — без повторного эмбеддинга). */
   async searchByVector(tenantId: string, vec: number[], k = 8, projectId?: string, types?: SourceType[], viewer?: ProjectViewer) {
-    const hits = await this.repo.search(tenantId, vec, k, projectId, types, viewer);
+    const hits = await this.applyMarks(tenantId, await this.repo.search(tenantId, vec, k, projectId, types, viewer));
     // подписи проектов для разреза «по проектам»
     const scopeIds = [...new Set(hits.map((h) => h.access_scope).filter(Boolean) as string[])];
     const names = new Map<string, string>();
@@ -440,7 +473,7 @@ ${extracted.text}`,
     return hits.map((h) => ({
       sourceType: h.source_type, sourceId: h.source_id, title: h.title,
       projectId: h.access_scope, projectName: h.access_scope ? names.get(String(h.access_scope)) ?? null : null,
-      snippet: plainText(h.content).slice(0, 400), score: Number(h.score),
+      snippet: `${h.note ? `${h.note}\n` : ''}${plainText(h.content).slice(0, 400)}`, score: Number(h.score),
     }));
   }
 
@@ -482,7 +515,8 @@ ${extracted.text}`,
   }
 
   /** Подписи и ссылки к найденному: тип по-русски, проект, кто сказал, куда вести. */
-  async decorate(tenantId: string, hits: import('./knowledge.repository').SearchHit[]) {
+  async decorate(tenantId: string, found: SearchHit[]) {
+    const hits = await this.applyMarks(tenantId, found);
     const scopeIds = [...new Set(hits.map((h) => h.access_scope).filter(Boolean) as string[])];
     const authorIds = [...new Set(hits.map((h) => h.author_id).filter(Boolean) as string[])];
     const [projects, people] = await Promise.all([
@@ -499,7 +533,7 @@ ${extracted.text}`,
       const anchor = (h.anchor ?? null) as Anchor | null;
       return {
         sourceType: h.source_type, typeLabel: TYPE_LABEL[h.source_type as MemoryType] ?? h.source_type,
-        sourceId: String(h.source_id), title: h.title, snippet: plainText(h.content).slice(0, 400), content: h.content,
+        sourceId: String(h.source_id), title: h.title, snippet: `${h.note ? `${h.note}\n` : ''}${plainText(h.content).slice(0, 400)}`, content: h.note ? `${h.note}\n${h.content}` : h.content,
         link: memoryLink(h.source_type, String(h.source_id), h.access_scope ? String(h.access_scope) : null, anchor),
         sec: anchor?.sec ?? null, at: h.source_at ?? null,
         author: h.author_id ? un.get(String(h.author_id)) ?? null : null,

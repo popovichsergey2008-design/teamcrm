@@ -37,6 +37,17 @@ export function LibrarianToggle({ projectId, initial, onDone }: {
         setPeople((r.team?.members ?? []).map((m) => ({ id: String(m.userId), name: m.name ?? '' })).filter((m) => m.name));
       }).catch(() => setHour(6));
   }, [projectId]);
+  // #5110: час вечернего «Что я выучил» — один на всё пространство, меняет владелец
+  const [evening, setEvening] = useState<number | null>(null);
+  useEffect(() => {
+    void request<{ hour: number; canEdit: boolean }>('GET', '/hub-learning/settings').then((r) => { if (r.canEdit) setEvening(r.hour); }).catch(() => undefined);
+  }, []);
+  const saveEvening = async (h: number) => {
+    const was = evening;
+    setEvening(h);
+    try { await request('PATCH', '/hub-learning/settings', { hour: h }); onDone(`Бот изучает новые файлы каждый вечер в ${hourLabel(h)}`); }
+    catch (e) { setEvening(was); onDone(e instanceof ApiError ? e.message : 'Не удалось сохранить', true); }
+  };
   const saveMore = async (patch: { hubLibrarianHour?: number; hubSummaryTo?: string | null }) => {
     try {
       await request('PATCH', `/projects/${projectId}/hub/passport`, patch);
@@ -64,6 +75,13 @@ export function LibrarianToggle({ projectId, initial, onDone }: {
               {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
+          {evening !== null && (
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>«Что я выучил» во всех проектах в
+              <select className="input" value={evening} onChange={(e) => void saveEvening(Number(e.target.value))} aria-label="Час вечернего изучения файлов">
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
     </div>

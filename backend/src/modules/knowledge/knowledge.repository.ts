@@ -1,6 +1,7 @@
 import { projectVisibleSql, ProjectViewer, seesAllProjects, viewerParams } from '../../common/access/project-visibility';
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
+import { hasTextSql } from './text-mark';
 import { DbService } from '../../database/db.service';
 
 export interface SearchHit {
@@ -59,13 +60,31 @@ export class KnowledgeRepository {
   }
 
   /** #5110: состояние изучения источников — число кусков, когда проиндексировано, объём текста. */
-  sourceStates(tenantId: string, sourceType: string, ids: string[]): Promise<{ source_id: string; chunks: number; at: Date; chars: number }[]> {
+  sourceStates(tenantId: string, sourceType: string, ids: string[]): Promise<{ source_id: string; chunks: number; at: Date; chars: number; has_text: boolean }[]> {
     if (!ids.length) return Promise.resolve([]);
     return this.db.many(
-      `SELECT source_id::text, count(*)::int AS chunks, max(created_at) AS at, sum(length(content))::int AS chars
+      `SELECT source_id::text, count(*)::int AS chunks, max(created_at) AS at, sum(length(content))::int AS chars,
+              bool_or(${hasTextSql('content')}) AS has_text
          FROM knowledge_chunks WHERE tenant_id = $1 AND source_type = $2 AND source_id = ANY($3::bigint[])
         GROUP BY source_id`,
       [tenantId, sourceType, ids],
+    );
+  }
+
+  /**
+   * #5110: пометки и поправки человека к найденному — у записей Инфоцентра и у того же файла во вложениях.
+   * off — «не использовать» (устарел), standard — «эталон», notes — исправленные и снятые правила.
+   */
+  marks(tenantId: string, hubIds: string[], fileIds: string[]): Promise<{ id: string; file_id: string | null; trust: string | null; notes: { was: string; now: string | null }[] }[]> {
+    if (!hubIds.length && !fileIds.length) return Promise.resolve([]);
+    return this.db.many(
+      `SELECT i.id::text, i.file_id::text, i.trust,
+              COALESCE((SELECT json_agg(json_build_object('was', COALESCE(r.original, r.text), 'now', CASE WHEN r.status = 'fixed' THEN r.text END) ORDER BY r.reviewed_at DESC)
+                          FROM hub_rules r WHERE r.item_id = i.id AND r.status IN ('fixed', 'off')), '[]'::json) AS notes
+         FROM project_hub_items i
+        WHERE i.tenant_id = $1 AND i.removed_at IS NULL AND (i.id = ANY($2::bigint[]) OR i.file_id = ANY($3::bigint[]))
+          AND (i.trust IS NOT NULL OR EXISTS (SELECT 1 FROM hub_rules r WHERE r.item_id = i.id AND r.status IN ('fixed', 'off')))`,
+      [tenantId, hubIds, fileIds],
     );
   }
 

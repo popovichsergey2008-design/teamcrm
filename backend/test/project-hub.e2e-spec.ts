@@ -243,4 +243,20 @@ describe('Инфоцентр проекта (e2e)', () => {
     expect(due).toEqual([]);
     void owner;
   });
+
+  it('#5110: пометка файла и вечернее изучение — посторонним закрыты', async () => {
+    const { O, member, stranger, pid } = await setup();
+    const it1 = (await http$.post(`/api/projects/${pid}/hub/items`).set(O).send({ section: 'knowledge', kind: 'note', category: 'other', title: 'Прайс', body: 'Цена 100' }).expect(201)).body.data;
+    await http$.patch(`/api/hub-learning/items/${it1.id}/trust`).set(stranger.H).send({ trust: 'off' }).expect(404);
+    await http$.get(`/api/hub-learning/items/${it1.id}/rules`).set(stranger.H).expect(404);
+    await http$.patch(`/api/hub-learning/items/${it1.id}/trust`).set(member.H).send({ trust: 'standard' }).expect(200);
+    const view = (await http$.get(`/api/projects/${pid}/hub`).set(member.H).expect(200)).body.data;
+    expect(view.knowledge.find((i: { id: string }) => i.id === it1.id).trust).toBe('standard');
+    await http$.patch(`/api/hub-learning/items/${it1.id}/trust`).set(member.H).send({ trust: null }).expect(200);
+    await http$.get('/api/hub-learning/digests/999999').set(O).expect(404);
+    await http$.patch('/api/hub-learning/settings').set(member.H).send({ hour: 20 }).expect(403);
+    await http$.patch('/api/hub-learning/settings').set(O).send({ hour: 20 }).expect(200);
+    expect((await http$.get('/api/hub-learning/settings').set(member.H).expect(200)).body.data).toEqual({ hour: 20, canEdit: false });
+    await http$.get('/api/file-text/999999').set(O).expect(404);
+  });
 });

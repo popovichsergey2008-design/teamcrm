@@ -9,11 +9,13 @@ import { KnowledgeRepository } from './knowledge.repository';
 import { RegulationsService } from './regulations.service';
 import { HandbookService } from './handbook.service';
 import { MemoryIndexer } from './memory-indexer.service';
+import { FileOcrService } from './file-ocr.service';
+import { FileTextController } from './file-text.controller';
 
 @Module({
   imports: [AiModule, FilesModule],
-  controllers: [KnowledgeController, HelpImageController],
-  providers: [KnowledgeService, KnowledgeRepository, RegulationsService, HandbookService, MemoryIndexer, PlatformKbService],
+  controllers: [KnowledgeController, HelpImageController, FileTextController],
+  providers: [KnowledgeService, KnowledgeRepository, RegulationsService, HandbookService, MemoryIndexer, PlatformKbService, FileOcrService],
   exports: [KnowledgeService, HandbookService, MemoryIndexer, PlatformKbService],
 })
 export class KnowledgeModule {}

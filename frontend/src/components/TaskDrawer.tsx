@@ -44,6 +44,7 @@ import { useTitleHint } from '../lib/page-title';
 import { feedback, feedback as fx } from '../lib/feedback';
 import { INBOX_CHANGED, inboxApi } from '../lib/inbox-api';
 // «Послушать контекст · 15 сек» (ТЗ-25) — отдельным куском, только у задач со встречи
+const OcrText = lazy(() => import('./OcrText'));
 const TimeEntries = lazy(() => import('./task/TimeEntries'));
 const TaskAudioProof = lazy(() => import('./meetings/TaskAudioProof'));
 // «Было/стало» (#4657) — своим куском и со своим CSS: отчёт смотрят после сдачи, не в каждой карточке
@@ -2112,6 +2113,7 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
                 <Icon name="shield" size={13} /> Проверить договор
               </button>
             )}
+            {/\.pdf$/i.test(String(f.file_name ?? '')) && <Suspense fallback={null}><OcrText fileId={String(f.file_id)} /></Suspense>}
             <button type="button" className="ts-link" onClick={() => open(f)}>Открыть</button>
             <Button
               variant="ghost"

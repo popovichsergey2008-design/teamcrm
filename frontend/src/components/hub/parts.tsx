@@ -1,14 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { FAVORITES_CHANGED, isFavorite, toggleFavorite } from '../../lib/favorites';
 import { Icon } from '../Icon';
 import { Button } from '../ui/button';
 import { api, ApiError } from '../../lib/api';
-import { hubApi, type HubDecision, type HubItem } from '../../lib/hub-api';
+import { hubApi, learnApi, type HubDecision, type HubItem } from '../../lib/hub-api';
 import { navigate } from '../../lib/router';
 import { platform } from '../../platform';
 import { categoryLabel, dayLabel, hostOf, itemIcon, originLabel, originPath, safeHref } from '../../lib/hub';
 import { Linkify } from '../Linkify';
 import { IS_EN } from '../../lib/locale';
+
+const LearnedRules = lazy(() => import('./LearnedRules'));
+const OcrText = lazy(() => import('../OcrText'));
 
 /** #5517 п. 13: заголовок, собранный раньше с датой «12/19», читаем как «Dec 19». */
 function hubTitle(t: string): string {
@@ -106,13 +109,24 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
   const learnedText = !learned ? null
     : learned.status === 'learned' ? `изучен ботом${learned.at ? ` · ${new Date(learned.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}` : ''}`
       : learned.status === 'pending' ? 'бот изучит в ближайшие минуты'
-        : `не прочитан: ${learned.reason ?? 'причина неизвестна'}`;
+        : learned.status === 'off' ? 'не использовать: бот не отвечает по этому файлу'
+          : `не прочитан: ${learned.reason ?? 'причина неизвестна'}`;
   const [learnBusy, setLearnBusy] = useState(false);
   const learnNow = async () => {
     if (!projectId) return;
     setLearnBusy(true);
     try { await hubApi.learnItem(projectId, item.id); } catch (e) { onError?.(errText(e, 'Не получилось поставить в очередь')); } finally { setLearnBusy(false); }
   };
+  // #5110: слово человека — «эталон» или «не использовать»; правила, которые бот выписал из документа
+  const [trust, setTrust] = useState(item.trust ?? null);
+  useEffect(() => { setTrust(item.trust ?? null); }, [item.trust]);
+  const [showRules, setShowRules] = useState(false);
+  const mark = async (next: 'standard' | 'off' | null) => {
+    const was = trust;
+    setTrust(next);
+    try { await learnApi.trust(item.id, next); } catch (e) { setTrust(was); onError?.(errText(e, 'Пометка не сохранилась')); }
+  };
+  const markable = !compact && (item.kind === 'file' || item.category === 'doc' || item.category === 'spec');
   const open = async () => {
     setBusy(true);
     try { await openHubItem(item); } catch (e) { onError?.(errText(e, 'Не удалось открыть файл')); } finally { setBusy(false); }
@@ -138,6 +152,23 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
             )}
           </span>
         )}
+        {!compact && learned?.canRecognize && item.fileId && <Suspense fallback={null}><OcrText fileId={item.fileId} /></Suspense>}
+        {markable && (trust || canEdit || !!item.rulesCount) && (
+          <span className="hub-row-meta hub-marks">
+            {trust === 'standard' && <span className="ui-badge ui-badge-info" title="Если файлы противоречат друг другу, бот верит этому">эталон</span>}
+            {trust === 'off' && <span className="ui-badge" title="Бот не отвечает по этому файлу">не использовать</span>}
+            {!!item.rulesCount && trust !== 'off' && (
+              <button type="button" className="link-btn" aria-expanded={showRules} onClick={() => setShowRules(!showRules)}>{showRules ? 'скрыть правила' : `правила бота: ${item.rulesCount}`}</button>
+            )}
+            {canEdit && (trust
+              ? <button type="button" className="link-btn" onClick={() => void mark(null)}>снять пометку</button>
+              : <>
+                <button type="button" className="link-btn" onClick={() => void mark('standard')} title="Если файлы противоречат друг другу, бот поверит этому">эталон</button>
+                <button type="button" className="link-btn" onClick={() => void mark('off')} title="Файл устарел: бот перестанет отвечать по нему">не использовать</button>
+              </>)}
+          </span>
+        )}
+        {showRules && <Suspense fallback={null}><LearnedRules itemId={item.id} canEdit={canEdit} /></Suspense>}
         {!compact && <AiMark item={item} inline />}
       </span>
       {openable && (

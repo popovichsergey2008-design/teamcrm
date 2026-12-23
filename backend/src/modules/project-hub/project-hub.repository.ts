@@ -17,7 +17,7 @@ export interface HubProjectRow {
 export interface HubItemRow {
   id: string; project_id: string; section: string; kind: string; category: string | null; title: string;
   url: string | null; file_id: string | null; file_name: string | null; file_size?: string | null; file_type?: string | null; body: string | null; contact: any;
-  pinned: boolean; sort_order: number; source: string; origin: any; run_id: string | null;
+  pinned: boolean; sort_order: number; source: string; origin: any; run_id: string | null; trust?: 'standard' | 'off' | null; rules_count?: number;
   created_at: Date; created_by: string | null; created_by_name: string | null; removed_at: Date | null;
 }
 
@@ -50,7 +50,8 @@ const DAY_CHAT = (c: string, p: string) => `(${c}.project_id = ${p} OR (${c}.lin
 
 const ITEM_COLS = `i.id::text, i.project_id::text, i.section, i.kind, i.category, i.title, i.url, i.file_id::text,
   f.file_name, f.size_bytes::text AS file_size, f.content_type AS file_type, i.body, i.contact, i.pinned, i.sort_order, i.source, i.origin, i.run_id::text, i.created_at,
-  i.created_by::text, cu.full_name AS created_by_name, i.removed_at`;
+  i.created_by::text, cu.full_name AS created_by_name, i.removed_at, i.trust,
+  (SELECT count(*)::int FROM hub_rules hr WHERE hr.item_id = i.id AND hr.status <> 'off') AS rules_count`;
 const ITEM_FROM = `project_hub_items i
   LEFT JOIN files f ON f.id = i.file_id
   LEFT JOIN users cu ON cu.id = i.created_by`;
@@ -592,13 +593,13 @@ export class ProjectHubRepository {
    * нулевой (его пишут только за распознавание речи), поэтому цену считаем по токенам,
    * как отчёт о расходах.
    */
-  async spentThisMonth(tenantId: string): Promise<number> {
+  async spentThisMonth(tenantId: string, feature = 'hub_librarian'): Promise<number> {
     const rows = await this.db.many<{ model: string; inp: string; out: string; usd: string }>(
       `SELECT model, SUM(input_tokens)::text AS inp, SUM(output_tokens)::text AS out, SUM(cost_estimate)::text AS usd
          FROM ai_usage
-        WHERE tenant_id = $1 AND feature = 'hub_librarian' AND created_at >= date_trunc('month', now())
+        WHERE tenant_id = $1 AND feature = $2 AND created_at >= date_trunc('month', now())
         GROUP BY model`,
-      [tenantId],
+      [tenantId, feature],
     );
     return rows.reduce((sum, r) => sum + Math.max(Number(r.usd) || 0, estimateCost(r.model, Number(r.inp) || 0, Number(r.out) || 0)), 0);
   }

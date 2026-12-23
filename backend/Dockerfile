@@ -46,7 +46,8 @@ WORKDIR /app
 # ffmpeg — извлечение аудиодорожки и нарезка записи встречи на куски под лимит Whisper (25 МБ)
 # chromium + шрифты — печать PDF-отчётов из личного кабинета: отчёт сверстан как страница,
 # и печатает его настоящий браузер. Inter — шрифт отчёта (с кириллицей), DejaVu — запасной.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+# poppler-utils (pdftoppm) — страницы скана картинками для «Распознать текст» (#5110)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils \
       chromium fonts-inter fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 ENV CHROMIUM_PATH=/usr/bin/chromium

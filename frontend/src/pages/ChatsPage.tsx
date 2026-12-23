@@ -58,6 +58,9 @@ const ProposalCard = lazy(() => import('../components/chat/ProposalCard'));
 const LinkCards = lazy(() => import('../components/chat/LinkCards')); // #4902 п. 3: живые карточки ссылок
 // #4902, п. 10–11: итоги созвона в чате и личный список задач — своим куском, только когда карточка в ленте
 const MeetingChatCard = lazy(() => import('../components/meetings/MeetingChatCard'));
+const LearnDigestCard = lazy(() => import('../components/hub/LearnDigestCard'));
+/** #5110: сообщение «Что я выучил» узнаём по ссылке на сводку — под ним правила с кнопками. */
+const learnedIn = (body: unknown): string | null => /[?&]hub-learned=(\d+)/.exec(String(body ?? ''))?.[1] ?? null;
 const ChatInboxPlus = lazy(() => import('../components/chat/ChatInboxPlus'));
 const MessageActions = lazy(() => import('../components/chat/MessageActions')); // #4902 п. 7–8: поручения → задачи, ответ из контекста
 const ClientStatusHint = lazy(() => import('../components/chat/ClientStatusHint')); // #4902 п. 15: ответ клиенту статусом задач
@@ -3777,6 +3780,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                           </Suspense>
                         )}
                       </div>
+                      {learnedIn(m.body) && <Suspense fallback={null}><LearnDigestCard id={learnedIn(m.body)!} /></Suspense>}
                       {/* Поставленные реакции видны всегда: в них весь смысл — ответить
                           «понял», не засоряя переписку и не будя всех уведомлением. */}
                       {(m.reactions ?? []).length > 0 && (

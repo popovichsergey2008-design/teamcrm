@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { api } from '../lib/api';
 import { isImageName, isPlayableName } from '../lib/attachments';
+
+const OcrText = lazy(() => import('./OcrText'));
 
 /**
  * Вложение в сообщении.
@@ -116,7 +118,7 @@ export function ChatAttachment({ fileId, fileName, onOpen }: {
     переписке терялось: заказчик пропускал присланные документы. Теперь это плашка со
     скрепкой на цветной подложке — она видна на любом пузыре: своём, чужом, ботовом.
   */
-  return (
+  const plaque = (
     <button className={`chat-file${dl !== null ? ' is-busy' : ''}`} onClick={download} title={`Скачать «${fileName}»`} aria-busy={dl !== null}>
       <span className="chat-file-icon" aria-hidden="true">
         {dl !== null ? <span className="spin-sm" /> : <Icon name="paperclip" size={14} />}
@@ -129,6 +131,8 @@ export function ChatAttachment({ fileId, fileName, onOpen }: {
       </span>
     </button>
   );
+  // #5110: PDF бывает сканом — текст из него бот увидит после распознавания
+  return /\.pdf$/i.test(fileName) ? <>{plaque}<Suspense fallback={null}><OcrText fileId={fileId} /></Suspense></> : plaque;
 }
 
 /** Что это за файл — по расширению. Без него имя «отчёт» не говорит ничего. */

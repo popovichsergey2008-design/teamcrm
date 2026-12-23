@@ -184,7 +184,8 @@ export function buildFindTools(d: FindDeps): ToolDef[] {
             const { stream } = await d.files!.getForDownload(ctx.tenantId, f.id);
             const chunks: Buffer[] = [];
             for await (const c of stream as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
-            const got = await extractText(Buffer.concat(chunks), f.file_name, f.content_type ?? '');
+            const got = (await extractText(Buffer.concat(chunks), f.file_name, f.content_type ?? ''))
+              ?? await d.db.one<{ text: string }>(`SELECT text FROM file_texts WHERE tenant_id = $1 AND file_id = $2 AND status = 'done'`, [ctx.tenantId, f.id]);
             if (got?.text.trim()) return { name: f.file_name, text: got.text };
           } catch { /* ниже скажем, что файл не прочитался */ }
           bad.push(f.file_name);

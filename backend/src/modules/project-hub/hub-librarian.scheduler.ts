@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { HubLibrarianService } from './hub-librarian.service';
+import { HubLearningService } from './hub-learning.service';
 
 import { runsBackground } from '../../common/process-role';
 /**
@@ -15,7 +16,7 @@ export class HubLibrarianScheduler implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private busy = false;
 
-  constructor(private readonly svc: HubLibrarianService) {}
+  constructor(private readonly svc: HubLibrarianService, private readonly learning: HubLearningService) {}
 
   onModuleInit(): void {
     if (!runsBackground()) return; // фоновая работа — только в главном процессе (common/process-role)
@@ -38,6 +39,9 @@ export class HubLibrarianScheduler implements OnModuleInit, OnModuleDestroy {
       // #4801: ТЗ из задач и итоги созвонов — сразу, каждые пять минут
       const fast = await this.svc.fastTick(now).catch((e) => { this.log.warn(`быстрый проход: ${(e as Error).message}`); return 0; });
       if (fast) this.log.log(`Инфоцентр: быстрым проходом добавлено ${fast}`);
+      // #5110: вечернее «Что я выучил»
+      const learned = await this.learning.tick(now).catch((e) => { this.log.warn(`изучение: ${(e as Error).message}`); return 0; });
+      if (learned) this.log.log(`Инфоцентр: изучено файлов ${learned}`);
       return n;
     } catch (e) {
       this.log.error(`проход не удался: ${(e as Error).message}`);

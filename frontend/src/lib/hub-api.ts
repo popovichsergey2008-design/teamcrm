@@ -17,8 +17,29 @@ export interface HubItem {
   pinned: boolean; source: 'manual' | 'ai'; origin: HubOrigin | null; createdAt: string;
   createdBy: { id: string; name: string } | null;
   /** #5110: выучил ли бот этот файл — статус в списке Инфоцентра */
-  learned?: { status: 'learned' | 'pending' | 'unreadable'; at: string | null; reason: string | null } | null;
+  learned?: { status: 'learned' | 'pending' | 'unreadable' | 'off'; at: string | null; reason: string | null; canRecognize?: boolean } | null;
+  /** #5110: «эталон» — при противоречии бот верит этому; off — «не использовать» */
+  trust?: 'standard' | 'off' | null;
+  /** сколько правил бот выписал из документа */
+  rulesCount?: number;
 }
+export interface HubRule { id: string; text: string; original: string | null; section: string | null; status: 'new' | 'ok' | 'fixed' | 'off' }
+export interface HubDigest {
+  id: string; day: string;
+  files: { itemId: string; projectId: string; project: string; title: string; trust: string | null; summary: string | null; rules: HubRule[] }[];
+  conflicts: { id: string; topic: string; a: { text: string; title: string }; b: { text: string; title: string } }[];
+  skills: { id: string; name: string; when: string; steps: string[]; status: string; title: string }[];
+  unread: { itemId: string; fileId: string | null; title: string; reason: string; canRecognize?: boolean }[];
+}
+/** #5110 «Что я выучил»: сводка вечера, проверка правил, пометки файла. */
+export const learnApi = {
+  digest: (id: string) => request<HubDigest>('GET', `/hub-learning/digests/${id}`),
+  rules: (itemId: string) => request<{ title: string; summary: string | null; rules: HubRule[] }>('GET', `/hub-learning/items/${itemId}/rules`),
+  review: (id: string, action: 'ok' | 'fix' | 'off', text?: string) => request<HubRule>('POST', `/hub-learning/rules/${id}`, { action, ...(text ? { text } : {}) }),
+  resolve: (id: string, verdict: 'a' | 'b' | 'none') => request<unknown>('POST', `/hub-learning/conflicts/${id}`, { verdict }),
+  skill: (id: string, action: 'create' | 'dismiss') => request<{ status: string }>('POST', `/hub-learning/skills/${id}`, { action }),
+  trust: (itemId: string, trust: 'standard' | 'off' | null) => request<unknown>('PATCH', `/hub-learning/items/${itemId}/trust`, { trust }),
+};
 export interface HubItemInput {
   section: HubSection; kind: HubKind; category?: string | null; title: string;
   url?: string | null; fileId?: string | null; body?: string | null; contact?: HubContact | null;

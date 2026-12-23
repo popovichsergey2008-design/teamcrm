@@ -57,6 +57,8 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'brain', title: 'Ответы по базе знаний', where: 'Поиск по смыслу, вопросы к базе', group: 'knowledge' },
   { key: 'embedding', title: 'Индексация задач и документов', where: 'Фоном, при изменении данных', group: 'knowledge' },
   { key: 'knowledge_summary', title: 'Сводка по документу', where: 'База знаний', group: 'knowledge' },
+  { key: 'hub_learning', title: 'Изучение Инфоцентра: «Что я выучил»', where: 'Каждый вечер, сводка в «Заметках»', group: 'knowledge' },
+  { key: 'file_ocr', title: 'Распознавание текста на картинке и скане', where: 'Файл → «Распознать текст»', group: 'knowledge' },
   { key: 'hub_librarian', title: 'ИИ-библиотекарь Инфоцентра проекта', where: 'Доска проекта → Инфоцентр, каждое утро в 08:00 и «Собрать сейчас»', group: 'knowledge' },
 
   { key: 'news_highlight', title: 'Новости: главное за день и выводы недели', where: 'Новости — текст из фактов, модель только шлифует', group: 'service' },

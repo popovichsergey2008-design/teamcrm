@@ -1,0 +1,10 @@
+/* #5110: «Распознать текст» у файла и сам текст */
+.ocr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--fs-xs); min-width: 0; }
+.ocr-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+.ocr-note { color: var(--text-dim); }
+.ocr-text {
+  flex-basis: 100%; max-height: 240px; overflow: auto; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font-size: var(--fs-sm);
+}
+.ocr-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+@media (max-width: 720px) { .ocr-btn { min-height: 40px; } }
