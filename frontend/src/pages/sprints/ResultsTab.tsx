@@ -57,7 +57,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
           <div className="spr-kpi"><b>{r.last ? (pts ? `${r.last.done} из ${r.last.total}` : `${r.last.done} из ${r.last.total}`) : '—'}</b>
             {/* #5433 п. 3: «сделано 0 из 19 очков в спринте 51» */}
             <span>{r.last ? (pts ? `${plural(r.last.total, 'очко', 'очка', 'очков')} сделано в «${r.last.name}»` : `${r.last.name} · ${r.last.total ? Math.round((r.last.done / r.last.total) * 100) : 0}%`) : 'завершённых спринтов пока нет'}</span></div>
-          <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? `velocity, среднее ${over}` : `средний темп ${over}`}</span></div>
+          <div className="spr-kpi"><b>{r.avg != null ? String(r.avg).replace('.', ',') : '—'}</b><span>{pts ? `скорость команды, среднее ${over}` : `средний темп ${over}`}</span></div>
           {pts
             ? <div className="spr-kpi"><b>{r.goals.total ? `${r.goals.reached} из ${r.goals.total}` : '—'}</b><span>{r.goals.total ? 'целей спринта достигнуто' : 'в завершённых спринтах целей не было'}</span></div>
             : <div className="spr-kpi"><b>{r.onTime ? `${r.onTime.ok} из ${r.onTime.all}` : '—'}</b><span>в срок</span></div>}
@@ -66,7 +66,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
             : <div className="spr-kpi"><b>{r.avgWaitDays != null ? `${String(r.avgWaitDays).replace('.', ',')} дня` : '—'}</b><span>среднее ожидание проверки</span></div>}
         </div>
         <section className="spr-card">
-          <div className="spr-card-h"><span>{pts ? 'Velocity: сделано / запланировано, очки' : 'Сделано / запланировано по спринтам'}</span></div>
+          <div className="spr-card-h"><span>{pts ? 'Скорость команды: сделано / запланировано, очки' : 'Сделано / запланировано по спринтам'}</span></div>
           {r.bars.length ? (
             <div className="spr-bars">
               {r.bars.map((b, i) => (

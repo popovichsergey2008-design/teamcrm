@@ -100,7 +100,7 @@ export function isStale(i: { open: number; weekly: number[]; lastMove: Date | nu
 
 // ── п. 7: три шага с наибольшим эффектом ──
 
-export type StepKind = 'nudge' | 'stale' | 'balance' | 'remind_review' | 'assign';
+export type StepKind = 'nudge' | 'my_overdue' | 'stale' | 'balance' | 'remind_review' | 'assign';
 
 export interface Step {
   kind: StepKind; key: string; title: string; detail: string; effect: number; button: string;

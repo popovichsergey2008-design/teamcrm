@@ -113,7 +113,7 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
         </div>
 
         <div className="dim gate-panel-hint">
-          По этим часам календарь приглушает нерабочее время, а ассистент молчит: напоминания
+          По этим часам календарь приглушает нерабочее время, а ИИ-агент молчит: напоминания
           не приходят ночью, в выходной и в праздник. Часы считаются по поясу каждого человека из его профиля{myTz ? ` — у вас ${tzHuman(myTz)}` : ''}.
         </div>
 
@@ -189,7 +189,7 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
           ))}
         </div>
         <div className="dim gate-panel-hint">
-          Выходной не запрещает ставить встречи — в сетке он приглушён, а ассистент в такой
+          Выходной не запрещает ставить встречи — в сетке он приглушён, а ИИ-агент в такой
           день молчит. Люди работают и в субботу, когда горит.
         </div>
 
@@ -204,7 +204,7 @@ export function WorkSettingsPanel({ canManage, onClose }: { canManage: boolean; 
                   Нерабочие дни {year}
                 </button>
                 <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={saving} onClick={() => addYear(year + 1)}>
-                  и {year + 1}
+                  Нерабочие дни {year + 1}
                 </button>
               </>
             )}

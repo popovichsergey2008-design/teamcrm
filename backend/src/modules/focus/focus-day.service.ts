@@ -688,7 +688,8 @@ export function aboutLine(description: string | null, title: string | null): str
   const t = norm(title ?? '');
   for (const raw of text.split(/\n+/)) {
     const line = raw.replace(/\s+/g, ' ').trim();
-    if (line.length < 8 || (t && norm(line) === t)) continue;
+    // #5509: «Сообщение в чате:» и другие заголовки с пустотой после двоеточия ничего не поясняют
+    if (line.length < 8 || line.endsWith(':') || (t && norm(line) === t)) continue;
     return line.length > 160 ? `${line.slice(0, 157).trimEnd()}…` : line;
   }
   return null;

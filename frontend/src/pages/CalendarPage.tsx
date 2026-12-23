@@ -117,6 +117,8 @@ interface CalTask {
   /** Приоритет и завершение: по ним календарь и отличает горящее от сделанного. */
   priority?: string | null;
   closed_at?: string | null;
+  /** Этап: сданное на проверку не подписываем «просрочено». */
+  stage?: string | null;
 }
 interface Work { workStart: string; workEnd: string; weekendDays: number[]; holidays: string[] }
 
@@ -258,7 +260,8 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   // на телефоне основной вид — день (#4787, п. 18); выбранный вид запоминается (п. 19)
   const phone = useIsPhone();
   /** #5493: день, выбранный на телефоне в месяце или в полосе недели, и поле «одной фразой». */
-  const [picked, setPicked] = useState<Date | null>(null);
+  // #5509: на телефоне неделя открывается на сегодняшнем дне, а не на понедельнике
+  const [picked, setPicked] = useState<Date | null>(() => (window.matchMedia('(max-width: 720px)').matches ? startOfDay(new Date()) : null));
   const [phraseOpen, setPhraseOpen] = useState(false);
   const [view, setView] = useState<View>(() => {
     // #5118 п. 1: «календарь на неделю» из бота — /calendar?view=week; адресный вид главнее запомненного

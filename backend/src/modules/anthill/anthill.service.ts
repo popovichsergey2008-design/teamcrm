@@ -247,7 +247,7 @@ export class AnthillService {
   ): Promise<{ name: string; kind: 'image' | 'doc'; text: string }> {
     const settings = await this.admin.get(tenantId);
     this.assertAgent(settings, user.role);
-    await this.security.require(tenantId, user.userId, 'ai.use', 'Вам закрыт доступ к QEVO Bot — его открывает владелец организации.');
+    await this.security.require(tenantId, user.userId, 'ai.use', 'Вам закрыт доступ к QEVO-боту — его открывает владелец организации.');
     const name = (decodeUploadName(file.originalname) || 'file').slice(0, 200);
     const mime = (file.mimetype || '').toLowerCase();
     if (/^image\/(png|jpe?g|webp|gif)$/.test(mime)) {
@@ -309,7 +309,7 @@ export class AnthillService {
     const settings = await this.admin.get(tenantId);
     this.assertAgent(settings, user.role);
     // право «ai.use» из слоя безопасности: владелец может закрыть бота отдельному человеку
-    const perms = await this.security.require(tenantId, user.userId, 'ai.use', 'Вам закрыт доступ к QEVO Bot — его открывает владелец организации.');
+    const perms = await this.security.require(tenantId, user.userId, 'ai.use', 'Вам закрыт доступ к QEVO-боту — его открывает владелец организации.');
 
     /*
       #5118, волна 1. Сначала — без модели и без лимита:
@@ -961,8 +961,8 @@ export class AnthillService {
 
   /** Бот включён и роли человека открыт — проверяется и при вопросе, и при подтверждении. */
   private assertAgent(settings: AgentSettings, role: string) {
-    if (!settings.enabled) throw AppException.forbidden('QEVO Bot выключен администратором организации.');
-    if (!settings.allowedRoles.includes(role)) throw AppException.forbidden('У вашей роли нет доступа к QEVO Bot. Попросите владельца включить его вашей роли.');
+    if (!settings.enabled) throw AppException.forbidden('QEVO-бот выключен администратором организации.');
+    if (!settings.allowedRoles.includes(role)) throw AppException.forbidden('У вашей роли нет доступа к QEVO-боту. Попросите владельца включить его вашей роли.');
   }
 
   /**
@@ -1148,7 +1148,7 @@ export class AnthillService {
       const settings = await this.admin.get(tenantId);
       this.assertAgent(settings, user.role);
       const perms = await this.security.permissionsOf(tenantId, user.userId);
-      if (!can(perms, 'ai.use')) throw new Error('Вам закрыт доступ к QEVO Bot');
+      if (!can(perms, 'ai.use')) throw new Error('Вам закрыт доступ к QEVO-боту');
       if (!this.toolAllowed(def, settings, perms)) throw new Error('Такие действия бота сейчас выключены в организации');
       const need = permissionFor(def.name, claimed.input_json);
       if (need && !can(perms, need)) throw new Error(`У вас нет права «${need}» — бот действует только в пределах ваших прав`);

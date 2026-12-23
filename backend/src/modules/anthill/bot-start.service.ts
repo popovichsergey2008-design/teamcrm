@@ -175,7 +175,7 @@ export class BotStartService {
       try {
         const w = await this.week(u.tenant_id, u.user_id);
         if (!w.minutes) continue;
-        await this.delivery.send(u.tenant_id, u.user_id, { eventKey: 'anthill.week', title: 'QEVO Bot за неделю', body: `${w.text}\nЧто ещё поручить — откройте QEVO Bot.` });
+        await this.delivery.send(u.tenant_id, u.user_id, { eventKey: 'anthill.week', title: 'QEVO-бот за неделю', body: `${w.text}\nЧто ещё поручить — откройте QEVO-бот.` });
         sent++;
       } catch (e) { this.log.warn(`бот за неделю ${u.user_id}: ${(e as Error).message}`); }
     }

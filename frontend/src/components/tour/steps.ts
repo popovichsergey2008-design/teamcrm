@@ -76,7 +76,7 @@ export const TOURS: Record<TourKey, TourStep[]> = {
     },
     {
       desktop: '.nav-bot-fab', mobile: '[data-tour="tab-bot"]',
-      title: 'QEVO Bot — ваш ИИ-секретарь',
+      title: 'QEVO-бот — ваш помощник',
       text: 'Спросите что угодно о работе: «что у меня горит?», «подготовь к встрече». Он напомнит о сроках, соберёт сводку и поставит задачу по вашей просьбе — с вашего подтверждения.',
     },
     {
@@ -234,7 +234,7 @@ export const TOURS: Record<TourKey, TourStep[]> = {
     {
       desktop: '.feed-tabs', mobile: '.feed-tabs',
       title: 'Что показать',
-      text: 'Все записи, хайлайты дня, благодарности — переключайте здесь.',
+      text: 'Все записи, главное за день, благодарности — переключайте здесь.',
     },
   ],
 
@@ -288,7 +288,7 @@ export const TOURS: Record<TourKey, TourStep[]> = {
   secretary: [
     {
       desktop: '.anthill-compose', mobile: '.anthill-compose',
-      title: 'QEVO Bot — ИИ-секретарь',
+      title: 'QEVO-бот — ваш помощник',
       text: 'Пишите или говорите как человеку: «что у меня горит?», «поставь Ольге задачу до пятницы». Всё, что меняет данные, — только с вашего подтверждения.',
     },
     {

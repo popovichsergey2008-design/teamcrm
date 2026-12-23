@@ -1345,7 +1345,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       {agreement
                         ? <><Icon name="sparkles" size={13} /> Создано из договорённости{' '}</>
                         : task.created_by_ai
-                        ? <><Icon name="sparkles" size={13} /> Создано QEVO AI по итогам переписки{' '}</>
+                        ? <><Icon name="sparkles" size={13} /> Создано QEVO-ботом по итогам переписки{' '}</>
                         : <><Icon name="chat" size={13} /> Создано из сообщения{' '}</>}
                       {fromMessage.author_name ? `(${fromMessage.author_name})` : ''}:{' '}
                       <button

@@ -256,6 +256,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   useEffect(() => { if (slotPick && backlog === null) void loadBacklog(); }, [slotPick, backlog, loadBacklog]);
 
   const top = useMemo(() => [...day.top].sort((a, b) => a.rank - b.rank), [day.top]);
+  /** Задачи, которым в плане уже назначено время (#5509: «План: 0 задач» при трёх миссиях сбивал). */
+  const planTasks = plus?.timeline.filter((t) => t.kind === 'task').length ?? 0;
   // #4983: задачи тройки, которых ещё нет в избранном
   initFavorites(user?.uiPrefs);
   const [favTick, setFavTick] = useState(0);
@@ -685,7 +687,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           {one ? (
             <span>
               На встрече «{h.title}» зафиксировано: <b><TaskLink taskId={one.taskId}>{one.title}</TaskLink></b>{due ? ` · ${due.label}` : ''}.
-              {h.suggestRank && <> QEVO AI считает это важнее вашего #{h.suggestRank}.</>}
+              {h.suggestRank && <> QEVO-бот считает это важнее вашего #{h.suggestRank}.</>}
             </span>
           ) : h.items.length > 1 ? (
             <span>
@@ -841,7 +843,9 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       {/* #5429 п. 4: на телефоне план свёрнут в одну строку — главные задачи сразу под приветствием */}
       {plus && phonePlan && !planOpen && (phase === 'morning' || proposed || plus.dayOff) && (
         <button type="button" className="fd-row fd-secondary" onClick={() => setPlanOpen(true)} aria-expanded={false}>
-          <Icon name="calendar" size={15} /> План: {plus.timeline.filter((t) => t.kind === 'task').length} {plural(plus.timeline.filter((t) => t.kind === 'task').length, 'задача', 'задачи', 'задач')}{plus.capacity.reserveMin > 0 ? `, резерв ${hoursLabel(plus.capacity.reserveMin)}` : ''}
+          <Icon name="calendar" size={15} /> {planTasks || !top.length
+            ? <>План: {planTasks} {plural(planTasks, 'задача', 'задачи', 'задач')}</>
+            : <>План: {top.length} {plural(top.length, 'главная миссия', 'главные миссии', 'главных миссий')}, время не назначено</>}{plus.capacity.reserveMin > 0 ? `, резерв ${hoursLabel(plus.capacity.reserveMin)}` : ''}
           <Icon name="chevron-down" size={14} />
         </button>
       )}
@@ -864,8 +868,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
 
       {/* Предложение системы — пока человек его не принял (п. 34). */}
       {proposed && top.length > 0 && !plus && (
-        <section className="fd-banner fd-secondary" aria-label="Предложение QEVO AI">
-          <span className="fd-banner-text"><Icon name="sparkles" size={16} /> QEVO AI подготовил ваш фокус дня</span>
+        <section className="fd-banner fd-secondary" aria-label="Предложение QEVO-бота">
+          <span className="fd-banner-text"><Icon name="sparkles" size={16} /> QEVO-бот подготовил ваш фокус дня</span>
           <span className="fd-banner-acts">
             <Button variant="primary" size="sm" disabled={busy} onClick={() => void run(api.focusAccept)}><Icon name="check" size={14} /> Принять</Button>
             <Button variant={editing ? 'secondary' : 'outline'} size="sm" aria-pressed={editing} onClick={() => setEditing((v) => !v)}><Icon name="edit" size={14} /> Настроить</Button>
@@ -946,7 +950,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
             const groups = { short: [] as FocusItem[], medium: [] as FocusItem[], deep: [] as FocusItem[], unknown: [] as FocusItem[] };
             for (const it of top.filter((i) => i.status !== 'done')) groups[focusSize(it.kind, it.estimateMin).size].push(it);
             const part = (label: string, list: FocusItem[], each: number | null) => list.length
-              ? `${label}: ${list.map((i) => `#${i.rank}`).join(', ')}${each ? ` (≈${list.reduce((n, i) => n + (focusSize(i.kind, i.estimateMin).minutes ?? 0), 0)} мин)` : ''}`
+              ? `${label}: ${list.length === 1 ? 'миссия' : 'миссии'} ${list.map((i) => i.rank).join(', ')}${each ? ` (≈${list.reduce((n, i) => n + (focusSize(i.kind, i.estimateMin).minutes ?? 0), 0)} мин)` : ''}`
               : null;
             const line = [
               part('Короткие решения', groups.short, 10), part('Средние', groups.medium, 30),

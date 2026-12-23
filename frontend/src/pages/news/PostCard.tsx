@@ -276,7 +276,7 @@ function HighlightBody({ hl, team, onKudos }: {
       {hl.main && (
         <button type="button" className="feed-hl-main" onClick={(e) => { e.stopPropagation(); navigate(parsePath(hl.main!.path)); }}>
           <Icon name={hl.main.release ? 'rocket' : 'trophy'} size={15} />
-          <span><span className="dim">{hl.main.release ? 'Главный прорыв' : 'Главный результат'}:</span> «{hl.main.title}»{hl.main.project ? <span className="dim"> · {hl.main.project}</span> : null}</span>
+          <span><span className="dim">{hl.main.release ? 'Главный прорыв' : 'Главный результат'}:</span> {/[«»"]/.test(hl.main.title) ? hl.main.title : `«${hl.main.title}»`}{hl.main.project ? <span className="dim"> · {hl.main.project}</span> : null}</span>
         </button>
       )}
       {hl.hero && (

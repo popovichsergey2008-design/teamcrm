@@ -65,7 +65,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const propose = async () => {
     setBot('loading'); setErr('');
-    try { setBot(await sprintsApi.propose(d.sprint.id, d.sprint.goal ?? undefined)); } catch (e) { setBot(null); setErr(e instanceof ApiError ? e.message : 'QEVO Bot не ответил'); }
+    try { setBot(await sprintsApi.propose(d.sprint.id, d.sprint.goal ?? undefined)); } catch (e) { setBot(null); setErr(e instanceof ApiError ? e.message : 'QEVO-бот не ответил'); }
   };
   const total = byPoints ? d.tasks.reduce((n, t) => n + (t.points ?? 0), 0) : d.tasks.length;
   const noEstimate = d.tasks.filter((t) => t.points == null && !t.done).length;
@@ -123,12 +123,12 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
   );
 
   const botCard = bot && (
-    <section className="spr-card spr-bot" aria-label="QEVO Bot">
-      <div className="spr-card-h"><span>QEVO Bot</span><button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setBot(null)} aria-label="Закрыть">×</button></div>
+    <section className="spr-card spr-bot" aria-label="QEVO-бот">
+      <div className="spr-card-h"><span>QEVO-бот</span><button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => setBot(null)} aria-label="Закрыть">×</button></div>
       <div className="spr-bot-q">Спланируй {d.sprint.name.replace(/^С/, 'с')}{d.sprint.goal ? ` под цель «${d.sprint.goal}»` : ''}</div>
       {bot === 'loading' ? <div className="spr-bot-a dim">Подбираю задачи по цели, приоритетам и темпу команды…</div> : (<>
         <div className="spr-bot-a">
-          <b>QEVO Bot</b>{'\n'}{bot.text.split('\n')[0]}{'\n\n'}
+          <b>QEVO-бот</b>{'\n'}{bot.text.split('\n')[0]}{'\n\n'}
           {(showList ? bot.items : bot.items.slice(0, 4)).map((x, i) => `${i + 1}. ${x.title}${x.assigneeName ? ` · ${x.assigneeName}` : ''}${x.due ? ` · ${x.due}` : ''}`).join('\n')}
           {!showList && bot.items.length > 4 ? `\n... ещё ${bot.items.length - 4}` : ''}
           {bot.text.split('\n').slice(1).length ? `\n\n${bot.text.split('\n').slice(1).join('\n')}` : ''}
@@ -152,7 +152,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
               {l.capacity == null ? (<>
                 <div>{l.name} · <b>{l.planned}</b> {plural(l.planned, 'очко', 'очка', 'очков')}</div>
                 <div className="spr-bar spr-tone-ok"><span style={{ width: '0%' }} /></div>
-                <div className="dim" style={{ fontSize: 13 }}>{d.closedSprints ? 'в завершённых спринтах очков не закрыто — velocity пока 0' : 'velocity появится после первого завершённого спринта'}</div>
+                <div className="dim" style={{ fontSize: 13 }}>{d.closedSprints ? 'в завершённых спринтах очков не закрыто — скорость команды пока 0' : 'скорость команды появится после первого завершённого спринта'}</div>
               </>) : (<>
                 <div>{l.name} · <b>{l.planned} из {l.capacity}</b> {byPoints ? plural(l.capacity, 'очка', 'очков', 'очков') : plural(l.capacity, 'задачи', 'задач', 'задач')}</div>
                 <div className={`spr-bar spr-tone-${l.tone}`}><span style={{ width: `${Math.min(100, Math.round((l.planned / Math.max(1, l.capacity)) * 100))}%` }} /></div>
@@ -178,7 +178,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
           onDragOver={(e) => { if (drag?.from === 'backlog') { e.preventDefault(); setOver('sprint'); } }} onDragLeave={() => setOver(null)} onDrop={() => drop('sprint')}>
           <div className="spr-card-h">
             <span>{sprintLabel(d.sprint)}{statusTag(d.sprint.status)}</span>
-            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity != null ? `velocity команды ${d.velocity}` : 'velocity команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
+            <span className="dim">{!d.tasks.length ? 'пусто' : byPoints ? `${total} ${plural(total, 'очко', 'очка', 'очков')} · ${d.velocity != null ? `скорость команды ${d.velocity}` : 'скорость команды — после первого спринта'}` : `${total} ${plural(total, 'задача', 'задачи', 'задач')} · план ${d.plan}`}</span>
           </div>
           <div className="spr-list">
             {tasks.map((t, i) => row(t, true, i))}
@@ -186,7 +186,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
               {/* #5197 п. 7: в спринте уже есть задачи с «?» (добавлены до режима очков) — говорим о них, а не правило */}
               {scrum && byPoints
                 ? (noEstimate ? `Без оценки в спринте: ${noEstimate} — оцените их, новые без оценки не добавляются` : 'Задачи без оценки в спринт не добавляются')
-                : d.tasks.length ? 'Перетащите задачи из бэклога сюда' : 'Перетащите задачи из бэклога или попросите QEVO Bot'}
+                : d.tasks.length ? 'Перетащите задачи из бэклога сюда' : 'Перетащите задачи из бэклога или попросите QEVO-бота'}
             </div>
             {/* баг 5: кнопка — только у пустого спринта; пока бот думает, бэклог остаётся на месте */}
             {!bot && !d.tasks.length && <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void propose()}>✨ Предложить состав</button>}

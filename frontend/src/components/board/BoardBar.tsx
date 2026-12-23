@@ -210,9 +210,9 @@ export function BoardBar({
               setRolesAt({ top: b.bottom + 6, left: Math.max(8, Math.min(b.left, window.innerWidth - 348)) });
               setRolesOpen((v) => !v);
             }}
-            title="Мои роли в задачах: можно выбрать несколько — подойдёт любая"
+            title="Число — незавершённые задачи этого проекта. Мои роли: можно выбрать несколько — подойдёт любая"
           >
-            {rolesLabel} <span className="bb-n bb-n-big">{query.scope === 'all' ? counts.shown : counts.mine}</span>
+            {rolesLabel} <span className="bb-n bb-n-big">{counts.active}</span>
             <Icon name="chevron-down" size={13} />
           </button>
           {rolesOpen && (

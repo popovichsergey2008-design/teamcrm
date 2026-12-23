@@ -367,20 +367,6 @@ export function ChatAnalysisPanel({ canManage, onClose }: { canManage: boolean; 
                     {m.missed > 0 && <> · пропущено агентом: {m.missed} (задачи из сообщения, заведённые руками)</>}
                   </div>
                 )}
-                {/*
-                  Качество по версиям: после обновления промпта или модели видно, стало ли
-                  лучше, а не просто переписка была другой.
-                */}
-                {stats && stats.versions.length > 1 && (
-                  <div className="dim ca-quality-row ca-versions">
-                    {stats.versions.map((v) => (
-                      <div key={`${v.model}-${v.promptVersion}-${v.rulesVersion}`}>
-                        {v.model ?? 'модель ?'} · промпт {v.promptVersion ?? '—'} · правила {v.rulesVersion ?? '—'}:
-                        {' '}найдено {v.detected}, рассмотрено {v.reviewed}, промахов {v.rejected + v.corrected + v.wrong}
-                      </div>
-                    ))}
-                  </div>
-                )}
                 {!q.enoughData && (
                   <div className="dim ca-quality-row">
                     Рассмотрено {q.reviewed} из {20} нужных, чтобы этим цифрам верить.
@@ -456,7 +442,7 @@ export function ChatAnalysisPanel({ canManage, onClose }: { canManage: boolean; 
                   <span className="gate-item-title">Присылать сводку дня</span>
                   <span className="dim gate-item-hint">
                     Владельцу и руководителям: сколько задач, встреч и решений появилось из
-                    переписки и что ждёт решения. Кратко — в ассистенте, по чатам — в Telegram.
+                    переписки и что ждёт решения. Кратко — в разделе «ИИ-агент», по чатам — в Telegram.
                   </span>
                 </span>
               </label>

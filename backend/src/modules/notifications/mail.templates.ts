@@ -232,7 +232,7 @@ function ownOr(ctx: TaskCtx): string {
  */
 function chatLead(ctx: TaskCtx): string {
   const own = ctx.managerName && ctx.assigneeName && ctx.managerName === ctx.assigneeName;
-  const who = ctx.byAi ? 'QEVO AI завёл задачу по итогам переписки' : 'Задача по итогам переписки';
+  const who = ctx.byAi ? 'QEVO-бот завёл задачу по итогам переписки' : 'Задача по итогам переписки';
   if (own) return `${who}: личная задача, которую вы взяли на себя.`;
   return ctx.managerName ? `${who}. Поручение от ${ctx.managerName}.` : `${who}.`;
 }

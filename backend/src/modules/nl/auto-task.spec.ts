@@ -73,7 +73,7 @@ describe('#4615 автоматическая постановка: правил�
     it('откуда задача — последним пунктом: голос, чат, бот', () => {
       expect(confirmMessage({ ...facts, source: 'quick_voice' }).summary).toContain('• Приоритет: обычный\n• Откуда: из голосового\n');
       expect(confirmMessage({ ...facts, source: 'chat_message' }).fields.at(-1)).toEqual(['Откуда', 'из сообщения в чате']);
-      expect(confirmMessage({ ...facts, source: 'bot' }).fields.at(-1)).toEqual(['Откуда', 'через QEVO Bot']);
+      expect(confirmMessage({ ...facts, source: 'bot' }).fields.at(-1)).toEqual(['Откуда', 'через QEVO-бота']);
       expect(confirmMessage({ ...facts, source: null }).fields.map(([k]) => k)).not.toContain('Откуда');
     });
 

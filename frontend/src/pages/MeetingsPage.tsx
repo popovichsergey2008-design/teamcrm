@@ -1,5 +1,6 @@
 import { whenShort } from '../lib/locale';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import './meetings.css';
 import { fetchBlob } from '../components/AuthedMedia';
 import { EmptyState } from '../components/EmptyState';
@@ -51,6 +52,12 @@ function meetingStart(m: { happened_at?: string | null; created_at?: string; dur
   if (m.source === 'call' && m.duration_sec) t -= m.duration_sec * 1000;
   // #5417 п. 2: одним форматом с остальным интерфейсом — «Dec 18, 1:27 PM», без ведущего нуля
   return whenShort(t);
+}
+
+function PhoneFold({ title, children }: { title: string; children: ReactNode }) {
+  const phone = useIsPhone();
+  if (!phone) return <>{children}</>;
+  return <details className="meet-fold"><summary>{title}</summary>{children}</details>;
 }
 
 export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inCall }: {
@@ -147,8 +154,10 @@ export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inC
       )}
       {/* Гостевые встречи идут первыми: это то, что назначают на будущее,
           тогда как разбор записей — работа с уже прошедшим. */}
-      <GuestMeetsPanel onEnter={onEnterGuestMeet} />
+      {/* #5509 п. 10: на телефоне обе формы свёрнуты — список встреч виден на первом экране */}
+      <PhoneFold title="Встречи по ссылке для гостей"><GuestMeetsPanel onEnter={onEnterGuestMeet} /></PhoneFold>
 
+      <PhoneFold title="Загрузить запись на разбор">
       <div className="drawer-section-title"><Icon name="record" size={16} /> Разбор встреч</div>
       <div className="dim" style={{ fontSize: 12, marginBottom: 10 }}>
         Загрузите запись встречи из Meet, Zoom или диктофона — получите стенограмму, сводку и предложенные задачи.
@@ -168,6 +177,7 @@ export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inC
                  onChange={(e) => { const f = e.target.files?.[0]; if (f) submit(f); e.currentTarget.value = ''; }} />
         </label>
       </div>
+      </PhoneFold>
       {err && <div className="error-text">{err}</div>}
 
       <div className="drawer-section-title" style={{ marginTop: 16 }}>Встречи ({list.length})</div>
@@ -178,7 +188,7 @@ export function MeetingsPage({ onEnterGuestMeet, openMeetingId, onStartCall, inC
           icon="record"
           title="Разборов пока нет"
           hint="Загрузите первую запись формой выше. Через несколько минут здесь появится стенограмма с именами, краткая сводка и задачи, которые ИИ предложит завести по итогам."
-          action={{ label: 'Попробовать AI-созвон за 30 секунд', onClick: () => navigate('/onboarding/ai-call?from=meetings_empty') }}
+          action={{ label: 'Попробовать ИИ-созвон за 30 секунд', onClick: () => navigate('/onboarding/ai-call?from=meetings_empty') }}
         />
       )}
       {/* ТЗ-34 «Сегодня» п.3.4: плашка заботы в пустых «Созвонах» */}

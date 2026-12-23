@@ -55,7 +55,7 @@ const TITLES: Record<string, string> = {
   'news.pin': 'Закреплять новости',
   'news.manage_all': 'Править и удалять чужие новости',
   'news.create_poll': 'Создавать опросы',
-  'news.approve': 'Одобрять хайлайты, вехи и релизы',
+  'news.approve': 'Одобрять «Главное за день», вехи и релизы',
 
   'ai.use': 'Пользоваться ИИ',
   'ai.manage': 'Настраивать ИИ',

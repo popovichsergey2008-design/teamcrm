@@ -31,7 +31,7 @@ export function WeeklyDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="md" title="«Пульс недели» в Telegram"
-      description="Раз в неделю QEVO Bot присылает индекс и изменение за неделю, главное, главную пробку, 3 шага и ссылку сразу в разбор решений. Нужен привязанный Telegram (Профиль → «Открыть бота»)."
+      description="Раз в неделю QEVO-бот присылает индекс и изменение за неделю, главное, главную пробку, 3 шага и ссылку сразу в разбор решений. Нужен привязанный Telegram (Профиль → «Открыть бота»)."
       footer={(
         <>
           <Button variant="ghost" onClick={onClose}>Отмена</Button>

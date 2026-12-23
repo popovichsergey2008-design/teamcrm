@@ -283,13 +283,13 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           #5222: «Сколько просрочек у Алины?» — модель искала имя в названиях задач. Исполнитель —
           по имени в любой форме; не нашёлся или нашлось несколько — так и говорим, а не «задач нет».
         */
-        let assigneeId: string | undefined;
+        let assigneeId: string | undefined; let assigneeName = '';
         if (p.assignee) {
           const who = str(p.assignee, 80);
           const hits = ((await repo.users(ctx.tenantId)) as { id: string; full_name: string }[]).filter((u) => personMatches(who, u.full_name));
           if (!hits.length) return { text: `Сотрудника «${who}» в пространстве не нашёл — уточните имя.`, sources: [] };
           if (hits.length > 1) return { text: `«${who}» — несколько сотрудников: ${hits.map((u) => u.full_name).join(', ')}. Уточните, кого.`, sources: [] };
-          assigneeId = String(hits[0].id);
+          assigneeId = String(hits[0].id); assigneeName = hits[0].full_name;
         }
         const dayEnd = new Date(ctx.now); dayEnd.setHours(23, 59, 59, 999);
         const r = await tasks.registry(ctx.tenantId, ctx.user.userId, {
@@ -304,7 +304,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const total = Number(r.total ?? items.length);
         const lines = items.map((t) => `- ${taskLink(ctx.base, String(t.project_id), String(t.id), String(t.title))} — ${[
           t.deadline_at ? `${late ? 'срок был' : 'срок'} ${dateRu(t.deadline_at, ctx)}` : null,
-          t.assignee_name ? `исполнитель ${t.assignee_name}` : 'без исполнителя', t.column_name ?? t.status,
+          t.assignee_name ? `исполнитель ${t.assignee_name}` : 'без исполнителя',
+          // #5505 п. 2: спросили про Глеба, а исполнитель другой — Глеб в этой задаче помогает, так и пишем
+          assigneeId && String(t.assignee_id) !== assigneeId ? `соисполнитель ${assigneeName}` : null, t.column_name ?? t.status,
           project ? null : `проект «${t.project_name}»`, t.closed_at ? 'завершена' : null].filter(Boolean).join(', ')}`);
         return { text: `${late ? 'Просрочено' : 'Найдено'} задач${where}: ${total}.${total > items.length ? ` Первые ${items.length}:` : ''}\n${lines.join('\n')}`, sources: items.map((t) => taskSource(ctx, t)) };
       },
@@ -781,7 +783,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       */
       async undo(ctx, output) {
         await tasks.removeByPerson(ctx.tenantId, String(output.taskId), ctx.user, {
-          reason: 'Отмена действия QEVO Bot',
+          reason: 'Отмена действия QEVO-бота',
         });
         return `Задача #${output.taskId} убрана в корзину.`;
       },
@@ -1577,7 +1579,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const posts = [...r.top, ...r.items].slice(0, 10);
         if (!posts.length) return { text: 'В «Новостях» пока пусто.', sources: [] };
         const kind: Record<string, string> = {
-          highlight: 'Хайлайт дня', learnings: 'Выводы недели', release: 'Релиз', milestone: 'Веха', victory: 'Победа',
+          highlight: 'Главное за день', learnings: 'Выводы недели', release: 'Релиз', milestone: 'Веха', victory: 'Победа',
           announcement: 'Объявление', kudos: 'Спасибо', poll: 'Опрос', manual: 'Новость',
         };
         const lines = posts.map((p) => {

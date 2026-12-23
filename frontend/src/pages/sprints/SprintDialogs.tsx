@@ -232,9 +232,9 @@ export function CloseDialog({ detail, onClose, onClosed }: { detail: SprintDetai
           </>)}
           {/* 01.12 (п. 14): черновик идёт до минуты — индикатор виден, писать своё можно сразу */}
           <div className="dim spr-inline">
-            {retroAi === 'loading' ? <><span className="spinner spr-spin" aria-hidden="true" /><span role="status">QEVO Bot готовит черновик ретро по задачам, чатам и созвонам недели — обычно до минуты. Можно писать своё, не дожидаясь.</span></>
+            {retroAi === 'loading' ? <><span className="spinner spr-spin" aria-hidden="true" /><span role="status">QEVO-бот готовит черновик ретро по задачам, чатам и созвонам недели — обычно до минуты. Можно писать своё, не дожидаясь.</span></>
               : retroAi === 'fail' ? 'Черновик ретро не получился — напишите своими словами.'
-                : 'Ретро — черновик QEVO Bot по чатам и созвонам недели, можно править.'}
+                : 'Ретро — черновик QEVO-бота по чатам и созвонам недели, можно править.'}
           </div>
           <div className="spr-retro" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label><b>Что помогло:</b><textarea className="input" value={retro.helped ?? ''} onChange={(e) => setRetro((r) => ({ ...r, helped: e.target.value }))} /></label>

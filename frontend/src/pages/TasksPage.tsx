@@ -381,7 +381,7 @@ export function TasksPage({ active, scope, onScope, onOpenTask, onNewTask, onVoi
           {filterCount > 0 && <Badge tone="info">{filterCount}</Badge>}
         </Button>
         <span className="ui-toolbar-end" aria-live="polite">
-          {loading ? <Spinner size={14} label="Загрузка" /> : rangeLabel(meta.page, meta.pageSize, meta.total)}
+          {loading ? <Spinner size={14} label="Загрузка" /> : <>{rangeLabel(meta.page, meta.pageSize, meta.total)} · по всем проектам</>}
         </span>
       </div>
 

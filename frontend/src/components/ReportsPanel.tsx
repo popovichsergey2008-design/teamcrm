@@ -64,9 +64,11 @@ function kpiDelta(k: ReportKpi): { text: string; tone: string } | null {
   if (k.value === null || k.prev === null || k.value === k.prev) return null;
   const up = k.value > k.prev;
   const tone = k.goodWhenUp === null ? '' : up === k.goodWhenUp ? 'good' : 'bad';
-  if (k.unit === 'hours') return { text: `${up ? '▲' : '▼'} ${hm(Math.abs(k.value - k.prev))}`, tone };
+  if (k.unit === 'hours') return { text: `на ${hm(Math.abs(k.value - k.prev))} ${up ? 'больше' : 'меньше'}, чем за прошлый период`, tone };
   const diff = Math.round(Math.abs(k.value - k.prev) * 10) / 10;
-  return { text: `${up ? '▲' : '▼'} ${String(diff).replace('.', ',')}${k.unit === 'pct' ? ' п.п.' : ''}`, tone };
+  // #5510: словами — что выросло или упало и с чем сравнили
+  if (k.unit === 'pct') return { text: `${up ? 'выросло' : 'снизилось'}: за прошлый период было ${String(k.prev).replace('.', ',')}%`, tone };
+  return { text: `на ${String(diff).replace('.', ',')} ${up ? 'больше' : 'меньше'}, чем за прошлый период`, tone };
 }
 
 /**

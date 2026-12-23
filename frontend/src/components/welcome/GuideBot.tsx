@@ -60,7 +60,7 @@ const SAY = 'Сказать голосом';
 const SOLO = 'Пока работаю один';
 const TEAM = 'Работаю с командой';
 const ASK_INVITE = 'Как пригласить сотрудников в этот проект?';
-const ASK_TG = 'Как ставить задачи через Telegram и ИИ-секретаря?';
+const ASK_TG = 'Как ставить задачи через Telegram и QEVO-бота?';
 const ASK_PROJECT = 'Как создать еще один проект или общую доску?';
 
 /** Перечень «Данные о проекте»: что и где заполнять — только то, что в продукте есть на самом деле. */
@@ -342,7 +342,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
           {st.linked
             ? 'Telegram уже привязан — открыл чат с ботом.'
             : 'Открыл Telegram: нажмите «Запустить» — и аккаунт привяжется сам.'}
-          {' '}В Telegram приходят уведомления о задачах и сводки ИИ-секретаря, а дейлик можно сдать голосом. Задачу голосом ставьте здесь, в QEVO Bot.
+          {' '}В Telegram приходят уведомления о задачах и сводки QEVO-бота, а ежедневный отчёт можно сдать голосом. Задачу голосом ставьте здесь, в QEVO-бот.
           <span className="wl-linkrow">
             <a className="ui-btn ui-btn-outline ui-btn-sm" href={url} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Открыть Telegram</a>
           </span>

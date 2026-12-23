@@ -91,7 +91,7 @@ export class BriefService {
       const d = classify(await this.repo.digestRows(tenantId, userId));
       const silent = unansweredText(await this.repo.unanswered(tenantId, userId, 3));
       const extra: string[] = [];
-      if (d.critical.length) extra.push(`Срочное в переписке: ${d.critical.length} — спросите QEVO Bot «что срочного в чатах»`);
+      if (d.critical.length) extra.push(`Срочное в переписке: ${d.critical.length} — спросите QEVO-бота «что срочного в чатах»`);
       if (silent) extra.push(`Вам не ответили:\n${silent}`);
       const mailLine = await this.mail.briefLine(userId).catch(() => null);
       if (mailLine) extra.push(mailLine);

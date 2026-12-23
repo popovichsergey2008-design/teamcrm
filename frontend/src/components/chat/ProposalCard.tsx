@@ -83,7 +83,7 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
         </button>
       )}
       {/* #5172: в «Заметках» и чате с одним человеком — личное событие, голосовать не с кем */}
-      <div className="prop-head"><span className="prop-badge">QEVO AI</span> {p ? (p.members.length < 2 ? 'Добавить в календарь?' : `Похоже на встречу. Свободны ${p.members.length === 2 ? 'оба' : p.members.length === 3 ? 'все трое' : `все ${p.members.length}`}:`) : body}</div>
+      <div className="prop-head"><span className="prop-badge">QEVO-бот</span> {p ? (p.members.length < 2 ? 'Добавить в календарь?' : `Похоже на встречу. Свободны ${p.members.length === 2 ? 'оба' : p.members.length === 3 ? 'все трое' : `все ${p.members.length}`}:`) : body}</div>
       {p && (
         <>
           <div className="prop-slots">

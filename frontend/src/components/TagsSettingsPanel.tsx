@@ -98,7 +98,7 @@ export function TagsSettingsPanel({ canManage, onClose }: { canManage: boolean; 
                 onChange={(e) => void saveSettings({ aiTagging: e.target.checked })}
               />
               <span>
-                Автоматически подбирать теги через QEVO AI
+                Автоматически подбирать теги через ИИ
                 <span className="dim" style={{ display: 'block', fontSize: 12 }}>
                   ИИ сам подбирает и ставит теги по тексту задачи — поправить можно в карточке.
                 </span>

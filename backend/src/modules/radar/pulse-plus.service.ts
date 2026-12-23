@@ -160,6 +160,16 @@ export class PulsePlusService {
     }
     for (const [uid, g] of overdue) {
       const n = g.ids.length;
+      if (uid === String(a.userId)) {
+        // #5509: у себя статус не спрашивают — свои просрочки разбирают
+        all.push({
+          kind: 'my_overdue', key: 'my_overdue', userId: uid, userName: g.name, taskIds: g.ids,
+          title: `Разобрать мои просрочки: ${n}`,
+          detail: `закрыть, перенести срок или передать · самая старая просрочена на ${g.maxDays} дн.`,
+          effect: this.index.effect(points, { overdue: -n }), button: 'Открыть список',
+        });
+        continue;
+      }
       all.push({
         kind: 'nudge', key: `nudge:${uid}`, userId: uid, userName: g.name, taskIds: g.ids,
         title: `Спросить статус по ${n} ${plural(n, 'просрочке', 'просрочкам', 'просрочкам')} — ${g.name}`,

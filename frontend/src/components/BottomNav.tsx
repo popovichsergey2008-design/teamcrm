@@ -41,7 +41,7 @@ export function BottomNav({ route, unread, counters }: {
   onMore?: () => void;
 }) {
   const badge = (key: string): number => (key === 'chat' ? unread
-    : key === 'focus' ? counters.focus.decide
+    : key === 'focus' ? counters.focus.today
       : key === 'projects' ? counters.tasks?.unread ?? 0
         : 0);
   const tab = (t: Tab) => {

@@ -80,7 +80,7 @@ const CARDS: Card[] = [
   {
     tab: 'mail',
     title: 'Почта',
-    hint: en('Ваш ящик Gmail, Яндекс, Mail.ru, Outlook или свой: секретарь разбирает письма и готовит ответы', 'Your Gmail, Outlook, iCloud or any IMAP mailbox: the assistant sorts emails and drafts replies'),
+    hint: en('Ваш ящик Gmail, Яндекс, Mail.ru, Outlook или свой: ИИ-агент разбирает письма и готовит ответы', 'Your Gmail, Outlook, iCloud or any IMAP mailbox: the assistant sorts emails and drafts replies'),
     icon: 'mail',
     roles: ['owner', 'manager', 'member'],
   },
@@ -152,7 +152,7 @@ const CARDS: Card[] = [
   {
     tab: 'work',
     title: 'Рабочее время',
-    hint: 'Часы, выходные и праздники: по ним живут календарь и тихие часы ассистента',
+    hint: 'Часы, выходные и праздники: по ним живут календарь и тихие часы ИИ-агента',
     icon: 'clock',
   },
   {
@@ -199,8 +199,8 @@ const CARDS: Card[] = [
   },
   {
     tab: 'assistant',
-    title: 'Напоминания ассистента',
-    hint: 'О чём AI-агент напоминает сам, а о чём спрашивает разрешения',
+    title: 'Напоминания ИИ-агента',
+    hint: 'О чём ИИ-агент напоминает сам, а о чём спрашивает разрешения',
     icon: 'sparkles',
   },
 ];

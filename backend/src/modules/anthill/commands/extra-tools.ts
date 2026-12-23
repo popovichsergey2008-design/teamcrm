@@ -156,7 +156,7 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
     },
     {
       name: 'waiting_for_me', kind: 'read', direct: true,
-      description: 'Что ждёт моего решения: сданные на проверку задачи и согласования (тот же список, что во «Входящих» и «Фокусе дня») и подсказки AI-агента. Для «что ждёт меня», «что на проверке».',
+      description: 'Что ждёт моего решения: сданные на проверку задачи и согласования (тот же список, что во «Входящих» и «Фокусе дня») и подсказки ИИ-агента. Для «что ждёт меня», «что на проверке».',
       params: {},
       async run(ctx) {
         const v = { tenantId: ctx.tenantId, userId: ctx.user.userId, role: ctx.user.role };
@@ -189,7 +189,7 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
             lines.push(`— [агент] ${p.title}${p.recommend ? ` — предлагаю ${p.recommend}` : ''}`);
             for (const a of p.actions.filter((x) => !x.link).slice(0, 2)) buttons.push({ kind: 'act', label: a.label, group, do: { type: 'proposal', id: p.id, action: a.key } });
           }
-          if (agent.items.length > 5) lines.push(`…и ещё ${agent.items.length - 5} — в разделе «AI-агент».`);
+          if (agent.items.length > 5) lines.push(`…и ещё ${agent.items.length - 5} — в разделе «ИИ-агент».`);
         }
         return { text: lines.join('\n'), sources, buttons };
       },

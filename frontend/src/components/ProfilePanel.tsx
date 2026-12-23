@@ -1,6 +1,8 @@
 import { openAiKeys } from '../lib/ai-keys';
 import { en, IS_EN } from '../lib/locale';
 import { TimezonePicker } from './TimezonePicker';
+
+const isPhone = () => window.matchMedia('(max-width: 720px)').matches;
 import { useEffect, useRef, useMemo, useState } from 'react';
 import { askOnConflict, dmPushOn, enableDmPush, setAskOnConflict, setDmPush } from '../lib/device-prefs';
 import { EmptyState } from './EmptyState';
@@ -235,6 +237,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
     try { await api.setNotifications(next); setMe({ ...me, notifyPrefs: next }); } catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
   };
 
+  const phone = isPhone();
   if (!me) return null;
   const NOTIFY_KEYS: [string, string][] = [
     ['taskAssigned', 'Назначена задача'],
@@ -288,7 +291,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               <label>Оформление</label>
               <ThemeSwitch labels />
               <span className="dim" style={{ fontSize: 12 }}>
-                «Как в системе» — тема меняется вместе с настройкой компьютера: светлая днём,
+                «Как в системе» — тема меняется вместе с настройкой {phone ? 'телефона' : 'компьютера'}: светлая днём,
                 тёмная вечером, если так настроено там.
               </span>
             </div>
@@ -299,7 +302,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               <FontSizeSwitch />
               <span className="dim" style={{ fontSize: 12 }}>
                 Крупнее — всему приложению сразу. Настройка своя на каждом устройстве:
-                на большом мониторе можно оставить обычный размер.
+                {phone ? 'на компьютере размер не изменится.' : 'на большом мониторе можно оставить обычный размер.'}
               </span>
             </div>
             {isOwner && (
@@ -445,8 +448,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               </div>
               <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>
                 {tgLinked
-                  ? 'Бот пишет вам в личный чат: те же уведомления, что и на почту, плюс задачи из пересланных сообщений и голосовых и дейлики (/daily). Переписку видите только вы.'
-                  : 'Привяжите Telegram, чтобы ставить задачи пересылкой и голосом, сдавать дейлики боту и получать уведомления в чат, не дожидаясь письма.'}
+                  ? 'Бот пишет вам в личный чат: те же уведомления, что и на почту, плюс задачи из пересланных сообщений и голосовых и ежедневные отчёты (/daily). Переписку видите только вы.'
+                  : 'Привяжите Telegram, чтобы ставить задачи пересылкой и голосом, сдавать ежедневный отчёт боту и получать уведомления в чат, не дожидаясь письма.'}
               </div>
               {/* #4779, п. 3.3 */}
 
@@ -563,7 +566,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 <div className="drawer-section-title" style={{ marginTop: 18 }}>Уведомления в этом браузере</div>
                 <label className="notify-row">
                   <input type="checkbox" checked={dmPush} onChange={() => void toggleDmPush()} />
-                  Уведомление о личном сообщении, когда QEVO в другой вкладке (как в Slack)
+                  Уведомление о личном сообщении, когда QEVO открыт в другой вкладке
                 </label>
                 {pushNote && <div className="error-text" style={{ fontSize: 12 }}>{pushNote}</div>}
               </>
@@ -740,7 +743,7 @@ function AppQr() {
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ width: 132, height: 132, background: '#fff', borderRadius: 8, padding: 4, flex: 'none' }} role="img" aria-label="QR-код для скачивания приложения QEVO" dangerouslySetInnerHTML={{ __html: svg }} />
         <div style={{ flex: 1, minWidth: 180 }}>
-          <div>Наведите камеру телефона на код — откроется страница скачивания.</div>
+          <div>{isPhone() ? 'Нажмите ссылку ниже — откроется страница скачивания. Код — чтобы показать приложение коллеге.' : 'Наведите камеру телефона на код — откроется страница скачивания.'}</div>
           <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{apk ? 'Android — файл приложения с нашего сервера, iPhone — QEVO на экран «Домой».' : 'QEVO открывается в браузере телефона и ставится на экран «Домой».'} Или откройте ссылку: <a href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, '')}</a></div>
         </div>
       </div>

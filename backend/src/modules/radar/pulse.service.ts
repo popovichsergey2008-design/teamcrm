@@ -272,7 +272,8 @@ export class PulseService {
       allProjects: projectViews.map((p) => ({
         id: p.id, name: p.name, targetDate: p.targetDate, forecast: p.forecast, catchUp: p.catchUp, open: p.open,
         // #4890, п. 10: метка риска переезжает в прогноз
-        risk: p.risk, overdue: p.overdue, stuck: p.stuck,
+        // #5509: просрочено — то же правило, что в «Проектах»: сданное на проверку сюда не входит
+        risk: p.risk, overdue: p.overdueStages.work, stuck: p.stuck,
       })),
       can: await this.perms(a).then((p) => ({
         act: can(p, 'radar.execute_actions'), rebalance: can(p, 'radar.rebalance'), publish: can(p, 'radar.publish_news'),

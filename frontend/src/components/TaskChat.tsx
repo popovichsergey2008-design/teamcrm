@@ -64,7 +64,7 @@ const REACTIONS = QUICK_REACTIONS;
  * инструмент в стороне от разговора, хотя он участник этого разговора.
  */
 const AI_MENTION_ID = 'ai';
-const AI_MENTION_NAME = 'QEVO Bot';
+const AI_MENTION_NAME = 'QEVO-бот';
 /**
  * «@QEVO Bot», «@QEVO», «@AI», «@бот» и прежнее «@AnthillBot» — человек пишет как придётся, и старые написания
  * обязаны работать: они уже в чужой переписке и в чужих привычках.
@@ -72,7 +72,7 @@ const AI_MENTION_NAME = 'QEVO Bot';
  * ГРАБЛИ: `\\b` и `\\w` не видят кириллицу, из-за чего «@ии» не срабатывало
  * вовсе — границу слова проверяем явным классом.
  */
-const MENTIONS_AI = /@(qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])/gi;
+const MENTIONS_AI = /@(qevo-бот|qevo бот|qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])/gi;
 
 /** Частые вопросы помощнику — чтобы не формулировать заново то, что спрашивают всегда. */
 const QUICK_ASKS: { label: string; ask: string }[] = [
@@ -107,7 +107,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   approval_setting: 'изменил правило согласования',
   merged_in: 'объединил сюда другую задачу',
   merged_into: 'объединил эту задачу с другой',
-  via_bot: 'через QEVO Bot',
+  via_bot: 'через QEVO-бота',
   // повтор по расписанию (#1585): без подписи в истории было видно «recurrence_shifted»
   recurrence_shifted: 'повтор: задача не закрыта — срок перенесён на новое срабатывание',
   recurrence_created: 'создана по расписанию повтора',
@@ -176,7 +176,7 @@ export function activityText(a: { kind: string; detail?: Record<string, any> }):
     return `${label} #${a.detail.taskId}${a.detail.title ? ` «${a.detail.title}»` : ''}`;
   }
   // обход приёмки без списка нехваток бесполезен: ради этого списка запись и делается
-  if (a.kind === 'via_bot') return `${BOT_TOOL_LABEL[String(a.detail?.tool)] ?? 'изменил задачу'} через QEVO Bot`;
+  if (a.kind === 'via_bot') return `${BOT_TOOL_LABEL[String(a.detail?.tool)] ?? 'изменил задачу'} через QEVO-бота`;
   if (a.kind === 'handoff_forced' && Array.isArray(a.detail?.missing)) {
     return `${label}: ${a.detail.missing.join('; ')}`;
   }

@@ -1111,7 +1111,7 @@ export function CallPanel({ meetingId, inviteUserIds = [], calleeLabel, guest, s
         {/* ИИ позвали, но запись ещё не пошла: звук не начался */}
         {aiInvited && !recording && (
           <div className="call-recording call-ai-waiting">
-            <Icon name="robot" /> ИИ-ассистент приглашён — запись начнётся, как только кто-нибудь заговорит.
+            <Icon name="robot" /> QEVO-бот приглашён — запись начнётся, как только кто-нибудь заговорит.
           </div>
         )}
         {err && <div className="error-text" style={{ padding: '0 12px' }}>{err}</div>}

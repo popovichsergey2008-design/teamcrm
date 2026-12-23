@@ -177,7 +177,7 @@ interface ThreadItem {
  */
 const SECTIONS: { key: 'inbox' | 'threads' | 'saved'; title: string; hint: string; icon: 'inbox' | 'chat' | 'star' }[] = [
   { key: 'inbox', title: 'Входящие', hint: 'всё, что ждёт лично вас', icon: 'inbox' },
-  { key: 'threads', title: 'Треды', hint: 'ветки, где вы участвуете', icon: 'chat' },
+  { key: 'threads', title: 'Ветки', hint: 'обсуждения, где вы участвуете', icon: 'chat' },
   { key: 'saved', title: 'Сохранённое', hint: 'важное под рукой', icon: 'star' },
 ];
 
@@ -186,7 +186,7 @@ const REACTIONS = QUICK_REACTIONS;
 
 /** «@AI», «@ии», «@ai-помощник» — человек пишет как придётся. */
 // #4676 (14.12): «name@qevo.one» в адресе — не обращение к боту: «@» только в начале слова и не перед «.домен»
-const MENTIONS_AI = /(?<![\wа-яё.@-])@(qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])(?!\.[a-zа-я])/gi;
+const MENTIONS_AI = /(?<![\wа-яё.@-])@(qevo-бот|qevo бот|qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])(?!\.[a-zа-я])/gi;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' });
@@ -595,7 +595,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       const d = (e as CustomEvent<{ messageId: string; text: string }>).detail;
       const m = messagesRef.current.find((x) => String(x.id) === String(d?.messageId));
       if (!m) return;
-      setReplyTo({ id: String(m.id), author: m.is_ai ? 'QEVO Bot' : (m.author_name ?? m.guest_name ?? 'Собеседник'), excerpt: d.text.slice(0, 600) });
+      setReplyTo({ id: String(m.id), author: m.is_ai ? 'QEVO-бот' : (m.author_name ?? m.guest_name ?? 'Собеседник'), excerpt: d.text.slice(0, 600) });
       focusComposer();
     };
     window.addEventListener('qevo:reply-selection', on);
@@ -2201,7 +2201,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       onClick: () => {
         setReplyTo({
           id: String(m.id),
-          author: m.is_ai ? 'QEVO Bot' : (m.author_name ?? m.guest_name ?? 'Собеседник'),
+          author: m.is_ai ? 'QEVO-бот' : (m.author_name ?? m.guest_name ?? 'Собеседник'),
           // Цитируем ИМЕННО выделенный кусок: спорят обычно об одном абзаце.
           excerpt: (picked || String(m.body ?? 'вложение')).slice(0, 600),
         });
@@ -2492,7 +2492,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   */
   // #5116: отключённого сотрудника в подсказке «@» не предлагаем — его уже нет в команде и в чатах
   const mentionUsers = [
-    { id: 'ai', fullName: 'QEVO Bot', hint: 'знает эту переписку' },
+    { id: 'ai', fullName: 'QEVO-бот', hint: 'знает эту переписку' },
     ...users.filter((u) => (u as { isActive?: boolean }).isActive !== false).map((u) => ({ id: String(u.id), fullName: u.fullName })),
   ];
   /*

@@ -20,7 +20,7 @@ import { until, when } from './shared';
 
 const FILTERS: { value: NewsFilter; label: string }[] = [
   { value: 'all', label: 'Все' },
-  { value: 'highlights', label: 'Хайлайты' },
+  { value: 'highlights', label: 'Главное' },
   { value: 'kudos', label: 'Спасибо' },
   { value: 'releases', label: 'Релизы' },
   { value: 'polls', label: 'Опросы' },

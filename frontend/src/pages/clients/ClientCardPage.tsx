@@ -200,7 +200,7 @@ export function ClientCardPage({ clientId }: { clientId: string }) {
         {/* QEVO AI — кратко о клиенте, только по фактам и с источниками (п. 21–22, 57) */}
         <section className="cl-ai" aria-label="Кратко о клиенте">
           <div className="cl-ai-head">
-            <span><Icon name="sparkles" size={15} /> QEVO AI — кратко о клиенте</span>
+            <span><Icon name="sparkles" size={15} /> QEVO-бот — кратко о клиенте</span>
             {card.summary.enough && <Button variant="ghost" size="sm" aria-expanded={why} onClick={() => setWhy((v) => !v)}>Почему?</Button>}
           </div>
           {!card.summary.enough ? <p className="dim">Недостаточно данных для вывода.</p> : (

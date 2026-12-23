@@ -41,7 +41,7 @@ export function buildFindTools(d: FindDeps): ToolDef[] {
 
   const messages = async (ctx: ToolContext, f: { chatId?: string | null; authorId?: string | null; from?: Date | null; to?: Date | null; like?: string[]; limit: number }): Promise<Found[]> =>
     maskBodies(await d.db.many<Found>(
-      `SELECT m.id::text, m.chat_id::text, m.body, m.created_at, CASE WHEN m.is_ai THEN 'QEVO Bot' ELSE COALESCE(u.full_name, 'Гость') END AS author, c.kind,
+      `SELECT m.id::text, m.chat_id::text, m.body, m.created_at, CASE WHEN m.is_ai THEN 'QEVO-бот' ELSE COALESCE(u.full_name, 'Гость') END AS author, c.kind,
               COALESCE(c.title, p.name, (SELECT pu.full_name FROM chat_members x JOIN users pu ON pu.id = x.user_id
                                           WHERE x.chat_id = c.id AND x.user_id <> $2::bigint AND c.kind = 'dm' LIMIT 1)) AS title
          FROM chat_messages m JOIN chats c ON c.id = m.chat_id LEFT JOIN projects p ON p.id = c.project_id LEFT JOIN users u ON u.id = m.author_id

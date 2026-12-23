@@ -87,8 +87,9 @@ export class ProjectsRepository {
            SELECT COUNT(*) AS total,
                   COUNT(*) FILTER (WHERE t.closed_at IS NULL) AS open,
                   COUNT(*) FILTER (WHERE ${activeOverdueSql('t')}) AS overdue,
-                  MIN(t.deadline_at) FILTER (WHERE t.closed_at IS NULL) AS next_deadline
-             FROM tasks t WHERE t.project_id = p.id
+                  -- #5509: ближайший — это будущий; прошедшие сроки уже стоят в «Просрочено»
+                  MIN(t.deadline_at) FILTER (WHERE t.closed_at IS NULL AND t.deadline_at >= now()) AS next_deadline
+             FROM tasks t WHERE t.project_id = p.id AND t.deleted_at IS NULL
          ) st ON TRUE
         WHERE p.tenant_id = $1 AND ($2::boolean OR p.status <> 'archived')
           AND ($3::boolean OR p.visibility = 'all'

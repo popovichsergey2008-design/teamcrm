@@ -80,7 +80,7 @@ export function NotifyChannels() {
       {qr && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '6px 0' }}>
           <span style={{ width: 120, height: 120, background: '#fff', borderRadius: 8, display: 'inline-block' }} dangerouslySetInnerHTML={{ __html: svg }} />
-          <span className="dim" style={{ fontSize: 12 }}>Наведите камеру телефона — откроется страница приложения QEVO. Звонки дойдут, даже когда вкладка закрыта.</span>
+          <span className="dim" style={{ fontSize: 12 }}>{window.matchMedia('(max-width: 720px)').matches ? 'Код для другого телефона: наведите на него камеру —' : 'Наведите камеру телефона —'} откроется страница приложения QEVO. Звонки дойдут, даже когда вкладка закрыта.</span>
         </div>
       )}
       <div className="notify-row">

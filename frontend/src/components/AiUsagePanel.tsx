@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import { AiLimitBar } from './AiLimitBar';
-import { en, IS_EN } from '../lib/locale';
+import { en, IS_EN, plural } from '../lib/locale';
 
 interface FeatureRow {
   feature: string;
@@ -40,7 +40,7 @@ interface Usage {
 
 const GROUPS: { key: string; title: string }[] = [
   { key: 'tasks', title: 'Задачи и поручения' },
-  { key: 'meetings', title: 'Встречи и дейлики' },
+  { key: 'meetings', title: 'Встречи и ежедневные отчёты' },
   { key: 'knowledge', title: 'Знания и поиск' },
   { key: 'service', title: 'Служебное' },
 ];
@@ -123,9 +123,9 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
         {!loading && data && (
           <>
             <div className="ai-usage-sums">
-              <div><div className="secretary-big">{num(data.totalTokens)}</div><div className="dim">токенов за период</div></div>
+              <div><div className="secretary-big">{num(data.totalTokens)}</div><div className="dim">{plural(data.totalTokens, 'токен', 'токена', 'токенов')} за период</div></div>
               <div><div className="secretary-big">{money(data.totalCost)}</div><div className="dim">примерная стоимость</div></div>
-              <div><div className="secretary-big">{num(data.totalCalls)}</div><div className="dim">обращений к ИИ</div></div>
+              <div><div className="secretary-big">{num(data.totalCalls)}</div><div className="dim">{plural(data.totalCalls, 'обращение', 'обращения', 'обращений')} к ИИ</div></div>
             </div>
 
             <div className="dim ai-usage-note">
@@ -137,8 +137,8 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
                 конвейер отрабатывает, но думает не модель. */}
             {data.mockCalls > 0 && (
               <div className="error-text ai-usage-mock">
-                <Icon name="alert" size={13} /> {num(data.mockCalls)} обращений ушли в демо-режим:
-                модель не отвечала, работал встроенный заменитель. {user?.role === 'owner' ? <>Проверьте ключи: <button type="button" className="link-btn" onClick={openAiKeys}>Настройки → Интеграции</button></> : 'Проверить ключи может владелец компании'}.
+                <Icon name="alert" size={13} /> <span>ИИ не ответил на {num(data.mockCalls)} {plural(data.mockCalls, 'обращение', 'обращения', 'обращений')}:
+                вместо него сработали простые правила, ответы могли быть хуже обычных. {user?.role === 'owner' ? <>Проверьте ключи: <button type="button" className="link-btn" onClick={openAiKeys}>Настройки → Интеграции</button></> : 'Проверить ключи может владелец компании'}.</span>
               </div>
             )}
 
@@ -148,7 +148,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             ) : (
               <div className="ai-usage-days" ref={chart}>
                 {data.byDay.map((d) => (
-                  <div key={d.day} className="ai-usage-day" title={`${dayLabel(d.day)}: ${num(d.tokens)} токенов, ${d.calls} обращений`}>
+                  <div key={d.day} className="ai-usage-day" title={`${dayLabel(d.day)}: ${num(d.tokens)} ${plural(d.tokens, 'токен', 'токена', 'токенов')}, ${d.calls} ${plural(d.calls, 'обращение', 'обращения', 'обращений')}`}>
                     <span className="ai-usage-bar" style={{ height: `${Math.max(3, (d.tokens / peak) * 100)}%` }} />
                     <span className="ai-usage-daylabel">{dayLabel(d.day)}</span>
                   </div>
@@ -183,9 +183,9 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
                           <span className="dim">не запускалось</span>
                         ) : (
                           <>
-                            <span className="ai-usage-tokens">{num(f.tokens)} {en('токенов', 'tokens')}</span>
-                            <span className="dim">{IS_EN ? `${f.calls} ${f.calls === 1 ? 'time' : 'times'}` : `${f.calls} раз`} · {money(f.cost)}</span>
-                            {f.mockCalls > 0 && <span className="ui-badge ui-badge-warn" title="Часть обращений прошла без нейросети: отвечал встроенный заменитель">часть без нейросети</span>}
+                            <span className="ai-usage-tokens">{num(f.tokens)} {IS_EN ? 'tokens' : plural(f.tokens, 'токен', 'токена', 'токенов')}</span>
+                            <span className="dim">{IS_EN ? `${f.calls} ${f.calls === 1 ? 'time' : 'times'}` : `${f.calls} ${plural(f.calls, 'раз', 'раза', 'раз')}`} · {money(f.cost)}</span>
+                            {f.mockCalls > 0 && <span className="ui-badge ui-badge-warn" title="На часть обращений ИИ не ответил — сработали простые правила">ИИ отвечал не всегда</span>}
                           </>
                         )}
                       </div>

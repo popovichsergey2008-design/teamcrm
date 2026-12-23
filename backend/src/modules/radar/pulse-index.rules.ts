@@ -162,16 +162,18 @@ const BAD_FIRST: Record<ComponentKey, string> = {
 };
 
 /** Заголовок одной фразой: что хорошо и что мешает (п. 1). */
-export function headlineOf(r: IndexResult): string {
+export function headlineOf(r: IndexResult, trend7 = 0): string {
   const byDyn = [...COMPONENTS].sort((a, b) => r.parts[b].dynamics - r.parts[a].dynamics);
   const best = byDyn[0];
   const worst = [...COMPONENTS].sort((a, b) => r.components[a] - r.components[b])[0];
-  const good = r.parts[best].dynamics >= 55 ? GOOD[best] : null;
   const bad = r.components[worst] < 55 ? worst : null;
+  // #5509: индекс за неделю упал — «команда разгоняется» спорит с цифрами под заголовком
+  if (trend7 <= -1) return bad ? `Неделя слабее прошлой: ${BAD[bad]}` : 'Неделя слабее прошлой';
+  const good = r.parts[best].dynamics >= 55 ? GOOD[best] : null;
   // #5429 п. 15: фраза с подлежащим — «Команда закрывает больше задач, чем приходит, но нагрузка распределена неровно»
   if (good && bad && bad !== best) return `${good}, но ${BAD[bad]}`;
   if (good) return `${good}, серьёзных тормозов нет`;
-  if (bad) return `${BAD_FIRST[bad]} — с неё и начните`;
+  if (bad) return `${BAD_FIRST[bad]} — начните с этого`;
   return 'Команда работает в обычном темпе';
 }
 
@@ -185,7 +187,7 @@ export function formulaText(r: IndexResult): string {
 export function speedLine(points: IndexPoint[]): string {
   if (!points.length) return '';
   const now = points[0].closed7; const prev = points[1]?.closed7 ?? 0;
-  const parts = [`закрыто ${now} ${now % 10 === 1 && now % 100 !== 11 ? 'задача' : 'задач'} против ${prev}`];
+  const parts = [`закрыто ${now} ${now % 10 === 1 && now % 100 !== 11 ? 'задача' : [2, 3, 4].includes(now % 10) && ![12, 13, 14].includes(now % 100) ? 'задачи' : 'задач'} против ${prev}`];
   const before = points.slice(1, 9).map((p) => p.closed7);
   if (before.length >= 4 && now > 0 && now > Math.max(...before)) parts.push('лучшая неделя за 2 месяца');
   return parts.join(' · ');

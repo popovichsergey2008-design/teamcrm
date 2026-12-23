@@ -21,7 +21,7 @@ import './chat-tabs.css';
 export type ChatTab = 'chat' | 'threads' | 'decisions' | 'tasks' | 'meetings' | 'files';
 const TABS: { key: ChatTab; label: string; icon: IconName }[] = [
   { key: 'chat', label: 'Чат', icon: 'chat' },
-  { key: 'threads', label: 'Треды', icon: 'reply' },
+  { key: 'threads', label: 'Ветки', icon: 'reply' },
   { key: 'decisions', label: 'Решения', icon: 'flag' },
   { key: 'tasks', label: 'Задачи', icon: 'check' },
   { key: 'meetings', label: 'Встречи', icon: 'record' },

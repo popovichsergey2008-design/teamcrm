@@ -8,7 +8,7 @@ export interface Passport {
 }
 
 export interface StepView {
-  kind: 'nudge' | 'stale' | 'balance' | 'remind_review' | 'assign'; key: string; title: string; detail: string; effect: number; button: string;
+  kind: 'nudge' | 'my_overdue' | 'stale' | 'balance' | 'remind_review' | 'assign'; key: string; title: string; detail: string; effect: number; button: string;
   userId?: string | null; userName?: string | null; toId?: string | null; toName?: string | null; taskIds?: string[]; projectIds?: string[];
 }
 

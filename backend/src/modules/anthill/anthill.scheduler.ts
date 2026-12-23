@@ -82,8 +82,8 @@ export class AnthillScheduler implements OnModuleInit, OnModuleDestroy {
           // регулярная задача выглядит так же, как работающая (ТЗ-13 §89).
           await this.delivery.send(String(row.tenant_id), String(row.user_id), {
             eventKey: 'anthill.task.failed',
-            title: `QEVO Bot: «${row.title}» не выполнилась`,
-            body: `${humanError(message)} Попробую снова в следующий раз по расписанию. Если повторится — откройте QEVO Bot → «Задачи».`,
+            title: `QEVO-бот: «${row.title}» не выполнилась`,
+            body: `${humanError(message)} Попробую снова в следующий раз по расписанию. Если повторится — откройте QEVO-бот → «Задачи».`,
           }).catch(() => undefined);
         }
       }
@@ -110,7 +110,7 @@ export class AnthillScheduler implements OnModuleInit, OnModuleDestroy {
       const body = `🐜 ${row.title}\n\n${text.slice(0, 3500)}`;
       await this.chats.send(String(row.tenant_id), String(self.id), user, body, null).catch(() => undefined);
       await this.delivery.send(String(row.tenant_id), String(row.user_id), {
-        eventKey: 'anthill.task.done', title: `QEVO Bot: ${row.title}`, body: text, path: `/chat/${self.id}`,
+        eventKey: 'anthill.task.done', title: `QEVO-бот: ${row.title}`, body: text, path: `/chat/${self.id}`,
       }).catch(() => undefined);
     }
     this.realtime.emitToUsers(String(row.tenant_id), [String(row.user_id)], 'anthill.task.done', {

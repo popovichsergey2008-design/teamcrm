@@ -65,7 +65,7 @@ export function PulsePage() {
   const [stale, setStale] = useState(false);
   const [assign, setAssign] = useState(false);
   const [action, setAction] = useState<null | { type: PulseActionType; taskId: string; title: string }>(null);
-  const [allSteps, setAllSteps] = useState(false);
+  const [allSteps, setAllSteps] = useState<boolean | 'me'>(false);
   const [weekly, setWeekly] = useState(false);
   const [history, setHistory] = useState(false);
 
@@ -98,6 +98,7 @@ export function PulsePage() {
   const runStep = (s: StepView) => {
     switch (s.kind) {
       case 'nudge': if (s.userId) setMessage({ userId: s.userId, kind: 'overdue', taskIds: s.taskIds }); break;
+      case 'my_overdue': setAllSteps('me'); break;
       case 'remind_review': if (s.userId) setMessage({ userId: s.userId, kind: 'review' }); break;
       case 'stale': setStale(true); break;
       case 'balance': if (s.userId) setBalance({ userId: s.userId, taskIds: s.taskIds, toId: s.toId }); break;
@@ -108,8 +109,8 @@ export function PulsePage() {
 
   const head = (
     <div className="page-head">
-      <h2><Icon name="chart" size={18} /> Пульс команды</h2>
-      {data && <span className="dim">обновлено {new Date(data.generatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>}
+      <h2 style={{ whiteSpace: 'nowrap' }}><Icon name="chart" size={18} /> Пульс команды</h2>
+      {data && <span className="dim" style={{ whiteSpace: 'nowrap' }}>обновлено {new Date(data.generatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>}
       <Button variant="ghost" size="sm" onClick={() => setWeekly(true)} aria-label="«Пульс недели» в Telegram" title="«Пульс недели» в Telegram"><Icon name="bell" size={14} /></Button>
       <Button variant="ghost" size="sm" onClick={load} aria-label="Обновить"><Icon name="refresh" size={14} /></Button>
     </div>
@@ -168,8 +169,8 @@ export function PulsePage() {
           onRemind={(id) => setMessage({ userId: id, kind: 'review' })} onHandoff={(x) => setHandoff(x)} onStep={runStep} />
       </div>
 
-      {/* 3. Разбор решений — только кнопка в Фокус, своего списка здесь нет (п. 13) */}
-      <section className="pulse-card pulse-run" aria-label="Разбор решений">
+      {/* 3. Разбор решений — только кнопка в Фокус (п. 13); #5509: то же самое уже сказано в «Главном» — второй раз не повторяем */}
+      {d.main.kind !== 'me' && <section className="pulse-card pulse-run" aria-label="Разбор решений">
         <div className="pulse-card-head">
           <h3>Разбор решений <span className="dim pulse-sub">· сейчас</span></h3>
         </div>
@@ -179,7 +180,7 @@ export function PulsePage() {
             <Button variant="primary" size="sm" onClick={() => startReviewInFocus('pulse_run')}>Начать разбор в Фокусе →</Button>
           </div>
         ) : <div className="dim">Решений от вас сейчас никто не ждёт.</div>}
-      </section>
+      </section>}
 
       {/* 4. Три шага с наибольшим эффектом */}
       <section className="pulse-card" aria-label="Три шага с наибольшим эффектом">
@@ -262,8 +263,8 @@ export function PulsePage() {
         </Dialog>
       )}
       {allSteps && (
-        <Dialog open onOpenChange={(o) => { if (!o) setAllSteps(false); }} size="lg" title={`Все узкие места — ${d.steps.total}`} description="Сгруппированы по людям · сейчас">
-          {d.steps.groups.map((g) => {
+        <Dialog open onOpenChange={(o) => { if (!o) setAllSteps(false); }} size="lg" title={allSteps === 'me' ? 'Мои просрочки' : `Все узкие места — ${d.steps.total}`} description={allSteps === 'me' ? 'Нажмите задачу — закройте её, перенесите срок или передайте' : 'Сгруппированы по людям · сейчас'}>
+          {d.steps.groups.filter((g) => allSteps !== 'me' || g.me).map((g) => {
             const step = d.steps.top.find((x) => x.key === g.stepKey) ?? null;
             return (
               <div key={g.key} className="pulse-group">

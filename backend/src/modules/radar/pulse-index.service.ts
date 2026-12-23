@@ -49,7 +49,7 @@ export class PulseIndexService {
     const zone = zoneOf(r.score);
     return {
       score: r.score, display: Math.round(r.score), zone, zoneTitle: ZONE_TITLE[zone], version: INDEX_VERSION,
-      headline: headlineOf(r), speed: speedLine(p), trend7, series: s,
+      headline: headlineOf(r, trend7), speed: speedLine(p), trend7, series: s,
       velocity: { last7: p[0].closed7, prev7: p[1]?.closed7 ?? 0 },
       metrics: p[0],
       formula: {

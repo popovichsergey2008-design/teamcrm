@@ -121,7 +121,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
     строка «что входит», даже пока спринты нигде не включены.
   */
   const modeLine = full
-    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> В задаче — поля «Спринт» и «Оценка» · владелец продукта и скрам-мастер · ежедневный стендап от QEVO Bot · velocity</div>
+    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> В задаче — поля «Спринт» и «Оценка» · владелец продукта и скрам-мастер · ежедневный стендап от QEVO-бот · velocity</div>
     : <div className="spr-mode"><span className="spr-mode-badge">Упрощённый режим</span> Неделя, цель, задачи из бэклога, доска спринта и итоги. Scrum (оценки, роли, стендап) включается в ⚙</div>;
   const crumbs = (
     <div className="spr-crumbs">

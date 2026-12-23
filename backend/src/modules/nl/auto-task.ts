@@ -86,7 +86,7 @@ export const CONFIRM_SOURCES = {
   quick_voice: 'из голосового',
   form_voice: 'из голосового в форме «Новая задача»',
   chat_message: 'из сообщения в чате',
-  bot: 'через QEVO Bot',
+  bot: 'через QEVO-бота',
   inbox: 'из входящих',
   meeting: 'из итогов встречи',
   commitment: 'из обещания в переписке',

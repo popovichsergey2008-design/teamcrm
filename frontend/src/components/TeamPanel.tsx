@@ -548,7 +548,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                 )}
                 {metrics[u.id] && (
                   <div className="dim team-metrics">
-                    Velocity {Number(metrics[u.id].v.velocity).toFixed(3)} · закрыто {metrics[u.id].v.closedTasks} · загрузка {metrics[u.id].l.queueHours} ч / {metrics[u.id].l.effectiveCapacityHours}ч
+                    Скорость {Number(metrics[u.id].v.velocity).toFixed(3)} · закрыто {metrics[u.id].v.closedTasks} · загрузка {metrics[u.id].l.queueHours} ч / {metrics[u.id].l.effectiveCapacityHours}ч
                   </div>
                 )}
                 </>)}

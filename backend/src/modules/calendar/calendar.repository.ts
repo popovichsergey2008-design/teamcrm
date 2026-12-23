@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { DbService } from '../../database/db.service';
 import { CALL_SPANS_SQL } from './call-spans';
+import { assigneeOwesSql, stageSql } from '../tasks/responsibility';
 
 export interface EventRow {
   id: string;
@@ -303,9 +304,9 @@ export class CalendarRepository {
   tasksInRange(tenantId: string, userId: string, from: string, to: string) {
     return this.db.many<{
       id: string; title: string; deadline_at: Date; project_id: string; status: string;
-      priority: string | null; closed_at: Date | null;
+      priority: string | null; closed_at: Date | null; stage: string | null;
     }>(
-      `SELECT t.id, t.title, t.deadline_at, t.project_id, t.status, t.priority, t.closed_at
+      `SELECT t.id, t.title, t.deadline_at, t.project_id, t.status, t.priority, t.closed_at, ${stageSql('t')} AS stage
          FROM tasks t
          JOIN projects p ON p.id = t.project_id AND p.status <> 'archived'
         WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.deadline_at IS NOT NULL
@@ -330,6 +331,8 @@ export class CalendarRepository {
          JOIN projects p ON p.id = t.project_id AND p.status <> 'archived'
         WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL
           AND t.deadline_at IS NOT NULL AND t.deadline_at < now()
+          -- #5509: сданное ждёт решения постановщика — это не просрочка исполнителя
+          AND ${assigneeOwesSql('t')}
           AND t.assignee_id = $2
         ORDER BY t.deadline_at
         LIMIT 100`,

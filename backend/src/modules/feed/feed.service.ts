@@ -838,7 +838,7 @@ export class FeedService {
         title: r.title,
         body: r.body,
         authorId: r.author_id ? String(r.author_id) : null,
-        authorName: r.created_by_agent ? 'QEVO AI' : r.author_name,
+        authorName: r.created_by_agent ? 'QEVO-бот' : r.author_name,
         authorAvatar: r.author_avatar ? `/api/files/${r.author_avatar}` : null,
         byAgent: r.created_by_agent,
         visibility: r.visibility,

@@ -156,7 +156,7 @@ export class HubLibrarianService {
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
     lines.push('', `Инфоцентр проекта: ${base}/projects/${projectId}?hub=1`);
     const text = lines.join('\n');
-    await this.botNote(tenantId, String(to), `QEVO Bot: утренний обход «${project.name}»`, text, 'hub.morning');
+    await this.botNote(tenantId, String(to), `QEVO-бот: утренний обход «${project.name}»`, text, 'hub.morning');
     await this.repo.markSummary(runId, String(to));
     return true;
   }
@@ -360,7 +360,7 @@ export class HubLibrarianService {
     if (!m.created_by || this.asked.has(m.id)) return;
     this.asked.add(m.id);
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
-    await this.botNote(m.tenant_id, m.created_by, `QEVO Bot: в какой проект положить созвон «${m.title}»?`,
+    await this.botNote(m.tenant_id, m.created_by, `QEVO-бот: в какой проект положить созвон «${m.title}»?`,
       `Созвон «${m.title}» без проекта — его итоги и расшифровка пока не в Инфоцентре. Откройте созвон и выберите проект: ${base}/meetings/${m.id}`,
       'hub.meeting_project');
   }

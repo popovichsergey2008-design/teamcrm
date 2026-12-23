@@ -165,7 +165,7 @@ export function AssistantPings({ today, onOpenTask, onPlanned }: {
               Успеваю
             </button>
             <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy === p.id} onClick={() => answer(p, 'blocked')}>
-              Есть блокер
+              Что-то мешает
             </button>
             <button className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy === p.id} onClick={() => answer(p, 'need_shift')}>
               Нужен перенос
@@ -270,7 +270,7 @@ function PingsDrawer({ groups, count, canDismissAll, busyAll, onDismissAll, onCl
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer pings-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
-          <h3><Icon name="bell" size={18} /> Секретарь напоминает</h3>
+          <h3><Icon name="bell" size={18} /> QEVO-бот напоминает</h3>
           <button className="drawer-close" onClick={onClose} title="Закрыть" aria-label="Закрыть">
             <Icon name="close" size={18} />
           </button>

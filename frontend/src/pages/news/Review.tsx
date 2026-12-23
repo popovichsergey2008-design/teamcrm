@@ -44,13 +44,13 @@ export function ReviewPanel({ onPublished, onOpenSettings }: { onPublished: (p: 
       <header className="feed-review-head">
         <b><Icon name="sparkles" size={14} /> Предложения к публикации</b>
         <span className="feed-grow" />
-        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} title="Собрать хайлайт за прошлый рабочий день, не дожидаясь расписания"
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} title="Собрать главное за прошлый рабочий день, не дожидаясь расписания"
           onClick={() => void run(async () => {
             const r = await api.feedGenerateHighlight();
             if (r.status === 'published' && r.postId) onPublished(await api.feedGet(r.postId));
-            setNote(r.status === 'published' ? 'Хайлайт опубликован' : r.status === 'draft' ? 'Хайлайт ждёт одобрения ниже' : r.status === 'exists' ? 'Хайлайт за этот день уже есть' : 'Повода для хайлайта нет — пропуск, а не пустой пост');
+            setNote(r.status === 'published' ? 'Главное за день опубликовано' : r.status === 'draft' ? 'Главное за день ждёт одобрения ниже' : r.status === 'exists' ? 'Хайлайт за этот день уже есть' : 'Повода для хайлайта нет — пропуск, а не пустой пост');
           })}>
-          <Icon name="sparkles" size={13} /> Хайлайт сейчас
+          <Icon name="sparkles" size={13} /> Собрать главное
         </button>
         <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} title="Собрать выводы недели сейчас"
           onClick={() => void run(async () => {

@@ -90,12 +90,12 @@ export function AssistantPanel({ canManage, onClose }: { canManage: boolean; onC
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
-          <h3><Icon name="sparkles" size={18} /> Напоминания ассистента</h3>
+          <h3><Icon name="sparkles" size={18} /> Напоминания ИИ-агента</h3>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>
 
         <div className="dim gate-panel-hint">
-          О чём ассистент напоминает: просроченный срок, срок в ближайшие сутки, работа,
+          О чём ИИ-агент напоминает: просроченный срок, срок в ближайшие сутки, работа,
           которая ждёт проверки больше суток, и задача без срока, которую не трогали пять дней.
         </div>
 
@@ -122,7 +122,7 @@ export function AssistantPanel({ canManage, onClose }: { canManage: boolean; onC
         </div>
         <div className="dim gate-panel-hint">
           За пять минут до встречи участники получают повестку: зачем собрались, о чём
-          договорились в прошлый раз и что висит между ними. После встречи ассистент
+          договорились в прошлый раз и что висит между ними. После встречи ИИ-агент
           рассылает итог разбора всем, кто на ней был.
         </div>
         <label className={`gate-item${canManage ? '' : ' gate-item-ro'}`}>
@@ -143,7 +143,7 @@ export function AssistantPanel({ canManage, onClose }: { canManage: boolean; onC
           Ассистент замечает, что все давно бросили: задачи без движения два месяца,
           проекты, где всё закрыто и тихо месяц, черновики со встреч, которых никто
           не подтвердил. Сам он не убирает ничего — только предлагает, и всё убранное
-          возвращается кнопкой «Вернуть» в панели секретаря.
+          возвращается кнопкой «Вернуть» в разделе «ИИ-агент».
         </div>
         <label className={`gate-item${canManage ? '' : ' gate-item-ro'}`}>
           <input type="checkbox" checked={maintenance} disabled={!canManage || saving} onChange={toggleMaintenance} />

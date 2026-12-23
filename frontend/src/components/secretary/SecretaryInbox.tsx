@@ -45,7 +45,7 @@ const REASONS: { key: string; label: string }[] = [
 ];
 
 const SKILL_TITLE: Record<string, string> = {
-  commitment: 'Обещания', workload: 'Страж нагрузки', reply: 'Ответы', followup: 'После встреч с клиентом',
+  commitment: 'Обещания', workload: 'Перегрузка людей', reply: 'Ответы', followup: 'После встреч с клиентом',
   brief: 'Утренняя сводка', decision: 'Решения', postcall: 'Итоги встреч', autotask: 'Постановка задач',
   docs: 'Сроки документов', greeting: 'Поздравления клиентам',
 };
@@ -565,7 +565,7 @@ function Settings() {
       {company && (
         <>
           <div className="drawer-section-title sp-gap"><Icon name="building" size={14} /> Для компании</div>
-          <Checkbox checked={company.enabled} onCheckedChange={(v) => void saveCompany({ enabled: !!v })} label="Проактивный секретарь включён" />
+          <Checkbox checked={company.enabled} onCheckedChange={(v) => void saveCompany({ enabled: !!v })} label="ИИ-агент подсказывает сам" />
           <div className="sp-indent">
             <Checkbox checked={company.commitments} onCheckedChange={(v) => void saveCompany({ commitments: !!v })} label="Следить за обещаниями (чаты, комментарии, встречи)" />
             <Checkbox checked={company.workloadGuard} onCheckedChange={(v) => void saveCompany({ workloadGuard: !!v })} label="Предупреждать о перегрузе при постановке задачи" />
@@ -581,7 +581,7 @@ function Settings() {
                      onBlur={() => void saveCompany({ commitmentCheckHours: company.commitmentCheckHours })} />
             </label>
             <label className="sp-field">
-              <span>Порог уверенности для обещаний: {Math.round(company.commitmentMinConfidence * 100)}% — выше порог, меньше лишнего</span>
+              <span>Показывать обещание, если ИИ уверен хотя бы на {Math.round(company.commitmentMinConfidence * 100)}%: чем больше, тем меньше лишнего</span>
               <input type="range" min={50} max={95} step={5} value={Math.round(company.commitmentMinConfidence * 100)}
                      onChange={(e) => setCompany({ ...company, commitmentMinConfidence: Number(e.target.value) / 100 })}
                      onMouseUp={() => void saveCompany({ commitmentMinConfidence: company.commitmentMinConfidence })}

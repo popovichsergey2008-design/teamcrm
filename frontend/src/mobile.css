@@ -352,3 +352,25 @@
   /* #5507 п. 12: в окне заботы шапка в одну строку (перенос нужен только странице «Поддержка») */
   .support-dock .support-head { flex-wrap: nowrap; }
 }
+
+@media (max-width: 720px) {
+  /* #5510 п. 4: мелкие цели — под палец */
+  .pulse-inline-link, .bv-trace-toggle, .anthill-v3 .bv-link, .ib-settings { min-height: 44px; padding: 8px 4px; display: inline-flex; align-items: center; }
+  .stk-page .st-icon-btn, .stk-page button.st-act, .st-acts button { min-width: 40px; min-height: 40px; }
+  .meeting-review, .task-list button.ui-badge { min-height: 40px; padding: 0 12px; font-size: 14px; }
+  .fav-add, .nav-fav-add { min-width: 44px; min-height: 44px; }
+  /* п. 6: список чатов и новости — читается без увеличения */
+  .chat-row .chat-row-group { font-size: 13px; }
+  .chat-row .avatar-xs, .chat-row .avatar-sm, .chat-row .avatar-ph { width: 36px; height: 36px; font-size: 14px; }
+  .feed-page .avatar-xs, .feed-page .avatar-sm, .feed-card .avatar-sm, .feed-hl-hero .avatar-sm { width: 36px; height: 36px; font-size: 14px; }
+  /* п. 11: «Как в системе» помещается в свою кнопку */
+  .theme-switch.theme-switch-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); }
+  .theme-switch.theme-switch-wide .theme-option { gap: 4px; white-space: nowrap; }
+}
+
+@media (max-width: 720px) {
+  .meet-fold { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); margin-bottom: 8px; padding: 0 12px; }
+  .meet-fold > summary { min-height: 44px; line-height: 44px; font-weight: 600; cursor: pointer; }
+  .meet-fold[open] { padding-bottom: 12px; }
+  .st-act, .st-edit, .stk-more, .stk-legend-btn, .stk-overdue-all { min-width: 40px; min-height: 40px; }
+}
