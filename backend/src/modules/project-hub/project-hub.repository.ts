@@ -99,11 +99,12 @@ export class ProjectHubRepository {
   // ── записи ──
 
   async items(tenantId: string, projectId: string, userId: string): Promise<HubItemRow[]> {
+    // тексты ТЗ в списке не показываются, а весят больше всего остального — читают их бот и поиск
     return dedupeFiles(await this.db.many<HubItemRow>(
-      `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
+      `SELECT ${ITEM_COLS.replace('i.body,', "CASE WHEN i.source = 'ai' AND i.category = 'spec' THEN NULL ELSE i.body END AS body,")} FROM ${ITEM_FROM}
         WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.removed_at IS NULL AND ${hubItemVisibleSql('i', '$3')}
         ORDER BY i.pinned DESC, i.sort_order, i.created_at DESC, i.id DESC
-        LIMIT 500`,
+        LIMIT 3000`,
       [tenantId, projectId, userId],
     ));
   }

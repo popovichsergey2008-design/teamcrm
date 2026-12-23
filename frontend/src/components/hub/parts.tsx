@@ -53,6 +53,20 @@ export function AiMark({ item, inline }: { item: Pick<HubItem, 'source' | 'origi
   );
 }
 
+/** #5489: итог чата, созвона и ответ на вопрос читают прямо в списке, а не по ссылке. */
+const READABLE = new Set(['chat', 'qa', 'meeting']);
+
+function RowText({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > 320;
+  return (
+    <span className="hub-row-body">
+      <Linkify text={long && !all ? `${text.slice(0, 300).replace(/\s+\S*$/, '')}…` : text} />
+      {long && <> <button type="button" className="link-btn" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Свернуть' : 'Показать целиком'}</button></>}
+    </span>
+  );
+}
+
 /** Строка записи: значок по категории, название, домен; действия — у тех, кто правит. */
 export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRemove, onError }: {
   item: HubItem;
@@ -107,7 +121,7 @@ export function ItemRow({ item, projectId, canEdit, compact, onPin, onEdit, onRe
         ) : (
           <span className="hub-row-title">{item.title}</span>
         )}
-        {!compact && item.body && item.kind === 'note' && <span className="hub-row-body"><Linkify text={item.body} /></span>}
+        {!compact && item.body && (item.kind === 'note' || READABLE.has(item.category ?? '')) && <RowText text={item.body} />}
         {!compact && meta && <span className="hub-row-meta">{meta}</span>}
         {!compact && learnedText && (
           <span className={`hub-row-meta hub-learned hub-learned-${learned?.status}`} title={learned?.status === 'learned' ? 'Бот отвечает по содержимому этого файла' : learned?.status === 'pending' ? 'Файл в очереди на изучение' : 'Содержимое файла бот не видит'}>
