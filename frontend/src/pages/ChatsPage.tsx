@@ -238,10 +238,12 @@ function joinsChat(
   if ((a.guest_name ?? '') !== (b.guest_name ?? '')) return false;
   return sameGroup(a, b);
 }
-export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId, inCall, mode = 'page', onClose, context }: {
+export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId, inCall, shown = true, mode = 'page', onClose, context }: {
   onCall: (chat: { id: string; title: string; memberIds: string[]; projectId?: string | null; withAi?: boolean }) => void;
   /** Уже идёт созвон — второй начинать нельзя, кнопка гасится. */
   inCall?: boolean;
+  /** Раздел сейчас на экране: он остаётся смонтированным и когда человек ушёл в другой. */
+  shown?: boolean;
   /** Наверх — какой чат открыт: по нему уведомления не показываются. */
   onActiveChat?: (chatId: string | null) => void;
   /** Чат, который просили открыть снаружи — например кликом по уведомлению. */
@@ -2445,10 +2447,11 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const active = chats.find((c) => String(c.id) === String(activeId)) ?? null;
   // #5426 п. 2: на телефоне в открытом чате нижнее меню прячем — место переписке (CSS по body.m-chat-open)
   useEffect(() => {
-    const on = !!active && view !== 'anthill';
+    // #5507 п. 1: чат остаётся смонтированным и за другими экранами — меню прячем, только пока он на экране
+    const on = shown && !!active && view !== 'anthill';
     document.body.classList.toggle('m-chat-open', on);
     return () => document.body.classList.remove('m-chat-open');
-  }, [active, view]);
+  }, [active, view, shown]);
   useTitleHint(active ? `chat:${active.id}` : null, active?.title);
   /*
     Группировка списка: избранное, каналы, потом всё остальное.
@@ -3344,7 +3347,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 </button>
                 {/* Лупа: поиск по этому разговору. */}
                 <button
-                  className="ui-btn ui-btn-ghost ui-btn-sm"
+                  className="ui-btn ui-btn-ghost ui-btn-sm chat-head-find"
                   onClick={() => setInChatSearch((v) => !v)}
                   title="Поиск в этом чате"
                   aria-label="Поиск в этом чате"

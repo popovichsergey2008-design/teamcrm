@@ -570,7 +570,7 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
     for (const t of remote?.tasks ?? []) {
       add({
         key: `t:${t.id}`, group: 'Задачи', title: t.title,
-        hint: [t.project_name, t.closed ? 'завершена' : t.column_name].filter(Boolean).join(' · '),
+        hint: [`#${t.id}`, t.project_name, t.closed ? 'завершена' : t.column_name].filter(Boolean).join(' · '),
         icon: 'check-circle',
         run: () => go({ section: 'projects', projectId: String(t.project_id), taskId: String(t.id) },
           { title: t.title, path: `/projects/${t.project_id}/task/${t.id}`, icon: 'check-circle' }),

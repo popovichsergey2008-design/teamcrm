@@ -136,7 +136,6 @@ export function ProjectsPage({ onOpen }: { onOpen: (projectId: string) => void }
   if (phone && sprintsOn && mobileTab === 'sprints') {
     return (
       <div className="page projects-page">
-        <div className="page-head"><h2 className="page-title"><Icon name="board" size={18} /> Проекты</h2></div>
         {mobileSwitch}
         <Suspense fallback={null}><SprintsMobile /></Suspense>
       </div>
@@ -171,7 +170,7 @@ export function ProjectsPage({ onOpen }: { onOpen: (projectId: string) => void }
             className="input projects-search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Поиск по названию"
+            placeholder={phone ? 'Найти проект' : 'Поиск по названию'}
             aria-label="Поиск проекта"
           />
           <span className="view-switch" role="tablist" aria-label="Какие проекты показывать">

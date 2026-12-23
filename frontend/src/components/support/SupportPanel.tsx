@@ -737,7 +737,7 @@ export default function SupportPanel({ embedded = false, request, open: openProp
             </div>
             {conv && (
               <button
-                className="msg-icon"
+                className="msg-icon support-head-call"
                 onClick={() => void askCall()}
                 disabled={busy || !!conv.call}
                 title={conv.call
@@ -1337,7 +1337,7 @@ export default function SupportPanel({ embedded = false, request, open: openProp
                   className="input"
                   value={text}
                   rows={mineConversation && !text ? 2 : 1}
-                  placeholder={mineConversation ? 'Зажмите микрофон и скажите своими словами (5 сек) или скиньте список задач — остальное сделаем мы...' : 'Ответ клиенту… (Enter — отправить)'}
+                  placeholder={mineConversation ? narrow ? 'Напишите или скажите голосом' : 'Зажмите микрофон и скажите своими словами (5 сек) или скиньте список задач — остальное сделаем мы...' : 'Ответ клиенту… (Enter — отправить)'}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={textEnter.onKeyDown}
                   onCompositionEnd={textEnter.onCompositionEnd}

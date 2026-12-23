@@ -1,5 +1,7 @@
 import { Icon } from './Icon';
 import { Button } from './ui/button';
+import { DropdownMenu, MenuItem } from './ui/dropdown-menu';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { confirmAction } from './ui/dialog';
 import { api, ApiError } from '../lib/api';
 import { PROJECTS_CHANGED } from './ProjectsNav';
@@ -18,6 +20,7 @@ export default function ProjectRowActions({ project, onError }: {
 }) {
   const id = String(project.id);
   const archived = project.status === 'archived';
+  const isPhone = useIsPhone();
   const done = () => window.dispatchEvent(new Event(PROJECTS_CHANGED));
 
   const toggleArchive = async () => {
@@ -44,6 +47,18 @@ export default function ProjectRowActions({ project, onError }: {
       done();
     } catch (e) { onError(e instanceof ApiError ? e.message : 'Не удалось удалить проект'); }
   };
+
+  if (isPhone) {
+    // #5507 п. 6: на телефоне удаление не лежит под пальцем — оба действия в меню «⋯»
+    return (
+      <span className="projects-acts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <DropdownMenu trigger={<Button variant="ghost" size="icon-sm" aria-label={`Действия с проектом «${project.name}»`}><Icon name="more" size={18} /></Button>}>
+          <MenuItem onSelect={() => void toggleArchive()} icon={<Icon name={archived ? 'refresh' : 'archive'} size={15} />}>{archived ? 'Вернуть из архива' : 'В архив'}</MenuItem>
+          <MenuItem onSelect={() => void remove()} icon={<Icon name="trash" size={15} />}>Удалить проект…</MenuItem>
+        </DropdownMenu>
+      </span>
+    );
+  }
 
   return (
     // строка таблицы открывает проект по щелчку — меню не должно его открывать

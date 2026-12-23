@@ -1023,7 +1023,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
             {/* #5076: однозначно — это задачи НА ВАС, сданные вами; проверяет постановщик */}
             <Icon name="check-circle" size={15} /> Задачи, поставленные на вас, ждут проверки: <b>{day.waitingReview}</b>
             <span className="dim"> — работа сдана, срок за вами не числится</span>
-            <span className="dim" style={{ marginLeft: 'auto' }}>{reviewOpen ? 'Свернуть' : 'Развернуть'}</span>
+            <span className="dim fd-review-more" style={{ marginLeft: 'auto' }}>{reviewOpen ? 'Свернуть' : 'Развернуть'}</span>
             <Icon name={reviewOpen ? 'chevron-up' : 'chevron-down'} size={14} />
           </button>
           {reviewOpen && (

@@ -36,7 +36,7 @@ const SECTION_TITLE: Record<string, string> = {
 
 /** #5493 п. 8: что написать в верхней полосе телефона — там, где у раздела своего названия вверху нет. */
 export const phoneTitleFor = (r: Route): string =>
-  (['inbox', 'stickers', 'calendar'].includes(r.section) || (r.section === 'chat' && !r.chatId) ? pageTitleFor(r) : '');
+  (['inbox', 'stickers', 'calendar'].includes(r.section) || (r.section === 'projects' && !r.projectId) || (r.section === 'chat' && !r.chatId) ? pageTitleFor(r) : '');
 
 /** Заголовок страницы без «· QEVO»: самое конкретное, что известно об адресе. */
 export function pageTitleFor(r: Route): string {

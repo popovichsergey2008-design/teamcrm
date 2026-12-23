@@ -291,3 +291,64 @@
   .bv-time { min-height: 44px; min-width: 104px; font-size: 16px; }
   .file-pick { flex-shrink: 0; }
 }
+
+@media (max-width: 720px) {
+  /* #5507 п. 2: шапка чата — имя целиком; «Кратко» и закреплённые своей строкой под ним, отдел — в «Сведениях» */
+  .chat-head { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
+  .chat-head .chat-head-title { flex: 1 1 calc(100% - 56px); }
+  .chat-head .chat-head-title > .chat-row-group, .chat-head .chat-head-title > .ui-badge { display: none; }
+  .chat-head .chat-head-title > .presence { margin-right: 6px; flex: none; }
+  /* п. 3: найденное — название в две строки, номер, проект и этап под ним */
+  .palette-item { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .palette-item .palette-title { flex: 1 1 calc(100% - 40px); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.3; }
+  .palette-item .palette-hint { flex: 1 1 100%; max-width: 100%; padding-left: 26px; font-size: 13px; text-align: left; }
+  /* п. 4: список задач — по ширине экрана, длинная ссылка в названии переносится */
+  .task-list { min-width: 0; overflow-x: hidden; }
+  .list-row, .list-main { width: 100%; min-width: 0; }
+  .list-title { min-width: 0; overflow-wrap: anywhere; }
+  /* п. 5–6: проекты — переключатель под верхней полосой, карточка короче, число на выбранной кнопке видно */
+  .projects-page { padding-top: 8px; }
+  .projects-page .page-head { padding: 4px 12px 10px; }
+  .projects-page .page-title { display: none; }
+  .projects-page .spr-seg button { min-height: 44px; }
+  .projects-tools { width: 100%; margin: 0; }
+  .projects-tools .projects-search { flex: 1 1 100%; width: 100%; max-width: none; min-height: 44px; }
+  .projects-tools .view-switch { margin: 0; }
+  .projects-tools .view-btn { min-height: 44px; }
+  .view-btn.active .dim { color: inherit; opacity: .85; }
+  .projects-row { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; margin: 8px 0; padding: 8px 12px; }
+  .projects-row > td:first-child { grid-column: 1 / -1; padding-right: 48px; min-height: 36px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 16px; }
+  .projects-table .projects-row > td[data-label] { flex-direction: column; justify-content: flex-start; gap: 0; text-align: left; padding: 2px 0; min-width: 0; overflow-wrap: anywhere; }
+  .projects-table .projects-row > td[data-label]::before { font-size: 13px; }
+  /* п. 7: галочки направлений — обычные */
+  .ts3 .ts-row .directions-chip input, .directions-chip input { width: 20px; height: 20px; min-height: 0; flex: none; }
+  .ts3 .ts-row > .directions-picker label, .directions-chip { min-height: 40px; font-size: 14px; }
+  /* п. 8: стрелка переноса не закрывает название задачи */
+  .board-v2 .kc-compact:has(.task-card-move) .task-title.kc-title { padding-right: 42px; }
+  /* п. 9: ИИ-агент — заголовок одной строкой, время целиком */
+  .pings-drawer .drawer-head h3 { white-space: nowrap; flex: none; }
+  .pings-drawer .sp-field input[type="time"] { width: 116px; min-height: 44px; flex: none; font-size: 16px; padding: 0 8px; }
+  /* п. 11: Инфоцентр — название в две строки, кнопки под ним */
+  .hub-passport .hub-row { flex-wrap: wrap; }
+  .hub-passport .hub-row-main { flex: 1 1 calc(100% - 76px); }
+  .hub-passport .hub-row-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; font-size: 15px; }
+  .hub-passport .hub-row-acts { flex: 1 1 100%; justify-content: flex-end; }
+  .hub-passport .hub-star { min-width: 40px; min-height: 40px; justify-content: center; }
+  /* п. 12: служба заботы — выше, шапка под палец, звонок отдельно от закрытия */
+  .support-dock:not(.support-dock-full) { height: min(82dvh, calc(var(--app-h, 100dvh) - var(--bottom-nav-h) - 24px)); }
+  .support-head .msg-icon { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+  .support-head { gap: 2px; padding: 4px 8px; }
+  .support-head .support-head-call { order: -1; margin-right: 8px; }
+  .support-dock .cg-slogan { display: none; }
+  .support-quick { flex-direction: row; overflow-x: auto; gap: 6px; padding: 6px 10px 4px; }
+  .support-quick-btn { flex: 0 0 min(230px, 72%); min-height: 44px; }
+  /* п. 13: фильтры доски — листом над нижним меню, последние строки видны */
+  .bb-pop.bb-pop-right { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(var(--bottom-nav-h) + 26px); width: auto; z-index: 70; max-height: calc(var(--app-h, 100dvh) - var(--bottom-nav-h) - 96px); overflow-y: auto; overscroll-behavior: contain; }
+  /* п. 14: «Развернуть» — своей строкой */
+  .fd-review-more { display: inline-block; margin-left: 0 !important; padding: 6px 4px 6px 0; color: var(--accent); font-weight: 600; }
+}
+
+@media (max-width: 720px) {
+  /* #5507 п. 12: в окне заботы шапка в одну строку (перенос нужен только странице «Поддержка») */
+  .support-dock .support-head { flex-wrap: nowrap; }
+}

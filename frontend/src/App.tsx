@@ -1021,6 +1021,7 @@ export function App() {
         {visited.has('chat') && (
           <Pane active={route.section === 'chat' && !route.view}>
             <ChatsPage
+              shown={route.section === 'chat' && !route.view}
               onCall={callFromChat}
               onActiveChat={onActiveChat}
               initialChatId={route.chatId ?? null}

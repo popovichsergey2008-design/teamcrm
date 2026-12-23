@@ -38,6 +38,7 @@ const KIND_ICON: Record<string, IconName> = {
 
 /** «2 ч 15 мин» читается быстрее, чем «135 минут». */
 import { clock } from '../lib/region';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { wall } from '../lib/app-tz';
 import { IS_EN, whenShort } from '../lib/locale';
 import { humanMinutes } from '../lib/human-minutes';
@@ -89,7 +90,7 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
           {/* #5118 п. 4: один помощник — те же подсказки можно спросить у QEVO-бота */}
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" title="Открыть QEVO-бота с вопросом о подсказках агента"
             onClick={() => { writeDraft('chat:anthill', 'Что ждёт меня?'); onClose(); window.setTimeout(() => window.dispatchEvent(new Event('teamcrm:open-bot')), 0); }}>
-            Спросить QEVO-бота об этом
+            <span className="sp-ask-long">Спросить QEVO-бота об этом</span><span className="sp-ask-short">Спросить бота</span>
           </button>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>
@@ -187,6 +188,7 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
  * из базы: придуманный ответ про текущие дела опаснее отсутствия ответа.
  */
 function Ask() {
+  const phone = useIsPhone();
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
@@ -210,7 +212,7 @@ function Ask() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }}
-          placeholder="что с проектом Сайт · кто свободен · что горит"
+          placeholder={phone ? 'Например: что горит' : 'что с проектом Сайт · кто свободен · что горит'}
           aria-label="Сообщение ИИ-агенту"
         />
         <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => void ask()} disabled={busy}>

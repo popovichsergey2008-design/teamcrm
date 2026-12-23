@@ -204,6 +204,12 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
   const [lockPolicy, setLockPolicy] = useState<LockPolicy>(() => readLockPolicy());
   const loadSessions = () => api.listSessions().then(setSessions).catch(() => undefined);
   useEffect(() => { if (tab === 'security') loadSessions(); }, [tab]);
+  // #5507 п. 10: новая вкладка открывается с начала, а не там, где пролистали прежнюю
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) { firstTab.current = false; return; }
+    for (let el = document.querySelector<HTMLElement>('.profile-page'); el; el = el.parentElement) if (el.scrollTop) el.scrollTop = 0;
+  }, [tab]);
   // #5431 п. 6: на телефоне лента вкладок прокручивается к активной
   useEffect(() => { document.querySelector('.profile-nav button.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [tab]);
   const changePw = async () => {
