@@ -3267,7 +3267,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 {active.kind === 'dm' && <span className={`presence ${active.peerOnline ? 'on' : ''}`} title={active.peerOnline ? 'в сети' : 'не в сети'} />}
                 <b>{active.title ?? 'Чат'}</b>
                 {canRenameChat(active) && (
-                  <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => void renameChat(active)} title="Переименовать чат" aria-label="Переименовать чат">
+                  <button className="ui-btn ui-btn-ghost ui-btn-sm chat-rename" onClick={() => void renameChat(active)} title="Переименовать чат" aria-label="Переименовать чат">
                     <Icon name="edit" size={14} />
                   </button>
                 )}
@@ -3355,7 +3355,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
               )}
               {pinned.length > 0 && (
                 <button className="chat-pins-btn" onClick={() => setPinsOpen((v) => !v)} title="Закреплённые сообщения">
-                  <Icon name="flag" size={13} /> Закреплено: {pinned.length}
+                  <Icon name="flag" size={13} /> <i className="chat-pins-word">Закреплено:</i> {pinned.length}
                 </button>
               )}
               {/* Кнопки созвона стоят в шапке раздела — одни на все чаты,

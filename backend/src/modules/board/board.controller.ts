@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
@@ -12,7 +12,8 @@ export class BoardController {
   constructor(private readonly board: BoardService) {}
 
   @Get(':id/board')
-  getBoard(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.board.getBoard(user.tenantId, id, user.role, user.userId);
+  getBoard(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('task') task?: string) {
+    // #5492: карточка по ссылке не ждёт всю доску — колонки и одна нужная задача
+    return this.board.getBoard(user.tenantId, id, user.role, user.userId, task && /^\d{1,18}$/.test(task) ? task : undefined);
   }
 }

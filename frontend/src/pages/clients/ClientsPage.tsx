@@ -1,5 +1,6 @@
 import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import '../clients.css';
 import { Icon } from '../../components/Icon';
 import { EmptyState } from '../../components/EmptyState';
@@ -130,6 +131,9 @@ function ClientsList() {
       URL.revokeObjectURL(a.href);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Выгрузка не удалась'); }
   };
+
+  // #5492 п. 12: меню «⋯» закрывается нажатием мимо и по Esc
+  useDismiss(moreOpen, useCallback(() => setMoreOpen(false), []), '.cl-head .page-head-actions');
 
   const can = data?.can;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;

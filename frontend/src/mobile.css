@@ -31,7 +31,7 @@
 
 @media (max-width: 720px) {
   /* #5427 п. 9: бот — ссылки и кнопки от 44 px */
-  .anthill-v3 .bv-link, .anthill-v3 .bv-more, .anthill-v3 .bv-pilot button, .anthill-v3 .bv-head .bv-icon-btn { min-height: 44px; }
+  .anthill-v3 .bv-link, .anthill-v3 .bv-more, .anthill-v3 .bv-pilot button:not(.bv-switch), .anthill-v3 .bv-head .bv-icon-btn { min-height: 44px; }
   .anthill-v3 .bv-head .bv-icon-btn { min-width: 44px; }
   /* #5427 п. 10: агент — крестик 44×44, вкладки листаются с затуханием справа */
   .pings-drawer .drawer-head .ui-btn { min-width: 44px; min-height: 44px; }
@@ -95,7 +95,8 @@
   .theme-switch.theme-switch-wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
   .theme-switch.theme-switch-wide .theme-option { min-width: 0; min-height: 44px; font-size: 13px; padding: 0 4px; justify-content: center; }
   /* #5431 п. 8: «Сохранить» профиля закреплена внизу */
-  .pnl-save-sticky { position: sticky; bottom: calc(var(--bottom-nav-h, 0px) + 8px); z-index: 5; box-shadow: var(--shadow-lg); min-height: 48px; }
+  /* #5492 п. 3: «Сохранить» — своей полосой у нижнего края, поля под ней не прячутся */
+  .pnl-save-sticky { position: sticky; bottom: 0; z-index: 5; min-height: 48px; box-shadow: 0 0 0 10px var(--bg), 0 30px 0 10px var(--bg); }
   /* #5431 п. 9: промо в «Команде» — не на телефоне (список людей сразу) */
   .team-panel .care-team, .team-panel .care-card, .team-panel .care-wrap { display: none; }
   /* #5431 п. 15: вкладки команды листаются, кнопка «Добавить людей» на всю ширину */
@@ -201,4 +202,47 @@
   .tdo-compact .tdo-actions .ui-btn { min-height: 40px; padding: 0 10px; }
   .tdo-compact .tdo-actions .tdo-del { font-size: 0; width: 40px; padding: 0; }
   .tdo-compact .tdo-actions .tdo-del::before { content: '✕'; font-size: 16px; }
+}
+
+@media (max-width: 720px) {
+  /* #5492 п. 1: карточка задачи — в ширину экрана; «Закрыть» всегда в первом ряду, статус и «Чат» — во втором */
+  .ts3 .task-main { min-width: 0; overflow-x: hidden; }
+  .ts3 .tv2-crumbs.ts-top { flex-wrap: wrap; row-gap: 6px; }
+  .ts3 .tv2-crumbs.ts-top > .ts-stage, .ts3 .tv2-crumbs.ts-top > .ui-badge { order: 90; }
+  .ts3 .tv2-title .drawer-title-input { min-width: 0; }
+  /* #5492 п. 4: шапка чата — значок с числом вместо «Закреплено: 4», название сжимается, кнопки — нет */
+  .chat-pins-word { display: none; }
+  .chat-head .chat-pins-btn { min-height: 40px; padding: 2px 12px; }
+  .chat-head { gap: 4px; }
+  .chat-head .chat-head-title { flex: 1 1 auto; gap: 0; }
+  .chat-head .chat-head-title > b { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  .chat-head .chat-head-title > .ui-btn { flex: none; min-width: 40px; }
+  .chat-head .chat-head-title > .chat-rename { display: none; }
+  /* #5492 п. 5: чат задачи — название в две строки, кнопки рядом компактно */
+  .task-chat-head { flex-wrap: wrap; row-gap: 4px; padding: 6px 10px; }
+  .task-chat-head .task-chat-badge { display: none; }
+  .task-chat-head .task-chat-title { flex: 1 1 100%; order: -1; }
+  .task-chat-head .task-chat-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  .task-chat-head .task-chat-acts { margin-left: auto; }
+  /* #5492 п. 6: строка планирования — название в две строки, исполнитель и срок под ним */
+  .spr-grid2 > *, .spr-card { min-width: 0; }
+  .spr-grid2 { grid-template-columns: minmax(0, 1fr); }
+  .spr-row { flex-wrap: wrap; row-gap: 4px; }
+  .spr-row-t { flex: 1 1 calc(100% - 120px); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .spr-row-m { order: 5; flex: 1 1 100%; white-space: normal; }
+  .spr-card-h { flex-wrap: wrap; }
+  /* #5492 п. 9: переключатель — овальный, палец попадает и рядом с ним */
+  .bv-switch::after { content: ''; position: absolute; inset: -9px 0; }
+  /* #5492 п. 11: задачи на проверке — название целой строкой, проект и дата под ним */
+  .fd-row.fd-review-head { display: block; line-height: 1.5; }
+  .fd-row.fd-review-head > .icon { vertical-align: -3px; }
+  .fd-row.fd-row-task { flex-wrap: wrap; row-gap: 2px; }
+  .fd-row.fd-row-task > span:nth-child(2) { white-space: normal !important; flex: 1 1 calc(100% - 70px) !important; }
+  .fd-row.fd-row-task > span:nth-child(3) { flex: 1 1 100%; }
+}
+
+@media (max-width: 720px) {
+  /* #5492 п. 10: круглая кнопка бота выступает над нижним меню — поле ввода выше неё */
+  :root:not(.kb-open) .anthill-v3 .anthill-compose { padding-bottom: 18px; }
+  .anthill-v3 .anthill-input textarea { line-height: 1.35; overflow-y: auto; }
 }

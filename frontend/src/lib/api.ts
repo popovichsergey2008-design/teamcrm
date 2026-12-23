@@ -1453,7 +1453,8 @@ export const api = {
   moveTaskToProject: (taskId: string, projectId: string) =>
     request<Task>('POST', `/tasks/${taskId}/project`, { projectId }),
   deleteProject: (id: string) => request<{ deleted: boolean }>('DELETE', `/projects/${id}`),
-  getBoard: (projectId: string) => request<Board>('GET', `/projects/${projectId}/board`),
+  /** taskId — только эта задача (и колонки): карточка по ссылке не ждёт всю доску (#5492). */
+  getBoard: (projectId: string, taskId?: string) => request<Board>('GET', `/projects/${projectId}/board${taskId ? `?task=${taskId}` : ''}`),
   // колонки доски
   addColumn: (projectId: string, name: string) => request<any>('POST', `/projects/${projectId}/columns`, { name }),
   renameColumn: (projectId: string, colId: string, name: string) => request<any>('PATCH', `/projects/${projectId}/columns/${colId}`, { name }),

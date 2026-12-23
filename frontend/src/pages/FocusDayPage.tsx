@@ -1009,7 +1009,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       {(day.waitingReview ?? 0) > 0 && (
         <>
           {/* #4926: у блока есть «Развернуть» — видно, какие задачи сданы и ждут проверки */}
-          <button type="button" className="fd-row fd-secondary" aria-expanded={reviewOpen}
+          <button type="button" className="fd-row fd-secondary fd-review-head" aria-expanded={reviewOpen}
             onClick={() => {
               const next = !reviewOpen;
               setReviewOpen(next);
@@ -1028,7 +1028,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
               {reviewList === null ? <SkeletonList rows={3} />
                 : !reviewList.length ? <div className="dim">Список не загрузился — откройте доску проекта.</div>
                 : reviewList.map((t) => (
-                  <button key={t.id} type="button" className="fd-row" style={{ width: '100%', textAlign: 'left' }}
+                  <button key={t.id} type="button" className="fd-row fd-row-task" style={{ width: '100%', textAlign: 'left' }}
                     onClick={() => navigate({ section: 'projects', projectId: t.projectId, taskId: t.id })} title="Открыть задачу">
                     <span className="dim">№{t.id}</span> <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</span>
                     <span className="dim">{[t.projectName, t.column, t.since ? `с ${new Date(t.since).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}` : null].filter(Boolean).join(' · ')}</span>

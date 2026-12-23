@@ -319,6 +319,9 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   const days = useMemo(() => daysOf(view, anchor), [view, anchor]);
   const from = days[0];
   const to = addDays(days[days.length - 1], 1);
+  /** за какие дни ответ уже пришёл: «Впереди пусто» до ответа — неправда (#5492 п. 8) */
+  const rangeKey = `${from.toISOString()}|${to.toISOString()}`;
+  const [loadedFor, setLoadedFor] = useState('');
 
   const reload = useCallback(async () => {
     setErr('');
@@ -341,6 +344,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
       setErr(e instanceof ApiError ? e.message : 'Не удалось загрузить календарь');
     } finally {
       setLoading(false);
+      setLoadedFor(`${from.toISOString()}|${to.toISOString()}`);
     }
     // from/to считаются из days — зависимость по строкам, иначе перезапрос на каждый рендер
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -734,7 +738,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
       <div className={`cal-body${planOpen || assistOpen ? ' with-plan' : ''}`}>
         <div className="cal-main">
           {view === 'list' ? (
-            <ListView days={days} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond} />
+            <ListView loading={loadedFor !== rangeKey} days={days} events={events} tasks={showTasks ? tasks : []} blocks={blocks} onOpen={setEditing} onOpenBlock={setOpenBlock} onRespond={respond} />
           ) : view === 'month' ? (
             <MonthGrid days={days} events={events} tasks={showTasks ? tasks : []} work={work} anchor={anchor} onOpen={setEditing} onCreate={(d) => createAt(d, 10)} onPickDay={(d) => { setAnchor(d); setView('day'); }} />
           ) : (
@@ -1117,8 +1121,8 @@ function MonthGrid({ days, events, tasks, work, anchor, onOpen, onCreate, onPick
 }
 
 /** Список: ближайшее подряд. Нужен, когда важно прочитать, а не разглядывать сетку. */
-function ListView({ days, events, tasks, blocks, onOpen, onOpenBlock, onRespond }: {
-  days: Date[]; events: CalEvent[]; tasks: CalTask[]; blocks: CalBlock[];
+function ListView({ loading, days, events, tasks, blocks, onOpen, onOpenBlock, onRespond }: {
+  loading: boolean; days: Date[]; events: CalEvent[]; tasks: CalTask[]; blocks: CalBlock[];
   onOpen: (e: CalEvent) => void; onOpenBlock: (b: CalBlock) => void; onRespond: (id: string, s: 'accepted' | 'declined') => void;
 }) {
   const rows = days.map((d) => ({
@@ -1129,6 +1133,8 @@ function ListView({ days, events, tasks, blocks, onOpen, onOpenBlock, onRespond 
     tasks: tasks.filter((t) => startOfDay(new Date(t.deadline_at)).getTime() === startOfDay(d).getTime() && !t.closed_at),
   })).filter((r) => r.events.length || r.tasks.length || r.blocks.length);
 
+  // #5492 п. 8: «пусто» — только когда ответ пришёл и событий правда нет
+  if (!rows.length && loading) return <div className="dim" style={{ padding: 12 }} role="status">Загружаю события…</div>;
   if (!rows.length) {
     return <EmptyState icon="calendar" title="Впереди пусто" hint={isTouch() ? 'На ближайшие две недели событий нет. Нажмите «+ Создать» или скажите встречу голосом.' : 'На ближайшие две недели событий нет. Щёлкните по сетке в виде «Неделя», чтобы назначить встречу.'} />;
   }

@@ -27,7 +27,7 @@ export class BoardService {
     private readonly flow: FlowRepository,
   ) {}
 
-  async getBoard(tenantId: string, projectId: string, role: string, userId: string) {
+  async getBoard(tenantId: string, projectId: string, role: string, userId: string, onlyTask?: string) {
     const project = await this.projects.findById(tenantId, projectId);
     if (!project) throw AppException.notFound('Project not found');
     /*
@@ -41,20 +41,33 @@ export class BoardService {
       throw AppException.forbidden('Этот проект доступен только его участникам');
     }
 
-    const columns = await this.projects.listColumns(tenantId, projectId);
-    const tasks = await this.tasks.listByProject(tenantId, projectId);
+    // #5492: запросы доски независимы — ждём их вместе, а не друг за другом
+    const [columns, allTasks, people, meta, parts, unread, blockers, links, timing] = await Promise.all([
+      this.projects.listColumns(tenantId, projectId),
+      this.tasks.listByProject(tenantId, projectId),
+      this.users.listByTenant(tenantId),
+      this.card.boardMeta(tenantId, projectId),
+      // соисполнители и наблюдатели — одним запросом на доску, а не по запросу на карточку
+      this.tasks.participantsByProject(tenantId, projectId),
+      this.reads.byProject(tenantId, userId, projectId),
+      /*
+        #4798 / #4799: чей сейчас ход и почему задача стоит — препятствие, ожидание другой
+        задачи, сколько она на этапе и когда по ней было хоть что-то.
+      */
+      this.flow.blockersByProject(tenantId, projectId),
+      this.flow.linksByProject(tenantId, projectId),
+      this.flow.timingByProject(tenantId, projectId),
+    ]);
+    const tasks = onlyTask ? allTasks.filter((t) => String(t.id) === onlyTask) : allTasks;
     const isClient = role === 'client';
 
     // карта id → имя для подписи исполнителя/руководителя на карточках
     const nameById = new Map<string, string>();
-    for (const u of await this.users.listByTenant(tenantId)) nameById.set(String(u.id), u.full_name);
+    for (const u of people) nameById.set(String(u.id), u.full_name);
     const nameOf = (id: string | null | undefined) => (id ? nameById.get(String(id)) ?? null : null);
 
     // обогащение карточек: метки + счётчики (комментарии/вложения/чеклист)
-    const { labels, counts } = await this.card.boardMeta(tenantId, projectId);
-    // Соисполнители и наблюдатели — одним запросом на доску: по запросу на карточку
-    // большой проект встал бы колом ради подписи «+2».
-    const parts = await this.tasks.participantsByProject(tenantId, projectId);
+    const { labels, counts } = meta;
     const partsByTask = new Map<string, { userId: string; role: string; fullName: string }[]>();
     for (const p of parts) {
       const arr = partsByTask.get(p.task_id) ?? [];
@@ -73,19 +86,10 @@ export class BoardService {
     // показывают, сколько всего, — и задача с тремя вчерашними комментариями выглядела
     // так же, как задача с тремя сегодняшними.
     const unreadByTask = new Map<string, number>();
-    for (const u of await this.reads.byProject(tenantId, userId, projectId)) {
+    for (const u of unread) {
       unreadByTask.set(String(u.task_id), Number(u.n));
     }
 
-    /*
-      #4798 / #4799: чей сейчас ход и почему задача стоит — препятствие, ожидание другой
-      задачи, сколько она на этапе и когда по ней было хоть что-то. Три запроса на доску.
-    */
-    const [blockers, links, timing] = await Promise.all([
-      this.flow.blockersByProject(tenantId, projectId),
-      this.flow.linksByProject(tenantId, projectId),
-      this.flow.timingByProject(tenantId, projectId),
-    ]);
     const blockerByTask = new Map(blockers.map((b) => [String(b.task_id), {
       reason: b.reason, need: b.need, helper_id: b.helper_id, helper_name: b.helper_name,
       next_step: b.next_step, due_on: b.due_on, since: b.created_at,

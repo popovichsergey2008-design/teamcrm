@@ -336,6 +336,9 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   const subscribedRef = useRef<string | null>(null);
   // поле создания проекта живёт внизу сайдбара — с пустого экрана до него ведёт кнопка
 
+  /** доска из одной задачи — пока едет вся (#5492) */
+  const [early, setEarly] = useState<Board | null>(null);
+
   const reloadBoard = useCallback(() => {
     if (!selected) return;
     api.getBoard(selected).then((b) => dispatch({ type: 'SET', board: b })).catch(() => undefined);
@@ -418,9 +421,13 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     // доска этого проекта уже была на экране — показываем её, пока едет свежая
     const seen = boardsSeen.get(String(selected));
     if (seen && String(board?.project?.id ?? '') !== String(selected)) dispatch({ type: 'SET', board: seen });
+    // #5492: пришли по ссылке на задачу — карточку открываем сразу, доска догрузится за ней
+    if (openTaskId && !seen) {
+      api.getBoard(selected, String(openTaskId)).then((b) => { if (b.columns.some((c) => c.tasks.length)) setEarly(b); }).catch(() => undefined);
+    }
     api
       .getBoard(selected)
-      .then((b) => dispatch({ type: 'SET', board: b }))
+      .then((b) => { dispatch({ type: 'SET', board: b }); setEarly(null); })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Ошибка загрузки доски'));
     if (showFinance) {
       api.getPnl(selected).then(setPnl).catch(() => setPnl(null));
@@ -691,7 +698,8 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
     [activeTimerTask],
   );
 
-  const openTask = board?.columns.flatMap((c) => c.tasks).find((t) => t.id === openTaskId) ?? null;
+  const cardBoard = board && String(board.project.id) === String(selected) ? board : early;
+  const openTask = cardBoard?.columns.flatMap((c) => c.tasks).find((t) => t.id === openTaskId) ?? null;
   const filterOpts = toFilter(query, uid);
   /**
    * Кто вообще ставил задачи в этом проекте.
@@ -1176,8 +1184,9 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
              в чужую карточку. */
           key={openTask.id}
           task={openTask}
+          projectTitle={cardBoard?.project.name}
           users={users}
-          columns={board?.columns.map((c) => ({ id: c.id, name: c.name, stage_type: c.stage_type })) ?? []}
+          columns={cardBoard?.columns.map((c) => ({ id: c.id, name: c.name, stage_type: c.stage_type })) ?? []}
           canDelete={canManageBoard}
           timerActive={activeTimerTask === openTask.id}
           onToggleTimer={toggleTimer}

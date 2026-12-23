@@ -61,6 +61,8 @@ import { clock, FileTypeIcon, fileSize, HistoryRows, planTime, spentWords, useTa
 import './task-single/task-single.css';
 
 interface Props {
+  /** имя проекта — пока не пришёл список проектов */
+  projectTitle?: string;
   task: Task;
   users: User[];
   columns?: { id: string; name: string; stage_type?: string }[];
@@ -112,7 +114,7 @@ function orderColumns(columns: { id: string; name: string }[], mode: 'finish' | 
     .sort((a, b) => (mode === 'finish' ? a.rank - b.rank : b.rank - a.rank));
 }
 
-export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, onToggleTimer, onClose, onRefresh }: Props) {
+export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, onToggleTimer, onClose, onRefresh, projectTitle }: Props) {
   // ссылка на отчёт «было/стало» (`/projects/:p/task/:t/check`) открывает карточку сразу на нём
   const [agentView, setAgentView] = useState<'agent' | 'ba'>(() => {
     const r = parsePath(window.location.pathname);
@@ -913,7 +915,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   };
 
   // ── #5016: новая раскладка — статика сверху, одна полоса табов снизу ──
-  const projectName = projectList.find((p) => String(p.id) === String(task.project_id))?.name ?? '';
+  const projectName = projectList.find((p) => String(p.id) === String(task.project_id))?.name ?? projectTitle ?? '';
   const reviewCol = columns.find((c) => REVIEW_STAGES.includes(c.stage_type ?? ''));
   const curStage = columns.find((c) => String(c.id) === String(task.column_id))?.stage_type ?? '';
   const inReview = task.approval_state === 'pending' || REVIEW_STAGES.includes(curStage);

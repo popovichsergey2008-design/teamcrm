@@ -193,6 +193,13 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
   const busy = live !== null;
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // #5492 п. 10: поле растёт под текст, недописанное видно целиком (потолок — max-height в стилях)
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (draft) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [draft]);
   /**
    * Вложения к вопросу (#4726): скриншот, фото, документ. Сервер читает файл сразу —
    * к отправке у нас уже текст, и сам вопрос не ждёт распознавания.

@@ -18,9 +18,8 @@ const TaskDrawer = lazyComponent(() => import('./TaskDrawer').then((m) => m.Task
  * файлы, обсуждение — и сразу следующая задача. Экрану-хозяину знать о задачах
  * ничего не нужно, достаточно проекта и номера.
  *
- * Данные берём с доски проекта: карточке нужны не только поля задачи, но и колонки
- * (перенос) и люди (исполнитель). Отдельной ручки «задача со всем окружением» у нас
- * нет, а заводить её ради одного экрана — лишняя сущность.
+ * Данные — с доски проекта, но только эта задача (#5492): карточке нужны не только её поля,
+ * но и колонки (перенос) и люди (исполнитель).
  */
 export function TaskCardWindow({ projectId, taskId, onClose }: {
   projectId: string;
@@ -34,10 +33,10 @@ export function TaskCardWindow({ projectId, taskId, onClose }: {
   const [timerOn, setTimerOn] = useState(false);
 
   const load = useCallback(() => {
-    api.getBoard(projectId)
+    api.getBoard(projectId, taskId)
       .then(setBoard)
       .catch((e) => setErr(e instanceof ApiError ? e.message : 'Не удалось открыть задачу'));
-  }, [projectId]);
+  }, [projectId, taskId]);
 
   useEffect(() => {
     load();
@@ -68,6 +67,7 @@ export function TaskCardWindow({ projectId, taskId, onClose }: {
     <TaskDrawer
       key={String(task.id)}
       task={task}
+      projectTitle={board?.project.name}
       users={users}
       columns={board?.columns.map((c) => ({ id: c.id, name: c.name, stage_type: c.stage_type })) ?? []}
       canDelete={user?.role !== 'client'}

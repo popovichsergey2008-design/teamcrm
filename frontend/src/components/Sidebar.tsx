@@ -17,6 +17,7 @@ import { buildPath, isConsoleHost, navigate, Route, Section } from '../lib/route
 import { roleLabel } from '../lib/labels';
 import { NavCounters } from '../hooks/useNavCounters';
 import { useEscape } from '../hooks/useEscape';
+import { useIsPhone } from '../hooks/useMediaQuery';
 import { PRESENCE_CHANGED } from './MyStatusBar';
 import { FocusDialog, FocusMenu, focusLine, focusSessionLine } from './FocusMenu';
 import { useFocusSession } from '../hooks/useFocusSession';
@@ -299,7 +300,10 @@ export function Sidebar({
   onHoverSection: (section: Section) => void;
   onLogout: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  const [folded60, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  // #5492 п. 7: на телефоне меню выезжает поверх экрана — узкой полосы там не бывает
+  const phone = useIsPhone();
+  const collapsed = folded60 && !phone;
   // на узком экране панель выезжает поверх содержимого, а не сжимает его
   const [open, setOpen] = useState(false);
   // часы для «созвон идёт N мин»: тикают, только пока есть что показывать
