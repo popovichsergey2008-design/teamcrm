@@ -2,6 +2,7 @@ import { PolicyConsentsService } from '../legal/policy-consents.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
+import { serverIsEn } from '../../common/time/human';
 import { UsersRepository } from '../users/users.repository';
 import { AuthService, SessionMeta } from './auth.service';
 import { AccountsRepository } from './accounts.repository';
@@ -201,7 +202,12 @@ export class SocialService {
       return this.sessionOf(String(account.id), meta);
     }
 
-    const name = String(tenantName ?? '').trim();
+    /*
+      #5499: в английской версии новый человек сразу попадает в своё пространство, как и при входе
+      по почте: имя и название спросит первый экран (setupNames).
+    */
+    const quick = serverIsEn() && acceptPrivacy === true && !String(tenantName ?? '').trim();
+    const name = quick ? 'Моё пространство' : String(tenantName ?? '').trim();
     if (name.length < 2) return { needsWorkspace: true, email, fullName: profile.fullName };
 
     // новый аккаунт — та же галочка Политики конфиденциальности, что у формы (#4675)
@@ -210,7 +216,7 @@ export class SocialService {
     const session = await this.auth.createOwnerAccount(
       email, profile.fullName, name.slice(0, 160),
       (accountId, client) => { created = accountId; return this.socials.link(accountId, profile.provider, profile.externalId, email, client); },
-      meta, profile.provider,
+      meta, profile.provider, quick ? { setupNames: true } : {},
     );
     // адрес подтвердил провайдер — письмо со ссылкой не нужно
     if (created) await this.security.markVerified(created);

@@ -308,8 +308,9 @@ export class AuthService {
     meta?: SessionMeta,
     /** Откуда пришёл человек — в журнал согласия (#4675); галочку проверяет вызывающий. */
     consentFlow = 'social',
+    prefs: Record<string, unknown> = {},
   ): Promise<SessionResult> {
-    const user = await this.createOwnerUser(email, fullName, tenantName, link, meta, { flow: consentFlow });
+    const user = await this.createOwnerUser(email, fullName, tenantName, link, meta, { flow: consentFlow }, prefs);
     // свежий аккаунт: второго фактора у него быть не может
     return this.session(user, meta);
   }
@@ -327,6 +328,7 @@ export class AuthService {
     link: ((accountId: string, client: PoolClient) => Promise<void>) | undefined,
     meta: SessionMeta | undefined,
     consentContext: Record<string, unknown>,
+    prefs: Record<string, unknown> = {},
   ): Promise<UserRow> {
     if (await this.accounts.findByEmail(email)) {
       throw AppException.conflict('Пользователь с таким email уже зарегистрирован — войдите и привяжите вход в профиле');
@@ -338,11 +340,16 @@ export class AuthService {
       if (link) await link(String(account.id), client);
       const tenant = await this.tenants.create(tenantName, 'eu', client);
       const res = await client.query<UserRow>(
-        `INSERT INTO users (tenant_id, email, password_hash, full_name, role_id, account_id)
-         SELECT $1, $2, $3, $4, r.id, $5 FROM roles r WHERE r.code = 'owner'
+        `INSERT INTO users (tenant_id, email, password_hash, full_name, role_id, account_id, ui_prefs)
+         SELECT $1, $2, $3, $4, r.id, $5, $6::jsonb FROM roles r WHERE r.code = 'owner'
          RETURNING *, (SELECT code FROM roles WHERE code='owner') AS role_code`,
-        [tenant.id, email, passwordHash, fullName, account.id],
+        [tenant.id, email, passwordHash, fullName, account.id, JSON.stringify(prefs)],
       );
+      // #5259: пояс — по браузеру, как при регистрации по почте
+      if (meta?.timezone) {
+        await client.query(`UPDATE users SET timezone = $2 WHERE id = $1`, [res.rows[0].id, meta.timezone]);
+        await client.query(`UPDATE tenants SET timezone = $2 WHERE id = $1`, [tenant.id, meta.timezone]);
+      }
       // #4804: из Telegram-бота меток нет — «direct», источник — Telegram
       await client.query(SIGNUP_ATTRIBUTION_SQL, attributionParams(account.id, tenant.id, res.rows[0].id, signupAttribution(null, 't.me')));
       await this.consents.record(

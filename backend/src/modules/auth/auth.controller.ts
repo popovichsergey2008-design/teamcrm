@@ -100,8 +100,8 @@ export class AuthController {
 
   @Public()
   @Post('auth/google')
-  google(@Body() dto: GoogleLoginDto, @Headers('user-agent') ua: string, @Ip() ip: string) {
-    return this.social.google(dto.idToken, dto.tenantName, this.meta(ua, ip), dto.acceptPrivacy);
+  google(@Body() dto: GoogleLoginDto, @Headers('user-agent') ua: string, @Ip() ip: string, @Headers('x-client-tz') tz?: string) {
+    return this.social.google(dto.idToken, dto.tenantName, { ...this.meta(ua, ip), timezone: validTimezone(tz) }, dto.acceptPrivacy);
   }
 
   @Public()

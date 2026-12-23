@@ -371,6 +371,7 @@
 @media (max-width: 720px) {
   .meet-fold { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); margin-bottom: 8px; padding: 0 12px; }
   .meet-fold > summary { min-height: 44px; line-height: 44px; font-weight: 600; cursor: pointer; }
+  .meet-fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .meet-fold[open] { padding-bottom: 12px; }
   .st-act, .st-edit, .stk-more, .stk-legend-btn, .stk-overdue-all { min-width: 40px; min-height: 40px; }
 }

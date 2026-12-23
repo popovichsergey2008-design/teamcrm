@@ -4,6 +4,7 @@ import { lazyComponent } from '../lib/lazy';
 // галочки согласий нужны только при регистрации — первый экран входа без них легче (#4680)
 const PolicyCheck = lazyComponent(() => import('./legal/PolicyCheck').then((m) => m.PolicyCheck));
 import { useAuth } from '../state/auth';
+import { en, IS_EN } from '../lib/locale';
 import type { AuthProviders, SocialAuthResult } from '../types';
 
 /**
@@ -95,12 +96,12 @@ export function SocialButtons({ acceptPrivacy = false, onAcceptPrivacy }: { acce
           setError('');
           setBusy(true);
           try {
-            now.current.accept(await api.googleLogin(res.credential), res.credential);
+            now.current.accept(await api.googleLogin(res.credential, undefined, IS_EN || undefined), res.credential);
           } catch (e) { now.current.fail(e); } finally { setBusy(false); }
         },
       });
       window.google.accounts.id.renderButton(googleBox.current, {
-        theme: 'outline', size: 'large', width: 280, locale: 'ru', text: 'continue_with',
+        theme: 'outline', size: 'large', width: 280, locale: en('ru', 'en'), text: 'continue_with',
       });
     }).catch(() => alive && setError('Google не загрузился'));
     return () => { alive = false; };
@@ -181,6 +182,14 @@ export function SocialButtons({ acceptPrivacy = false, onAcceptPrivacy }: { acce
     <div className="social-block">
       <div className="dim social-sep"><span>или</span></div>
       {providers.google && <div ref={googleBox} className="social-btn" />}
+      {/* #5499: в EN новый аккаунт заводится одним нажатием — согласие видно рядом с кнопкой */}
+      {IS_EN && providers.google && (
+        <p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: 0 }}>
+          New to QEVO? Continuing with Google creates your account and means you agree to our{' '}
+          <a href="https://qevo.app/legal/terms/" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{' '}
+          <a href="https://qevo.app/legal/privacy/" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+        </p>
+      )}
       {providers.telegram && <div ref={tgBox} className="social-btn" />}
       <div className="error-text">{error}</div>
     </div>
