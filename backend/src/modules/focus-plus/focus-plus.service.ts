@@ -123,7 +123,8 @@ export class FocusPlusService {
         WHERE p.tenant_id = $1 AND p.user_id = $2 AND p.focus_date < $3::date LIMIT 1`, [v.tenantId, v.userId, today]));
     const brief = [
       startWith ? `Вы просили начать с: ${startWith.replace(/[.\s]+$/, '')}.` : '',
-      `Сегодня ${hours(Math.max(0, plan.availableMin))} на задачи.`,
+      // #5496 п. 4: день идёт — до его конца, а не весь рабочий день
+      plan.started ? (plan.availableMin > 0 ? `До конца дня ${hours(plan.availableMin)} на задачи.` : '') : `Сегодня ${hours(plan.availableMin)} на задачи.`,
       mission ? `Начните с «${shortTitle(mission.title ?? '')}» — это главный результат дня.` : 'Главный результат дня не выбран — выберите задачу.',
       // #4890, п. 13: то же число, что в счётчике и в Пульсе
       // #5265: тем же языком, что в блоках (#5073): «20 минут на 10 задач, забронировано время с 15:00»
@@ -141,6 +142,7 @@ export class FocusPlusService {
       date: today, timeZone: tz,
       workStart: prefs.workStart, workEnd: prefs.workEnd,
       capacity: {
+        started: plan.started,
         workMin: plan.workMin, meetingMin: plan.meetingMin, availableMin: plan.availableMin,
         plannedMin: plan.plannedMin, reviewsMin: plan.reviewsMin, reserveMin: plan.reserveMin, overloadMin: plan.overloadMin,
       },

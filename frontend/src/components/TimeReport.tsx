@@ -91,7 +91,7 @@ export function TimeReport({ from, to, projectId, userId, canManage }: { from: s
       {r && !!r.long?.length && (
         <div className="tv2-callout tv2-callout-warn tv2-callout-block" role="note">
           <div className="tv2-callout-head"><Icon name="alert" size={15} /> Отрезков длиннее 10 часов: {r.long.length}, в периоде это {hm(r.long.reduce((n, x) => n + x.inPeriodSec, 0))} — похоже, таймер забыли выключить</div>
-          {r.long.slice(0, 8).map((x) => (
+          {r.long.map((x) => (
             <div key={x.id} style={{ fontSize: 13 }}>
               <button type="button" className="link-btn" onClick={() => navigate({ section: 'projects', projectId: x.projectId, taskId: x.taskId })}>#{x.taskId} {x.title}</button>{' '}
               <span className="dim">· {x.user} · {new Date(x.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — {x.end ? new Date(x.end).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : 'идёт'} · {hm(x.sec)}</span>

@@ -40,6 +40,8 @@ export interface Slot {
 }
 
 export interface DayPlan {
+  /** Рабочий день уже идёт: числа — от текущего времени до его конца. */
+  started: boolean;
   workMin: number;
   meetingMin: number;
   availableMin: number;
@@ -82,10 +84,15 @@ export function dayPlan(input: DayPlanInput): DayPlan {
   }
   const clip = (x: Interval) => ({ start: Math.max(x.start, dayStart), end: Math.min(x.end, dayEnd) });
   const meetings = input.meetings.map((m) => ({ ...m, ...clip(m) })).filter((m) => m.end > m.start);
+  // #5496 п. 4: день идёт — считаем от текущего времени, прошедшие часы и встречи в счёт не идут
+  const from = Math.max(dayStart, Math.ceil((input.now + MIN) / (5 * MIN)) * 5 * MIN);
+  const started = input.now > dayStart;
+  const rest = (list: Interval[]) => list.map((x) => ({ start: Math.max(x.start, from), end: Math.min(x.end, dayEnd) })).filter((x) => x.end > x.start);
+  const lunchLeft = lunch ? rest([lunch]) : [];
   // рабочий день — без обеда; встречи — объединением, накладка не считается дважды
-  const workMin = Math.round(((dayEnd - dayStart) - (lunch ? lunch.end - lunch.start : 0)) / MIN);
-  const meetingMs = union(meetings.map((m) => ({ start: m.start, end: m.end })).map((m) => (lunch ? splitOut(m, lunch) : [m])).flat());
-  const meetingMin = Math.round(meetingMs / MIN);
+  const workMin = Math.round((Math.max(0, dayEnd - from) - union(lunchLeft)) / MIN);
+  const meetLeft = rest(meetings);
+  const meetingMin = Math.round((union([...meetLeft, ...lunchLeft]) - union(lunchLeft)) / MIN);
   const availableMin = Math.max(0, workMin - meetingMin);
 
   const timeline: Slot[] = meetings.map((m) => ({ kind: 'meeting' as const, title: m.title, start: m.start, end: m.end }));
@@ -95,7 +102,6 @@ export function dayPlan(input: DayPlanInput): DayPlan {
   const busy: Interval[] = [...meetings, ...input.otherBlocks.map(clip), ...(lunch ? [lunch] : [])];
   // задачи, у которых уже есть блок в календаре, стоят там же — «это те же блоки» (ТЗ календаря, п. 8)
   for (const t of tasks) if (t.block) busy.push(clip(t.block));
-  const from = Math.max(dayStart, Math.ceil((input.now + MIN) / (5 * MIN)) * 5 * MIN);
   let free = freeSlots(from < dayEnd ? [{ start: from, end: dayEnd }] : [], busy).map((f) => ({ ...f }));
   const take = (len: number, notBefore = 0): Interval | null => {
     const f = free.find((x) => Math.max(x.start, notBefore) + len <= x.end);
@@ -107,12 +113,15 @@ export function dayPlan(input: DayPlanInput): DayPlan {
     return out;
   };
 
-  let plannedMs = 0;
+  // время, занятое в календаре вне плана (фокус, другие задачи), — тоже запланировано: иначе резерв больше, чем окна
+  const otherLeft = rest(input.otherBlocks);
+  let plannedMs = union([...otherLeft, ...meetLeft, ...lunchLeft]) - union([...meetLeft, ...lunchLeft]);
   const unplaced: string[] = [];
   for (const t of tasks) {
     const len = (t.estimateMin ?? 60) * MIN;
-    plannedMs += len;
-    const at = t.block ? clip(t.block) : take(len);
+    const block = t.block ? clip(t.block) : null;
+    plannedMs += block && block.end > from ? block.end - Math.max(block.start, from) : len;
+    const at = block ?? take(len);
     if (!at) { unplaced.push(t.id); continue; }
     timeline.push({ kind: 'task', title: t.title, start: at.start, end: at.end, itemId: t.id, taskId: t.taskId, estimated: t.estimateMin == null });
   }
@@ -125,19 +134,20 @@ export function dayPlan(input: DayPlanInput): DayPlan {
   }
   const plannedMin = Math.round(plannedMs / MIN);
   const reserveMin = Math.max(0, availableMin - plannedMin - reviewsMin);
-  const overloadMin = Math.max(0, plannedMin + reviewsMin - availableMin);
-  const reserve = free.filter((f) => f.end - f.start >= 30 * MIN).sort((a, b) => (b.end - b.start) - (a.end - a.start))[0];
-  if (reserve && reserveMin > 0) timeline.push({ kind: 'reserve', title: 'резерв', start: reserve.start, end: Math.min(reserve.end, reserve.start + reserveMin * MIN) });
+  // рабочий день кончился — перегруза нет: планировать уже нечего
+  const overloadMin = from >= dayEnd ? 0 : Math.max(0, plannedMin + reviewsMin - availableMin);
+  // резерв — всеми свободными окнами: их сумма и есть число в сводке
+  let left = reserveMin * MIN;
+  for (const f of free) {
+    if (left < 5 * MIN) break;
+    const len = Math.min(f.end - f.start, left);
+    timeline.push({ kind: 'reserve', title: 'резерв', start: f.start, end: f.start + len });
+    left -= len;
+  }
   return {
-    workMin, meetingMin, availableMin, plannedMin, reviewsMin, reserveMin, overloadMin,
+    started, workMin, meetingMin, availableMin, plannedMin, reviewsMin, reserveMin, overloadMin,
     timeline: timeline.sort((a, b) => a.start - b.start), unplaced,
   };
-}
-
-/** Встреча минус обед — время обеда не считается встречей дважды. */
-function splitOut(m: Interval, lunch: Interval): Interval[] {
-  if (m.end <= lunch.start || m.start >= lunch.end) return [m];
-  return [{ start: m.start, end: lunch.start }, { start: lunch.end, end: m.end }].filter((x) => x.end > x.start);
 }
 
 /** Короткое название для брифа (п. 2): до 60 знаков, без «Проверить и принять: …», без обрыва посреди слова. */

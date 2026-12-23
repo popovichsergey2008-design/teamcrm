@@ -80,7 +80,8 @@ export function QevoInbox() {
   if (!data.items.length && !data.archive.length) return null;
   return (
     <div className="ib-pad" style={{ paddingBottom: 4 }}>
-      <div className="ib-group">От QEVO · {data.items.length}</div>
+      {/* #5496 п. 3: число одно — на вкладке; здесь только название блока */}
+      {data.items.length > 0 && <div className="ib-group">Договорённости из чатов и созвонов</div>}
       {data.items.map(render)}
       {data.archive.length > 0 && (
         <>

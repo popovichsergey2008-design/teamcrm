@@ -75,7 +75,8 @@ export class FocusWave2Service {
          LEFT JOIN users mu ON mu.id = m.author_id
         WHERE t.tenant_id = $1 AND t.id = $2`, [v.tenantId, c.taskId]) : null;
     const minutes = info?.estimate_hours ? Math.max(15, Math.round(Number(info.estimate_hours) * 60)) : c.kind === 'approval' ? 15 : 60;
-    const reserve = d.timeline.find((s) => s.kind === 'reserve' && Date.parse(s.endsAt) > Date.now());
+    const reserve = d.timeline.filter((s) => s.kind === 'reserve' && Date.parse(s.endsAt) > Date.now())
+      .sort((a, b) => (Date.parse(b.endsAt) - Date.parse(b.startsAt)) - (Date.parse(a.endsAt) - Date.parse(a.startsAt)))[0];
     const slotStart = reserve ? Math.max(Date.parse(reserve.startsAt), Math.ceil(Date.now() / (5 * MIN)) * 5 * MIN) : null;
     const slotEnd = reserve && slotStart ? Math.min(Date.parse(reserve.endsAt), slotStart + minutes * MIN) : null;
     const eaten = slotStart && slotEnd ? Math.round((slotEnd - slotStart) / MIN) : 0;

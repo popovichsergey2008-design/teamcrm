@@ -1,4 +1,4 @@
-import type { GroupRow, Kpi, TaskLine, TaskReport } from './task-report.model';
+import { hoursText, type GroupRow, type Kpi, type TaskLine, type TaskReport } from './task-report.model';
 
 /**
  * Вёрстка отчёта по задачам: HTML для печати в PDF.
@@ -43,7 +43,7 @@ function fmtValue(k: Kpi): string {
   if (k.value === null) return '—';
   if (k.unit === 'pct') return `${k.value}<small>%</small>`;
   if (k.unit === 'days') return `${nf(k.value)}<small> дн.</small>`;
-  if (k.unit === 'hours') return `${nf(k.value)}<small> ч</small>`;
+  if (k.unit === 'hours') return hoursText(k.value).replace(/ (ч|мин)/g, '<small> $1</small>');
   return String(k.value);
 }
 
@@ -57,8 +57,8 @@ function delta(k: Kpi): string {
   const amount = k.unit === 'pct'
     ? `${Math.abs(diff)} п.п.`
     : k.prev > 0 && k.unit === 'num' ? `${Math.abs(Math.round((diff / k.prev) * 100))}%`
-      : `${nf(Math.round(Math.abs(diff) * 10) / 10)}${k.unit === 'days' ? ' дн.' : k.unit === 'hours' ? ' ч' : ''}`;
-  return `<span class="delta ${tone}">${up ? '▲' : '▼'} ${amount}</span><span class="delta-was">было ${k.unit === 'pct' ? `${k.prev}%` : nf(k.prev)}</span>`;
+      : k.unit === 'hours' ? hoursText(Math.abs(diff)) : `${nf(Math.round(Math.abs(diff) * 10) / 10)}${k.unit === 'days' ? ' дн.' : ''}`;
+  return `<span class="delta ${tone}">${up ? '▲' : '▼'} ${amount}</span><span class="delta-was">было ${k.unit === 'pct' ? `${k.prev}%` : k.unit === 'hours' ? hoursText(k.prev) : nf(k.prev)}</span>`;
 }
 
 function trendChart(r: TaskReport): string {
@@ -155,7 +155,7 @@ function groupTable(rows: GroupRow[], first: string, showHours: boolean): string
     <tbody>${rows.map((r) => `<tr>
       <td class="name">${esc(r.name)}</td><td class="num">${r.created}</td><td class="num strong">${r.completed}</td>${pctCell(r.onTimePct)}
       <td class="num ${r.overdueEnd ? 'bad-text strong' : 'dim'}">${r.overdueEnd}</td><td class="num">${r.openEnd}</td>
-      <td class="num dim">${r.leadDays === null ? '—' : `${nf(r.leadDays)} дн.`}</td>${showHours ? `<td class="num">${r.hours ? nf(r.hours) : '—'}</td>` : ''}
+      <td class="num dim">${r.leadDays === null ? '—' : `${nf(r.leadDays)} дн.`}</td>${showHours ? `<td class="num">${r.hours ? hoursText(r.hours) : '—'}</td>` : ''}
     </tr>`).join('')}</tbody></table>`;
 }
 
@@ -180,7 +180,7 @@ function taskTable(rows: TaskLine[], r: TaskReport, kind: 'completed' | 'overdue
   const body = rows.map((t) => {
     const common = `<td class="id">#${esc(t.id)}</td><td class="title">${esc(t.title)}</td><td class="dim">${esc(t.project)}</td><td>${esc(t.assignee)}</td>`;
     if (kind === 'completed') return `<tr>${common}<td class="num dim">${shortDate(t.deadline, tz)}</td><td class="num">${shortDate(t.closed, tz)}</td><td class="num">${verdictCell(t)}</td></tr>`;
-    if (kind === 'hours') return `<tr>${common}<td class="num strong">${nf(t.hours)}</td></tr>`;
+    if (kind === 'hours') return `<tr>${common}<td class="num strong">${hoursText(t.hours)}</td></tr>`;
     return `<tr>${common}<td class="num">${shortDate(t.deadline, tz)}</td><td class="num">${verdictCell(t)}</td></tr>`;
   }).join('');
   return `<table class="grid tasks"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;

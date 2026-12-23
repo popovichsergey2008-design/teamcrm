@@ -100,7 +100,7 @@ export function CatcherPlaque({ cards, onChanged, onEdit, onCreated, asOf }: {
 
   const toSticker = (c: CatcherCard) => run(c, async () => {
     await catcherApi.sticker(c.id);
-    showToast({ kind: 'saved', title: 'Стикер поставлен', body: c.dueAt ? dueText(c) : 'на сегодня' });
+    showToast({ kind: 'saved', title: 'Стикер поставлен', body: c.dueAt && Date.parse(c.dueAt) > Date.now() ? dueText(c) : 'на сегодня' });
     onChanged();
   });
 
@@ -110,7 +110,8 @@ export function CatcherPlaque({ cards, onChanged, onEdit, onCreated, asOf }: {
       ? <div className="dim" style={{ fontSize: 11 }}>по данным на {new Date(asOf).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</div> : null;
     // #5228, Б7: обещание себе — «Стикер на …», «Задача», «Не нужно»; видит только автор
     if (c.mode === 'self') {
-      const when = c.dueAt ? new Date(c.dueAt).toLocaleString('ru-RU', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'сегодня';
+      const ahead = !!c.dueAt && Date.parse(c.dueAt) > Date.now(); // #5496 п. 3: на прошедший срок стикер не ставим
+      const when = ahead ? new Date(c.dueAt!).toLocaleString('ru-RU', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'сегодня';
       return (
         <div key={c.id} style={box} role="group" aria-label="Обещание себе">
           <div className="dim" style={{ fontSize: 12 }}><Icon name="sparkles" size={12} /> Себе:</div>
@@ -131,9 +132,9 @@ export function CatcherPlaque({ cards, onChanged, onEdit, onCreated, asOf }: {
         <div key={c.id} style={box} role="group" aria-label="Предложение QEVO">
           <div className="dim" style={{ fontSize: 12 }}><Icon name="sparkles" size={12} /> QEVO</div>
           {note}
-          <div>{c.assignee?.name ?? 'Клиент'} обещал: <b>{c.title}</b>{c.dueAt ? `, ${dueText(c)}` : ''}. {c.dueAt ? 'Напомнить вам в этот срок?' : ''}</div>
+          <div>{c.assignee?.name ?? 'Клиент'} обещал: <b>{c.title}</b>{c.dueAt ? `, ${dueText(c)}` : ''}. {c.dueAt && Date.parse(c.dueAt) > Date.now() ? 'Напомнить вам в этот срок?' : ''}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-            {c.dueAt && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy === c.id} onClick={() => void remind(c)}>Напомнить</button>}
+            {c.dueAt && Date.parse(c.dueAt) > Date.now() && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={busy === c.id} onClick={() => void remind(c)}>Напомнить</button>}
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy === c.id} onClick={() => void dismiss(c)}>Не нужно</button>
           </div>
           <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{seen}</div>

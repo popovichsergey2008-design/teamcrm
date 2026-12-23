@@ -171,7 +171,7 @@ export function prefetchFocus() {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) ?? '';
-      if (k.startsWith('teamcrm.focusV2.') && localStorage.getItem(k) === '1') { void api.focusToday().catch(() => undefined); return; }
+      if (k.startsWith('teamcrm.focusV2.') && localStorage.getItem(k) === '1') { FocusDayPage.preload(); void api.focusToday().catch(() => undefined); return; }
     }
   } catch { /* приватное окно */ }
   cached('focus:all', () => api.mobileFocus());
@@ -202,6 +202,8 @@ export function FocusPage(props: FocusProps) {
   useEffect(() => {
     if (!props.active) return;
     let alive = true;
+    // #5496 п. 5: код экрана грузим вместе с данными, а не после них
+    try { if (localStorage.getItem(flagKey(user?.tenantId)) === '1') FocusDayPage.preload(); } catch { /* приватное окно */ }
     api.focusToday()
       .then((d) => { if (!alive) return; setDay(d); writeFlag(user?.tenantId, d.enabled); })
       .catch(() => { if (alive) setDay({ enabled: false }); });

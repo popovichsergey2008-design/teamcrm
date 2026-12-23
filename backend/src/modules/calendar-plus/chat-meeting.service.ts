@@ -188,6 +188,9 @@ export class ChatMeetingService implements OnModuleInit {
     if (!p || !p.member_ids.map(String).includes(String(userId))) throw AppException.notFound('Предложение не найдено');
     if (p.status !== 'open') throw AppException.conflict('Встреча уже назначена');
     if (!p.slots[index]) throw AppException.validation('Нет такого варианта');
+    // #5496 п. 2: встреча — только на будущее
+    const ahead = (i: number) => Date.parse(p.slots[i].startsAt) > Date.now();
+    if (!ahead(index)) throw AppException.validation('Это время уже прошло — выберите другое');
     const votes: Record<string, string[]> = { ...p.votes };
     const key = String(index);
     const list = (votes[key] ?? []).map(String);
@@ -196,7 +199,7 @@ export class ChatMeetingService implements OnModuleInit {
     const voted = new Set(Object.values(votes).flat().map(String));
     const everyone = p.member_ids.every((m) => voted.has(String(m)));
     if (everyone) {
-      const best = p.slots.map((_, i) => i).sort((a, b) => (votes[String(b)]?.length ?? 0) - (votes[String(a)]?.length ?? 0) || a - b)[0];
+      const best = p.slots.map((_, i) => i).filter(ahead).sort((a, b) => (votes[String(b)]?.length ?? 0) - (votes[String(a)]?.length ?? 0) || a - b)[0];
       return this.schedule(tenantId, String(p.author_id), id, best, true);
     }
     await this.broadcast({ ...p, votes });
@@ -219,6 +222,7 @@ export class ChatMeetingService implements OnModuleInit {
       slot = { ...(slot ?? {}), startsAt: start.toISOString(), endsAt: new Date(start.getTime() + minutes * 60_000).toISOString() } as typeof slot;
     }
     if (!slot) throw AppException.validation('Нет такого варианта');
+    if (!custom && Date.parse(slot.startsAt) <= Date.now()) throw AppException.validation('Это время уже прошло — выберите другое');
     if (!(await this.repo.claimSchedule(id))) throw AppException.conflict('Встреча уже назначена');
     const author = await this.db.one<{ role_code: string; full_name: string }>(`SELECT r.code AS role_code, u.full_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`, [p.author_id]);
     const viewer = { userId: String(p.author_id), role: author?.role_code ?? 'member' };

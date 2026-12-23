@@ -483,7 +483,8 @@ export class CatcherService implements OnModuleInit {
     if (f.status !== 'open') throw AppException.conflict('Предложение уже разобрано');
     if (String(f.author_id) !== String(viewer.userId)) throw AppException.forbidden('Стикер ставит себе автор обещания');
     const tz = (await this.db.one<{ tz: string | null }>(`SELECT timezone AS tz FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, viewer.userId]))?.tz ?? 'Europe/Moscow';
-    const parts = f.due_at ? new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f.due_at)).split(' ') : null;
+    // #5496 п. 3: срок уже прошёл — стикер на сегодня, а не на вчера
+    const parts = f.due_at && new Date(f.due_at).getTime() > Date.now() ? new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f.due_at)).split(' ') : null;
     const st = await this.stickers.create(tenantId, String(viewer.userId), {
       text: `${f.title} (из чата)`, date: parts?.[0] ?? null, time: parts?.[1] ?? null,
       source: 'chat', sourceRef: { chatId: f.chat_id, messageId: f.message_id, factId: f.id }, fallbackDate: 'today',

@@ -1420,7 +1420,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                     {flowTimeRows(task, columns).map((r) => (
                       <div key={r.k} className="ts-row"><span className="ts-k">{r.k}</span><span>{r.v}</span></div>
                     ))}
-                    {(task.risk_level || task.predicted_finish_at) && (
+                    {!task.closed_at && (task.risk_level || task.predicted_finish_at) && (
                       <div className="ts-row">
                         <span className="ts-k">Прогноз</span>
                         <span>

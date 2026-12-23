@@ -14,7 +14,7 @@ export interface MainCard {
 export interface PlusDay {
   enabled: true; updatedAt: string; phase: 'morning' | 'day' | 'evening'; dayOff: boolean; firstDay?: boolean; startWith?: string | null;
   nextWorkday: { date: string; label: string } | null; date: string; timeZone: string; workStart: string; workEnd: string;
-  capacity: { workMin: number; meetingMin: number; availableMin: number; plannedMin: number; reviewsMin: number; reserveMin: number; overloadMin: number };
+  capacity: { started?: boolean; workMin: number; meetingMin: number; availableMin: number; plannedMin: number; reviewsMin: number; reserveMin: number; overloadMin: number };
   timeline: DaySlot[];
   brief: { yesterday: string | null; text: string };
   decisions: number; waitingReview: number;

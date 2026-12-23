@@ -50,16 +50,21 @@ function presetRange(p: Preset, now = wall()): { from: string; to: string } | nu
   }
 }
 
+/** «936 ч 23 мин» — как в отчёте «Время» (#5496 п. 8). */
+const hm = (v: number) => { const min = Math.round(v * 60); const h = Math.floor(min / 60); const m = min % 60; return h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
+
 function kpiValue(k: ReportKpi): string {
   if (k.value === null) return '—';
+  if (k.unit === 'hours') return hm(k.value);
   const v = String(k.value).replace('.', ',');
-  return k.unit === 'pct' ? `${v}%` : k.unit === 'days' ? `${v} дн.` : k.unit === 'hours' ? `${v} ч` : v;
+  return k.unit === 'pct' ? `${v}%` : k.unit === 'days' ? `${v} дн.` : v;
 }
 
 function kpiDelta(k: ReportKpi): { text: string; tone: string } | null {
   if (k.value === null || k.prev === null || k.value === k.prev) return null;
   const up = k.value > k.prev;
   const tone = k.goodWhenUp === null ? '' : up === k.goodWhenUp ? 'good' : 'bad';
+  if (k.unit === 'hours') return { text: `${up ? '▲' : '▼'} ${hm(Math.abs(k.value - k.prev))}`, tone };
   const diff = Math.round(Math.abs(k.value - k.prev) * 10) / 10;
   return { text: `${up ? '▲' : '▼'} ${String(diff).replace('.', ',')}${k.unit === 'pct' ? ' п.п.' : ''}`, tone };
 }

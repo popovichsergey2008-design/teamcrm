@@ -150,6 +150,12 @@ const PRIORITY_LABEL: Record<string, string> = {
 const d = (v: Date | string | null | undefined): Date | null => (v ? new Date(v) : null);
 const num = (v: number | string | null | undefined) => Number(v) || 0;
 const round1 = (v: number) => Math.round(v * 10) / 10;
+/** Часы — с точностью до минуты: «936 ч 23 мин», как в отчёте «Время» (#5496 п. 8). */
+const toMinute = (v: number) => Math.round(v * 60) / 60;
+export function hoursText(v: number): string {
+  const min = Math.round(v * 60); const h = Math.floor(min / 60); const m = min % 60;
+  return h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`;
+}
 
 function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -312,7 +318,7 @@ export function buildTaskReport(input: ReportInput): TaskReport {
     { key: 'lead', label: 'Срок выполнения', value: s.leadDays, prev: p.leadDays, unit: 'days', goodWhenUp: false, hint: 'медиана от постановки до закрытия' },
   ];
   if (showHours) {
-    kpis.push({ key: 'hours', label: 'Затрачено', value: round1(hoursCur), prev: round1(hoursPrev), unit: 'hours', goodWhenUp: null, hint: 'часов по учёту времени' });
+    kpis.push({ key: 'hours', label: 'Затрачено', value: toMinute(hoursCur), prev: toMinute(hoursPrev), unit: 'hours', goodWhenUp: null, hint: 'часов по учёту времени' });
   }
 
   // динамика
@@ -347,7 +353,7 @@ export function buildTaskReport(input: ReportInput): TaskReport {
       const st = stats(tasks.filter((t) => keyOf(t) === key), cur, personal);
       return {
         name, created: st.created, completed: st.completed, onTimePct: st.onTimePct,
-        overdueEnd: st.overdueEnd, openEnd: st.openEnd, hours: round1(hoursOf(key)), leadDays: st.leadDays,
+        overdueEnd: st.overdueEnd, openEnd: st.openEnd, hours: toMinute(hoursOf(key)), leadDays: st.leadDays,
       };
     }).sort((a, b2) => b2.completed - a.completed || b2.openEnd - a.openEnd || a.name.localeCompare(b2.name, 'ru'));
   };
@@ -358,7 +364,7 @@ export function buildTaskReport(input: ReportInput): TaskReport {
   // списки
   const line = (t: ReportTaskRow, verdict: TaskLine['verdict'], days: number | null): TaskLine => ({
     id: String(t.id), title: t.title, project: t.project_name, assignee: t.assignee_name ?? '—',
-    deadline: d(t.deadline_at), closed: d(t.closed_at), verdict, days, hours: round1(hoursByTask.get(String(t.id)) ?? 0),
+    deadline: d(t.deadline_at), closed: d(t.closed_at), verdict, days, hours: toMinute(hoursByTask.get(String(t.id)) ?? 0),
   });
   const completed = completedTasks
     .sort((a, b2) => d(a.closed_at)!.getTime() - d(b2.closed_at)!.getTime())
@@ -463,8 +469,8 @@ function buildInsights(
   }
   if (s.created > 0 || s.completed > 0) {
     const delta = s.created - s.completed;
-    if (delta > 0) out.push(`Поставлено больше, чем выполнено: очередь выросла на ${delta} ${tasksWord(delta)}.`);
-    else if (delta < 0) out.push(`Выполнено больше, чем поставлено: очередь сократилась на ${-delta} ${tasksWord(-delta)}.`);
+    if (delta > 0) out.push(`Поставлено больше, чем выполнено: очередь выросла на ${delta} ${plural(delta, 'задачу', 'задачи', 'задач')}.`);
+    else if (delta < 0) out.push(`Выполнено больше, чем поставлено: очередь сократилась на ${-delta} ${plural(-delta, 'задачу', 'задачи', 'задач')}.`);
     else out.push('Поставлено и выполнено поровну — очередь не изменилась.');
   }
   if (s.overdueEnd > 0) {

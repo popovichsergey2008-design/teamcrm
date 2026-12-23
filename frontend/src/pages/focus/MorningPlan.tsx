@@ -64,7 +64,7 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
         {day.brief.yesterday && <div className="dim fp-small">{day.brief.yesterday}</div>}
         <p className="fp-brief">{day.brief.text}</p>
         <div className="fp-nums">
-          <div><b>{dur(c.workMin)}</b><span>рабочий день</span></div>
+          <div><b>{dur(c.workMin)}</b><span>{c.started ? 'до конца дня' : 'рабочий день'}</span></div>
           <div><b>{dur(c.meetingMin)}</b><span>встречи (уже вычтены)</span></div>
           {/* #4951: «что это за задачи» — плитки ведут к плану по часам, где каждый блок открывается */}
           <button type="button" className="fp-num-link" onClick={showTimeline} title="Показать задачи дня по часам"><b>{dur(c.plannedMin)}</b><span>запланировано</span></button>

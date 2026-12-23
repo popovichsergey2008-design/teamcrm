@@ -62,6 +62,8 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
     );
   }
 
+  // #5496 п. 2: прошедшее время не предлагаем — ни голосовать, ни назначить
+  const slots = (p?.slots ?? []).filter((s) => p?.status !== 'open' || Date.parse(s.startsAt) > Date.now());
   const voted = p?.members.filter((m) => m.voted).length ?? 0;
   // #5463: закрыли крестиком — автор снял предложение, участник скрыл у себя
   if (p?.hidden) return null;
@@ -85,7 +87,8 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
       {p && (
         <>
           <div className="prop-slots">
-            {p.slots.map((s) => (
+            {!slots.length && <span className="prop-sub">Предложенное время уже прошло{p.isAuthor ? ' — выберите другое' : ''}.</span>}
+            {slots.map((s) => (
               <button key={s.index} type="button" className={`prop-slot${s.mine ? ' mine' : ''}`} disabled={busy || p.status !== 'open'}
                 onClick={() => void act('vote', s.index)} title={s.mine ? 'Снять голос' : 'Мне подходит'}>
                 {s.label}{s.votes ? ` · ${s.votes} ✓` : ''}
@@ -100,12 +103,12 @@ export default function ProposalCard({ id, body }: { id: string; body: string })
           </div>
           {p.isAuthor && p.status === 'open' && (
             <div className="prop-actions">
-              <span className="prop-sub">{p.members.length < 2 ? 'Да, в календарь:' : 'Назначить сейчас:'}</span>
-              {p.slots.map((s) => (
+              {!!slots.length && <span className="prop-sub">{p.members.length < 2 ? 'Да, в календарь:' : 'Назначить сейчас:'}</span>}
+              {slots.map((s) => (
                 <button key={s.index} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void act('schedule', s.index)}>{s.label}</button>
               ))}
               <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={busy} aria-expanded={!!own}
-                onClick={() => setOwn(own ? null : { at: p.slots[0]?.startsAt ? localValue(p.slots[0].startsAt) : '', minutes: p.minutes })}>
+                onClick={() => setOwn(own ? null : { at: slots[0]?.startsAt ? localValue(slots[0].startsAt) : '', minutes: p.minutes })}>
                 Другое время
               </button>
               {own && (

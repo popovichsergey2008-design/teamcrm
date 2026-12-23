@@ -929,7 +929,15 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     // #5352: поле ввода выросло или схлопнулось — лента сменила высоту, низ остаётся низом
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(stick);
     ro?.observe(feed);
-    return () => { feed.removeEventListener('load', stick, true); ro?.disconnect(); };
+    /*
+      #5496 п. 1: карточки встреч, ссылок и черновиков дорисовываются после открытия и растят ленту —
+      два последних сообщения уходили под край. Следим и за высотой самих сообщений.
+    */
+    const watch = () => { for (const el of Array.from(feed.children)) ro?.observe(el); };
+    watch();
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watch);
+    mo?.observe(feed, { childList: true });
+    return () => { feed.removeEventListener('load', stick, true); ro?.disconnect(); mo?.disconnect(); };
   }, [activeId, msgLoading]);
 
   /** Есть ли это сообщение в загруженной ленте прямо сейчас. */

@@ -67,7 +67,8 @@ export async function qevoInbox(db: DbService, tenantId: string, userId: string)
           AND d.created_at < now() - interval '1 day' AND d.created_at > now() - interval '4 days' AND $4::boolean
         ORDER BY d.meeting_id, lower(regexp_replace(d.title, '[^[:alnum:]]+', ' ', 'g')), (d.assignee_id IS NULL), d.id) md
      ) c
-     WHERE NOT EXISTS (SELECT 1 FROM ai_inbox_shown s WHERE s.user_id=$2 AND s.kind=c.kind AND s.ref_id=c.id::bigint)
+     WHERE (c.due IS NULL OR c.due > now()) -- #5496 п. 3: прошедший срок не предлагаем
+       AND NOT EXISTS (SELECT 1 FROM ai_inbox_shown s WHERE s.user_id=$2 AND s.kind=c.kind AND s.ref_id=c.id::bigint)
      ORDER BY c.due NULLS LAST, c.id LIMIT 50`,
     [tenantId, userId, prefs.catcherOn, prefs.meetingOn]).catch(() => []);
   const today = await db.one<{ n: number }>(
@@ -80,8 +81,10 @@ export async function qevoInbox(db: DbService, tenantId: string, userId: string)
   // показанные и всё ещё ждущие решения
   // #5316: в архив — и показанное 3 дня назад, и всё, что появилось больше 1 + 3 дней назад
   // (договорённости созвонов от 17.11 висели в декабре: показаны впервые недавно)
-  const rows = await db.many<{ kind: 'fact' | 'mdraft'; id: string; shown_at: Date; born: Date | null }>(
+  const rows = await db.many<{ kind: 'fact' | 'mdraft'; id: string; shown_at: Date; born: Date | null; late: boolean | null }>(
     `SELECT s.kind, s.ref_id::text AS id, s.shown_at,
+            CASE WHEN s.kind='fact' THEN (SELECT f.due_at < now() FROM ai_facts f WHERE f.id=s.ref_id)
+                 ELSE (SELECT d.deadline_at < now() FROM meeting_task_drafts d WHERE d.id=s.ref_id) END AS late,
             CASE WHEN s.kind='fact' THEN (SELECT f.created_at FROM ai_facts f WHERE f.id=s.ref_id)
                  ELSE (SELECT d.created_at FROM meeting_task_drafts d WHERE d.id=s.ref_id) END AS born
        FROM ai_inbox_shown s
@@ -93,8 +96,8 @@ export async function qevoInbox(db: DbService, tenantId: string, userId: string)
   const edge = Date.now() - INBOX_ARCHIVE_DAYS * 86_400_000;
   const bornEdge = edge - 86_400_000;
   const map = (r: { kind: 'fact' | 'mdraft'; id: string; shown_at: Date }): InboxRef => ({ kind: r.kind, id: r.id, shownAt: r.shown_at });
-  const fresh2 = (r: { shown_at: Date; born: Date | null }) =>
-    new Date(r.shown_at).getTime() >= edge && (!r.born || new Date(r.born).getTime() >= bornEdge);
+  const fresh2 = (r: { shown_at: Date; born: Date | null; late: boolean | null }) =>
+    !r.late && new Date(r.shown_at).getTime() >= edge && (!r.born || new Date(r.born).getTime() >= bornEdge);
   return {
     active: rows.filter(fresh2).map(map),
     archive: rows.filter((r) => !fresh2(r)).map(map),
