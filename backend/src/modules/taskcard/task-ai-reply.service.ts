@@ -15,7 +15,7 @@ const RECENT_MESSAGES = 20;
 const PER_USER_HOUR = 30;
 /** На всю компанию в сутки — как дневные лимиты навыков секретаря. */
 const PER_TENANT_DAY = 600;
-/** Ключ расхода в «Тариф и ИИ» и в каталоге usage-catalog. */
+/** Ключ расхода в «Лимиты ИИ» и в каталоге usage-catalog. */
 export const AI_REPLY_FEATURE = 'task_ai_reply';
 /** Ключ промпта в библиотеке (миграция 0205). */
 export const AI_REPLY_PROMPT = 'task.ai_reply';

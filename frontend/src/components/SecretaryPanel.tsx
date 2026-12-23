@@ -100,7 +100,7 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
         <Ask />
 
         <Tabs
-          className="sp-tabs"
+          className="sp-tabs ui-tabs-wrap"
           ariaLabel="Разделы ИИ-агента"
           value={tab}
           onValueChange={setTab}

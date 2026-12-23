@@ -127,7 +127,7 @@ export function ServiceAsk({ service: s, conn, onRun, onCancel, onConnectMail, o
         )}
         {s.note && <div className="bv-ask-note">{s.note}</div>}
         {needMail && <div className="bv-ask-note">Нужна почта — подключим за 20 секунд, затем выполню эту просьбу.</div>}
-        {needWeb && <div className="bv-ask-note">Нужен тариф «Расширенный» — в нём бот ходит в интернет. <button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'ai-plan' })}>Тариф и ИИ</button></div>}
+        {needWeb && <div className="bv-ask-note">Нужен тариф «Расширенный» — в нём бот ходит в интернет. <button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'ai-plan' })}>Лимиты ИИ</button></div>}
         {edit !== null && <textarea className="input bv-ask-edit" rows={3} value={edit} onChange={(e) => setEdit(e.target.value)} aria-label="Текст запроса" />}
         <div className="bv-ask-acts">
           <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={needWeb || (missing && edit === null)} onClick={go}>

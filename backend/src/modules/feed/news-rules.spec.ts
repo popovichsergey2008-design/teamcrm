@@ -1,6 +1,6 @@
 import {
   cleanPollOptions, DayFacts, highlightReason, highlightText, learningsText, pickHero, pollWinner,
-  radarText, sensitiveHint, weekTrend,
+  radarText, sensitiveHint, uniqueReleases, weekTrend,
 } from './news-rules';
 
 const base: DayFacts = {
@@ -16,7 +16,7 @@ describe('хайлайт дня', () => {
     const f = { ...base, completedTasks: 16, projectsAffected: 3, meetingsCount: 4, meetingsMinutes: 42 };
     expect(highlightReason(f)).toBe('tasks');
     const t = highlightText(f, null);
-    expect(t.title).toBe('AI-хайлайты дня');
+    expect(t.title).toBe('Главное за день');
     expect(t.body).toContain('Вчера: закрыто 16 задач в 3 проектах.');
     expect(t.body).toContain('Проведено 4 созвона общей длительностью 42 мин.');
   });
@@ -100,5 +100,15 @@ describe('опросы и модерация', () => {
     expect(sensitiveHint('пароль: qwerty123')).toContain('пароль');
     expect(sensitiveHint('карта 4111 1111 1111 1111')).toContain('карты');
     expect(sensitiveHint('встреча в 17:00')).toBeNull();
+  });
+});
+
+describe('#5494 п. 14: релизы в сводках без повторов', () => {
+  it('три радара одного проекта — одна строка, другой проект и релиз — свои', () => {
+    const r = uniqueReleases([
+      { title: 'Релиз-радар: «QEVO»' }, { title: '«Релиз-радар: «QEVO»»' }, { title: 'Релиз-радар: «QEVO»' },
+      { title: 'Релиз-радар: «КРИПТА»' }, { title: 'Версия 2' },
+    ]).map((x) => x.text);
+    expect(r).toEqual(['обновления в «QEVO»', 'обновления в «КРИПТА»', '«Версия 2»']);
   });
 });

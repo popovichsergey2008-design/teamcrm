@@ -46,7 +46,7 @@ export function SupportPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head support-head">
         <h2 className="page-title"><Icon name="support" size={18} /> Служба заботы</h2>
         <div className="page-head-actions">
           {/*
@@ -92,7 +92,7 @@ export function SupportPage() {
             </div>
           )}
           <p className="dim">
-            Поддержка — живой разговор внутри CRM: специалист первой линии видит, на
+            Служба заботы — живой разговор прямо здесь: специалист первой линии видит, на
             каком вы экране, и знает систему по справочнику QEVO. Не помог — одна
             кнопка, и подключится старший специалист. Контекст при этом не теряется,
             повторять ничего не придётся.

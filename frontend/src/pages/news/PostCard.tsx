@@ -238,7 +238,7 @@ const pluralRu = (n: number, one: string, few: string, many: string) => {
 };
 
 /**
- * AI-хайлайты дня (#1526, блок 1): плитки с цифрами, главный результат, герой дня
+ * Главное за день (#1526, блок 1): плитки с цифрами, главный результат, герой дня
  * и рост к прошлой неделе. Цифры — те же факты, по которым писался текст поста.
  */
 function HighlightBody({ hl, team, onKudos }: {
@@ -262,7 +262,7 @@ function HighlightBody({ hl, team, onKudos }: {
   return (
     <div className="feed-hl-body">
       <div className="feed-hl-title">
-        <h3 className="feed-title">AI-хайлайты дня</h3>
+        <h3 className="feed-title">Главное за день</h3>
         <span className="feed-hl-sub">{hl.subtitle}{day ? ` · ${day}` : ''}</span>
       </div>
       {tiles.length > 0 && (

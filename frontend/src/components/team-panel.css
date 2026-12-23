@@ -1,0 +1,11 @@
+/* #5494 п. 2: список сотрудников — строка на человека, подробности раскрываются */
+.team-person { padding: 0; }
+.team-person-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 6px 4px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.team-person-head:hover { background: var(--hover); }
+.team-person-head:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.team-person-head[aria-expanded="true"] ~ * { margin-left: 4px; margin-right: 4px; }
+.team-person-name { min-width: 0; }
+.team-person-name .dim { display: block; font-size: 13px; }
+.team-policy summary { cursor: pointer; min-height: 32px; line-height: 32px; }
+@media (max-width: 720px) { .team-panel .team-who { display: none; } }
+.team-person .team-rate { flex-wrap: wrap; }

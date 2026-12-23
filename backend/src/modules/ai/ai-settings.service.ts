@@ -166,7 +166,7 @@ export class AiSettingsService implements OnModuleInit {
     const reset = v.endsAt ? v.endsAt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : '';
     const subject = level === 100 ? 'Лимит ИИ закончился' : 'Израсходовано 80% лимита ИИ';
     const text = level === 100
-      // #5194 п. 11: текст как в «Тариф и ИИ»
+      // #5194 п. 11: текст как в «Лимиты ИИ»
       ? `Лимит ИИ на этот месяц закончился. Подключите свой ключ нейросети и оплачивайте её напрямую. Токены сверх лимита идут с вашего ключа, подписка QEVO не меняется. Без ключа ИИ-функции остановятся до ${reset}, остальной QEVO работает. Ключ подключается в «Настройки → Интеграции → ИИ».`
       : `Пространство израсходовало ${fmt(v.tokensUsed)} из ${fmt(v.tokensLimit)} токенов ИИ этого месяца. Лимит обновится ${reset}. Чтобы ИИ не остановился, можно заранее подключить ключ Kimi в «Настройки → Интеграции → ИИ».`;
 
@@ -184,13 +184,13 @@ export class AiSettingsService implements OnModuleInit {
         WHERE u.is_active AND u.email IS NOT NULL
         ORDER BY u.id, x.ord`, [tenantId]);
     // письмо с адресатом само кладёт строку в колокольчик и шлёт push (PushService.deliver);
-    // ссылка в тексте — её адрес: нажал — открылся «Тариф и ИИ»
+    // ссылка в тексте — её адрес: нажал — открылся «Лимиты ИИ»
     const link = `${(process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '')}/settings/ai-plan`;
     for (const o of people) {
       await this.db.query(
         `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
          VALUES ($1,$2,$3,$4,$5,$6,'ai.limit',$7) ON CONFLICT (dedup_key) DO NOTHING`,
-        [tenantId, o.id, o.email, subject, `${text}\n\nТариф и ИИ: ${link}`, `<p>${text}</p><p><a href="${link}">Открыть «Тариф и ИИ»</a></p>`,
+        [tenantId, o.id, o.email, subject, `${text}\n\nЛимиты ИИ: ${link}`, `<p>${text}</p><p><a href="${link}">Открыть «Лимиты ИИ»</a></p>`,
           `ai_limit:${tenantId}:${o.id}:${month}:${level}`],
       ).catch(() => undefined);
     }

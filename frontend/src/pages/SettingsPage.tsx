@@ -23,7 +23,7 @@ const BillingPanel = lazyComponent(() => import('../components/billing/BillingPa
 // #4799 NAV01: личные настройки меню и начального экрана
 const NavSettingsPanel = lazyComponent(() => import('../components/NavSettingsPanel').then((m) => m.NavSettingsPanel));
 import { navigate, Route } from '../lib/router';
-import { lazy, Suspense, useState } from 'react';
+import { Fragment, lazy, Suspense, useState } from 'react';
 import { useAuth } from '../state/auth';
 import { confirmAction } from '../components/ui/dialog';
 import { enterQa } from '../lib/qa-switch';
@@ -102,7 +102,7 @@ const CARDS: Card[] = [
   {
     // ТЗ-33: тариф ИИ, интернет-лимит и смена тарифа
     tab: 'ai-plan',
-    title: 'Тариф и ИИ',
+    title: 'Лимиты ИИ',
     hint: 'Сколько ИИ входит в тариф, пробный период и его лимиты',
     icon: 'sparkles',
     roles: ['owner', 'manager'],
@@ -205,6 +205,14 @@ const CARDS: Card[] = [
   },
 ];
 
+/** #5494 п. 5: разделы по группам — нужный находится глазами, остальное — поиском. */
+const GROUPS: { title: string; tabs: string[] }[] = [
+  { title: 'Личное', tabs: ['account', 'mail', 'google', 'navigation'] },
+  { title: 'Компания', tabs: ['team', 'billing', 'integrations', 'work', 'security', 'onboarding'] },
+  { title: 'Работа', tabs: ['clients', 'reports', 'handoff', 'tags', 'focus', 'guest'] },
+  { title: 'Искусственный интеллект', tabs: ['ai-help', 'assistant', 'knowledge', 'chat-analysis', 'ai-plan', 'ai-usage'] },
+];
+
 /** Разделы с ограничением по роли: адрес открывается, а содержимое — нет. */
 const DENIED: [string, string[]][] = [
   ['reports', ['owner', 'manager', 'member']],
@@ -221,6 +229,10 @@ const DENIED: [string, string[]][] = [
 export function SettingsPage({ route, role }: { route: Route; role: string }) {
   const canManage = role === 'owner' || role === 'manager';
   const close = () => navigate({ section: 'settings' });
+  const [q, setQ] = useState('');
+  const need = q.trim().toLowerCase().replace(/ё/g, 'е');
+  const fits = (c: Card) => (!c.roles || c.roles.includes(role)) && (!need || `${c.title} ${c.hint}`.toLowerCase().replace(/ё/g, 'е').includes(need));
+  const groups = GROUPS.map((g) => ({ title: g.title, cards: g.tabs.map((t) => CARDS.find((c) => c.tab === t)).filter((c): c is Card => !!c && fits(c)) })).filter((g) => g.cards.length);
 
   return (
     <div className="page">
@@ -229,7 +241,11 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
       </div>
 
       <div className="settings-grid">
-        {CARDS.filter((c) => !c.roles || c.roles.includes(role)).map((c) => (
+        <input className="input" type="search" style={{ gridColumn: '1 / -1', maxWidth: 480, minHeight: 44 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти настройку" aria-label="Найти настройку" />
+        {!groups.length && <div className="dim" style={{ gridColumn: '1 / -1' }}>Ничего не нашлось — попробуйте другое слово.</div>}
+        {groups.map((g) => (<Fragment key={g.title}>
+        <h3 style={{ gridColumn: '1 / -1', margin: '10px 0 0', fontSize: 15 }}>{g.title}</h3>
+        {g.cards.map((c) => (
           <button
             key={c.tab}
             className="settings-card"
@@ -243,7 +259,7 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
             <span className="settings-card-title">{c.title}</span>
             <span className="settings-card-hint">{c.hint}</span>
           </button>
-        ))}
+        ))}</Fragment>))}
         {/* #5431 п. 1: служебная кнопка проверки — в конце списка и не на телефоне */}
         <QaSwitchCard />
       </div>

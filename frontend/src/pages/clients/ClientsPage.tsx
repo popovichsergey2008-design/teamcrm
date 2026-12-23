@@ -157,6 +157,7 @@ function ClientsList() {
           value={view}
           onValueChange={(v) => { setView(v); setPage(1); setSelected(new Set()); }}
           ariaLabel="Быстрые представления"
+          className="ui-tabs-wrap"
           items={[
             { value: 'all', label: 'Все', count: data?.counters.total },
             { value: 'mine', label: 'Мои', count: data?.counters.mine },

@@ -784,7 +784,7 @@ export interface PlatformTenant {
 export type AiPlanCode = 'AI_BASIC' | 'AI_EXTENDED';
 export type AiPlanStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELLED';
 
-/** Тариф ИИ организации — экран «Тариф и ИИ» (ТЗ-33, §38). */
+/** Тариф ИИ организации — экран «Лимиты ИИ» (ТЗ-33, §38). */
 export interface AiPlanView {
   selected: boolean;
   plan: AiPlanCode | null;

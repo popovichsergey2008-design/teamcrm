@@ -593,17 +593,17 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
       },
     },
     {
-      /* #5239, п. 4: «сколько ИИ израсходовано» — та же шкала, что «Настройки → Тариф и ИИ». */
+      /* #5239, п. 4: «сколько ИИ израсходовано» — та же шкала, что «Настройки → Лимиты ИИ». */
       name: 'ai_usage', kind: 'read', direct: true,
       description: 'Расход ИИ пространства в этом месяце: сколько токенов использовано из лимита 1 000 000, когда лимит обновится, прогноз до конца месяца, свой ключ. Для «сколько ИИ израсходовано», «сколько токенов осталось», «расход ИИ».',
       params: {},
       async run(ctx) {
-        if (!d.aiSettings) return { text: 'Расход ИИ сейчас не посчитать — откройте «Настройки → Тариф и ИИ».', sources: [] };
+        if (!d.aiSettings) return { text: 'Расход ИИ сейчас не посчитать — откройте «Настройки → Лимиты ИИ».', sources: [] };
         const l = await d.aiSettings.limit(ctx.tenantId);
         const tz = ctx.timezone || 'Europe/Moscow';
         const n = (x: number) => Math.round(x).toLocaleString('ru-RU');
-        const buttons = [{ kind: 'nav' as const, label: 'Открыть «Тариф и ИИ»', href: '/settings/ai-plan' }];
-        const src = [{ kind: 'project' as const, id: 'ai-plan', title: 'Тариф и ИИ', url: `${ctx.base}/settings/ai-plan` }];
+        const buttons = [{ kind: 'nav' as const, label: 'Открыть «Лимиты ИИ»', href: '/settings/ai-plan' }];
+        const src = [{ kind: 'project' as const, id: 'ai-plan', title: 'Лимиты ИИ', url: `${ctx.base}/settings/ai-plan` }];
         if (l.own) return { text: `ИИ работает на вашем ключе — лимита QEVO нет, оплата идёт нейросети напрямую. Через QEVO в этом месяце ушло ${n(l.tokensUsed)} токенов.`, sources: src, buttons };
         if (l.platform || l.tokensLimit == null) return { text: `Лимита ИИ у этого пространства нет. В этом месяце использовано ${n(l.tokensUsed)} токенов.`, sources: src, buttons };
         const pct = Math.min(100, Math.round((l.tokensUsed / l.tokensLimit) * 100));

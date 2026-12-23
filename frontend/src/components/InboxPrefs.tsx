@@ -53,7 +53,7 @@ export function InboxPrefs() {
           </select>
         </label>
       ))}
-      {prefs?.some((p) => p.locked) && <div className="dim" style={{ fontSize: 12 }}>Решения и упоминания отключить нельзя — можно только убрать push.</div>}
+      {prefs?.some((p) => p.locked) && <div className="dim" style={{ fontSize: 12 }}>Решения и упоминания отключить нельзя — можно только не присылать их на телефон.</div>}
       {err && <div className="error-text">{err}</div>}
     </div>
   );

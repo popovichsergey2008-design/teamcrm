@@ -12,7 +12,7 @@ import type { MobileConfig } from './mobile-config';
 import { enqueue, newChangeId, type QueuedChange } from './offline-queue';
 import { noteFailedRequest, noteRequestId, noteSupportError } from './support-context';
 import { apiUrl } from './origin';
-import { browserTimezone } from './timezones';
+import { deviceTimeZone } from './app-tz';
 
 /** #4832: увиденный чат или ветка — их всплывашки гаснут (Toasts слушает 'qevo:seen'). */
 const seen = (detail: Record<string, string>) => window.dispatchEvent(new CustomEvent('qevo:seen', { detail }));
@@ -667,7 +667,7 @@ export async function rawRequest<T>(
   if (extra?.ifMatch !== undefined && extra.ifMatch !== null) headers['If-Match'] = String(extra.ifMatch);
   // #5171 п. 20: пояс компьютера — «8 по Киеву» сервер пересчитывает в него, а не в пояс профиля
   // #5259: и при регистрации — пояс нового человека и пространства берётся из браузера
-  headers['X-Client-Tz'] = browserTimezone();
+  headers['X-Client-Tz'] = deviceTimeZone();
 
   let res: Response;
   try {
@@ -1519,7 +1519,7 @@ export const api = {
   ): Promise<boolean> => {
     const res = await fetch(`${BASE}/brain/conversations/${id}/ask/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Client-Tz': deviceTimeZone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
       body: JSON.stringify({ question, projectId }),
     });
     if (!res.ok || !res.body) return false; // вызывающий откатится на нестрим-brainAsk
@@ -1661,7 +1661,7 @@ export const api = {
         res = await fetch(`${BASE}/anthill/sessions/${id}/ask`, {
           method: 'POST', signal: ctrl.signal,
           // #5311: пояс компьютера и здесь — иначе бот считал даты в поясе профиля (срок 03.12 вместо 04.12)
-          headers: { 'Content-Type': 'application/json', 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
+          headers: { 'Content-Type': 'application/json', 'X-Client-Tz': deviceTimeZone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
           body: JSON.stringify({
             question, context: context ?? undefined, skillId: skillId ?? undefined, deep: deep || undefined,
             attachments: attachments?.length ? attachments.map(({ name, text }) => ({ name, text })) : undefined,
@@ -1845,7 +1845,7 @@ export const api = {
     if (auto) fd.append('auto', '1');
     const res = await fetch(`${BASE}/nl/voice`, {
       method: 'POST',
-      headers: { 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
+      headers: { 'X-Client-Tz': deviceTimeZone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
       body: fd,
     });
     const env = await res.json().catch(() => ({ ok: false }));
@@ -1880,7 +1880,7 @@ export const api = {
     const fd = new FormData();
     fd.append('audio', blob, 'note.webm');
     if (defaultProjectId) fd.append('defaultProjectId', defaultProjectId);
-    const res = await fetch(`${BASE}/inbox/voice`, { method: 'POST', headers: { 'X-Client-Tz': browserTimezone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) }, body: fd });
+    const res = await fetch(`${BASE}/inbox/voice`, { method: 'POST', headers: { 'X-Client-Tz': deviceTimeZone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) }, body: fd });
     const env = await res.json().catch(() => ({ ok: false }));
     if (!env.ok) throw new ApiError(env.error?.code ?? 'INTERNAL', env.error?.message ?? 'Ошибка распознавания речи');
     return env.data;

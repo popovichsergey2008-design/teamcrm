@@ -70,7 +70,7 @@ export default function AiPlanChooser({ onClose, onDone }: { onClose: () => void
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Тариф ИИ" size="lg"
-      description="Выберите, как работает ИИ в вашей компании. Сменить тариф можно позже в «Настройки → Тариф и ИИ».">
+      description="Выберите, как работает ИИ в вашей компании. Сменить тариф можно позже в «Настройки → Лимиты ИИ».">
       <PlanCards busy={busy} onPick={(c) => void pick(c)}
         pickLabel={(c) => (c === 'AI_EXTENDED' ? 'Попробовать «Расширенный» — 14 дней' : 'Выбрать «Базовый»')} />
       <div className="dim aip-note">Пробный «Расширенный»: 14 дней и 50 интернет-запросов. Потом — «Базовый», если не продлить.</div>

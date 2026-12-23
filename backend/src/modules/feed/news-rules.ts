@@ -79,7 +79,7 @@ export interface DayFacts {
 }
 
 /** Название и подпись хайлайта (#1526, комментарии заказчика в ТЗ 21.10). */
-export const HIGHLIGHT_TITLE = 'AI-хайлайты дня';
+export const HIGHLIGHT_TITLE = 'Главное за день';
 export const HIGHLIGHT_SUBTITLE = 'Самые яркие и важные моменты';
 
 /** Лидер дня по закрытым задачам: от трёх задач и с отрывом от второго. */
@@ -150,6 +150,24 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return many;
 }
 
+/**
+ * #5494 п. 14: «Релиз-радар: «QEVO»» каждый день один и тот же — в сводках пишем, что вышло
+ * («обновления в «QEVO»»), и каждое название один раз.
+ */
+export function uniqueReleases<T extends { title: string }>(list: T[]): (T & { text: string })[] {
+  const seen = new Set<string>();
+  const out: (T & { text: string })[] = [];
+  for (const r of list) {
+    const t = String(r.title).trim();
+    const radar = /^Релиз-радар:\s*(.+)$/i.exec(t.replace(/^[«"]+(?=Релиз-радар)/i, ''));
+    const text = radar ? `обновления в «${radar[1].replace(/[«»"]/g, '').trim()}»` : /[«»]/.test(t) ? t : `«${t}»`;
+    if (seen.has(text)) continue;
+    seen.add(text);
+    out.push({ ...r, text });
+  }
+  return out;
+}
+
 export interface Source { label: string; path: string }
 
 /**
@@ -171,8 +189,9 @@ export function highlightText(f: DayFacts, hero: { name: string; why: string } |
   }
 
   if (f.releases.length) {
-    lines.push(`Главный прорыв: ${f.releases.map((r) => `«${r.title}»`).join(', ')}.`);
-    for (const r of f.releases) sources.push({ label: r.title, path: `/news/${r.postId}` });
+    const rel = uniqueReleases(f.releases);
+    lines.push(`Главный прорыв: ${rel.map((r) => r.text).join(', ')}.`);
+    for (const r of rel) sources.push({ label: r.title, path: `/news/${r.postId}` });
   } else if (f.topTasks.length) {
     const t = f.topTasks[0];
     lines.push(`Главный результат: «${t.title}»${t.projectName ? ` (${t.projectName})` : ''}.`);
@@ -250,14 +269,8 @@ export function learningsText(w: WeekFacts): { title: string; body: string; sour
   const lines: string[] = [];
   const sources: Source[] = [];
   const dot = (t: string) => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
-  // #5427 п. 13: без повторов и без кавычек в кавычках («Вышло: «Релиз-радар: «QEVO»»» дважды)
-  const seenRel = new Set<string>();
-  for (const r of w.releases) {
-    const t = String(r.title).replace(/^[«"]+|[»"]+$/g, '').trim();
-    if (seenRel.has(t) || seenRel.size >= 3) continue;
-    seenRel.add(t);
-    lines.push(/[«»]/.test(t) ? `• Вышло: ${t}.` : `• Вышло: «${t}».`); sources.push({ label: r.title, path: r.path });
-  }
+  // #5427 п. 13, #5494 п. 14: каждый релиз — один раз
+  for (const r of uniqueReleases(w.releases).slice(0, 3)) { lines.push(`• Вышло: ${r.text}.`); sources.push({ label: r.title, path: r.path }); }
   // выводы со встреч — главное в этом блоке: созвоны недели, сжатые до сути
   for (const i of (w.insights ?? []).slice(0, 4)) { lines.push(`• ${dot(i.text)}`); sources.push({ label: i.label, path: i.path }); }
   if (w.best) { lines.push(`• Лучшее решение недели: ${dot(w.best.text)}`); sources.push({ label: w.best.label, path: w.best.path }); }

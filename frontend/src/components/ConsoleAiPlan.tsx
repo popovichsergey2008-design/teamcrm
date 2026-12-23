@@ -58,7 +58,7 @@ export function ConsoleAiPlanDialog({ tenant, onClose, onSaved }: { tenant: Plat
       <div className="projects-new-form">
         <label className="projects-new-field"><span>Тариф</span>
           <Select ariaLabel="Тариф" value={plan} onValueChange={(v) => setPlan(v as AiPlanCode)}
-            options={[{ value: 'AI_BASIC', label: 'Базовый — ИИ только внутри CRM' }, { value: 'AI_EXTENDED', label: 'Расширенный — плюс интернет' }]} />
+            options={[{ value: 'AI_BASIC', label: 'Базовый — ИИ только внутри QEVO' }, { value: 'AI_EXTENDED', label: 'Расширенный — плюс интернет' }]} />
         </label>
         <label className="projects-new-field"><span>Статус</span>
           <Select ariaLabel="Статус тарифа" value={status} onValueChange={(v) => setStatus(v as AiPlanStatus)} options={STATUS} />

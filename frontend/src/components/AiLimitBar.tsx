@@ -1,6 +1,8 @@
+import { openAiKeys } from '../lib/ai-keys';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { navigate } from '../lib/router';
+import { useAuth } from '../state/auth';
 
 type Limit = Awaited<ReturnType<typeof api.aiLimit>>;
 const num = (n: number) => Math.round(n).toLocaleString('ru-RU');
@@ -12,6 +14,7 @@ const dayMonth = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString
  * нет; у пространства площадки — тоже, это говорим словами, а не прячем шкалу молча.
  */
 export function AiLimitBar() {
+  const { user } = useAuth();
   const [l, setL] = useState<Limit | null>(null);
   useEffect(() => { api.aiLimit().then(setL).catch(() => undefined); }, []);
   if (!l) return null;
@@ -52,7 +55,9 @@ export function AiLimitBar() {
             Чтобы ИИ работал дальше, подключите свой ключ нейросети и оплачивайте её напрямую. Токены сверх лимита идут с вашего ключа, подписка QEVO не меняется. Без ключа ИИ-функции остановятся до {reset}, остальной QEVO работает.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Подключить ключ</button>
+            {user?.role === 'owner'
+              ? <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={openAiKeys}>Подключить ключ</button>
+              : <span className="dim">Ключ подключает владелец компании.</span>}
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => navigate({ section: 'settings', tab: 'ai-usage' })}>Как это работает</button>
           </div>
         </div>

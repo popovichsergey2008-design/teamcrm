@@ -181,6 +181,7 @@ function BotButton({ active }: { active: boolean }) {
         }}>
           {voice.recording ? <span style={{ color: '#fff', display: 'grid' }}><Icon name="mic" size={26} /></span> : <QevoBotMark size={34} />}
         </span>
+        <span className="bn-bot-label" aria-hidden="true">Бот</span>
       </button>
       {(holding || (voice.recording && !compose)) && (
         <div style={HOLD} role="status">

@@ -1,3 +1,4 @@
+import { wantsAiKeys } from '../lib/ai-keys';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
@@ -21,7 +22,7 @@ const MigrationImport = lazy(() => import('../pages/migration/MigrationImport'))
 /** Интеграции: подключения (Битрикс24) + ключи ИИ + промпты (PromptOps). */
 export function IntegrationsPanel({ onClose }: { onClose: () => void }) {
   useEscape(onClose); // закрытие с клавиатуры, а не только крестиком
-  const [tab, setTab] = useState<'file' | 'migration' | 'trello' | 'notion' | 'gdocs' | 'bitrix' | 'yougile' | 'ai' | 'prompts'>('file');
+  const [tab, setTab] = useState<'file' | 'migration' | 'trello' | 'notion' | 'gdocs' | 'bitrix' | 'yougile' | 'ai' | 'prompts'>(() => (wantsAiKeys() ? 'ai' : 'file'));
   const [conns, setConns] = useState<any[]>([]);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ webhookUrl: '', label: '' });

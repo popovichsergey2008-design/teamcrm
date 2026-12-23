@@ -13,10 +13,11 @@ import { overlayProps } from '../lib/overlay';
 import type { AiPlanView } from '../types';
 
 const num = (n: number) => n.toLocaleString('ru-RU');
-const FEATURE: Record<string, string> = { web_search: 'Поиск в интернете', read_url: 'Чтение страниц по ссылке' };
+const FEATURE: Record<string, string> = { web_search: 'Поиск в интернете', read_url: 'Чтение страниц по ссылке',
+  before_after_shot: 'Снимок страницы для «Было/стало»' };
 
 /**
- * «Настройки → Тариф и ИИ» (ТЗ-33, §38–40): ИИ в тарифе, интернет-кредиты, расход CRM-ИИ,
+ * «Настройки → Лимиты ИИ» (ТЗ-33, §38–40): ИИ в тарифе, интернет-кредиты, расход CRM-ИИ,
  * жёсткий лимит. Выбор «Базовый / Расширенный» убран по ТЗ 10.11.
  */
 export function AiPlanPanel({ canManage, onClose }: { canManage: boolean; onClose: () => void }) {
@@ -41,7 +42,7 @@ export function AiPlanPanel({ canManage, onClose }: { canManage: boolean; onClos
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer drawer-wide" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
-          <h3><Icon name="sparkles" size={18} /> Тариф и ИИ</h3>
+          <h3><Icon name="sparkles" size={18} /> Лимиты ИИ</h3>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>
 
@@ -86,7 +87,7 @@ export function AiPlanPanel({ canManage, onClose }: { canManage: boolean; onClos
                   <>
                     <div className="drawer-section-title" style={{ marginTop: 10 }}>На что ушло</div>
                     {v.byFeature.map((f) => (
-                      <div key={f.feature} className="aip-row"><span>{FEATURE[f.feature] ?? f.feature}</span><b>{num(f.credits)}</b></div>
+                      <div key={f.feature} className="aip-row"><span>{FEATURE[f.feature] ?? 'Другое'}</span><b>{num(f.credits)}</b></div>
                     ))}
                   </>
                 )}

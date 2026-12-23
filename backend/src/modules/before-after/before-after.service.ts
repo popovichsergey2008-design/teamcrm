@@ -24,7 +24,7 @@ import {
 } from './before-after.rules';
 import { PageShooter } from './page-shot';
 
-/** Ключ расхода в «Тариф и ИИ» и в каталоге usage-catalog. */
+/** Ключ расхода в «Лимиты ИИ» и в каталоге usage-catalog. */
 export const BEFORE_AFTER_FEATURE = 'task_before_after';
 /** Снимки страниц — веб-кредиты, как чтение страницы ботом (ТЗ-33). */
 export const BEFORE_AFTER_SHOT_FEATURE = 'before_after_shot';

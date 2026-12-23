@@ -1,3 +1,4 @@
+import './team-panel.css';
 import { useEffect, useState } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
@@ -90,6 +91,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   };
   // сброс пароля сотруднику — только владелец (эндпоинт закрыт ролью owner)
   const { user: me } = useAuth();
+  const [openUser, setOpenUser] = useState<string | null>(null);
   useEffect(() => { if (me?.role === 'owner' || me?.role === 'manager') loadBonus(); }, [me?.role]); // eslint-disable-line react-hooks/exhaustive-deps
   /*
     Устройства сотрудника (ТЗ-9): потерянный телефон или уволенный человек — сессия
@@ -309,11 +311,11 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
               границу — сотрудник может только ужесточить у себя.
             */}
             {me?.role === 'owner' && policy && (
-              <div className="invite-box team-policy">
-                <div className="team-head"><b>Мобильные приложения сотрудников</b></div>
+              <details className="invite-box team-policy">
+                <summary><b>Телефоны сотрудников: уведомления и блокировка</b></summary>
                 <div className="drawer-grid2">
                   <label className="field">
-                    <span className="dim">Что показывать в push на экране блокировки</span>
+                    <span className="dim">Что показывать в уведомлении на заблокированном экране</span>
                     <OptionSelect className="input" value={policy.pushPrivacy} onChange={(e) => void savePolicy({ pushPrivacy: e.target.value as OrgPolicy['pushPrivacy'] })}>
                       <option value="hide">только «есть новое»</option>
                       <option value="sender_only">заголовок без текста</option>
@@ -331,7 +333,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                     </OptionSelect>
                   </label>
                 </div>
-              </div>
+              </details>
             )}
             {/* ТЗ-34 «Сегодня» п.6.1: плашка доверия и зелёный бейдж ценности */}
             <CareEmpty k="team" />
@@ -416,12 +418,15 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
+            {/* #5494 п. 2: люди — коротким списком, настройки человека по нажатию */}
             {users.map((u) => (
-              <div key={u.id} className={`team-row ${u.isActive ? '' : 'team-inactive'}`}>
-                <div className="team-head">
-                  <span>{u.fullName} {!u.isActive && <span className="ui-badge ui-badge-neutral">неактивен</span>}</span>
-                  <span className="dim">{u.positionName ?? '—'}</span>
-                </div>
+              <div key={u.id} className={`team-row team-person ${u.isActive ? '' : 'team-inactive'}`}>
+                <button type="button" className="team-person-head" aria-expanded={openUser === u.id} onClick={() => setOpenUser((v) => (v === u.id ? null : u.id))}>
+                  <span className="team-person-name"><b>{u.fullName}</b>{!u.isActive && <span className="ui-badge ui-badge-neutral">неактивен</span>}
+                    <span className="dim">{[roleLabel(u.role), u.positionName].filter(Boolean).join(' · ')}</span></span>
+                  <Icon name={openUser === u.id ? 'chevron-up' : 'chevron-down'} size={16} />
+                </button>
+                {openUser === u.id && (<>
                 <div className="drawer-grid2">
                   <OptionSelect className="input" value={u.role} onChange={(e) => patchUser(u.id, { role: e.target.value })}>{roleOptions}</OptionSelect>
                   <OptionSelect className="input" value={u.positionId ?? ''} aria-label={`Должность: ${u.fullName}`} onChange={(e) => patchUser(u.id, { positionId: e.target.value || null })}><option value="">— должность —</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</OptionSelect>
@@ -543,9 +548,10 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                 )}
                 {metrics[u.id] && (
                   <div className="dim team-metrics">
-                    Velocity {Number(metrics[u.id].v.velocity).toFixed(3)} · закрыто {metrics[u.id].v.closedTasks} · загрузка {metrics[u.id].l.queueHours}ч / {metrics[u.id].l.effectiveCapacityHours}ч
+                    Velocity {Number(metrics[u.id].v.velocity).toFixed(3)} · закрыто {metrics[u.id].v.closedTasks} · загрузка {metrics[u.id].l.queueHours} ч / {metrics[u.id].l.effectiveCapacityHours}ч
                   </div>
                 )}
+                </>)}
               </div>
             ))}
           </>

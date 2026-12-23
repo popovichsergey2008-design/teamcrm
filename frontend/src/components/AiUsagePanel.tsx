@@ -1,5 +1,6 @@
-import { navigate } from '../lib/router';
-import { useEffect, useState } from 'react';
+import { openAiKeys } from '../lib/ai-keys';
+import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../state/auth';
 import { Icon } from './Icon';
 import { EmptyState } from './EmptyState';
 import { SkeletonList } from './Skeleton';
@@ -69,6 +70,9 @@ const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString
  */
 export function AiUsagePanel({ onClose }: { onClose: () => void }) {
   useEscape(onClose);
+  const { user } = useAuth();
+  // #5494 п. 7: на узком экране график открывается на последних днях
+  const chart = useRef<HTMLDivElement>(null);
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Usage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,6 +86,8 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [days]);
+
+  useEffect(() => { if (chart.current) chart.current.scrollLeft = chart.current.scrollWidth; }, [data, loading]);
 
   const peak = Math.max(1, ...(data?.byDay ?? []).map((d) => d.tokens));
 
@@ -132,7 +138,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             {data.mockCalls > 0 && (
               <div className="error-text ai-usage-mock">
                 <Icon name="alert" size={13} /> {num(data.mockCalls)} обращений ушли в демо-режим:
-                модель не отвечала, работал встроенный заменитель. Проверьте ключи: <button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
+                модель не отвечала, работал встроенный заменитель. {user?.role === 'owner' ? <>Проверьте ключи: <button type="button" className="link-btn" onClick={openAiKeys}>Настройки → Интеграции</button></> : 'Проверить ключи может владелец компании'}.
               </div>
             )}
 
@@ -140,7 +146,7 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
             {data.byDay.length === 0 ? (
               <div className="dim">За этот период ИИ не вызывался ни разу.</div>
             ) : (
-              <div className="ai-usage-days">
+              <div className="ai-usage-days" ref={chart}>
                 {data.byDay.map((d) => (
                   <div key={d.day} className="ai-usage-day" title={`${dayLabel(d.day)}: ${num(d.tokens)} токенов, ${d.calls} обращений`}>
                     <span className="ai-usage-bar" style={{ height: `${Math.max(3, (d.tokens / peak) * 100)}%` }} />
@@ -177,9 +183,9 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
                           <span className="dim">не запускалось</span>
                         ) : (
                           <>
-                            <span className="ai-usage-tokens">{num(f.tokens)}</span>
+                            <span className="ai-usage-tokens">{num(f.tokens)} {en('токенов', 'tokens')}</span>
                             <span className="dim">{IS_EN ? `${f.calls} ${f.calls === 1 ? 'time' : 'times'}` : `${f.calls} раз`} · {money(f.cost)}</span>
-                            {f.mockCalls > 0 && <span className="ui-badge ui-badge-warn">демо</span>}
+                            {f.mockCalls > 0 && <span className="ui-badge ui-badge-warn" title="Часть обращений прошла без нейросети: отвечал встроенный заменитель">часть без нейросети</span>}
                           </>
                         )}
                       </div>

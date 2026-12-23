@@ -32,7 +32,7 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'client_greeting', title: 'Черновик поздравления клиенту', where: 'AI-агент → Ждут решения (накануне даты из карточки клиента)', group: 'service' },
   { key: 'task_ai_reply', title: 'Предложить ответ / обновление статуса в задаче', where: 'Карточка задачи → кнопки у поля ввода', group: 'tasks' },
   { key: 'chat_assistant', title: 'Помощник в чате (@AI)', where: 'Чаты и миты → любой чат', group: 'service' },
-  // интернет (ТЗ-33): не токены, а веб-кредиты — считаются в «Настройки → Тариф и ИИ»
+  // интернет (ТЗ-33): не токены, а веб-кредиты — считаются в «Настройки → Лимиты ИИ»
   { key: 'web_search', title: 'Поиск в интернете (QEVO Bot)', where: 'QEVO Bot — тариф «Расширенный»', group: 'knowledge' },
   { key: 'before_after_shot', title: 'Снимок страницы для «было/стало»', where: 'Карточка задачи → «Было/стало» — тариф «Расширенный»', group: 'knowledge' },
   { key: 'read_url', title: 'Чтение страницы по ссылке (QEVO Bot)', where: 'QEVO Bot — тариф «Расширенный»', group: 'knowledge' },
@@ -89,6 +89,12 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'sprint_standup', title: 'Спринты: препятствия со стендапа', where: 'Спринты → стендап', group: 'tasks' },
   { key: 'support_handoff', title: 'Служба заботы: передача инженеру', where: 'QEVO Care', group: 'service' },
   { key: 'task_merge', title: 'Слияние задач', where: 'Карточка задачи → «Объединить»', group: 'tasks' },
+  { key: 'chat_clip_screen', title: 'Расшифровка записи экрана', where: 'Чаты → запись экрана', group: 'service' },
+  { key: 'chat_decisions', title: 'Решения из переписки', where: 'Чаты → «Решения»', group: 'service' },
+  { key: 'chat_reply_draft', title: 'Черновик ответа в чате', where: 'Чаты → «Ответить с ИИ»', group: 'service' },
+  { key: 'chat_translate', title: 'Перевод сообщений', where: 'Чаты → перевод на мой язык', group: 'service' },
+  { key: 'client_reply', title: 'Ответ клиенту', where: 'Карточка клиента', group: 'tasks' },
+  { key: 'guest_summary', title: 'Итоги встречи для гостя', where: 'Гостевая страница', group: 'meetings' },
   { key: 'task_review', title: 'Проверка сдачи задачи', where: 'Карточка задачи → сдача на проверку', group: 'tasks' },
 ];
 
@@ -96,7 +102,7 @@ const BY_KEY = new Map(AI_FEATURES.map((f) => [f.key, f]));
 
 /** Неизвестный ключ — не повод прятать расход: показываем как есть. */
 export function describeFeature(key: string): FeatureInfo {
-  return BY_KEY.get(key) ?? { key, title: key, where: '—', group: 'service' };
+  return BY_KEY.get(key) ?? { key, title: 'Другие обращения к ИИ', where: '—', group: 'service' };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { useAuth } from '../state/auth';
 import { plural } from '../lib/locale';
 import { useEffect, useState } from 'react';
 import { EmptyState } from './EmptyState';
@@ -116,6 +117,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
     catch { setOpenSrc({ key, data: { text: 'Не удалось загрузить' } }); }
   };
 
+  const { user: me } = useAuth();
   // AI Brain
   const [convId, setConvId] = useState<string | null>(null);
   const [chat, setChat] = useState<{ role: string; content: string; citations?: any[]; cached?: boolean; promptVersionId?: string | null; rated?: 1 | -1; _id?: string }[]>([]);
@@ -171,7 +173,8 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
         <div className="dim" style={{ fontSize: 13 }}>
           {en('В базе', 'The knowledge base has')} {stats?.sources != null ? `${Number(stats.sources).toLocaleString('ru-RU')} ${plural(Number(stats.sources), 'источник', 'источника', 'источников')}` : '—'}: закрытые задачи, комментарии, регламенты.
         </div>
-        {canManage && (
+        {/* #5494 п. 8: служебное — только владельцу, руководителю оно не нужно */}
+        {me?.role === 'owner' && (
           <details className="dim" style={{ fontSize: 12, marginTop: 4 }}>
             <summary style={{ cursor: 'pointer', minHeight: 32 }}>Подробнее</summary>
             <div>
@@ -201,7 +204,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
           <>
             <div className="brain-chat">
               {chat.length === 0 && (
-                <EmptyState icon="sparkles" title="Спросите «корпоративный разум»"
+                <EmptyState icon="sparkles" title="Спросите базу знаний"
                   hint="Как мы решали такую задачу раньше? Какой у нас регламент по возвратам? Ответ соберётся по архиву задач, комментариев и регламентов — со ссылками на источники." />
               )}
               {chat.map((m, i) => (

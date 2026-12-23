@@ -1,3 +1,4 @@
+import { openAiKeys } from '../lib/ai-keys';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import './postcall.css';
 import { Icon, type IconName } from '../components/Icon';
@@ -353,7 +354,7 @@ function PostCall({ meetingId }: { meetingId: string }) {
             </div>
             {/* #4779, п. 6.7: без распознавания речи — сразу дорога к ключу */}
             {!ai && (
-              <Button variant="outline" size="sm" style={{ marginTop: 8 }} onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>
+              <Button variant="outline" size="sm" style={{ marginTop: 8 }} onClick={openAiKeys}>
                 <Icon name="link" size={14} /> Подключить распознавание речи
               </Button>
             )}
@@ -382,7 +383,7 @@ function PostCall({ meetingId }: { meetingId: string }) {
                 <Icon name="plus" size={15} /> Поставить задачу
               </Button>
               {user?.role === 'owner' && (
-                <Button variant="outline" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Подключить ИИ</Button>
+                <Button variant="outline" onClick={openAiKeys}>Подключить ИИ</Button>
               )}
             </div>
           </section>

@@ -181,7 +181,7 @@ export class AiPlanService {
    */
   async select(tenantId: string, userId: string, plan: PlanCode) {
     const cur = await this.row(tenantId);
-    if (cur) throw AppException.conflict('Тариф уже выбран. Сменить его можно в «Настройки → Тариф и ИИ».');
+    if (cur) throw AppException.conflict('Тариф уже выбран. Сменить его можно в «Настройки → Лимиты ИИ».');
     const trial = plan === 'AI_EXTENDED';
     await this.db.query(
       `INSERT INTO tenant_ai_plans (tenant_id, plan_code, status, trial_ends_at, included_web_credits, updated_by)
@@ -251,7 +251,7 @@ export class AiPlanService {
     await this.audit(tenantId, actorId, 'ai.plan.vendor_set', { ...p, webCredits: credits });
   }
 
-  /** Всё про тариф для экрана «Тариф и ИИ». */
+  /** Всё про тариф для экрана «Лимиты ИИ». */
   async view(tenantId: string) {
     const row = await this.row(tenantId);
     const eff = effectivePlan(row);

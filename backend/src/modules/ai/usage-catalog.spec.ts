@@ -13,10 +13,10 @@ describe('Каталог мест, где зовут ИИ', () => {
     }
   });
 
-  it('незнакомый ключ показывается как есть, а не прячется', () => {
+  it('незнакомый ключ не прячется, но человеку — русские слова, а не служебное имя (#5494)', () => {
     const unknown = describeFeature('some_new_thing');
     expect(unknown.key).toBe('some_new_thing');
-    expect(unknown.title).toBe('some_new_thing');
+    expect(unknown.title).toBe('Другие обращения к ИИ');
   });
 });
 

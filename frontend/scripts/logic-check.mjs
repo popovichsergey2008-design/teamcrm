@@ -182,8 +182,9 @@ test('пояса считаются и подписываются как в си
   const list = listTimezones(new Date('2026-01-15T12:00:00Z'));
   assert.ok(list.length > 20, 'список должен быть полным, а не из десятка городов');
   assert.ok(list.some((z) => z.id === 'Europe/Moscow'), 'Москва обязана быть в списке');
-  assert.ok(list.find((z) => z.id === 'Europe/Moscow').label.startsWith('(UTC+03:00) Москва'),
-    'подпись — как в системных настройках');
+  assert.ok(list.find((z) => z.id === 'Europe/Moscow').label.startsWith('Москва'), 'подпись начинается с города');
+  assert.ok(list.find((z) => z.id === 'Europe/Moscow').label.endsWith('(UTC+3)'), 'сдвиг — в конце, одинаково везде (#5494)');
+  assert.ok(list.some((z) => z.label.includes('Берлин')), 'города мира находятся по-русски');
   // порядок по смещению: список читают сверху вниз и ищут глазами свой сдвиг
   for (let i = 1; i < list.length; i++) {
     assert.ok(list[i].offset >= list[i - 1].offset, 'список должен идти по возрастанию смещения');

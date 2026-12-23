@@ -1,5 +1,5 @@
+import { openAiKeys } from '../lib/ai-keys';
 import { useEffect, useState } from 'react';
-import { navigate } from '../lib/router';
 import { Icon, type IconName } from './Icon';
 import { ApiError, request } from '../lib/api';
 import { awaitsMyReply, type FeedMessage } from '../lib/task-ai-reply';
@@ -102,7 +102,7 @@ export function TaskAiReplyBar({
       {limitHit && (
         <div className="error-text" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           Лимит ИИ закончился. Подключите ключ в настройках.
-          <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Перейти в настройки</button>
+          <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={openAiKeys}>Перейти в настройки</button>
         </div>
       )}
       <div className="tc-ai-chips" role="toolbar" aria-label="Ответить с помощью ИИ">

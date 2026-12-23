@@ -1,4 +1,4 @@
-import { navigate } from '../lib/router';
+import { openAiKeys } from '../lib/ai-keys';
 import { en, IS_EN } from '../lib/locale';
 import { TimezonePicker } from './TimezonePicker';
 import { useEffect, useRef, useMemo, useState } from 'react';
@@ -366,7 +366,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 <span>
                   Переводить сообщения коллег на мой язык
                   <span className="dim" style={{ display: 'block', fontSize: 12 }}>
-                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. {en('Нужна нейросеть компании:', 'Your company needs an AI connection:')} {/* #5431 п. 4: прямая ссылка, а не путь словами */}<button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
+                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. {en('Нужна нейросеть компании:', 'Your company needs an AI connection:')} {/* #5431 п. 4: прямая ссылка, а не путь словами */}{/* #5494 п. 4: раздел открыт только владельцу — остальным говорим, к кому идти */}{me.role === 'owner' ? <button type="button" className="link-btn" onClick={openAiKeys}>Настройки → Интеграции</button> : 'её подключает владелец компании'}.
                   </span>
                 </span>
               </label>

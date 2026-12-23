@@ -7,15 +7,14 @@ import { toastSaved } from '../../lib/notifications';
 import { clock, isRuBuild } from '../../lib/region';
 
 const RU = isRuBuild();
+import { tzHuman } from '../../lib/timezones';
 import { calApi, CalPrefs, WeekAssistant } from './cal-api';
 
-const ZONES: [string, string][] = [
-  ['Europe/Kaliningrad', 'Калининград (UTC+2)'], ['Europe/Moscow', 'МСК (UTC+3)'], ['Europe/Samara', 'Самара (UTC+4)'],
-  ['Asia/Yekaterinburg', 'Екатеринбург (UTC+5)'], ['Asia/Omsk', 'Омск (UTC+6)'], ['Asia/Novosibirsk', 'Новосибирск (UTC+7)'],
-  ['Asia/Krasnoyarsk', 'Красноярск (UTC+7)'], ['Asia/Irkutsk', 'Иркутск (UTC+8)'], ['Asia/Yakutsk', 'Якутск (UTC+9)'],
-  ['Asia/Vladivostok', 'Владивосток (UTC+10)'], ['Asia/Magadan', 'Магадан (UTC+11)'], ['Asia/Kamchatka', 'Камчатка (UTC+12)'],
-  ['Europe/Minsk', 'Минск (UTC+3)'], ['Asia/Almaty', 'Алматы (UTC+5)'], ['Asia/Tashkent', 'Ташкент (UTC+5)'],
-];
+/** #5494 п. 3: названия — из общего списка, чтобы «Бишкек» писался везде одинаково. */
+const ZONES: [string, string][] = ['Europe/Kaliningrad', 'Europe/Moscow', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk',
+  'Asia/Novosibirsk', 'Asia/Krasnoyarsk', 'Asia/Irkutsk', 'Asia/Yakutsk', 'Asia/Vladivostok',
+  'Asia/Magadan', 'Asia/Kamchatka', 'Europe/Minsk', 'Asia/Almaty', 'Asia/Tashkent',
+  'Asia/Bishkek', 'Europe/Kyiv'].map((z) => [z, tzHuman(z)]);
 /** #5341 п. 2 / #5347: за рубежом — мировые пояса, а не российские; смещение считаем на сегодня. */
 const EN_ZONE_IDS = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage',
   'Pacific/Honolulu', 'America/Toronto', 'America/Sao_Paulo', 'Europe/London', 'Europe/Dublin', 'Europe/Lisbon', 'Europe/Berlin',
@@ -29,7 +28,7 @@ function offsetOf(tz: string): string {
 }
 const EN_ZONES: [string, string][] = EN_ZONE_IDS.map((z) => [z, `${z.split('/').pop()!.replace(/_/g, ' ')} (${offsetOf(z)})`]);
 const zoneList = (): [string, string][] => (RU ? ZONES : EN_ZONES);
-const zoneName = (tz: string) => zoneList().find(([z]) => z === tz)?.[1] ?? (RU ? tz : `${tz.split('/').pop()!.replace(/_/g, ' ')} (${offsetOf(tz)})`);
+const zoneName = (tz: string) => zoneList().find(([z]) => z === tz)?.[1] ?? (RU ? tzHuman(tz) : `${tz.split('/').pop()!.replace(/_/g, ' ')} (${offsetOf(tz)})`);
 
 /** Рабочие часы, обед и пояс одной строкой — «изменить» раскрывает поля на месте. */
 export function HoursLine({ prefs, onSaved }: { prefs: CalPrefs; onSaved: (p: CalPrefs) => void }) {

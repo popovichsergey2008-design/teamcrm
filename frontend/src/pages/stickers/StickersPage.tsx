@@ -402,7 +402,7 @@ function MobileRibbon({ cols, today, card, onOverdue }: { cols: Col[]; today: st
       </div>
       <div className="stk-mob-title dim">{cur?.date === today ? 'Сегодня' : cur?.date ? dayLabel(cur.date) : ''}</div>
       <div className="stk-mob-list">
-        {cur?.items.length ? cur.items.map((s) => <SwipeNote key={s.id} s={s} card={card} />) : <div className="dim">На этот день стикеров нет — «＋ Стикер» выше.</div>}
+        {cur?.items.length ? cur.items.map((s) => <SwipeNote key={s.id} s={s} card={card} />) : <div className="dim">На этот день стикеров нет — нажмите «＋» внизу.</div>}
       </div>
       {overdue && (
         <section className="stk-fold">

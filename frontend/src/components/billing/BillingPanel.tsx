@@ -17,9 +17,16 @@ const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '');
 const PAY_STATUS: Record<string, string> = { pending: 'ждёт оплаты', succeeded: 'оплачен', canceled: 'отменён', refunded: 'возвращён' };
 
+/** Название тарифа словами — и для пробного, и для бесплатной подписки. */
+function planName(v: BillingView): string {
+  if (v.plan) return v.plan.title;
+  if (v.complimentary) return 'Полный доступ, бесплатно';
+  return v.status === 'TRIAL' ? 'Пробный период' : 'не выбран';
+}
+
 /** Строка состояния подписки — одна фраза: что сейчас и до какого числа. */
 export function statusLine(v: BillingView): string {
-  if (v.complimentary) return 'Подписка действует без ограничений.';
+  if (v.complimentary) return 'Все возможности открыты, платить не нужно.';
   switch (v.status) {
     case 'TRIAL': return `Пробный период до ${day(v.until)}. Карта не нужна — выберите тариф, когда будете готовы.`;
     case 'ACTIVE': return `Оплачено до ${day(v.until)}${v.plan ? `, тариф «${v.plan.title}»${v.months && v.months > 1 ? ` на ${periodLabel(v.months)}` : ''}` : ''}.`;
@@ -100,6 +107,11 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
           <>
             <div className="drawer-section">
               <div className="drawer-section-title">Подписка</div>
+              {/* #5494 п. 1: тариф, срок и платежи видны при любой подписке */}
+              <dl className="bil-facts">
+                <div><dt>Тариф</dt><dd>{planName(v)}</dd></div>
+                <div><dt>Действует до</dt><dd>{v.until && !v.complimentary ? day(v.until) : v.complimentary ? 'без срока' : '—'}</dd></div>
+              </dl>
               <div className={v.status === 'READ_ONLY' || v.status === 'GRACE' ? 'error-text' : ''}>{statusLine(v)}</div>
               <div className="dim bil-note">{IS_EN ? `Your team has ${v.members} ${v.members === 1 ? 'person' : 'people'}: you and ${Math.max(0, v.members - 1)} ${v.members - 1 === 1 ? 'member' : 'members'}.` : <>В команде сейчас {v.members} {people(v.members)} — вы и {Math.max(0, v.members - 1)} {colleagues(v.members - 1)}.</>}{v.seats ? (IS_EN ? ` Paid seats: ${v.seats}.` : ` Оплачено мест: ${v.seats}.`) : ''}</div>
               {v.testMode && <div className="dim bil-note">Тестовый режим ЮKassa: настоящие деньги не списываются.</div>}
@@ -200,7 +212,12 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
               </div>
             )}
 
-            {v.payments.length > 0 && (
+            {v.payments.length === 0 ? (
+              <div className="drawer-section">
+                <div className="drawer-section-title">Платежи</div>
+                <div className="dim">{v.complimentary ? 'Платежей не было: эта подписка бесплатная.' : 'Платежей пока не было.'}</div>
+              </div>
+            ) : (
               <div className="drawer-section">
                 <div className="drawer-section-title">Платежи</div>
                 <ul className="bil-payments">

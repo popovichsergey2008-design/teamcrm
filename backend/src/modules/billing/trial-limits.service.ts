@@ -55,7 +55,7 @@ export class TrialLimitsService {
     );
   }
 
-  /** Для «Тариф и ИИ», микрофона и кнопки «Включить ИИ» в созвоне. */
+  /** Для «Лимиты ИИ», микрофона и кнопки «Включить ИИ» в созвоне. */
   async view(tenantId: string) {
     const trial = await this.inTrial(tenantId);
     if (!trial) return { trial: false as const };

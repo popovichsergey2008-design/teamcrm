@@ -25,3 +25,8 @@
 .bil-stepper button { width: 28px; height: 30px; border: 0; background: var(--bg-elev); color: var(--text); font: inherit; font-size: 16px; cursor: pointer; }
 .bil-stepper button:disabled { opacity: .4; cursor: default; }
 .bil-stepper input { width: 44px; height: 30px; border: 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border); background: var(--bg-elev); color: var(--text); text-align: center; font: inherit; }
+
+.bil-facts { margin: 0 0 8px; display: grid; gap: 6px; }
+.bil-facts > div { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.bil-facts dt { color: var(--text-mut); }
+.bil-facts dd { margin: 0; font-weight: 600; text-align: right; }
