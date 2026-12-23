@@ -75,6 +75,8 @@ const EMPTY_WORDS = new Set(('я ты вы мы он она оно они мне
   + 'в во на к ко с со у о об от до по из за для при без над под про через есть было был будет будут может можно надо нужно должен должна должно тоже также пока вроде то-то чего-то что-то кое-что штука вещь зайду пойду приеду гляну посмотрю '
   + 'понял поняла понятно спасибо пожалуйста привет беру мной итоге принципе общем пойду пойдем смотри смотрите думай ничего').split(' '));
 const VERB_SET = new Set(VERBS);
+/** Живая речь без дела: слова-паразиты, «сейчас… сейчас», «как только…», начало с середины фразы. */
+const SPEECH_JUNK_RE = new RegExp(`${before}(?:как бы|понимаешь|короче|типа|как только)${after}|${before}сейчас${after}.*${before}сейчас${after}|^(?:о\\s+ч[её]м|что|как|котор[а-яё]+|где|куда)${after}`, 'iu');
 /** Фраза оборвана на союзе, предлоге или связке — расшифровка разрезала её посередине. */
 const CUT_TAIL_RE = new RegExp(`${before}(?:и|а|но|или|что|чтобы|как|где|если|на|в|во|к|ко|с|со|о|об|от|до|по|из|за|для|у|там|какой|какую|который|которую|он|она|это|должен|должна|должно)[\\s,.…–—-]*$`, 'iu');
 
@@ -86,7 +88,7 @@ export function hasSubject(action: string): boolean {
 }
 
 /** Точка внутри даты, версии или адреса («23.12», «v1.2», «qevo.one») — не конец предложения. */
-const isStop = (text: string, i: number) => !(text[i] === '.' && /[\p{L}\d]/u.test(text[i - 1] ?? '') && /[a-z\d]/u.test(text[i + 1] ?? ''));
+const isStop = (text: string, i: number) => !(text[i] === '.' && /(?<![\p{L}])[пт]$/iu.test(text.slice(Math.max(0, i - 2), i)) && /^\.\s*\d/.test(text.slice(i, i + 4))) && !(text[i] === '.' && /[\p{L}\d]/u.test(text[i - 1] ?? '') && /[a-z\d]/u.test(text[i + 1] ?? ''));
 
 /** Одно предложение: от начала глагола до конца фразы. */
 function sentenceAround(source: string, index: number): string {
@@ -132,7 +134,7 @@ export function detectCommitment(raw: string, local: { date: string; hour: numbe
     на чужое сообщение, предмет в нём: такое оставляем, но только с названным сроком.
   */
   if (!hasSubject(action) && (o.meeting || !deadline || /^(?:сейчас|сегодня)$/u.test(deadline.text) && /сейчас|щас/iu.test(sentence))) return null;
-  if (o.meeting && (CUT_TAIL_RE.test(action) || action.length > 120 || (action.match(/,/g) ?? []).length >= 4 || /секунд|минуточку|подожди/iu.test(action))) return null;
+  if (o.meeting && (SPEECH_JUNK_RE.test(action) || CUT_TAIL_RE.test(action) || action.length > 120 || (action.match(/,/g) ?? []).length >= 4 || /секунд|минуточку|подожди/iu.test(action))) return null;
   let confidence = 0.78;
   if (/^я\s/iu.test(m[0]) || new RegExp(`${before}я${after}`, 'iu').test(sentence)) confidence += 0.06;
   if (deadline) confidence += 0.06;
@@ -294,8 +296,14 @@ export function commitmentCardText(p: CardTextInput): { text: string; remindLabe
 export function staleCommitment(c: { quote: string; sourceType: string; detectedBy?: string | null; sourceAt: Date | string; deadlineAt: Date | string | null; linkedTaskId?: string | null }, now = Date.now()): boolean {
   const DAY = 86_400_000;
   if (c.deadlineAt ? new Date(c.deadlineAt).getTime() < now - 14 * DAY : new Date(c.sourceAt).getTime() < now - 30 * DAY) return true;
-  // по обещанию уже есть задача — человек его принял, слова не перепроверяем
-  if (c.linkedTaskId || (c.detectedBy ?? 'rules') !== 'rules') return false;
+  // по обещанию уже есть задача — слова не перепроверяем; созвон исключение: там задача связана сама
+  if ((c.linkedTaskId && c.sourceType !== 'meeting') || (c.detectedBy ?? 'rules') !== 'rules') return false;
   const at = new Date(c.sourceAt);
   return !detectCommitment(c.quote, { date: at.toISOString().slice(0, 10), hour: at.getUTCHours(), minute: at.getUTCMinutes(), isoDow: at.getUTCDay() || 7 }, { meeting: c.sourceType === 'meeting' });
+}
+
+/** Как это обещание называлось бы сегодня: прежние правила резали фразу на точке в «qevo.one» и «п. 11». */
+export function freshAction(c: { quote: string; sourceType: string; sourceAt: Date | string }): string | null {
+  const at = new Date(c.sourceAt);
+  return detectCommitment(c.quote, { date: at.toISOString().slice(0, 10), hour: at.getUTCHours(), minute: at.getUTCMinutes(), isoDow: at.getUTCDay() || 7 }, { meeting: c.sourceType === 'meeting' })?.action ?? null;
 }

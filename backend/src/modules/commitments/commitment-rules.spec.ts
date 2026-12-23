@@ -158,3 +158,17 @@ describe('#5490: только понятные обещания', () => {
     expect(staleCommitment({ ...c, quote: 'отправлю на', sourceType: 'meeting', sourceAt: '2026-12-20T10:00:00Z', deadlineAt: null }, now)).toBe(true);
   });
 });
+
+describe('#5490: дочистка по списку с прода', () => {
+  const day = { date: '2026-12-17', hour: 12, minute: 0, isoDow: 4 };
+  it('обрывки созвона — не обещания', () => {
+    for (const q of ['Ну я сейчас давай сейчас загоню посмотрю что там этот переразберу.', 'Ну я, как бы, да, я посмотрю, как его делать', 'понял, о чем я скрин сделаю, тебе сброшу.', 'я посмотрю']) {
+      expect(detectCommitment(q, day, { meeting: true })).toBeNull();
+    }
+    expect(detectCommitment('Я поправлю иконки и стрелки в меню.', day, { meeting: true })).not.toBeNull();
+  });
+  it('точка в адресе и в «п. 11» фразу не режет', () => {
+    expect(detectCommitment('Адрес на bk.ru пришлю позже.', day)?.action).toBe('Адрес на bk.ru пришлю позже');
+    expect(detectCommitment('120 фраз для набора (п. 11) — подключу к автотестам.', day)?.action).toMatch(/^120 фраз/);
+  });
+});

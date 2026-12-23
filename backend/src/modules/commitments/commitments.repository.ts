@@ -210,6 +210,10 @@ export class CommitmentsRepository {
     );
   }
 
+  async setAction(tenantId: string, id: string, text: string): Promise<void> {
+    await this.db.query(`UPDATE commitments SET action_text = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, [tenantId, id, text]);
+  }
+
   /** Все открытые обещания — для уборки старых и неясных (#5490). */
   allOpen(limit = 2000) {
     return this.db.many<CommitmentRow>(

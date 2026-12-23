@@ -13,7 +13,7 @@ import { fingerprint, snoozeTarget } from '../proactive/proactive-rules';
 import { actionInfinitive, firstName, guessGender, pastVerb, whenSaid } from '../../common/text/ru-grammar';
 import type { ProposalRow } from '../proactive/proactive.repository';
 import { TasksService } from '../tasks/tasks.service';
-import { commitmentCardText, detectCommitment, DeadlineHint, looksCancelled, looksFulfilled, normalizeAction, similarity, staleCommitment } from './commitment-rules';
+import { commitmentCardText, detectCommitment, DeadlineHint, looksCancelled, looksFulfilled, normalizeAction, similarity, freshAction, staleCommitment } from './commitment-rules';
 import { CommitmentRow, CommitmentsRepository, MessageRow } from './commitments.repository';
 
 const dateRu = (d: Date | string, tz: string) => new Date(d).toLocaleString('ru-RU', { timeZone: tz, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -178,7 +178,12 @@ export class CommitmentsService implements OnModuleInit {
     this.tidyAt = Date.now() + 3600_000;
     let n = 0;
     for (const c of await this.repo.allOpen()) {
-      if (!this.stale(c)) continue;
+      if (!this.stale(c)) {
+        // текст, обрезанный прежними правилами («one пришлю отдельно»), — целиком
+        const text = (c.detected_by ?? 'rules') === 'rules' ? freshAction({ quote: c.quote, sourceType: c.source_type, sourceAt: c.source_at }) : null;
+        if (text && text !== c.action_text && text.endsWith(c.action_text)) await this.repo.setAction(String(c.tenant_id), String(c.id), text).catch(() => undefined);
+        continue;
+      }
       try { await this.close(c, 'dismissed', null); n++; } catch (e) { this.log.warn(`уборка обещания ${c.id}: ${(e as Error).message}`); }
     }
     if (n) this.log.log(`обещания: снято старых и неясных — ${n}`);
