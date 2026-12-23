@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { serverIsEn } from '../../common/time/human';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
 import { AiService } from '../ai/ai.service';
@@ -42,6 +43,11 @@ export function decisionsLine(n: number, minutes: number, at: string | null): st
   const take = Math.min(n, 10);
   const m = Math.max(1, Math.round(minutes)); const h = Math.floor(m / 60); const r = m % 60;
   const time = h ? `${h} ч${r ? ` ${r} ${word(r, 'минута', 'минуты', 'минут')}` : ''}` : `${m} ${word(m, 'минута', 'минуты', 'минут')}`;
+  // #5495 п. 8: по-английски фраза строится целиком — перевод по кускам давал «waiting of your decision»
+  if (serverIsEn()) {
+    const enTime = [h ? `${h} h` : '', r || !h ? `${r} min` : ''].filter(Boolean).join(' ');
+    return `${n} ${n === 1 ? 'task is' : 'tasks are'} waiting for your decision. ${n > take ? `The ${take} oldest need` : n === 1 ? 'It needs' : 'They need'} about ${enTime}${at ? `, time is reserved from ${at}` : ''}.`;
+  }
   const head = `${n} ${word(n, 'задача ждёт', 'задачи ждут', 'задач ждут')} вашего решения.`;
   const part = n > take ? `На ${take} самых старых нужно около ${time}` : `На ${n === 1 ? 'неё' : 'них'} нужно около ${time}`;
   return `${head} ${part}${at ? `, время забронировано с ${at}` : ''}.`;

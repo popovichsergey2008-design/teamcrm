@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import type { SlaRow } from './support-sla';
+import { latinField, latinName } from '../../common/text/latin-name';
 
 export interface ConversationRow {
   id: string;
@@ -150,7 +151,7 @@ export class SupportDeskRepository {
         WHERE c.tenant_id=$1 AND c.user_id=$2
         ORDER BY c.created_at DESC LIMIT $3`,
       [tenantId, userId, limit],
-    );
+    ).then((r) => latinField(r, 'agent_name'));
   }
 
   /**
@@ -461,7 +462,7 @@ export class SupportDeskRepository {
         WHERE m.conversation_id=$1
         ORDER BY m.created_at`,
       [conversationId],
-    );
+    ).then((r) => latinField(r, 'author_name'));
   }
 
   /** Приложен ли файл к сообщению этого разговора: право на файл даёт только разговор. */
@@ -500,7 +501,7 @@ export class SupportDeskRepository {
         WHERE p.conversation_id=$1 AND p.left_at IS NULL
         ORDER BY p.joined_at`,
       [conversationId],
-    );
+    ).then((r) => latinField(r, 'full_name'));
   }
 
   // ── контекст ──
@@ -819,7 +820,7 @@ export class SupportDeskRepository {
         WHERE a.tenant_id=$1 AND a.active AND u.is_active
         ORDER BY u.full_name`,
       [tenantId],
-    );
+    ).then((r) => latinField(r, 'full_name'));
   }
 
   /** Имя сотрудника: подставляется в системные строки разговора. */
@@ -827,7 +828,7 @@ export class SupportDeskRepository {
     const row = await this.db.one<{ full_name: string }>(
       `SELECT full_name FROM users WHERE tenant_id=$1 AND id=$2 AND is_active`, [tenantId, userId],
     );
-    return row?.full_name ?? null;
+    return latinName(row?.full_name) ?? null;
   }
 
   /** Название организации: специалисту в шапке разговора важно, у кого сломалось. */
@@ -841,7 +842,7 @@ export class SupportDeskRepository {
     const row = await this.db.one<{ full_name: string }>(
       `SELECT full_name FROM users WHERE id=$1 AND is_active`, [userId],
     );
-    return row?.full_name ?? null;
+    return latinName(row?.full_name) ?? null;
   }
 
   /** Владелец компании — дежурный по умолчанию, пока список пуст. */

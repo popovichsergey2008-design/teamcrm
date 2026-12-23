@@ -561,7 +561,7 @@ export class AnthillService {
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
     // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
-    const clean = enQuotes(screenNames(dropTechLines(dropOrphanRefs(answer, uniq.length))));
+    const clean = enQuotes(tablesToLists(screenNames(dropTechLines(dropOrphanRefs(answer, uniq.length)))));
     if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
     const cited = citedSources(answer, uniq);
     const msg = await this.repo.addMessage({
@@ -1433,6 +1433,32 @@ function dedupeSources(list: Source[]): Source[] {
 /** #5341: «[n]» без источника под этим номером — убрать (вместе с пробелом перед ним). */
 export function dropOrphanRefs(answer: string, sources: number): string {
   return answer.replace(/\s?\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sources ? m : ''));
+}
+
+/**
+ * #5495 п. 5: таблица разметкой («| Task | Due |») в чате видна палками. Каждая строка таблицы —
+ * пункт списка: первая ячейка жирным, остальные — «Заголовок: значение».
+ */
+export function tablesToLists(answer: string): string {
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+  const isRow = (l: string | undefined) => !!l && /^\s*\|.*\|\s*$/.test(l);
+  const isRule = (l: string | undefined) => !!l && l.includes('-') && l.includes('|') && /^[\s|:-]+$/.test(l);
+  const lines = answer.split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!isRow(lines[i]) || !isRule(lines[i + 1])) { out.push(lines[i]); continue; }
+    const head = cells(lines[i]);
+    i += 1;
+    while (isRow(lines[i + 1])) {
+      i += 1;
+      const c = cells(lines[i]);
+      const from = /^(#|№|\d+)$/.test(c[0]) && c.length > 1 ? 1 : 0; // номер строки списку не нужен
+      const rest = c.slice(from + 1).map((v, k) => (v && !/^[-—–]$/.test(v) ? `${head[from + 1 + k] ? `${head[from + 1 + k]}: ` : ''}${v}` : '')).filter(Boolean);
+      const first = c[from].replace(/^\*\*(.*)\*\*$/, '$1');
+      out.push(`- ${/\]\(/.test(first) ? first : `**${first}**`}${rest.length ? ` — ${rest.join(', ')}` : ''}`);
+    }
+  }
+  return out.join('\n');
 }
 
 /** #5413 п. 2: в EN кавычки “ ”, как в интерфейсе: модель и справка иногда пишут «Profile» → «Notifications». */

@@ -37,6 +37,13 @@ const TASKS_OF = (c: string) => `
  WHERE t.tenant_id = ${c}.tenant_id AND t.deleted_at IS NULL
    AND (t.client_id = ${c}.id OR (t.client_id IS NULL AND tp.client_id = ${c}.id))`;
 
+/** #5495 п. 11: «последняя активность» — одно правило для списка и карточки (было «2» и «5 дней назад»). */
+const ACTIVITY_AT = (c: string) => `GREATEST(${c}.last_activity_at,
+  (SELECT max(t.updated_at) ${TASKS_OF(c)}),
+  (SELECT max(ca.created_at) FROM client_activity ca WHERE ca.client_id = ${c}.id),
+  (SELECT max(e.starts_at) FROM calendar_events e WHERE e.tenant_id = ${c}.tenant_id AND e.client_id = ${c}.id AND e.starts_at <= now()),
+  (SELECT max(ch.last_message_at) FROM chats ch WHERE ch.tenant_id = ${c}.tenant_id AND ch.client_id = ${c}.id))`;
+
 /** Охват: свой клиент — я ответственный или в команде клиента. */
 const OWN = (c: string, p: string) => `(${c}.owner_user_id = ${p}::bigint OR EXISTS (
   SELECT 1 FROM client_members cm WHERE cm.client_id = ${c}.id AND cm.user_id = ${p}::bigint))`;
@@ -134,8 +141,7 @@ export class ClientsRepository {
             WHERE d.client_id = c.id AND d.archived_at IS NULL AND d.stage IN ('new', 'negotiation', 'proposal', 'approval')
          ) dl ON TRUE
          LEFT JOIN LATERAL (
-           SELECT GREATEST(c.last_activity_at, tk.touched,
-                    (SELECT max(ch.last_message_at) FROM chats ch WHERE ch.tenant_id = c.tenant_id AND ch.client_id = c.id)) AS at
+           SELECT ${ACTIVITY_AT('c')} AS at
          ) act ON TRUE
          LEFT JOIN LATERAL (
            SELECT trim(cc.first_name || ' ' || COALESCE(cc.last_name, '')) AS name
@@ -165,7 +171,7 @@ export class ClientsRepository {
   /** Виден ли клиент этому человеку (охват «только свои»). */
   async visible(tenantId: string, id: string, scope: ClientScope): Promise<any | null> {
     return this.db.one<any>(
-      `SELECT c.*, ou.full_name AS owner_name, g.name AS department_name
+      `SELECT c.*, ou.full_name AS owner_name, g.name AS department_name, ${ACTIVITY_AT('c')} AS activity_at
          FROM clients c
          LEFT JOIN users ou ON ou.id = c.owner_user_id
          LEFT JOIN groups g ON g.id = c.department_id

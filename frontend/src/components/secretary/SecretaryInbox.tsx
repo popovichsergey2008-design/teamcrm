@@ -17,6 +17,7 @@ import { OptionSelect } from '../ui/option-select';
 import './secretary.css';
 import { feedback } from '../../lib/feedback';
 import { clock } from '../../lib/region';
+import { IS_EN, whenShort } from '../../lib/locale';
 import { DateInput } from '../DateInput';
 
 /**
@@ -55,6 +56,7 @@ const SecretaryDocs = lazy(() => import('./SecretaryDocs').then((m) => ({ defaul
 function when(iso: string | null): string {
   if (!iso) return '';
   const d = wall(iso);
+  if (IS_EN) return d.toDateString() === wall().toDateString() ? clock(d.getHours(), d.getMinutes()) : whenShort(iso); // #5495 п. 7
   const time = clock(d.getHours(), d.getMinutes());
   return d.toDateString() === wall().toDateString() ? time : `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} ${time}`;
 }

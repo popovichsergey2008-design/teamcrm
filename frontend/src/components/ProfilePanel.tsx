@@ -1,5 +1,5 @@
 import { navigate } from '../lib/router';
-import { IS_EN } from '../lib/locale';
+import { en, IS_EN } from '../lib/locale';
 import { TimezonePicker } from './TimezonePicker';
 import { useEffect, useRef, useMemo, useState } from 'react';
 import { askOnConflict, dmPushOn, enableDmPush, setAskOnConflict, setDmPush } from '../lib/device-prefs';
@@ -366,7 +366,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 <span>
                   Переводить сообщения коллег на мой язык
                   <span className="dim" style={{ display: 'block', fontSize: 12 }}>
-                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. Нужна нейросеть компании: {/* #5431 п. 4: прямая ссылка, а не путь словами */}<button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
+                    Сообщения на другом языке покажутся переводом, оригинал — по нажатию. {en('Нужна нейросеть компании:', 'Your company needs an AI connection:')} {/* #5431 п. 4: прямая ссылка, а не путь словами */}<button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'integrations' })}>Настройки → Интеграции</button>.
                   </span>
                 </span>
               </label>
@@ -523,8 +523,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
                 <option value="vacation">отпуск</option><option value="sick">больничный</option><option value="other">другое</option>
               </OptionSelect>
               <div />
-              <DatePicker value={newAv.fromDate} onChange={(v) => setNewAv({ ...newAv, fromDate: v })} placeholder="с какого числа" />
-              <DatePicker value={newAv.toDate} onChange={(v) => setNewAv({ ...newAv, toDate: v })} placeholder="по какое число" />
+              <DatePicker value={newAv.fromDate} onChange={(v) => setNewAv({ ...newAv, fromDate: v })} placeholder={en('с какого числа', 'start date')} />
+              <DatePicker value={newAv.toDate} onChange={(v) => setNewAv({ ...newAv, toDate: v })} placeholder={en('по какое число', 'end date')} />
             </div>
             <button className="ui-btn ui-btn-primary ui-btn-sm" style={{ width: '100%', marginTop: 8 }} onClick={addAv}>Добавить</button>
             {av.map((a) => (
@@ -724,6 +724,9 @@ function PromptsLibrary() {
  */
 function AppQr() {
   const url = `${window.location.origin}/get`;
+  // #5495 п. 3: про файл для Android пишем, только если он и правда есть на странице установки
+  const [apk, setApk] = useState(false);
+  useEffect(() => { api.mobileRelease().then((r) => setApk(!!r.android)).catch(() => undefined); }, []);
   const svg = useMemo(() => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }, [url]);
   return (
     <div className="drawer-section">
@@ -732,7 +735,7 @@ function AppQr() {
         <div style={{ width: 132, height: 132, background: '#fff', borderRadius: 8, padding: 4, flex: 'none' }} role="img" aria-label="QR-код для скачивания приложения QEVO" dangerouslySetInnerHTML={{ __html: svg }} />
         <div style={{ flex: 1, minWidth: 180 }}>
           <div>Наведите камеру телефона на код — откроется страница скачивания.</div>
-          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Android — файл приложения с нашего сервера, iPhone — QEVO на экран «Домой». Или откройте ссылку: <a href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, '')}</a></div>
+          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{apk ? 'Android — файл приложения с нашего сервера, iPhone — QEVO на экран «Домой».' : 'QEVO открывается в браузере телефона и ставится на экран «Домой».'} Или откройте ссылку: <a href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, '')}</a></div>
         </div>
       </div>
     </div>

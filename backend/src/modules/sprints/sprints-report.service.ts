@@ -10,6 +10,7 @@ import { TelegramMirror } from '../notifications/telegram-mirror.service';
 import { NotificationsRepository } from '../notifications/notifications.repository';
 import { SprintsService, SpaceRow, Viewer } from './sprints.service';
 import { plural } from './sprint-rules';
+import { zonedToUtc } from '../tasks/recurrence';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -171,8 +172,11 @@ ${last?.reviewNotes ? `<h2>Обзор спринта</h2><div class="box" style=
     if (!cur) throw AppException.validation('Сначала создайте спринт');
     const people = (await this.people(space, cur.id)).map((p) => p.id);
     const freq = space.duration_weeks === 2 ? 'biweekly' : 'weekly';
+    // #5495 п. 12: время в настройках спринта — по поясу того, кто создаёт встречи (было жёстко по Москве)
+    const tz = (await this.db.one<{ timezone: string | null }>(`SELECT timezone FROM users WHERE id = $1`, [v.userId]))?.timezone || 'Europe/Moscow';
     const at = (d: string, hm: string, minutes: number) => {
-      const s = new Date(`${d}T${hm}:00+03:00`);
+      const [y, mo, da] = d.split('-').map(Number);
+      const s = zonedToUtc(y, mo, da, hm, tz);
       return { startsAt: s.toISOString(), endsAt: new Date(s.getTime() + minutes * 60_000).toISOString() };
     };
     const title = space.kind === 'team' ? space.title : space.project_name;
@@ -186,7 +190,11 @@ ${last?.reviewNotes ? `<h2>Обзор спринта</h2><div class="box" style=
       made.push(name);
     };
     await mk('Планирование спринта', cur.starts_on, space.start_time || '10:00', 60, freq);
-    await mk('Обзор и ретро', cur.ends_on, space.scrum ? (space.review_time || '15:00') : '16:00', 60, freq);
+    // обзор и ретро — одна встреча: начало из «Обзора», конец — час после начала «Ретро»
+    const mins = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + (m || 0); };
+    const review = space.scrum ? (space.review_time || '15:00') : '16:00';
+    const span = space.scrum && space.retro_enabled && space.retro_time ? mins(space.retro_time) + 60 - mins(review) : 60;
+    await mk('Обзор и ретро', cur.ends_on, review, span >= 60 && span <= 240 ? span : 60, freq);
     if (space.scrum && space.standup_enabled) await mk('Ежедневный стендап', cur.starts_on, space.standup_time || '10:00', 15, 'weekdays');
     return { created: made };
   }

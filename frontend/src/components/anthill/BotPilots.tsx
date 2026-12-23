@@ -1,5 +1,6 @@
 import { fromWall, wall } from '../../lib/app-tz';
-import { plural } from '../../lib/locale';
+import { IS_EN, plural } from '../../lib/locale';
+import { clock } from '../../lib/region';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { RichText } from '../RichText';
@@ -31,7 +32,7 @@ interface Ready {
   /** Пример на данных человека — тем же запросом в чат. */
   example: string;
 }
-const times = (list: string[], suffix: string) => list.map((t) => ({ v: t, label: `${t} · ${suffix}` }));
+const times = (list: string[], suffix: string) => list.map((t) => ({ v: t, label: `${IS_EN ? clock(t) : t} · ${suffix}` }));
 const READY: Ready[] = [
   { id: 'morning', title: 'Утром — ваш день', hint: 'встречи, сроки, просрочки, что ждёт решения', secretary: 'morning', options: times(['8:00', '8:30', '9:00', '9:30', '10:00'], 'будни'), example: 'Сводка моего дня: встречи, сроки, просрочки и что ждёт моего решения.' },
   { id: 'meeting', title: 'Перед встречей — справка', hint: 'кто будет, прошлые решения, открытые задачи', secretary: 'meeting', options: [{ v: '10', label: 'за 10 мин' }, { v: '15', label: 'за 15 мин' }, { v: '30', label: 'за 30 мин' }, { v: '60', label: 'за час' }], example: 'Подготовь брифинг к моей ближайшей встрече: кто будет, что обсуждали раньше, открытые задачи и вопросы.' },
@@ -102,7 +103,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
     if (r.secretary) {
       const [h, m] = v.split(':').map(Number);
       const at = wall(); at.setHours(h, m, 0, 0);
-      return `${fromWall(at).getTime() > Date.now() ? 'сегодня' : 'завтра'} в ${v}`;
+      return `${fromWall(at).getTime() > Date.now() ? 'сегодня' : 'завтра'} в ${IS_EN ? clock(v) : v}`;
     }
     try { return (await botApi.schedulePreview(phraseOf(r.id, v))).firstRun; } catch { return phraseOf(r.id, v); }
   };
@@ -171,7 +172,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
                 <span>{r.hint}{on && row?.nextRunLabel ? ` · следующий: ${row.nextRunLabel}` : ''}</span>
               </button>
               <select className="bv-time" value={v} onChange={(e) => void changeTime(r, e.target.value)} aria-label={`Время: ${r.title}`}>
-                {!r.options.some((o) => o.v === v) && <option value={v}>{r.secretary === 'meeting' ? `за ${v} мин` : `${v} · будни`}</option>}
+                {!r.options.some((o) => o.v === v) && <option value={v}>{r.secretary === 'meeting' ? `за ${v} мин` : `${IS_EN ? clock(v) : v} · будни`}</option>}
                 {r.options.map((o) => <option key={o.v} value={o.v}>{r.secretary && r.secretary !== 'meeting' && prefs && !prefs.weekdaysOnly ? o.label.replace('будни', 'каждый день') : o.label}</option>)}
               </select>
               <button type="button" role="switch" aria-checked={on} className={`bv-switch${on ? ' is-on' : ''}`} onClick={() => void toggle(r)} aria-label={`${on ? 'Выключить' : 'Включить'}: ${r.title}`}>

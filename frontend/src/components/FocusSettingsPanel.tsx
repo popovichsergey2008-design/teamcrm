@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_EN } from '../lib/locale';
 import { Icon } from './Icon';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
@@ -45,7 +46,7 @@ export function FocusSettingsPanel({ canManage, onClose }: { canManage: boolean;
   };
 
   const rows: [string, string, string][] = s ? [
-    ['Планов собрано', String(s.plans), `у ${s.people} чел. за ${s.days} дней`],
+    ['Планов собрано', String(s.plans), IS_EN ? `for ${s.people} ${s.people === 1 ? 'person' : 'people'} over ${s.days} days` : `у ${s.people} чел. за ${s.days} дней`],
     ['Приняли как есть', pct(s.acceptedAsIs), 'тройку угадали без правок'],
     ['Поправили', pct(s.corrected), 'заменили, убрали или добавили своё'],
     ['Главная миссия устояла', pct(s.rank1Kept), '#1 от системы не заменили'],

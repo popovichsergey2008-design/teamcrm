@@ -39,11 +39,13 @@ const KIND_ICON: Record<string, IconName> = {
 /** «2 ч 15 мин» читается быстрее, чем «135 минут». */
 import { clock } from '../lib/region';
 import { wall } from '../lib/app-tz';
+import { IS_EN, whenShort } from '../lib/locale';
 import { humanMinutes } from '../lib/human-minutes';
 export { humanMinutes };
 
 function when(iso: string): string {
   const d = wall(iso);
+  if (IS_EN) return d.toDateString() === wall().toDateString() ? clock(d.getHours(), d.getMinutes()) : whenShort(iso); // #5495 п. 7
   const today = wall();
   const sameDay = d.toDateString() === today.toDateString();
   const time = clock(d.getHours(), d.getMinutes());
@@ -307,7 +309,7 @@ function Gaps({ canManage }: { canManage: boolean }) {
           <div className="gap-body">
             <div className="gap-title">{r.title}</div>
             <div className="dim gap-meta">
-              {r.projectName} · без срока · предлагаю <b>{r.deadline?.date}</b>: {r.deadline?.reason}
+              {r.projectName} · без срока · предлагаю <b>{r.deadline?.date ? whenShort(`${r.deadline.date}T12:00:00`, false) : ''}</b>: {r.deadline?.reason}
             </div>
           </div>
           <span className="gap-actions">

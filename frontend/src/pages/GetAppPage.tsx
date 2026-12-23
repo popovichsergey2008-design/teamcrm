@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IS_EN } from '../lib/locale';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { api } from '../lib/api';
@@ -19,6 +20,9 @@ type Release = NonNullable<MobileConfig['android']>;
  * что файл настоящий — версия, дата, хэш. Инструкцию про «неизвестные источники» даём
  * заранее: без неё установка обрывается на полпути, и человек решает, что «не работает».
  */
+/** #5495 п. 2: адрес своей версии — у зарубежной это web.qevo.app. */
+const APP_HOST = IS_EN ? 'web.qevo.app' : 'app.qevo.one';
+
 export function GetAppPage() {
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
   const ua = navigator.userAgent;
@@ -54,7 +58,7 @@ export function GetAppPage() {
           <h2><Icon name="phone" size={18} /> Android</h2>
           {release === undefined && <p className="dim">Ищем последнюю версию…</p>}
           {release === null && (
-            <p className="dim">Приложение ещё не выпущено. Пока откройте app.qevo.one в браузере телефона — там работает всё то же самое.</p>
+            <p className="dim">Приложение ещё не выпущено. Пока откройте {APP_HOST} в браузере телефона — там работает всё то же самое.</p>
           )}
           {release && (
             <>
@@ -84,7 +88,7 @@ export function GetAppPage() {
           <h2><Icon name="phone" size={18} /> iPhone и iPad</h2>
           <p>Приложение ставится из Safari — без App Store, за три касания:</p>
           <ol className="getapp-steps">
-            <li>Откройте <b>app.qevo.one</b> в Safari (в другом браузере кнопки не будет).</li>
+            <li>Откройте <b>{APP_HOST}</b> в Safari (в другом браузере кнопки не будет).</li>
             <li>Нажмите «Поделиться» <Icon name="upload" size={14} /> внизу экрана.</li>
             <li>Выберите «На экран “Домой”» и подтвердите.</li>
           </ol>

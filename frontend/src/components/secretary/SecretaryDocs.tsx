@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { wall } from '../../lib/app-tz';
 import { ApiError } from '../../lib/api';
 import {
   DOC_KIND_LABEL, DocDeadline, DocKind, docsApi, leftWords, Receipt, RECEIPT_CATEGORY_LABEL,
@@ -170,8 +171,8 @@ function Deadlines() {
 
 // ───────────────────────────── чеки ─────────────────────────────
 
-const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const monthStart = () => { const d = wall(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+const todayIso = () => { const d = wall(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const money = (n: number | null, cur: string) => (n === null ? '—' : `${n.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur === 'RUB' ? '₽' : cur}`);
 
 function Receipts() {

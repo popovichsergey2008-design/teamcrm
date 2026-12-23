@@ -16,6 +16,8 @@ export interface PingRow {
   user_name: string | null;
   /** Состав сводки: задачи, о которых она говорит (задача #1368). У обычных поводов — null. */
   items: { taskId: string; title: string; kind: string; mine: boolean }[] | null;
+  /** #5495 п. 6: нынешний срок и название — текст о сроке собирается при показе */
+  deadline?: Date | null; title?: string | null; project_name?: string | null;
 }
 
 /** Рабочие часы по умолчанию — те же, что в календаре: организация их могла и не задавать. */
@@ -247,9 +249,11 @@ export class AssistantRepository {
   listForUser(tenantId: string, userId: string): Promise<PingRow[]> {
     return this.db.many<PingRow>(
       `SELECT pg.id, pg.kind, pg.task_id, pg.text, pg.status, pg.created_at, pg.items,
-              t.project_id, u.full_name AS assignee_name, NULL::text AS user_name
+              t.project_id, u.full_name AS assignee_name, NULL::text AS user_name,
+              COALESCE(t.fix_deadline_at, t.deadline_at) AS deadline, t.title, p.name AS project_name
          FROM assistant_pings pg
          LEFT JOIN tasks t ON t.id = pg.task_id
+         LEFT JOIN projects p ON p.id = t.project_id
          LEFT JOIN users u ON u.id = t.assignee_id
         WHERE pg.tenant_id = $1 AND pg.user_id = $2 AND pg.status = 'sent'
           AND (t.id IS NULL OR t.closed_at IS NULL)
@@ -268,9 +272,11 @@ export class AssistantRepository {
   listProposed(tenantId: string, actorId: string): Promise<PingRow[]> {
     return this.db.many<PingRow>(
       `SELECT pg.id, pg.kind, pg.task_id, pg.text, pg.status, pg.created_at,
-              t.project_id, a.full_name AS assignee_name, u.full_name AS user_name
+              t.project_id, a.full_name AS assignee_name, u.full_name AS user_name,
+              COALESCE(t.fix_deadline_at, t.deadline_at) AS deadline, t.title, p.name AS project_name
          FROM assistant_pings pg
          JOIN tasks t ON t.id = pg.task_id
+         LEFT JOIN projects p ON p.id = t.project_id
          LEFT JOIN users a ON a.id = t.assignee_id
          JOIN users u ON u.id = pg.user_id
         WHERE pg.tenant_id = $1 AND pg.status = 'proposed'

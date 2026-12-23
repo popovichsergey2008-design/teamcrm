@@ -118,13 +118,32 @@ function toMinutes(hhmm: string): number {
 
 /** Через сколько часов «сколько-то дней»: «3 дня» читается лучше, чем «74 часа». */
 export function humanHours(hours: number): string {
-  const h = Math.round(hours);
+  const h = Math.max(1, Math.round(hours)); // #5495 п. 6: «0 ч назад» — не срок
   if (h < 24) return `${h} ч`;
   const days = Math.round(h / 24);
   const tail = days % 10;
   const teen = days % 100 >= 11 && days % 100 <= 14;
   const word = !teen && tail === 1 ? 'день' : !teen && tail >= 2 && tail <= 4 ? 'дня' : 'дней';
   return `${days} ${word}`;
+}
+
+/**
+ * #5495 п. 6: в списке — по одному напоминанию о сроке на задачу и с нынешним сроком: вчерашнее
+ * «Срок через 1 день» рядом с «Срок прошёл» про ту же задачу противоречили друг другу.
+ */
+export function freshDeadlinePings<T extends { kind: string; task_id: string | null; text: string; deadline?: Date | string | null; title?: string | null; project_name?: string | null }>(rows: T[], now = Date.now()): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    if ((r.kind !== 'overdue' && r.kind !== 'due_soon') || !r.task_id) { out.push(r); continue; }
+    if (seen.has(String(r.task_id)) || !r.deadline) continue;
+    seen.add(String(r.task_id));
+    const hours = (now - new Date(r.deadline).getTime()) / 3_600_000;
+    if (hours < -48) continue; // срок перенесли дальше — напоминать не о чем
+    const kind = hours >= 0 ? 'overdue' : 'due_soon';
+    out.push({ ...r, kind, text: pingText({ kind, title: r.title ?? '', projectName: r.project_name ?? null, hours: Math.abs(hours) } as PingCandidate) });
+  }
+  return out;
 }
 
 /**

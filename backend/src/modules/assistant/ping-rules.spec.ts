@@ -1,6 +1,6 @@
 import {
   digestItems,
-  digestKey, digestText, greetingFor, humanHours, KindStats, localParts, mutedKinds, PingCandidate,
+  digestKey, digestText, greetingFor, freshDeadlinePings, humanHours, KindStats, localParts, mutedKinds, PingCandidate,
   pingKey, pingText, reactionRate, repeatDue, withinWorkHours, WorkHours,
 } from './ping-rules';
 
@@ -73,6 +73,16 @@ describe('Смарт-пинги — правила', () => {
     expect(pingText(candidate({ kind: 'silent', hours: 120 }))).toContain('Что со статусом?');
     // проект не назван — предложение всё равно остаётся целым
     expect(pingText(candidate({ projectName: null }))).toBe('Срок прошёл 1 день назад: «Договор с подрядчиком»');
+  });
+
+  it('#5495: по задаче одно напоминание о сроке, с нынешним сроком и без «0 ч назад»', () => {
+    const now = Date.parse('2026-12-23T12:00:00Z');
+    const row = (kind: string, task: string, deadline: string) => ({ kind, task_id: task, text: 'старый текст', deadline, title: 'Договор', project_name: 'Стройка' });
+    const out = freshDeadlinePings([
+      row('overdue', '5', '2026-12-23T11:50:00Z'), row('due_soon', '5', '2026-12-23T11:50:00Z'),
+      row('due_soon', '6', '2026-12-23T17:00:00Z'), row('due_soon', '7', '2027-01-10T17:00:00Z'),
+    ], now);
+    expect(out.map((x) => x.text)).toEqual(['Срок прошёл 1 ч назад: «Договор» (Стройка)', 'Срок через 5 ч: «Договор» (Стройка)']);
   });
 
   it('повод живёт одной строкой: даты в ключе больше нет', () => {

@@ -5,7 +5,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { SecretaryService } from '../secretary/secretary.service';
 import { AssistantMode, AssistantRepository, PingRow } from './assistant.repository';
 import {
-  digestItems, digestKey, digestText, greetingFor, INSTANT_KINDS, KindStats, mutedKinds, PingCandidate,
+  digestItems, digestKey, freshDeadlinePings, digestText, greetingFor, INSTANT_KINDS, KindStats, mutedKinds, PingCandidate,
   PingKind, pingKey, pingText, reactionRate, repeatDue, withinWorkHours,
 } from './ping-rules';
 import { TelegramMirror } from '../notifications/telegram-mirror.service';
@@ -60,11 +60,11 @@ export class AssistantService {
   // ---------- чтение ----------
 
   listForUser(tenantId: string, userId: string) {
-    return this.repo.listForUser(tenantId, userId).then((rows) => rows.map(view));
+    return this.repo.listForUser(tenantId, userId).then((rows) => freshDeadlinePings(rows).map(view));
   }
 
   listProposed(tenantId: string, userId: string) {
-    return this.repo.listProposed(tenantId, userId).then((rows) => rows.map(view));
+    return this.repo.listProposed(tenantId, userId).then((rows) => freshDeadlinePings(rows).map(view));
   }
 
   // ---------- действия человека ----------
@@ -268,7 +268,8 @@ function view(r: PingRow) {
     kind: r.kind,
     taskId: r.task_id,
     projectId: r.project_id,
-    text: r.text,
+    // #5495 п. 9: на экране уже есть приветствие — второе («Добрый день!» под «Доброй ночи») снимаем
+    text: r.kind === 'evening' || r.kind === 'digest' ? r.text.replace(/^[^!\n:]{3,25}!\s+/, '') : r.text,
     status: r.status,
     createdAt: r.created_at,
     /** Кому адресовано — нужно постановщику в списке предложений. */

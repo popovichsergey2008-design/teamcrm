@@ -9,7 +9,7 @@ import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
 import { navigate } from '../lib/router';
 import type { MemoryHit } from '../lib/api';
-import { IS_EN } from '../lib/locale';
+import { en, IS_EN } from '../lib/locale';
 
 /** База знаний (Этап 5, K1): семантический поиск + регламенты + реиндекс. */
 export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onClose: () => void }) {
@@ -169,7 +169,7 @@ export function KnowledgePanel({ canManage, onClose }: { canManage: boolean; onC
         <div className="drawer-head"><h3><Icon name="book" size={18} /> База знаний</h3><button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button></div>
         {/* #5434 п. 13: обычному человеку — одна строка; цифры индекса и переиндексация — в «Подробнее» для владельца */}
         <div className="dim" style={{ fontSize: 13 }}>
-          В базе {stats?.sources != null ? `${Number(stats.sources).toLocaleString('ru-RU')} ${plural(Number(stats.sources), 'источник', 'источника', 'источников')}` : '—'}: закрытые задачи, комментарии, регламенты.
+          {en('В базе', 'The knowledge base has')} {stats?.sources != null ? `${Number(stats.sources).toLocaleString('ru-RU')} ${plural(Number(stats.sources), 'источник', 'источника', 'источников')}` : '—'}: закрытые задачи, комментарии, регламенты.
         </div>
         {canManage && (
           <details className="dim" style={{ fontSize: 12, marginTop: 4 }}>

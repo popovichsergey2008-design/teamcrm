@@ -14,6 +14,7 @@ cp -f en/docker-compose.yml docker-compose.yml
 # ── Перевод (scripts/i18n*.cjs). Словарь живёт на сервере (i18n/en.json) и только
 #    дополняется: переводятся лишь строки, которых в нём нет, — новые правки кода доезжают
 #    до web.qevo.app уже английскими. Первый словарь — из репозитория (en/i18n/en.json).
+#    Исправить уже переведённое — парой в en/i18n/overrides.json: она главнее словаря сервера (#5495).
 #    Справка бота (backend/handbook) переводится целиком, неизменённые файлы — из кэша.
 I18N=/opt/qevo-en/i18n
 mkdir -p "$I18N/tools"
@@ -27,6 +28,7 @@ KEYF=$(mktemp); chmod 600 "$KEYF"; grep -E '^OPENAI_API_KEY=' .env > "$KEYF" || 
 envv() { grep -m1 "^$1=" .env | cut -d= -f2-; }
 say "перевод новых строк"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" -e NODE_PATH=/tools/node_modules -v /opt/qevo-en:/w -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim sh -c '
+  node -e "const f=require(\"fs\");const d=JSON.parse(f.readFileSync(\"i18n/en.json\",\"utf8\"));Object.assign(d,JSON.parse(f.readFileSync(\"en/i18n/overrides.json\",\"utf8\")));f.writeFileSync(\"i18n/en.json\",JSON.stringify(d,null,1))" &&
   node i18n/i18n.cjs extract frontend/src i18n/src-front.json &&
   node i18n/i18n.cjs extract backend/src i18n/src-back.json &&
   node i18n/i18n-translate.cjs i18n/en.json i18n/src-front.json i18n/src-back.json &&

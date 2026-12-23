@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AppException } from '../../common/http/app-exception';
+import { dateHuman, serverIsEn } from '../../common/time/human';
 import { realAnswer, realQuestion } from '../../common/text/question';
 import { AiPlanService } from '../ai-plan/ai-plan.service';
 import { AiService } from '../ai/ai.service';
@@ -443,7 +444,7 @@ export class HubLibrarianService {
   private async fastMeeting(m: { tenant_id: string; id: string; title: string; at: Date; summary: string; decisions: unknown; project_id: string | null }): Promise<number> {
     const projectId = m.project_id!;
     const decided = Array.isArray(m.decisions) ? (m.decisions as unknown[]).filter((d) => typeof d === 'string') as string[] : [];
-    const day = new Date(m.at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Moscow' });
+    const day = dateHuman(m.at, serverIsEn() ? 'America/New_York' : 'Europe/Moscow'); // #5495 п. 7: «Dec 19», а не «12/19»
     const base = (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '');
     const body = [m.summary?.trim(), decided.length ? `Решения: ${decided.join('; ')}` : null].filter(Boolean).join('\n').slice(0, 4000);
     const id = await this.repo.insertItem({

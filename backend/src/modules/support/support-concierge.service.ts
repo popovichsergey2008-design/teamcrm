@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { latinName } from '../../common/text/latin-name';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
 import { FilesService } from '../files/files.service';
@@ -90,7 +91,7 @@ export class SupportConciergeService implements OnModuleInit, OnModuleDestroy {
       const av = avatarBy.get(id);
       return {
         userId: id,
-        name: s.full_name,
+        name: latinName(s.full_name),
         role: s.role === 'engineer' ? 'Инженер QEVO' : 'Специалист QEVO',
         verified: true,
         avatarUrl: av?.avatar_file_id ? this.files.signPlay(av.tenant_id, av.avatar_file_id, 3600).url : null,

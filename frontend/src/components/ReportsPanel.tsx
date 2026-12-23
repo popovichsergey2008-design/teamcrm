@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { wall } from '../lib/app-tz';
 import { Icon } from './Icon';
 import { DatePicker } from './DatePicker';
 import { api, ApiError, ReportKpi, ReportSummary, request } from '../lib/api';
@@ -28,7 +29,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Границы готовых периодов. Неделя — с понедельника, как в календаре. */
-function presetRange(p: Preset, now = new Date()): { from: string; to: string } | null {
+function presetRange(p: Preset, now = wall()): { from: string; to: string } | null {
   const y = now.getFullYear(); const m = now.getMonth();
   const monday = new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7));
   const q = Math.floor(m / 3) * 3;
@@ -160,9 +161,9 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
           </p>
         ) : (
         <p className="dim reports-lead">
-          PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам
-          и {canManage ? 'исполнителям' : 'вашим задачам'}, просроченное и под риском, затраченное время —
-          со сравнением с прошлым таким же периодом.
+          {canManage
+            ? 'PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам и исполнителям, просроченное и под риском, затраченное время — со сравнением с прошлым таким же периодом.'
+            : 'PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам и вашим задачам, просроченное и под риском, затраченное время — со сравнением с прошлым таким же периодом.'}
         </p>
         )}
 

@@ -75,6 +75,11 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   const tomorrow = localDay(when.now, when.tz, 1);
   let m: RegExpExecArray | null;
 
+  // #5495 п. 5: тот же вопрос по-английски — готовый список с людьми и датами, без модели
+  if (/^(?:(?:show|list|give|tell)(?: me)?(?: all)?(?: the)? |which |what )?(?:my |all |the |our )?(?:tasks? (?:are|is) (?:overdue|late|past due)|overdue(?: tasks?)?|(?:is|are) overdue)(?: (?:right )?now| today)?$/.test(t)) {
+    return { kind: 'tool', tool: 'search_tasks', params: { scope: /^(?:.* )?my /.test(t) || !boss ? 'mine' : 'all', due: 'overdue' } };
+  }
+
   // ── Фокус дня ──
   // п. 6: «Мой день» — одной карточкой: часы, 3 главных дела, кто на месте (без модели)
   if (/^(мой день|что у меня сегодня|что сегодня|что на сегодня|план (на )?(день|сегодня)|что сделать первым|с чего (мне )?начать|что первым)$/.test(t)) {

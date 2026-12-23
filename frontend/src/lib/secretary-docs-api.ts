@@ -1,4 +1,5 @@
 import { api, request } from './api';
+import { wall } from './app-tz';
 
 /**
  * #1476 — функции секретаря: сроки документов, проверка договора, чеки, даты клиентов.
@@ -79,7 +80,7 @@ export const docsApi = {
 
 /** «через 12 дней», «завтра», «сегодня», «истёк 3 дня назад» — по местной дате. */
 export function leftWords(iso: string): { text: string; tone: 'over' | 'soon' | 'ok' } {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = wall(); today.setHours(0, 0, 0, 0);
   const d = new Date(`${iso}T00:00:00`);
   const days = Math.round((d.getTime() - today.getTime()) / 86_400_000);
   const pl = (n: number) => { const m10 = n % 10; const m100 = n % 100; return m10 === 1 && m100 !== 11 ? 'день' : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? 'дня' : 'дней'; };

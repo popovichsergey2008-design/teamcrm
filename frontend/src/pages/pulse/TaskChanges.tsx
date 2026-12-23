@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { wall } from '../../lib/app-tz';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
@@ -30,7 +31,7 @@ const SHORT: Record<ChangeKindKey, string> = {
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function range(p: Preset, custom: { from: string; to: string }): { from: string; to: string } {
-  const now = new Date();
+  const now = wall();
   const back = (n: number) => { const d = new Date(now); d.setDate(d.getDate() - n); return ymd(d); };
   switch (p) {
     case 'today': return { from: ymd(now), to: ymd(now) };

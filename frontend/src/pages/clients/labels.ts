@@ -1,3 +1,4 @@
+import { wall } from '../../lib/app-tz';
 import { en } from '../../lib/locale';
 import { defaultCurrency, isRuBuild } from '../../lib/region';
 import type { BadgeTone } from '../../components/ui/badge';
@@ -60,7 +61,9 @@ export function money(v: number | null | undefined, cur = defaultCurrency()): st
 
 export function ago(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  // #5495 п. 4: дни — календарные, по поясу профиля
+  const day = (v?: string) => { const w = wall(v ?? new Date()); return new Date(w.getFullYear(), w.getMonth(), w.getDate()).getTime(); };
+  const d = Math.round((day() - day(iso)) / 86_400_000);
   if (d <= 0) return 'сегодня';
   if (d === 1) return 'вчера';
   if (d < 30) return `${d} дн. назад`;

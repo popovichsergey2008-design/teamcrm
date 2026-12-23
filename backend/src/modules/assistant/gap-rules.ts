@@ -92,7 +92,7 @@ export function suggestDeadline(o: {
     const days = Math.ceil(o.estimateHours / perDay);
     return {
       date: asDate(addWorkdays(o.now, days, o.weekendDays)),
-      reason: `по оценке в ${o.estimateHours} ч это ${days} раб. дн.`,
+      reason: `по оценке в ${o.estimateHours} ч это ${days} ${days % 10 === 1 && days % 100 !== 11 ? 'рабочий день' : days % 10 >= 2 && days % 10 <= 4 && (days % 100 < 10 || days % 100 > 20) ? 'рабочих дня' : 'рабочих дней'}`,
     };
   }
   if (o.medianDays && o.medianDays > 0) {

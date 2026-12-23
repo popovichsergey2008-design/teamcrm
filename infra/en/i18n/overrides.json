@@ -1,0 +1,22 @@
+{
+ "Есть препятствие": "Blocked",
+ "Есть препятствия": "Blocked",
+ "пн 9:00": "Mon 9:00 AM",
+ "пт 16:00": "Fri 4:00 PM",
+ "пт 17:00": "Fri 5:00 PM",
+ "рабочих дня": "workdays",
+ "рабочих дней": "workdays",
+ "по оценке в {0} ч это {1} {2}": "estimated at {0} h, that's {1} {2}",
+ "Android — файл приложения с нашего сервера, iPhone — QEVO на экран «Домой».": "Android — an app file from our server; iPhone — add QEVO to your Home Screen.",
+ "QEVO открывается в браузере телефона и ставится на экран «Домой».": "QEVO opens in your phone browser and can be added to your Home Screen.",
+ "Или откройте ссылку:": "Or open the link:",
+ "PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам и исполнителям, просроченное и под риском, затраченное время — со сравнением с прошлым таким же периодом.": "PDF report on tasks for the period: created and completed tasks, due dates met, a breakdown by project and assignee, overdue and at-risk tasks, and time spent — compared with the previous period.",
+ "PDF-отчёт по задачам за период: что поставили и выполнили, соблюдение сроков, разбивка по проектам и вашим задачам, просроченное и под риском, затраченное время — со сравнением с прошлым таким же периодом.": "PDF report on tasks for the period: created and completed tasks, due dates met, a breakdown by project and by your tasks, overdue and at-risk tasks, and time spent — compared with the previous period.",
+ "Загружаю события…": "Loading events…",
+ "Ответил": "Replied",
+ "Не писать": "Do not write",
+ "пишем вручную": "writing manually",
+ "неё": "it",
+ "с какого числа": "start date",
+ "по какое число": "end date"
+}

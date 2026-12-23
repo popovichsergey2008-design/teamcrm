@@ -244,6 +244,9 @@ export class ClientsService {
     const upcoming = meetings.filter((m) => new Date(m.starts_at) > now).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at));
     const past = meetings.filter((m) => new Date(m.starts_at) <= now);
     const lastAct = (await this.repo.activity(me.tenantId, id, null, 1))[0] ?? null;
+    // #5495 п. 11: дата — та же, что в списке; название последнего события — только если оно и есть последнее
+    const activityAt = row.activity_at ?? lastAct?.at ?? row.last_activity_at;
+    const lastTitle = lastAct && activityAt && +new Date(activityAt) - +new Date(lastAct.at) < 86_400_000 ? lastAct.title : null;
     const openDeals = deals.filter((d) => OPEN_DEAL_STAGES.includes(d.stage));
 
     // Следующее действие (п. 42): записанное руками, иначе — ближайшая встреча или задача со сроком.
@@ -256,13 +259,13 @@ export class ClientsService {
 
     const summary = clientSummary({
       now, status: row.status,
-      lastActivityAt: lastAct?.at ?? row.last_activity_at, lastActivityTitle: lastAct?.title ?? null,
+      lastActivityAt: activityAt, lastActivityTitle: lastTitle,
       openDeals: openDeals.map((d) => ({ id: String(d.id), title: d.title, amount: d.amount != null ? Number(d.amount) : null, currency: d.currency, stage: d.stage, updatedAt: d.updated_at })),
       openTasks: openTasks.length, overdueTasks: overdue.map((t) => ({ id: String(t.id), title: t.title })),
       nextMeeting: upcoming[0] ? { id: String(upcoming[0].id), title: upcoming[0].title, startsAt: upcoming[0].starts_at } : null,
       nextAction: row.next_action ? { text: row.next_action, at: row.next_action_at } : null,
     });
-    const daysSince = lastAct?.at ? Math.floor((now.getTime() - new Date(lastAct.at).getTime()) / 86_400_000) : null;
+    const daysSince = activityAt ? Math.floor((now.getTime() - new Date(activityAt).getTime()) / 86_400_000) : null;
     const stalled = openDeals.length ? Math.max(...openDeals.map((d) => Math.floor((now.getTime() - new Date(d.updated_at).getTime()) / 86_400_000))) : null;
 
     return {
@@ -272,7 +275,7 @@ export class ClientsService {
         departmentId: row.department_id ? String(row.department_id) : null, departmentName: row.department_name,
         website: row.website, country: row.country, city: row.city, address: row.address, taxId: row.tax_id,
         registrationNumber: row.registration_number, description: row.description,
-        archived: !!row.archived_at, createdAt: row.created_at, lastActivityAt: lastAct?.at ?? row.last_activity_at,
+        archived: !!row.archived_at, createdAt: row.created_at, lastActivityAt: activityAt,
         nextAction: row.next_action, nextActionAt: row.next_action_at,
       },
       nextAction,
