@@ -774,7 +774,7 @@ export class ProjectHubRepository {
           AND NOT c.is_ai AND NOT COALESCE(c.is_system, FALSE)
           AND c.body ~* '(решили|решено|договорились|утвердили|утверждаю|согласован|итог\\s*:|решение\\s*:|делаем так|отменяется|оставляем|не делаем|не будем делать)'
           AND length(c.body) BETWEEN 10 AND 8000
-          AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.task_id = t.id AND d.decided_at = c.created_at)
+          AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.task_id = t.id AND date_trunc('milliseconds', d.decided_at) = date_trunc('milliseconds', c.created_at))
         ORDER BY c.id LIMIT 200`,
       [from, to],
     );
@@ -800,7 +800,9 @@ export class ProjectHubRepository {
   taskDecisions(): Promise<{ id: string; tenant_id: string; project_id: string; task_id: string; text: string; body: string }[]> {
     return this.db.many(
       `SELECT d.id::text, d.tenant_id::text, d.project_id::text, d.task_id::text, d.text, c.body
-         FROM decisions d JOIN task_comments c ON c.task_id = d.task_id AND c.created_at = d.decided_at
+         FROM decisions d JOIN task_comments c ON c.task_id = d.task_id 
+          -- время решения записано с точностью до миллисекунд, у комментария — до микросекунд
+          AND date_trunc('milliseconds', c.created_at) = date_trunc('milliseconds', d.decided_at)
         WHERE d.details = 'Из задачи #' || d.task_id AND d.source_message_id IS NULL AND d.meeting_id IS NULL
           AND d.revoked_at IS NULL AND d.superseded_by IS NULL
         ORDER BY d.id LIMIT 1000`, []);
