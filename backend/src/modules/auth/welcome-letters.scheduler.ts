@@ -66,7 +66,7 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
           ORDER BY a.id LIMIT 50`);
       for (const r of first) {
         if (isServiceEmail(r.email)) continue;
-        const l = welcomeLetter(r.full_name);
+        const l = welcomeLetter(r.full_name, r.email);
         await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.1', dedupKey: `welcome-1:${r.id}`, fromName: WELCOME_FROM_NAME, replyTo: this.replyTo() });
         sent++;
       }
@@ -92,7 +92,7 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
          ORDER BY id LIMIT 50`);
       for (const r of second) {
         if (isServiceEmail(r.email)) continue;
-        const l = thanksLetter(r.full_name, { workspace: r.named && r.workspace !== 'Моё пространство' ? r.workspace : null, firstTask: r.first_task, invited: r.invited });
+        const l = thanksLetter(r.full_name, { workspace: r.named && r.workspace !== 'Моё пространство' ? r.workspace : null, firstTask: r.first_task, invited: r.invited }, r.email);
         await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.2', dedupKey: `welcome-2:${r.id}`, fromName: WELCOME_FROM_NAME, replyTo: this.replyTo() });
         sent++;
       }

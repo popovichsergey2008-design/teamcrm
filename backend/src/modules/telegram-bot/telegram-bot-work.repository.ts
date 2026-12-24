@@ -7,7 +7,7 @@ import { PENDING_MAX, StaffState } from './bot-work-rules';
 export interface StateRow {
   mode: 'task' | 'daily' | null;
   mode_until: Date | null;
-  pending_kind: 'ask' | 'return' | null;
+  pending_kind: 'ask' | 'return' | 'draft' | null;
   pending: any;
   pending_until: Date | null;
 }
@@ -81,8 +81,19 @@ export class TelegramBotWorkRepository {
     );
   }
 
+  /** Черновик задачи задал вопрос — ответить можно и текстом (#5575). */
+  async setDraft(tgId: string, draftId: string, step: string): Promise<void> {
+    await this.db.query(
+      `INSERT INTO telegram_bot_state (telegram_user_id, pending_kind, pending, pending_until)
+       VALUES ($1, 'draft', $2::jsonb, now() + interval '30 minutes')
+       ON CONFLICT (telegram_user_id) DO UPDATE SET pending_kind = 'draft', pending = EXCLUDED.pending,
+         pending_until = EXCLUDED.pending_until, updated_at = now()`,
+      [tgId, JSON.stringify({ id: draftId, step })],
+    );
+  }
+
   /** Забрать ожидаемое атомарно: два нажатия одной кнопки не обработают серию дважды. */
-  async take(tgId: string, kind: 'ask' | 'return'): Promise<any | null> {
+  async take(tgId: string, kind: 'ask' | 'return' | 'draft'): Promise<any | null> {
     const r = await this.db.one<{ pending: any }>(
       `UPDATE telegram_bot_state s SET pending_kind = NULL, pending = NULL, pending_until = NULL, updated_at = now()
          FROM (SELECT pending AS old FROM telegram_bot_state

@@ -1,3 +1,4 @@
+import { plural } from '../lib/locale';
 import { fromWall, sameAppDay, wall } from '../lib/app-tz';
 import { useCallback, useEffect, useState, Suspense, lazy } from 'react';
 import { Icon } from '../components/Icon';
@@ -308,6 +309,11 @@ function LegacyFocusPage({ onOpenTask, onJoinCall, active = true }: FocusProps) 
           <div className="focus-progress-line">
             <span>{doneToday.length} из {planned} на сегодня</span>
             <span className="dim">{donePct}%</span>
+            {planned === 0 && rest.length > 0 && (
+              <button type="button" className="bb-link" onClick={() => { setShowRest(true); window.setTimeout(() => document.querySelector('.focus-more')?.scrollIntoView({ behavior: 'smooth' }), 60); }}>
+                Ещё {rest.length} {plural(rest.length, 'задача', 'задачи', 'задач')}
+              </button>
+            )}
           </div>
           <div
             className="focus-progress"

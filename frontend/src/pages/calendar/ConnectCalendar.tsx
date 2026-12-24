@@ -1,3 +1,4 @@
+import { TimeField } from '../../components/TimeField';
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Dialog } from '../../components/ui/dialog';
@@ -51,7 +52,7 @@ export function HoursLine({ prefs, onSaved }: { prefs: CalPrefs; onSaved: (p: Ca
     );
   }
   const t = (k: keyof typeof f) => (
-    <input type="time" className="ui-input cal-time" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={k} />
+    <TimeField value={f[k]} onChange={(v) => setF({ ...f, [k]: v })} ariaLabel={k} />
   );
   return (
     <div className="cal-hours-edit">

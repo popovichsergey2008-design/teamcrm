@@ -14,19 +14,37 @@ export function contactWish(l: Pick<LeadInput, 'email' | 'phone' | 'telegram' | 
   return ways.length ? `Просит связаться: ${ways.join(' / ')}` : null;
 }
 
-export interface AlertOpts { url: string | null; repeat?: boolean; failed?: boolean }
+export interface AlertOpts { url: string | null; repeat?: boolean; failed?: boolean; test?: boolean }
+
+/** #5570: чего человек ещё не сделал — словами, а не прочерком. */
+export const nameLine = (name?: string | null): string => `Имя: ${String(name ?? '').trim() || 'пока не указал'}`;
+export const spaceLine = (company?: string | null, id?: string | null): string => (
+  String(company ?? '').trim() ? `Пространство: «${String(company).trim()}»${id ? ` (#${id})` : ''}` : 'Пространство: ещё не создал');
+/** Проверочная заявка: видно с первого слова, приходит без звука. */
+export const TEST_HEAD = 'ТЕСТ — проверка, отвечать не нужно';
+
+/** #5570: человек назвался — те же строки в уже отправленном сообщении. null — менять нечего. */
+export function withNames(body: string, p: { name: string | null; company: string | null; spaceId: string; test: boolean }): string | null {
+  let next = body
+    .replace(/^Имя: .*$/m, () => nameLine(p.name))
+    .replace(/^Пространство: .*$/m, () => spaceLine(p.company, p.spaceId));
+  if (p.test && !next.startsWith('ТЕСТ')) next = `${TEST_HEAD}\n${next}`;
+  return next === body ? null : next;
+}
 
 export function leadAlertText(l: LeadInput, o: AlertOpts): string {
   const v = (x: unknown) => String(x ?? '').trim() || '—';
   const wish = contactWish(l);
   const lines = [
+    o.test ? TEST_HEAD : null,
     wish,
     o.repeat ? 'Повторная заявка — человек уже есть на доске «Продажи QEVO»' : 'Новый лид — «Продажи QEVO»',
     '',
     `Откуда: ${l.source}${l.form ? ` «${l.form}»` : ''}`,
     `Время: ${leadWhen(l.at)} (МСК)`,
-    `Имя: ${v(l.name)}`,
-    l.company?.trim() ? `Компания: ${l.company.trim()}` : null,
+    nameLine(l.name),
+    // у заявки с сайта пространства может не быть, а компания названа
+    l.company?.trim() && !l.spaceTenantId ? `Компания: ${l.company.trim()}` : spaceLine(l.company, l.spaceTenantId),
     `Телефон: ${v(l.phone)}`,
     `Почта: ${v(l.email)}`,
     `Telegram: ${v(l.telegram)}`,

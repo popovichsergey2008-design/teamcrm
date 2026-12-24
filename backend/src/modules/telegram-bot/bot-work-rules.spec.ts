@@ -1,7 +1,8 @@
 import {
-  canCancel, focusDue, focusText, forwardedCommand, forwardFrom, moveOfferDue, staffIntent, StaffState, taskCardText,
+  canCancel, explicitTask, focusDue, focusText, forwardedCommand, forwardFrom, moveOfferDue, staffIntent, StaffState,
 } from './bot-work-rules';
-import { approvalAsk, askTaskOrDaily, moveOffer, taskButtons } from './bot-texts';
+import { approvalAsk, askTaskOrDaily, moveOffer } from './bot-texts';
+import { DraftData, dueText, nextStep, priorityFromText, view } from './draft-rules';
 
 const NOW = new Date('2026-10-27T07:00:00Z');
 const soon = new Date(NOW.getTime() + 5 * 60_000);
@@ -59,16 +60,16 @@ describe('пересланное — данные, а не указания', ()
 });
 
 describe('карточка и «Отменить»', () => {
-  it('название, исполнитель, срок, проект', () => {
-    expect(taskCardText({ title: 'Счёт клиенту', assignee: 'Анна', deadline: '2026-10-28T15:00:00Z', project: 'Продажи', tz: 'Europe/Moscow' }))
-      .toBe('✅ Задача поставлена от вас: «Счёт клиенту»\nИсполнитель: Анна\nСрок: 28 октября, 18:00\nПроект: Продажи');
-    expect(taskCardText({ title: 'X', assignee: null, deadline: null, project: 'P', tz: null })).toContain('Срок: без срока');
-  });
-
   it('кнопки: Mini App и отмена, callback_data ≤ 64 байт', () => {
-    const k = taskButtons('123456789012', 'https://app.qevo.one').inline_keyboard.flat();
-    expect(k[0]).toEqual({ text: 'Открыть в Mini App', web_app: { url: 'https://app.qevo.one/tg/task/123456789012' } });
-    expect(k[1]).toEqual({ text: 'Отменить', callback_data: 'b:ux:123456789012' });
+    const people = Array.from({ length: 20 }, (_, i) => ({ id: `99999999999${i}`, name: `Сотрудник ${i}` }));
+    const ctx = { id: '123456789012', tz: 'Europe/Moscow', me: people[3].id, people, page: 1, base: 'https://app.qevo.one', taskId: '123456789012', today: '2026-12-24' };
+    const d: DraftData = { task: { projectName: 'P' }, title: 'T', assigneeId: null, assigneeName: null, who: false, due: false, prio: false, date: null, at: null, priority: 'normal' };
+    const done = view('done', d, ctx).markup.inline_keyboard.flat();
+    expect(done[0]).toEqual({ text: 'Открыть в Mini App', web_app: { url: 'https://app.qevo.one/tg/task/123456789012' } });
+    expect(done.at(-1)).toEqual({ text: 'Отменить', callback_data: 'b:ux:123456789012' });
+    const k = (['who', 'due', 'pick', 'prio', 'sum', 'edit', 'title', 'done'] as const).flatMap((x) => view(x, d, ctx).markup.inline_keyboard.flat());
+    // «Мне» — первой кнопкой на любой странице
+    expect(view('who', d, ctx).markup.inline_keyboard[0][0].text).toBe('Мне');
     const a = approvalAsk({ taskId: '999999999999999999', title: 'T', who: 'Иван', project: 'P', base: 'http://x' }).markup.inline_keyboard.flat();
     for (const b of [...k, ...a, ...askTaskOrDaily().markup.inline_keyboard.flat(), ...moveOffer().markup.inline_keyboard.flat()]) {
       if ('callback_data' in b) expect(Buffer.byteLength(b.callback_data)).toBeLessThanOrEqual(64);
@@ -144,5 +145,32 @@ describe('переезд на 4-й день', () => {
     expect(moveOfferDue({ ...base, startedAt, localHour: 9 })).toBe(false);
     expect(moveOfferDue({ ...base, startedAt, localHour: 10 })).toBe(true);
     expect(moveOfferDue({ ...base, startedAt, localHour: 20 })).toBe(false);
+  });
+});
+
+describe('черновик задачи (#5574, #5575, #5576)', () => {
+  it('спрашивает только то, чего нет, по порядку', () => {
+    expect(nextStep({ who: false, due: true, prio: false })).toBe('who');
+    expect(nextStep({ who: true, due: false, prio: false })).toBe('due');
+    expect(nextStep({ who: true, due: true, prio: false })).toBe('prio');
+    expect(nextStep({ who: true, due: true, prio: true })).toBe('sum');
+  });
+  it('срок в итоге: со временем, без времени, не назван', () => {
+    expect(dueText({ date: '2026-12-25', at: '2026-12-25T12:00:00Z' }, 'Europe/Moscow')).toBe('25 декабря, 15:00');
+    expect(dueText({ date: '2026-12-25', at: null }, 'Europe/Moscow')).toBe('25 декабря, до конца дня');
+    expect(dueText({ date: null, at: null }, 'Europe/Moscow')).toBe('не задан');
+  });
+  it.each([['срочно', 'urgent'], ['не срочно', 'low'], ['обычная', 'normal'], ['Высокий', 'high'], ['сделал макет главной страницы', null]])(
+    'важность словом: %s', (t, v) => expect(priorityFromText(t)).toBe(v));
+  it.each(['поставь на меня задачу проверить бота', 'поставь задачу проверить бота', 'Задачу поставить на меня: тест', 'задача на Глеба: форма', 'поставь мне позвонить Ивану'])(
+    'прямое поручение: %s', (t) => {
+      expect(explicitTask(t)).toBe(true);
+      expect(staffIntent(msg({ text: t }), { ...none, mode: 'daily', modeUntil: soon }, NOW)).toEqual({ kind: 'task', forwarded: false });
+    });
+  it.each(['поставил задачу Глебу', 'сделал макет', '#12 поставить задачу в архив', 'обсудили задачи на завтра'])('отчёт: %s', (t) => expect(explicitTask(t)).toBe(false));
+  it('на вопрос бота можно ответить текстом', () => {
+    const st: StaffState = { ...none, pendingKind: 'draft', pendingUntil: soon };
+    expect(staffIntent(msg({ text: 'завтра в 15' }), st, NOW)).toEqual({ kind: 'draft_reply', text: 'завтра в 15' });
+    expect(staffIntent(msg({ text: '/daily' }), st, NOW).kind).toBe('daily_cmd');
   });
 });

@@ -16,11 +16,15 @@ import { TgAccount } from '../telegram/telegram.repository';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { TelegramService } from '../telegram/telegram.service';
 import {
-  canCancel, focusDue, focusText, forwardedCommand, forwardFrom, isForwarded, moveOfferDue, staffIntent, taskCardText,
+  canCancel, focusDue, focusText, forwardedCommand, forwardFrom, isForwarded, moveOfferDue, staffIntent, explicitTask,
   TASK_VOICE_MAX_SECONDS,
 } from './bot-work-rules';
 import * as T from './bot-texts';
 import { TelegramBotRepository } from './telegram-bot.repository';
+import { DraftData } from './draft-rules';
+import { TelegramBotDraftService } from './telegram-bot-draft.service';
+import { stripDue } from '../nl/due';
+import { stripSelf } from '../nl/self-assign';
 import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 
 import { runsBackground } from '../../common/process-role';
@@ -29,7 +33,7 @@ import { looksLikeSticker, stripCommand } from '../stickers/sticker-rules';
 const TICK_MS = 60_000;
 
 interface Own { tenantId: string; userId: string }
-interface Input { text?: string; voice?: { fileId: string; duration: number }; forwarded?: boolean; from?: string | null }
+interface Input { text?: string; voice?: { fileId: string; duration: number }; forwarded?: boolean; from?: string | null; /** текст получен из голоса */ heard?: boolean }
 
 /**
  * Рабочий Telegram-бот для команды (#4619, этап 4; ТЗ: «Постоянный ИИ-секретарь
@@ -61,6 +65,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     private readonly notify: NotificationsService,
     private readonly inbox: InboxRepository,
     private readonly stickers: StickersService,
+    private readonly drafts: TelegramBotDraftService,
   ) {
     this.base = (config.get<string>('APP_BASE_URL') || 'https://app.qevo.one').replace(/\/+$/, '');
   }
@@ -101,18 +106,32 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const chatId = String(msg.chat?.id ?? tgId);
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
 
-    const intent = staffIntent(msg, await this.work.state(tgId));
+    const state = await this.work.state(tgId);
+    let intent = staffIntent(msg, state);
+    // ответ на вопрос черновика текстом или голосом; не ответ — обычным путём, как новое сообщение
+    if (intent.kind === 'draft_reply') {
+      const said = intent.text || (msg.voice?.file_id && Number(msg.voice.duration ?? 0) <= 30 ? await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) }) : '');
+      if (said && !explicitTask(said) && await this.drafts.reply(own, tgId, chatId, said)) return;
+      intent = staffIntent(msg, state ? { ...state, pendingKind: null } : null);
+    }
+    const direct = intent.kind === 'task' && typeof msg.text === 'string' && explicitTask(msg.text);
     // клиент по ссылке с итогами встречи (#1525) — его ответы первыми, как в дейлике;
     // free — ответ на сообщение Евгении (#5461): только когда бот иначе спросил бы «задача или дейлик?»
-    if (typeof msg.text === 'string') {
+    if (typeof msg.text === 'string' && !direct) {
       const name = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username || null;
       if (await this.telegram.handleExternal(chatId, msg.text, { staff: true, name, free: intent.kind === 'ask' })) return;
     }
     if (msg.voice?.file_id && intent.kind === 'ask'
       && await this.telegram.handleVoice(chatId, { fileId: String(msg.voice.file_id), duration: Number(msg.voice.duration ?? 0) })) return;
+    // #5575: «поставь на меня задачу…» голосом — сразу к задаче, без «задача или дейлик?»
+    if (msg.voice?.file_id && intent.kind === 'ask' && Number(msg.voice.duration ?? 0) <= 60) {
+      this.typing(chatId);
+      const said = await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) });
+      if (said && explicitTask(said)) return this.makeTask(own, tgId, chatId, { text: said, heard: true });
+    }
 
     // #4892, п. 13: команды календарю обычным языком — план изменений и кнопка «Открыть в QEVO»
-    if (typeof msg.text === 'string' && !msg.text.startsWith('/')) {
+    if (typeof msg.text === 'string' && !msg.text.startsWith('/') && !direct) {
       // план только показываем — менять расписание можно лишь кнопкой «Применить» в QEVO
       const agent = await askCalendarAgent(own.tenantId, { userId: own.userId, role: 'member' }, msg.text);
       if (agent) return this.say(chatId, { text: agent.text, markup: { inline_keyboard: [[{ text: 'Открыть в QEVO', url: `${this.base}${agent.url}` }]] } as never });
@@ -122,7 +141,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
       задача и не дейлик. Ответ: «📌 Приклеил на завтра» с кнопками «Изменить дату» и «Отменить».
     */
     const said = typeof msg.text === 'string' ? msg.text : typeof msg.caption === 'string' ? msg.caption : '';
-    if (said && !said.startsWith('/') && looksLikeSticker(said)) return this.makeSticker(own, chatId, said);
+    if (said && !direct && !said.startsWith('/') && looksLikeSticker(said)) return this.makeSticker(own, chatId, said);
     switch (intent.kind) {
       case 'standup':
       case 'daily':
@@ -133,10 +152,10 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
         return this.say(chatId, { text: T.DAILY_MODE });
       case 'task_cmd':
         await this.work.setMode(tgId, 'task');
-        if (intent.rest) return this.makeTask(own, chatId, { text: intent.rest });
+        if (intent.rest) return this.makeTask(own, tgId, chatId, { text: intent.rest });
         return this.say(chatId, { text: T.TASK_MODE });
       case 'task':
-        return this.makeTask(own, chatId, inputOf(msg));
+        return this.makeTask(own, tgId, chatId, inputOf(msg));
       case 'return_reason':
         return this.returnWithReason(tgId, chatId, own, intent.text);
       case 'ask': {
@@ -150,12 +169,13 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
   /** Кнопки рабочего бота. false — не наша кнопка. */
   async onButton(tgId: string, chatId: string, action: string, arg: string, cbMessageId: number | null): Promise<boolean> {
-    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh'].includes(action)) return false;
+    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh', 'td'].includes(action)) return false;
     const actor = await this.telegram.resolveActor(tgId);
     if (!actor) { await this.say(chatId, { text: T.NO_SPACE }); return true; }
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
     const id = /^\d{1,18}$/.test(arg) ? arg : '';
     switch (action) {
+      case 'td': return this.drafts.button(own, tgId, chatId, arg, cbMessageId).then(() => true);
       case 'tq': return this.pickTask(tgId, chatId, own).then(() => true);
       case 'dq': return this.pickDaily(tgId, chatId).then(() => true);
       case 'ux': return this.cancel(chatId, own, id).then(() => true);
@@ -176,7 +196,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const items = await this.work.take(tgId, 'ask');
     await this.work.setMode(tgId, 'task');
     if (!Array.isArray(items) || !items.length) return this.say(chatId, { text: T.ASK_EXPIRED });
-    for (const m of items) await this.makeTask(own, chatId, inputOf(m));
+    for (const m of items) await this.makeTask(own, tgId, chatId, inputOf(m));
   }
 
   private async pickDaily(tgId: string, chatId: string): Promise<void> {
@@ -187,22 +207,30 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     for (const m of items) await this.standup.handleTelegramUpdate({ message: m });
   }
 
-  // ───────────── пересылка / голос / текст → задача ─────────────
+  // ───────────── пересылка / голос / текст → черновик задачи ─────────────
 
-  private async makeTask(own: Own, chatId: string, input: Input): Promise<void> {
+  /** Голосовое → текст. Сам звук не храним: остаётся только расшифровка. */
+  private async hear(tenantId: string, voice: { fileId: string }): Promise<string> {
+    const audio = await this.sender.fileBuffer(voice.fileId);
+    const hint = await this.nl.speechHint(tenantId).catch(() => undefined);
+    // #4666: короткое поручение — быстрой моделью распознавания
+    const heard = audio ? await this.ai.transcribeAudio(tenantId, audio, 'voice.ogg', hint, { fast: true }).catch(() => '') : '';
+    audio?.fill(0);
+    return (heard || '').trim();
+  }
+
+  /**
+   * Поручение → черновик (#5574, #5575, #5576): что сказано — берём, чего нет — спросим кнопками.
+   * Исполнитель считается названным, только если его назвал человек: подбор по направлению и
+   * «ведёт большинство задач» здесь не решает — лучше спросить «Кому?», чем поставить не тому.
+   */
+  private async makeTask(own: Own, tgId: string, chatId: string, input: Input): Promise<void> {
     this.typing(chatId);
     let text = (input.text ?? '').trim();
-    let voice = false;
-    if (input.voice) {
+    let voice = !!input.heard;
+    if (input.voice && !text) {
       if (input.voice.duration > TASK_VOICE_MAX_SECONDS) return this.say(chatId, { text: T.TASK_VOICE_TOO_LONG });
-      const audio = await this.sender.fileBuffer(input.voice.fileId);
-      const hint = await this.nl.speechHint(own.tenantId).catch(() => undefined);
-      // #4666: короткое поручение — быстрой моделью распознавания
-      const heard = audio
-        ? await this.ai.transcribeAudio(own.tenantId, audio, 'voice.ogg', hint, { fast: true }).catch(() => '')
-        : '';
-      audio?.fill(0); // звук не храним: остаётся только расшифровка в задаче
-      text = (heard || '').trim();
+      text = await this.hear(own.tenantId, input.voice);
       if (!text) return this.say(chatId, { text: T.TASK_VOICE_FAILED });
       voice = true;
     }
@@ -213,7 +241,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     let drafts: any[];
     try {
       drafts = await this.nl.parseMany(own.tenantId, own.userId, command, null, {
-        auto: true, fast: !input.forwarded && isShortCommand(command),
+        auto: true, fast: !input.forwarded && isShortCommand(command), forwarded: input.forwarded,
       });
     } catch (e) {
       this.log.warn(`разбор поручения: ${(e as Error).message}`);
@@ -222,40 +250,31 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const list = drafts.filter((d) => d?.intent === 'create_task' && d.task?.title).slice(0, 3);
     if (!list.length) return this.say(chatId, { text: T.TASK_NOT_PARSED });
 
-    const tz = await this.work.tzOf(own.tenantId, own.userId);
+    const ready: DraftData[] = [];
     for (const d of list) {
-      const projectId = d.task.projectId ?? (await this.work.onlyProject(own.tenantId));
+      const t = d.task;
+      const projectId = t.projectId ?? (await this.work.onlyProject(own.tenantId));
       if (!projectId) { await this.say(chatId, { text: T.TASK_NO_PROJECT }); continue; }
-      const tagIds = (d.task.autoTags ?? []).map((x: { id: string }) => String(x.id));
+      const projectName = t.projectName ?? d.context?.projects?.find((p: { id: string; name: string }) => String(p.id) === String(projectId))?.name ?? null;
       // без модели название собирают правила — из рамки «по пересланному сообщению»; берём само сообщение
-      const title = input.forwarded && /пересланн/i.test(String(d.task.title)) ? taskTitleFrom(text).slice(0, 120) : d.task.title;
-      const quoted = input.forwarded
-        ? `Пересланное сообщение${input.from ? ` от ${input.from}` : ''}:\n«${text.slice(0, 3000)}»`
-        : null;
-      try {
-        const res: any = await this.nl.apply(own.tenantId, own.userId, {
-          intent: 'create_task',
-          task: {
-            ...d.task, title, projectId, auto: true, voice, tagIds, suggestedTagIds: tagIds,
-            checklist: (d.task.checklist ?? []).map((x: string) => String(x).trim()).filter(Boolean),
-            description: [d.task.description, quoted].filter(Boolean).join('\n\n') || undefined,
-          },
-        }, { confirm: 'telegram' });
-        const id = String(res.task.id);
-        const card = await this.work.taskCard(own.tenantId, id);
-        await this.say(chatId, {
-          text: taskCardText({
-            title: card?.title ?? res.task.title, assignee: card?.assignee_name ?? null,
-            deadline: card?.deadline_at ?? null, project: card?.project_name ?? '', tz,
-          }),
-          markup: T.taskButtons(id, this.base),
-        });
-      } catch (e) {
-        const human = e instanceof HttpException && e.getStatus() < 500;
-        if (!human) this.log.warn(`задача из Telegram: ${(e as Error).message}`);
-        await this.say(chatId, { text: human ? (e as Error).message : T.SOMETHING_WRONG });
-      }
+      const title = input.forwarded && /пересланн/i.test(String(t.title)) ? stripDue(stripSelf(taskTitleFrom(text))).slice(0, 120) : String(t.title);
+      const quoted = input.forwarded ? `Пересланное сообщение${input.from ? ` от ${input.from}` : ''}:\n«${text.slice(0, 3000)}»` : null;
+      const alone = (d.context?.users ?? []).length === 1;
+      const who = !!t.assigneeId && (alone || t.assigneeSource === 'named' || t.assigneeSource === 'role');
+      const blind = (d.warnings ?? []).find((w: string) => /не видит проект/.test(w));
+      const vague = (d.warnings ?? []).some((w: string) => /Срок не понял/.test(w));
+      ready.push({
+        title, assigneeId: who ? String(t.assigneeId) : null, assigneeName: who ? t.assigneeName ?? null : null, who,
+        date: t.deadline ?? null, at: t.deadlineAt ?? null, due: !!t.deadline, priority: t.prioritySaid ? t.priority : 'normal', prio: !!t.prioritySaid,
+        note: blind ? blind.replace(/ — назначен другой$/, '') : vague ? 'Срок в сообщении не понял — уточните.' : null, voice,
+        task: {
+          projectId: String(projectId), projectName, description: [t.description, quoted].filter(Boolean).join('\n\n') || null,
+          checklist: (t.checklist ?? []).map((x: string) => String(x).trim()).filter(Boolean), autoTags: t.autoTags ?? [],
+          directions: t.directions ?? [], requiresApproval: t.requiresApproval, estimateHours: t.estimateHours ?? null,
+        },
+      });
     }
+    if (ready.length) await this.drafts.start(own, tgId, chatId, ready);
   }
 
   /** «Отменить» под карточкой: своя задача, первые 10 минут — в корзину. */

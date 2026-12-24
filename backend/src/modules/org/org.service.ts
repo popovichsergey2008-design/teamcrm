@@ -145,6 +145,11 @@ export class OrgService {
       authorId: input.authorId, namedUserId: input.namedUserId ?? null, role, skill, canSee,
       anyWhenNoSkill: input.anyWhenNoSkill,
     });
+    // #5592 п. 2: в пространстве один человек — задача на него, спрашивать и подбирать некого
+    const only = org.people.length === 1 ? org.people[0] : null;
+    if (!choice.userId && only && canSee(only.id)) {
+      return { ...choice, userId: only.id, name: only.name, reason: 'в пространстве вы один человек', source: 'load', noLeadFor: null, skill, directions: directions.filter((d) => d !== 'fullstack' && d !== 'other') as Skill[] };
+    }
     return { ...choice, skill, directions: [...new Set([...(roleSkill ? [roleSkill] : []), ...directions])].filter((d) => d !== 'fullstack' && d !== 'other') as Skill[] };
   }
 

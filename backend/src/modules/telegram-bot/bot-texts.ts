@@ -229,15 +229,8 @@ export const TASK_VOICE_FAILED = 'Не расслышал голосовое. З
 export const TASK_NOT_PARSED = 'Не нашёл здесь поручения. Напишите, что и кому сделать — например: «Аня, пришли счёт клиенту до завтра».';
 export const TASK_NO_PROJECT = 'Не понял, в какой проект поставить задачу. Назовите проект в сообщении или поставьте задачу в QEVO.';
 
-/** Карточка поставленной задачи: Mini App и «Отменить». */
-export function taskButtons(taskId: string, base: string): Keyboard {
-  return {
-    inline_keyboard: [
-      [appButton('Открыть в Mini App', `${base}/tg/task/${taskId}`)],
-      [cb('Отменить', `b:ux:${taskId}`)],
-    ],
-  };
-}
+export const DRAFT_GONE = 'Этот черновик уже закрыт. Пришлите поручение ещё раз — соберу задачу заново.';
+
 export const TASK_CANCELLED = 'Задача отменена — она в корзине QEVO.';
 export const TASK_CANCEL_LATE = 'Отменить можно только свою задачу в первые 10 минут. Удалить её можно в QEVO.';
 

@@ -1665,7 +1665,8 @@ export const api = {
           // #5311: пояс компьютера и здесь — иначе бот считал даты в поясе профиля (срок 03.12 вместо 04.12)
           headers: { 'Content-Type': 'application/json', 'X-Client-Tz': deviceTimeZone(), ...(tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {}) },
           body: JSON.stringify({
-            question, context: context ?? undefined, skillId: skillId ?? undefined, deep: deep || undefined,
+            question, screen: window.location.pathname.slice(0, 80), phone: window.matchMedia('(max-width: 720px)').matches,
+            context: context ?? undefined, skillId: skillId ?? undefined, deep: deep || undefined,
             attachments: attachments?.length ? attachments.map(({ name, text }) => ({ name, text })) : undefined,
           }),
         });
@@ -2467,7 +2468,11 @@ export const api = {
    * исполнитель по ним. Бесплатный — форма зовёт его на лету.
    */
   autoAssign: (b: { title: string; description?: string; projectId?: string; directions?: string[] }) =>
-    request<{ directions: string[]; assigneeId: string | null; assigneeName: string | null; reason: string; items: number }>(
+    request<{
+      directions: string[]; assigneeId: string | null; assigneeName: string | null; reason: string; items: number;
+      /** #5598: «на меня» в тексте; срок — как написал человек; title — дело без «на меня» и даты */
+      self?: boolean; title?: string; deadline?: string | null; deadlineAt?: string | null; deadlineUnclear?: boolean;
+    }>(
       'POST', '/nl/auto-assign', b),
   /** «Не принимать без выполненного чек-листа» — решает постановщик. */
   /** #4763: не принимать без скриншотов результата */

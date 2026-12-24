@@ -38,11 +38,12 @@ export function InboxPrefs() {
       </div>
       {prefs === null && <div className="dim">Загружаю…</div>}
       {prefs?.map((p) => (
-        <label key={p.kind} className="notify-row inbox-pref">
+        <label key={p.kind} className="notify-row inbox-pref" style={{ flexWrap: 'wrap' }}>
           <span>{p.title}</span>
           <select
             className="ui-input ui-input-sm"
-            style={{ marginLeft: 'auto', maxWidth: 180, flex: 'none' }}
+            // #5593 п. 7: выбранный способ читается целиком — список не уже своей самой длинной подписи
+            style={{ marginLeft: 'auto', maxWidth: '100%', flex: 'none', width: 'auto' }}
             value={p.mode}
             onChange={(e) => void save(p.kind, e.target.value as InboxMode)}
             aria-label={`${p.title}: где показывать`}

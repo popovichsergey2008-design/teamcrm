@@ -18,13 +18,14 @@ export type StaffIntent =
   | { kind: 'daily_cmd'; rest: string }
   | { kind: 'task_cmd'; rest: string }
   | { kind: 'return_reason'; text: string }
+  | { kind: 'draft_reply'; text: string }
   | { kind: 'ask' }
   | { kind: 'standup' };
 
 export interface StaffState {
   mode: 'task' | 'daily' | null;
   modeUntil: Date | string | null;
-  pendingKind: 'ask' | 'return' | null;
+  pendingKind: 'ask' | 'return' | 'draft' | null;
   pendingUntil: Date | string | null;
 }
 
@@ -32,6 +33,22 @@ const alive = (until: Date | string | null | undefined, now: Date) => !!until &&
 
 export function isForwarded(msg: any): boolean {
   return !!(msg?.forward_origin || msg?.forward_from || msg?.forward_from_chat || msg?.forward_sender_name || msg?.forward_date);
+}
+
+/**
+ * «Поставь задачу…», «поставь на меня…», «задача на Глеба: …» — поручение без вопросов
+ * «задача или дейлик?» (#5575). «Поставил задачу», «сделал» — это отчёт, а не просьба.
+ */
+const TASK_VERB = '(?:поставь(?:те)?|поставить|создай(?:те)?|создать|заведи(?:те)?|завести|добавь(?:те)?|запиши(?:те)?)';
+const EXPLICIT = [
+  new RegExp(`(?:^|[^а-я])${TASK_VERB}[\\s,]+(?:[^\\s]+\\s+){0,4}?(?:задач|таск)`, 'i'),
+  new RegExp(`(?:^|[^а-я])${TASK_VERB}[\\s,]+(?:на меня|на себя|мне|себе)(?![а-я])`, 'i'),
+  new RegExp(`(?:^|[^а-я])задач[а-я]*\\s+(?:на меня\\s+)?${TASK_VERB}(?![а-я])`, 'i'),
+  /^(?:новая\s+)?задача\s*(?::|—|-|на\s|для\s)/i,
+];
+export function explicitTask(text: string): boolean {
+  const t = String(text ?? '').toLowerCase().replace(/ё/g, 'е').trim();
+  return !/^[#/]/.test(t) && EXPLICIT.some((re) => re.test(t));
 }
 
 /** Ссылка на задачу в тексте («#123 сделал») — так пишут дейлик по своим задачам. */
@@ -65,6 +82,9 @@ export function staffIntent(msg: any, state: StaffState | null, now = new Date()
   if (state?.pendingKind === 'return' && alive(state.pendingUntil, now) && t && !t.startsWith('/')) {
     return { kind: 'return_reason', text: t };
   }
+  if (t && explicitTask(t)) return { kind: 'task', forwarded: false };
+  // бот задал вопрос по черновику задачи — это может быть ответ (голосом — тоже)
+  if (state?.pendingKind === 'draft' && alive(state.pendingUntil, now) && !t.startsWith('/')) return { kind: 'draft_reply', text: t };
   if (t && TASK_REF.test(t)) return { kind: 'daily' };
   if (state?.mode && alive(state.modeUntil, now)) return state.mode === 'daily' ? { kind: 'daily' } : { kind: 'task', forwarded: false };
   return { kind: 'ask' };
@@ -85,27 +105,6 @@ export function forwardFrom(msg: any): string | null {
   const u = o?.sender_user ?? msg?.forward_from;
   const name = u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : o?.sender_user_name ?? o?.chat?.title ?? msg?.forward_sender_name ?? null;
   return name ? String(name).slice(0, 60) : null;
-}
-
-/** «27 октября, 18:00» в поясе человека. */
-export function whenText(at: Date | string | null | undefined, tz: string | null): string {
-  if (!at) return 'без срока';
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return 'без срока';
-  const zone = tz || 'Europe/Moscow';
-  const day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: zone });
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: zone });
-  return `${day}, ${time}`;
-}
-
-/** Карточка поставленной задачи: название, исполнитель, срок, проект. */
-export function taskCardText(c: { title: string; assignee: string | null; deadline: Date | string | null; project: string; tz: string | null }): string {
-  return [
-    `✅ Задача поставлена от вас: «${c.title}»`,
-    `Исполнитель: ${c.assignee ?? 'не назначен'}`,
-    `Срок: ${whenText(c.deadline, c.tz)}`,
-    `Проект: ${c.project}`,
-  ].join('\n');
 }
 
 /** Отменить можно только что поставленную свою задачу. */

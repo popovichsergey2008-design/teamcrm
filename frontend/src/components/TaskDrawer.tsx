@@ -1295,7 +1295,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                     onUploadImage={uploadDescImage}
                     busy={descBusy}
                     autoFocus
-                    placeholder="Что нужно сделать. Картинку можно вставить из буфера (Ctrl+V)"
+                    placeholder={isTouch() ? 'Что нужно сделать. Картинку можно добавить кнопкой на панели' : 'Что нужно сделать. Картинку можно вставить из буфера (Ctrl+V)'}
                   />
                 </div>
               ) : (
@@ -2130,7 +2130,7 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
           </span>
         </div>
       ))}
-      {files.length === 0 && <div className="ts-empty">Файлов нет — перетащите их сюда или нажмите «Загрузить». Они будут видны всем участникам.</div>}
+      {files.length === 0 && <div className="ts-empty">Файлов нет — {isTouch() ? 'нажмите' : 'перетащите их сюда или нажмите'} «Загрузить». Они будут видны всем участникам.</div>}
       {/* файлы Google Диска и документ по задаче (#1565) — рядом с обычными файлами */}
       <div className="ts-gfiles"><GoogleFilesBlock key={gkey} entityType="task" entityId={String(taskId)} /></div>
       {preview && <Lightbox items={[{ url: preview.url, name: preview.name, mime: preview.mime }]} onClose={closePreview} />}

@@ -1,3 +1,4 @@
+import { TimeField } from '../../components/TimeField';
 import { useEffect, useState } from 'react';
 import { IS_EN } from '../../lib/locale';
 import { Icon } from '../../components/Icon';
@@ -32,7 +33,7 @@ export function HabitSettings({ open, onClose, workStart }: { open: boolean; onC
           {p.planOn && (
             <label className="fp-habit-row">
               <span className="dim">Когда</span>
-              <input className="input fp-time" type="time" value={p.planAt ?? workStart} onChange={(e) => void save({ planAt: e.target.value || null })} aria-label="Время плана" />
+              <TimeField value={p.planAt ?? workStart} onChange={(v) => void save({ planAt: v })} ariaLabel="Время плана" />
               {p.planAt && <button type="button" className="fp-link" onClick={() => void save({ planAt: null })}>в начале рабочего дня ({workStart})</button>}
             </label>
           )}

@@ -51,10 +51,18 @@ export default function WelcomeHost({ resume = false }: {
   const lastBot = useRef<BotState | null>(start);
   const newbie = useNewbie(!!user && user.role !== 'client' && !user.platformStaff);
 
+  const auto = resume && !start && !careOpen;
+  useEffect(() => {
+    if (auto && newbie === false) void api.saveUiPrefs({ welcome: { done: true } }).catch(() => undefined);
+  }, [auto, newbie]);
+
   if (!user || user.role === 'client' || user.platformStaff) return null;
   // #5325: новичку сначала «Создать первую задачу», слайды и выбор пути — после неё, не поверх.
   // Пока не знаем или пока задачи нет — обучение тоже ждёт (маркер).
   if (newbie !== false && phase === 'slides') return <i data-tour-hold hidden />;
+  // #5591: сами поверх первой задачи слайды и «Как запустим пространство?» не открываются —
+  // только по «Быстрому старту» в меню профиля
+  if (auto && phase === 'slides') return null;
 
   const shown = () => {
     if (saved.current) return;

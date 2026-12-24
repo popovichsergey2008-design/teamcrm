@@ -82,6 +82,8 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
     api.assistantReaction().then(setReaction).catch(() => undefined);
   }, []);
 
+  // #5593 п. 3: подпись по ширине — здесь, а не стилем: стиль приезжал позже, и на заголовок ложились обе
+  const phone = useIsPhone();
   return (
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer pings-drawer" onClick={(e) => e.stopPropagation()}>
@@ -90,7 +92,7 @@ export function SecretaryPanel({ canManage = false, focusId = null, onClose, ini
           {/* #5118 п. 4: один помощник — те же подсказки можно спросить у QEVO-бота */}
           <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" title="Открыть QEVO-бота с вопросом о подсказках агента"
             onClick={() => { writeDraft('chat:anthill', 'Что ждёт меня?'); onClose(); window.setTimeout(() => window.dispatchEvent(new Event('teamcrm:open-bot')), 0); }}>
-            <span className="sp-ask-long">Спросить QEVO-бота об этом</span><span className="sp-ask-short">Спросить бота</span>
+            {phone ? 'Спросить бота' : 'Спросить QEVO-бота об этом'}
           </button>
           <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button>
         </div>

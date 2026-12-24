@@ -735,6 +735,11 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
   // #4704: две строки — два разных списка: решения отдельно, задачи отдельно
   const listed = backlogOpen === 'decisions' ? decisions : (backlog ?? []).filter((c) => c.kind === 'task');
   const critical = day.criticalCandidate;
+  /** «Ещё N задач» — раскрыть список и показать его: он внизу страницы. */
+  const showBacklog = () => {
+    setBacklogOpen('all');
+    window.setTimeout(() => document.querySelector('.fd-backlog')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  };
 
   const plusDecisions = (backlog ?? []).filter((c) => c.kind !== 'task');
   useEffect(() => { if (plus && (plus.decisions > 0 || plus.capacity.reviewsMin > 0) && backlog === null) void loadBacklog(); }, [plus, backlog, loadBacklog]);
@@ -838,10 +843,17 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
       {plus && top.length === 0 && !plus.firstDay && !plus.dayOff && (
         <NoTasks day={plus} hasBacklog={day.backlogCount > 0}
           onDay={(d) => { setPlus(d); void reload(); }}
-          onPick={() => { if (day.backlogCount > 0) setBacklogOpen('all'); else navigate({ section: 'tasks' }); }} />
+          onPick={() => { if (day.backlogCount > 0) showBacklog(); else navigate({ section: 'tasks' }); }} />
       )}
       {/* #5429 п. 4: на телефоне план свёрнут в одну строку — главные задачи сразу под приветствием */}
-      {plus && phonePlan && !planOpen && (phase === 'morning' || proposed || plus.dayOff) && (
+      {/* #5592 п. 3: рядом с «0 задач» — сколько их есть на самом деле */}
+      {top.length === 0 && planTasks === 0 && day.backlogCount > 0 && (
+        <button type="button" className="fd-row fd-secondary" onClick={showBacklog} aria-expanded={backlogOpen === 'all'}>
+          <Icon name="list" size={15} /> На сегодня задач нет. Ещё {day.backlogCount} {plural(day.backlogCount, 'задача', 'задачи', 'задач')}
+          <Icon name="chevron-down" size={14} />
+        </button>
+      )}
+      {plus && phonePlan && !planOpen && (top.length > 0 || planTasks > 0 || day.backlogCount === 0) && (phase === 'morning' || proposed || plus.dayOff) && (
         <button type="button" className="fd-row fd-secondary" onClick={() => setPlanOpen(true)} aria-expanded={false}>
           <Icon name="calendar" size={15} /> {planTasks || !top.length
             ? <>План: {planTasks} {plural(planTasks, 'задача', 'задачи', 'задач')}</>

@@ -35,8 +35,16 @@ export function useNewbie(enabled = true): boolean | null {
 // задачу создали любым путём (форма, бот, доска) — новичок больше не новичок
 if (typeof window !== 'undefined') window.addEventListener('qevo:task-created', () => { if (value) newbieDone(); });
 
+/**
+ * #5591: первую задачу поставили в этом сеансе. Обучение поверх неё сегодня не начинается —
+ * человек смотрит на свою задачу; подсказки придут при следующем входе.
+ */
+let fresh = false;
+export const firstTaskFresh = (): boolean => fresh;
+
 /** Первая задача создана — экран становится обычным, приветствие и обучение могут идти. */
 export function newbieDone(): void {
+  if (value !== false) fresh = true;
   value = false;
   cached = Promise.resolve(false);
   subs.forEach((f) => f(false));

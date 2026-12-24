@@ -1,6 +1,10 @@
-import { ReactNode } from 'react';
+import { ReactNode, SyntheticEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
+
+/** События листа остаются в листе: React поднимает их к карточке и через портал. */
+const stay = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
  * Нижний лист (ТЗ-9, волна 5): быстрые действия на телефоне.
@@ -13,19 +17,26 @@ import { overlayProps } from '../lib/overlay';
 export function BottomSheet({ title, onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
   useEscape(onClose);
   const overlay = overlayProps(onClose);
-  return (
+  /*
+    #5597: лист — в самом конце страницы, а не внутри карточки доски. Внутри он лежал в слое
+    колонки: нажатие на «Готово» доставалось задаче под ним, а нижнее меню закрывало последние строки.
+  */
+  return createPortal(
     // Щелчки листа не всплывают к карточке, из которой он открыт: иначе закрытие листа открывало бы задачу.
     <div
       className="sheet-overlay"
+      onPointerDown={stay} onPointerUp={stay} onTouchStart={stay} onTouchMove={stay} onTouchEnd={stay} onDragStart={stay}
       onMouseDown={(e) => { overlay.onMouseDown(e); e.stopPropagation(); }}
       onClick={(e) => { overlay.onClick(e); e.stopPropagation(); }}
     >
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title ?? 'Действия'} onClick={(e) => e.stopPropagation()}>
         <span className="sheet-grip" aria-hidden="true" />
         {title && <div className="sheet-title">{title}</div>}
-        {children}
+        {/* строк больше, чем помещается, — список листается, заголовок на месте */}
+        <div style={{ overflowY: 'auto', overscrollBehavior: 'contain', minHeight: 0 }}>{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

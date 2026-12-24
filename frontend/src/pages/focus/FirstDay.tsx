@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TimeField } from '../../components/TimeField';
 import { Icon } from '../../components/Icon';
 import { ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
@@ -53,8 +54,8 @@ export function FirstDay({ day, onDone }: { day: PlusDay; onDone: (d: PlusDay) =
         <>
           <div>Когда вы обычно работаете?</div>
           <div className="fp-acts">
-            <input className="input fp-time" type="time" value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Начало рабочего дня" /> —
-            <input className="input fp-time" type="time" value={we} onChange={(e) => setWe(e.target.value)} aria-label="Конец рабочего дня" />
+            <TimeField value={ws} onChange={setWs} ariaLabel="Начало рабочего дня" /> —
+            <TimeField value={we} onChange={setWe} ariaLabel="Конец рабочего дня" />
             <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={!ws || !we || ws >= we} onClick={() => setStep(2)}>Дальше</button>
           </div>
         </>

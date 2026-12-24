@@ -5,6 +5,7 @@ import { Icon } from './components/Icon';
 import { lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CLIENTS_ENABLED } from './config';
 import { useAuth } from './state/auth';
+import { firstTaskFresh, useNewbie } from './lib/newbie';
 import { api } from './lib/api';
 import { getSocket } from './lib/socket';
 import { isAuthPath } from './lib/signup-intent';
@@ -765,7 +766,24 @@ export function App() {
   // #5467: после создания пространства — окно про Telegram; пока оно открыто, приветствие ждёт
   const [tgClosed, setTgClosed] = useState(false);
   const tgPrefs = user?.uiPrefs?.tgOffer;
-  const showTg = !needNames && !tgClosed && !!tgPrefs && !tgPrefs.done && !!tgPrefs.due && Date.parse(tgPrefs.due) <= Date.now();
+  const tgDue = !needNames && !tgClosed && !!tgPrefs && !tgPrefs.done && !!tgPrefs.due && Date.parse(tgPrefs.due) <= Date.now();
+  /*
+    #5591 п. 2: сначала человек видит свою первую задачу, потом — одно спокойное окно про
+    Telegram: задача есть, карточка закрыта, других окон на экране нет.
+  */
+  const newbie = useNewbie(!!user && tgDue);
+  const [tgReady, setTgReady] = useState(false);
+  useEffect(() => {
+    if (!tgDue || newbie !== false || tgReady) return;
+    let calm = 0;
+    const t = window.setInterval(() => {
+      const busy = document.hidden || !!document.querySelector('.ui-backdrop, .modal-overlay, .drawer-overlay, .tour-layer, .wl-layer, .wl-bot, .wl-spot, .call-panel, .sheet-overlay, .bb-undo');
+      calm = busy ? 0 : calm + 1;
+      if (calm >= 4) setTgReady(true);
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [tgDue, newbie, tgReady]);
+  const showTg = tgDue && tgReady;
   // вошли по кнопке сайта /login или /register — дальше «Фокус дня»
   useEffect(() => { if (user && isAuthPath()) navigate('/focus', { replace: true }); }, [user]);
   // чаты своим куском — подтягиваем в простое, чтобы открывались сразу
@@ -776,8 +794,10 @@ export function App() {
   */
   useEffect(() => {
     if (!user || user.role === 'client' || isNativeShell() || dmPushAsked() || notificationPermission() !== 'default') return;
-    const t = window.setTimeout(() => {
-      if (document.hidden || dmPushAsked()) return;
+    const t = window.setTimeout(async () => {
+      // #5591 п. 3: писать в личку пока некому — спросим, когда в команде появится второй
+      const team = await api.listUsers().catch(() => [] as unknown[]);
+      if (document.hidden || dmPushAsked() || team.length < 2) return;
       void confirmAction({
         title: 'Показывать уведомления о личных сообщениях?',
         description: 'Когда вам напишут в личку, а QEVO открыт в другой вкладке или свёрнут, браузер покажет уведомление. Сообщения в группах — без уведомлений. Отключить можно в Профиле → Уведомления.',
@@ -1236,6 +1256,7 @@ export function App() {
 
         «Ещё» открывает ту же панель разделов, что и раньше, — второго меню нет.
       */}
+      {(firstTaskFresh() || tgDue) && <i data-tour-hold hidden />}
       {tourWanted && <Suspense fallback={null}><TourHost route={route} /></Suspense>}
       {/* пока кусок первого запуска грузится, обучение ждёт (data-tour-hold) */}
       {needNames && <Suspense fallback={null}><SetupNames onDone={() => setNamesLater(true)} /></Suspense>}

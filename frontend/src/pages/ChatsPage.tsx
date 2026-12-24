@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { fromWall, fromZonedInput, wall } from '../lib/app-tz';
 import { callNoteText } from '../lib/call-note';
 import { useIsPhone } from '../hooks/useMediaQuery';
@@ -4494,7 +4495,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 if (userId === 'ai') return; // помощник участником чата не становится
                 setThreadMentioned((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
               }}
-              placeholder="Ответить в ветке… «@» — позвать, Ctrl+V — картинка"
+              placeholder={isTouch() ? 'Ответить в ветке… «@» — позвать' : 'Ответить в ветке… «@» — позвать, Ctrl+V — картинка'}
               onEnter={() => { void sendToThread(); }}
               // Enter отправляет, Shift+Enter или Ctrl+Enter переносит строку — как в ленте чата.
               autoGrow

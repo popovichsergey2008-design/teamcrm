@@ -16,6 +16,7 @@ import { BotTextsService } from '../bot-texts/bot-texts.service';
 import { nextRun, parseSchedule, runLabel, scheduleLabel } from './schedule-ru';
 import { AnthillRepository } from './anthill.repository';
 import { BriefService } from './brief.service';
+import { whereNow } from './where-now';
 
 class ContextDto {
   @IsIn(['task', 'project', 'chat', 'meeting']) type!: PageContext['type'];
@@ -70,6 +71,9 @@ class AskDto {
   @IsOptional() @IsString() @MaxLength(32) skillId?: string;
   /** «Глубокий анализ» (разд. 25): несколько волн поиска и отчёт по разделам. */
   @IsOptional() @IsBoolean() deep?: boolean;
+  /** #5592 п. 4: какой экран открыт и телефон ли это — чтобы не советовать открыть уже открытое. */
+  @IsOptional() @IsString() @MaxLength(80) screen?: string;
+  @IsOptional() @IsBoolean() phone?: boolean;
 }
 class EditDto {
   /** Значения полей карточки: их состав задаёт сам инструмент (fields). */
@@ -271,7 +275,7 @@ export class AnthillController {
     try {
       await this.anthill.ask(
         u.tenantId, u, id, dto.question, dto.context ?? null, (e) => send(e.type, e), () => closed,
-        dto.skillId ?? null, dto.deep === true, null, dto.attachments ?? [],
+        dto.skillId ?? null, dto.deep === true, null, dto.attachments ?? [], null, whereNow(dto.screen, dto.phone),
       );
     } catch (e) {
       send('error', { text: e instanceof AppException ? e.message : 'Не удалось получить ответ. Попробуйте снова.' });

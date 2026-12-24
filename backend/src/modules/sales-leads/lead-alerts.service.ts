@@ -3,7 +3,7 @@ import { DbService } from '../../database/db.service';
 import { runsBackground } from '../../common/process-role';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { TelegramService } from '../telegram/telegram.service';
-import { alertRetrySec } from './lead-alert-rules';
+import { alertRetrySec, withNames } from './lead-alert-rules';
 
 const TICK_MS = 10_000;
 
@@ -41,11 +41,44 @@ export class LeadAlertsService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
 
   /** Поставить в очередь. Сбой очереди не должен ронять приём заявки — но в журнал попадёт. */
-  async push(taskId: string | null, body: string): Promise<void> {
+  async push(taskId: string | null, body: string, o: { spaceId?: string | null; silent?: boolean } = {}): Promise<void> {
     await this.db.query(
-      `INSERT INTO lead_alerts (tenant_id, task_id, body, recipient) SELECT $1, $2, $3, r FROM unnest($4::text[]) AS r`,
-      [this.tenantId, taskId, body, [null, ...this.extra]])
+      `INSERT INTO lead_alerts (tenant_id, task_id, body, recipient, space_tenant_id, silent) SELECT $1, $2, $3, r, $5::bigint, $6 FROM unnest($4::text[]) AS r`,
+      [this.tenantId, taskId, body, [null, ...this.extra], o.spaceId ?? null, !!o.silent])
       .catch((e) => this.log.error(`сообщение о лиде не поставлено в очередь (карточка ${taskId}): ${(e as Error).message}`));
+  }
+
+  /**
+   * #5570: человек указал имя или создал пространство — данные появляются в том же сообщении,
+   * второе не приходит. Ещё не отправленное уйдёт сразу полным.
+   */
+  async renamed(p: { spaceId: string; name: string | null; company: string | null; test: boolean }): Promise<void> {
+    const rows = await this.db.many<{ id: string; body: string }>(
+      `SELECT id::text, body FROM lead_alerts WHERE space_tenant_id = $1 AND created_at > now() - interval '30 days'`, [p.spaceId]);
+    for (const r of rows) {
+      const body = withNames(r.body, p);
+      if (body === null) continue;
+      await this.db.query(
+        `UPDATE lead_alerts SET body = $2, silent = silent OR $3, edit_pending = (status = 'sent' AND message_id IS NOT NULL) OR attempts > 0 AND status = 'pending',
+                edit_attempts = 0 WHERE id = $1`, [r.id, body, p.test]);
+    }
+  }
+
+  /** Дополнить уже отправленные. Не вышло — ещё до пяти раз, потом оставляем как есть. */
+  private async editTick(): Promise<void> {
+    const rows = await this.db.many<{ id: string; body: string; chat_id: string; message_id: string }>(
+      `UPDATE lead_alerts SET edit_attempts = edit_attempts + 1
+        WHERE id IN (SELECT id FROM lead_alerts WHERE edit_pending AND status = 'sent' AND message_id IS NOT NULL AND edit_attempts < 5 ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED)
+        RETURNING id::text, body, chat_id::text, message_id::text`);
+    for (const r of rows) {
+      const res = await this.sender.callFull('editMessageText', {
+        chat_id: r.chat_id, message_id: Number(r.message_id), text: r.body.slice(0, 4096), link_preview_options: { is_disabled: true },
+      });
+      // тело могли поменять ещё раз, пока отправляли, — тогда правка остаётся в очереди
+      if (res.ok || /not modified/i.test(res.description ?? '')) {
+        await this.db.query(`UPDATE lead_alerts SET edit_pending = FALSE WHERE id = $1 AND body = $2`, [r.id, r.body]);
+      }
+    }
   }
 
   async tick(): Promise<void> {
@@ -54,17 +87,18 @@ export class LeadAlertsService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.bindExtra();
       // бронь на 2 минуты: упавший процесс не теряет сообщение, а параллельный не шлёт второе
-      const rows = await this.db.many<{ id: string; body: string; attempts: number; recipient: string | null }>(
+      const rows = await this.db.many<{ id: string; body: string; attempts: number; recipient: string | null; silent: boolean }>(
         `UPDATE lead_alerts SET attempts = attempts + 1, next_attempt_at = now() + interval '2 minutes'
           WHERE id IN (SELECT id FROM lead_alerts WHERE status = 'pending' AND next_attempt_at <= now()
                         ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED)
-          RETURNING id::text, body, attempts, recipient`);
+          RETURNING id::text, body, attempts, recipient, silent`);
       // получателям — независимо: зависшая отправка одному не задерживает второго
       const byTo = new Map<string | null, typeof rows>();
       for (const r of rows.sort((a, b) => Number(a.id) - Number(b.id))) byTo.set(r.recipient, [...(byTo.get(r.recipient) ?? []), r]);
       await Promise.all([...byTo.values()].map(async (list) => {
         for (const r of list) await this.send(r).catch((e) => this.log.warn(`лид, сообщение ${r.id}: ${(e as Error).message}`));
       }));
+      await this.editTick();
     } catch (e) {
       this.log.warn(`проход: ${(e as Error).message}`);
     } finally {
@@ -90,11 +124,15 @@ export class LeadAlertsService implements OnModuleInit, OnModuleDestroy {
     return (await this.db.one<{ chat_id: string }>(`SELECT chat_id::text FROM lead_alert_recipients WHERE username = $1`, [recipient]))?.chat_id ?? null;
   }
 
-  private async send(r: { id: string; body: string; attempts: number; recipient: string | null }): Promise<void> {
+  private async send(r: { id: string; body: string; attempts: number; recipient: string | null; silent: boolean }): Promise<void> {
     const chat = await this.chatOf(r.recipient);
-    const res = chat ? await this.sender.deliver(chat, r.body) : 'unlinked';
+    const got = chat ? await this.sender.deliverMessage(chat, r.body, { silent: r.silent }) : null;
+    const res = got?.status ?? 'unlinked';
     if (res === 'ok') {
-      await this.db.query(`UPDATE lead_alerts SET status = 'sent', sent_at = now(), last_error = NULL WHERE id = $1`, [r.id]);
+      // пока отправляли, человек мог назваться: в базе уже новое тело — сразу дополним
+      await this.db.query(
+        `UPDATE lead_alerts SET status = 'sent', sent_at = now(), last_error = NULL, chat_id = $2, message_id = $3, edit_pending = (body <> $4) WHERE id = $1`,
+        [r.id, chat, got?.messageId ?? null, r.body]);
       return;
     }
     const why = res === 'unlinked' ? 'Telegram не подключён' : res === 'blocked' ? 'бот остановлен получателем' : 'Telegram не ответил';

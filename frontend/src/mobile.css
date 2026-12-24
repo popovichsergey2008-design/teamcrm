@@ -87,7 +87,7 @@
   .settings-card .settings-card-title { margin: 0; font-size: 15px; }
   .settings-card .settings-card-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
   /* #5431 п. 6: вкладки профиля — лента с затуханием у края */
-  .profile-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .profile-nav { flex-wrap: wrap; overflow: visible; padding: 8px 10px; }
   .profile-nav button { min-height: 44px; }
   /* #5431 п. 7: тема — три кнопки по трети ширины */
   .theme-switch.theme-switch-wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }

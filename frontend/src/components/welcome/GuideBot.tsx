@@ -123,6 +123,8 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   useEffect(() => { const el = feed.current; if (el) el.scrollTop = el.scrollHeight; }, [s.step, notes, busy, s.mini]);
 
   const key = keyOf(s);
+  // #5591 п. 4: все шаги пройдены и бот свёрнут — плашка «шаг 7 из 7» уходит сама
+  useEffect(() => { if (keyOf(s) === 'ask' && s.mini) onClose(); }, [s.step, s.mini]); // eslint-disable-line react-hooks/exhaustive-deps
   const board = () => { if (s.project) navigate({ section: 'projects', projectId: s.project.projectId }); };
 
   // Продолжили после перезагрузки на шаге задачи — к доске проекта: подсказка — у её кнопки.
@@ -273,7 +275,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
       const body = {
         projectId: p.projectId, columnId: p.columns[0]?.id,
         title: phraseTitle(parsed?.task?.title || said).slice(0, 255),
-        deadlineAt: phraseDeadline(said, parsed?.task?.deadline ?? null, new Date()) ?? undefined,
+        deadlineAt: parsed?.task?.deadlineAt ?? phraseDeadline(said, parsed?.task?.deadline ?? null, new Date()) ?? undefined,
         assigneeId: user ? String(user.id) : undefined,
       };
       const task = await api.createTask(body).catch((e) => {
@@ -326,6 +328,13 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
 
   const askTelegram = async () => {
     note(S_ASK, ASK_TG, 'me');
+    // #5592 п. 5: сначала — зачем это нужно, простыми словами; Telegram открывает сам человек
+    note(S_ASK, (
+      <>
+        С ботом в Telegram не нужно держать QEVO открытым: он сам напишет, когда вам поставили задачу или подходит срок. И задачу можно поставить прямо там — текстом, голосом или переслав сообщение.
+        <br />Например, клиент прислал «Нужен счёт до пятницы» — перешлите это боту, и он предложит готовую задачу со сроком.
+      </>
+    ));
     try {
       const st = await api.telegramStatus();
       if (!st.botUrl) {
@@ -337,13 +346,11 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
         const { code } = await api.telegramLinkCode();
         url = `${st.botUrl}${st.botUrl.includes('?') ? '&' : '?'}start=${encodeURIComponent(code)}`;
       }
-      window.open(url, '_blank', 'noopener');
       note(S_ASK, (
         <>
           {st.linked
-            ? 'Telegram уже привязан — открыл чат с ботом.'
-            : 'Открыл Telegram: нажмите «Запустить» — и аккаунт привяжется сам.'}
-          {' '}В Telegram приходят уведомления о задачах и сводки QEVO-бота, а ежедневный отчёт можно сдать голосом. Задачу голосом ставьте здесь, в QEVO-бот.
+            ? 'Telegram у вас уже подключён — можно писать боту.'
+            : 'Чтобы подключить: нажмите кнопку ниже, а в Telegram — «Запустить». Больше ничего вводить не нужно.'}
           <span className="wl-linkrow">
             <a className="ui-btn ui-btn-outline ui-btn-sm" href={url} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Открыть Telegram</a>
           </span>

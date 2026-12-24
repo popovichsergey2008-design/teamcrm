@@ -5,6 +5,10 @@
   border-bottom: 1px solid var(--warn-line); background: var(--warn-soft); color: var(--warn);
 }
 .qa-bar-text { flex: 1 1 auto; min-width: 0; }
+/* #5593 п. 8: на телефоне — одна короткая строка */
+.qa-bar-one { flex-wrap: nowrap; }
+.qa-bar-one .qa-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-bar-one .qa-bar-back { flex: none; white-space: nowrap; }
 .qa-bar-back {
   min-height: 32px; padding: 4px 10px; border: 1px solid var(--warn-line); border-radius: var(--radius-sm);
   background: var(--bg-elev); color: var(--text); font: inherit; cursor: pointer;

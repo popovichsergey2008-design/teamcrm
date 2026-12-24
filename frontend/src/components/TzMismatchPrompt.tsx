@@ -31,12 +31,12 @@ export default function TzMismatchPrompt() {
   };
   const name = device.replace(/_/g, ' ');
   return (
-    <div className="qa-bar" role="status" aria-label={en('Часовой пояс', 'Time zone')}>
-      <span className="qa-bar-text">
-        {en(`На устройстве другой часовой пояс (${name}). Сменить в профиле?`, `Your device is in a different time zone (${name}). Update your profile?`)}
+    <div className="qa-bar qa-bar-one" role="status" aria-label={en('Часовой пояс', 'Time zone')}>
+      <span className="qa-bar-text" title={name}>
+        {en(`Часовой пояс устройства — ${name.split('/').pop()}`, `Device time zone: ${name.split('/').pop()}`)}
       </span>
       <button type="button" className="qa-bar-back" disabled={busy} onClick={() => void update()}>{en('Сменить', 'Update')}</button>
-      <button type="button" className="qa-bar-back" disabled={busy} onClick={keep}>{en('Оставить', 'Keep')}</button>
+      <button type="button" className="qa-bar-back" disabled={busy} onClick={keep} aria-label={en('Закрыть — оставить пояс профиля', 'Close and keep the profile time zone')} title={en('Оставить как в профиле', 'Keep the profile time zone')}>×</button>
     </div>
   );
 }

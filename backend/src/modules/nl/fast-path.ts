@@ -37,6 +37,8 @@ export function isShortCommand(text: string): boolean {
   const clean = (text ?? '').trim();
   if (clean.length < 3 || clean.length > FAST_MAX_CHARS) return false;
   if (wordCount(clean) > FAST_MAX_WORDS) return false;
+  // «1. … 2. …» в одну строку — тоже пачка
+  if (/(?:^|\s)1[.)]\s.+\s2[.)]\s/.test(clean)) return false;
   // явная нумерация или «вторая задача» — это пачка, её разбирает полный путь
   return splitCommand(clean).length < 2;
 }

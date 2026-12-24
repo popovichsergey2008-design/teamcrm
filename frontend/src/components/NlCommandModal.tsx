@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { Icon } from './Icon';
 import { TaskCardWindow } from './TaskCardWindow';
@@ -1338,7 +1339,7 @@ function DraftCard({ draft, created, busy, onPatchTask, onPatchDeal, onPatchDraf
               onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
             />
           </label>
-          <span className="dim">или перетащите сюда</span>
+          {!isTouch() && <span className="dim">или перетащите сюда</span>}
         </div>
         {files.length > 0 && (
           <div className="file-picked">

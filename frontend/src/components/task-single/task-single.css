@@ -365,7 +365,8 @@
   .ts3 .ts-savebar { margin: 0 -16px; padding: 10px 16px; }
   .ts3 .ts-mchat-top { display: inline-flex; order: 99; margin-left: auto; min-height: 40px; }
   .ts3 .ts-mchat {
-    display: flex; position: sticky; bottom: 62px; z-index: 3; align-self: stretch; height: 46px; border: 0; border-radius: 12px;
+    /* #5593 п. 6: в конце карточки, а не поверх описания; под рукой — «Чат» в шапке */
+    display: flex; margin: 12px 0; flex: none; align-self: stretch; height: 46px; border: 0; border-radius: 12px;
     background: #0a6bb0; color: #fff; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600;
     box-shadow: var(--shadow-lg); cursor: pointer;
   }

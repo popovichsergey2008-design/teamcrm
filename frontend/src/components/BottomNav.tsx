@@ -133,7 +133,7 @@ function BotButton({ active }: { active: boolean }) {
   const run = async (kind: IntentKind, t: string) => {
     setChoice(null);
     if (kind === 'task') {
-      window.dispatchEvent(new CustomEvent('teamcrm:quick-task', { detail: { text: t.replace(/^(постав|созда|заведи)\S*\s+(мне\s+)?задач\S*\s*/i, '') || t } }));
+      window.dispatchEvent(new CustomEvent('teamcrm:quick-task', { detail: { text: t } })); // #5598: фразу целиком — «мне» и «на меня» разбирает сервер
       return;
     }
     if (kind !== 'sticker') { askBot(askFor(kind, t)); return; }
@@ -203,7 +203,7 @@ function BotButton({ active }: { active: boolean }) {
       {compose && !voice.recording && !voice.transcribing && (
         <div style={HOLD} role="dialog" aria-label="Поставить задачу или стикер">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <b style={{ flex: 1 }}>Что сделать?</b>
+            <b style={{ flex: 1 }}>Поставить задачу или спросить</b>
             {/* #5427 п. 5: чат с ботом — сверху окна, а не внизу под плашкой */}
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm"
               onClick={() => { setCompose(false); navigate({ section: 'chat', chatId: 'anthill' }); }}><QevoBotMark size={16} /> Чат с ботом</button>
@@ -211,11 +211,14 @@ function BotButton({ active }: { active: boolean }) {
               style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, lineHeight: 1, padding: '0 2px', cursor: 'pointer' }}>×</button>
           </div>
           <textarea className="input" rows={3} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-            placeholder="Напишите или надиктуйте: «Сергею подготовить отчёт до пятницы», «завтра в 10 позвонить Ивану»"
-            aria-label="Текст задачи или напоминания" style={{ width: '100%', margin: '8px 0', resize: 'vertical' }} />
+            placeholder="Задача: «Сергею подготовить отчёт до пятницы». Вопрос: «Что у меня горит?»"
+            aria-label="Текст задачи, напоминания или вопроса" style={{ width: '100%', margin: '8px 0', resize: 'vertical' }} />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={!draft.trim()}
               onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('task', t); }}>Поставить задачу</button>
+            {/* #5593 п. 4: бота можно и спросить — кнопка рядом, а не только «Чат с ботом» */}
+            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
+              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('ask', t); }}><QevoBotMark size={16} /> Спросить бота</button>
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
               onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('sticker', t); }}>Стикер-напоминание</button>
             <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}

@@ -1,3 +1,4 @@
+import { emitLeadNamed } from '../sales-leads/lead-hooks';
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AppException } from '../../common/http/app-exception';
@@ -142,7 +143,7 @@ export class AccountService {
     };
   }
 
-  updateProfile(
+  async updateProfile(
     tenantId: string,
     userId: string,
     dto: {
@@ -151,7 +152,7 @@ export class AccountService {
       birthDate?: string | null;
     },
   ) {
-    return this.users.updateProfile(tenantId, userId, {
+    const saved = await this.users.updateProfile(tenantId, userId, {
       full_name: dto.fullName,
       phone: dto.phone,
       timezone: dto.timezone,
@@ -161,6 +162,9 @@ export class AccountService {
       // пустая строка из формы — это «убрать дату», а не «не менять»
       birth_date: dto.birthDate === '' ? null : dto.birthDate,
     });
+    // #5570: человек указал имя — оно появится в сообщении о лиде и в карточке
+    if (dto.fullName) emitLeadNamed({ tenantId });
+    return saved;
   }
 
   /** Смена пароля: проверка текущего, отзыв всех ПРОЧИХ сессий. */

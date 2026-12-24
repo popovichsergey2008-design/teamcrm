@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../state/auth';
 import { navigate } from '../../lib/router';
+import { newbieDone } from '../../lib/newbie';
 import { clearSignupTask, signupTask } from '../../lib/signup-intent';
 
 /**
@@ -34,7 +35,7 @@ export default function SetupNames({ onDone }: { onDone: () => void }) {
       if (task) {
         const r = await api.starterDemoTask(task).catch(() => null);
         clearSignupTask();
-        if (r?.projectId && r.taskId) go = { projectId: r.projectId, taskId: r.taskId };
+        if (r?.projectId && r.taskId) { newbieDone(); go = { projectId: r.projectId, taskId: r.taskId }; }
       }
       await reloadUser();
       onDone();

@@ -28,7 +28,7 @@ export function NoTasks({ day, hasBacklog, onDay, onPick }: {
   };
   return (
     <section className="fp-card fp-notasks" aria-label="На вас нет задач">
-      <div className="fp-title">На вас пока не поставлено задач</div>
+      <div className="fp-title">{hasBacklog ? 'На сегодня задач нет' : 'На вас пока не поставлено задач'}</div>
       <div className="dim">Напишите свою задачу на сегодня — она встанет в план. Или выберите задачу самостоятельно{hasBacklog ? '' : ' в общих задачах'}.</div>
       <div className="fp-acts">
         <input className="input fp-notasks-input" value={text} onChange={(e) => setText(e.target.value)} disabled={busy}

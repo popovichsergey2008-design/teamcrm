@@ -252,7 +252,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       `Название: ${t.title}`,
       t.description ? `Описание: ${clip(String(t.description), 400)}` : null,
       `Исполнитель: ${assignee ?? 'не назначен'}`,
-      `Срок: ${t.deadline ? dateRu(t.deadline, ctx) : 'не задан'}`,
+      `Срок: ${t.deadlineAt || t.deadline ? dateRu(t.deadlineAt ?? t.deadline, ctx) : 'не задан'}`,
       `Проект: ${project ?? '— не выбран —'}`,
       Array.isArray(t.checklist) && t.checklist.length ? `Чек-лист: ${t.checklist.join('; ')}` : null,
       'Не завершать без согласования с постановщиком: да',
@@ -728,7 +728,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (t.assigneeId && t.projectId) {
           const a = await workload.assess(ctx.tenantId, {
             assigneeId: String(t.assigneeId), projectId: String(t.projectId), priority: t.priority ?? null,
-            deadlineAt: t.deadline ? `${String(t.deadline).slice(0, 10)}T18:00:00` : null,
+            deadlineAt: t.deadlineAt ?? (t.deadline ? `${String(t.deadline).slice(0, 10)}T18:00:00` : null),
             directions: Array.isArray(t.directions) ? t.directions : [],
           }).catch(() => null);
           if (a?.warn) {
@@ -761,7 +761,12 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const t = { ...((p.task ?? {}) as any) };
         if (patch.title !== undefined) t.title = str(patch.title, 300);
         if (patch.description !== undefined) t.description = str(patch.description, 4000);
-        if (patch.deadline !== undefined) t.deadline = patch.deadline ? patch.deadline.slice(0, 10) : null;
+        if (patch.deadline !== undefined) {
+          const day = patch.deadline ? patch.deadline.slice(0, 10) : null;
+          // день тот же — названное время остаётся
+          if (day !== (t.deadline ?? null)) t.deadlineAt = null;
+          t.deadline = day;
+        }
         if (!t.title) throw new Error('У задачи должно быть название');
         return { text: await taskCard(ctx, t), params: { ...p, task: t } };
       },

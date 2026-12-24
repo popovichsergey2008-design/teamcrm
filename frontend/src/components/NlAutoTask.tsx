@@ -13,8 +13,9 @@ import { useWorkloadCheck, WorkloadWarning } from './WorkloadWarning';
 import { api } from '../lib/api';
 import { EMPTY_TAGS, type TagsValue } from '../lib/tags';
 import { useStickyCheck } from '../lib/sticky-checks';
-import { chipDate, chipFor, DEADLINE_CHIPS, PRIORITY_LABEL, shortDay } from '../lib/auto-task';
+import { chipDate, chipFor, DEADLINE_CHIPS, PRIORITY_LABEL, shortDay, shortDue } from '../lib/auto-task';
 import './nl-auto.css';
+import { fromZonedInput, toZonedInput } from '../lib/app-tz';
 import { Linkify } from './Linkify';
 
 /**
@@ -209,12 +210,14 @@ export function AutoSummary({ draft, index, many, deadline, busy, onPatchTask, o
           <div className="tv2-grid2">
             <Field label="Срок" hint={many ? 'только у этой задачи' : undefined}>
               <DatePicker
-                value={due ? String(due).slice(0, 10) : ''}
+                withTime
+                value={t.deadlineAt ? toZonedInput(new Date(t.deadlineAt)) : deadline ? `${String(deadline).slice(0, 10)}T18:00` : ''}
                 onChange={(v) => {
                   const day = v ? v.slice(0, 10) : null;
+                  const at = v && v.length > 10 ? fromZonedInput(v).toISOString() : null;
                   // одна задача — это и есть общий срок: чипы выше показывают то же
-                  if (onDeadline) { onDeadline(day); onPatchDraft({ workload: null, error: null }); }
-                  else fix({ deadline: day, deadlineAt: null, ownDeadline: true });
+                  if (onDeadline) { onDeadline(day); fix({ deadline: day, deadlineAt: at }); }
+                  else fix({ deadline: day, deadlineAt: at, ownDeadline: true });
                 }}
                 placeholder="выберите дату"
                 warnPast
@@ -261,7 +264,7 @@ export function AutoSummary({ draft, index, many, deadline, busy, onPatchTask, o
                 : <Select ariaLabel="Проект" value="" invalid={!!draft.error} onValueChange={(v) => v && setProject(v)} options={projectOptions} />}
             </dd>
             <dt>Срок</dt>
-            <dd className={due ? '' : 'nla-missing'}>{due ? shortDay(due) : 'выберите выше'}</dd>
+            <dd className={due ? '' : 'nla-missing'}>{due ? shortDue(deadline, t.deadlineAt) : 'не задан — выберите выше'}</dd>
             <dt>Приоритет</dt>
             <dd>{PRIORITY_LABEL[t.priority] ?? PRIORITY_LABEL.normal}</dd>
             <dt>Теги</dt>

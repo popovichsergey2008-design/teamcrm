@@ -1,3 +1,4 @@
+import { isTouch } from '../lib/region';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { api, ApiError, ImportPreview, ImportStats } from '../lib/api';
@@ -95,7 +96,7 @@ export function FileImportPanel() {
               onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }}
             />
           </label>
-          <span className="dim">или перетащите сюда · CSV, XLSX · до 10 МБ</span>
+          <span className="dim">{isTouch() ? '' : 'или перетащите сюда · '}CSV, XLSX · до 10 МБ</span>
         </div>
       )}
 

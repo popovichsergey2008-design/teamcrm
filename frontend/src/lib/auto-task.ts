@@ -40,6 +40,12 @@ export function effectiveDeadline(heard: string | null | undefined, chosen: stri
 
 export const PRIORITY_LABEL: Record<string, string> = { low: 'Низкий', normal: 'Обычный', high: 'Высокий', urgent: 'Срочный' };
 
+/** Срок в сводке: «25 дек., 15:00» — время показываем, если его назвали. */
+export function shortDue(day: string | null | undefined, at: string | null | undefined): string {
+  if (!at) return shortDay(day);
+  return `${shortDay(at)}, ${new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
 /** «23 окт.» — коротко, для сводки. */
 export function shortDay(date: string | null | undefined): string {
   if (!date) return 'не выбран';

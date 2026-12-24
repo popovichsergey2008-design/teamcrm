@@ -133,20 +133,26 @@ export class TelegramSender implements OnModuleInit {
    * бота или удалил чат (Telegram отвечает 403/400 chat not found): туда больше не пишем.
    */
   async deliver(chatId: string | number, text: string): Promise<'ok' | 'blocked' | 'failed'> {
-    if (!this.token) return 'failed';
+    return (await this.deliverMessage(chatId, text)).status;
+  }
+
+  /** То же, но с номером сообщения (#5570: его потом дополняют) и без звука, если нужно. */
+  async deliverMessage(chatId: string | number, text: string, o: { silent?: boolean } = {}): Promise<{ status: 'ok' | 'blocked' | 'failed'; messageId: string | null }> {
+    const none = (status: 'blocked' | 'failed') => ({ status, messageId: null });
+    if (!this.token) return none('failed');
     try {
       const res = await this.tg(`https://api.telegram.org/bot${this.token}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true }),
+        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true, ...(o.silent ? { disable_notification: true } : {}) }),
       });
-      if (res.ok) return 'ok';
       const json: any = await res.json().catch(() => null);
+      if (res.ok) return { status: 'ok', messageId: json?.result?.message_id ? String(json.result.message_id) : null };
       const why = String(json?.description ?? '');
-      return res.status === 403 || /chat not found|user is deactivated/i.test(why) ? 'blocked' : 'failed';
+      return none(res.status === 403 || /chat not found|user is deactivated/i.test(why) ? 'blocked' : 'failed');
     } catch (e) {
       this.logger.warn(`deliver failed: ${(e as Error).message}`);
-      return 'failed';
+      return none('failed');
     }
   }
 

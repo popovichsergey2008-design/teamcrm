@@ -79,6 +79,8 @@
   background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: var(--fs-sm); max-width: calc(100vw - 32px);
 }
 .bb-undo button { border: 0; background: transparent; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; font: inherit; }
+/* #5593 п. 1: на телефоне — над нижним меню и во всю ширину, «Отменить» под пальцем */
+@media (max-width: 720px) { .bb-undo { left: 12px; right: 12px; bottom: calc(var(--bottom-nav-h) + 26px); transform: none; max-width: none; justify-content: space-between; } .bb-undo button { min-height: 40px; white-space: nowrap; } }
 
 @media (max-width: 720px) {
   .bb-search { flex: 1 1 100%; }

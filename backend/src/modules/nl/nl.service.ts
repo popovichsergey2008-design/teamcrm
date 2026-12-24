@@ -19,7 +19,7 @@ import { MIN_CONFIDENCE, SURE_CONFIDENCE } from './assignee-pick';
 import { Department, departmentOf, isDepartment, isSkill, Skill, skillsCatalog } from '../team/skills';
 import { directionsFromText, listItemsCount, MAX_AUTO_DIRECTIONS, skillFromTag, TASK_DIRECTIONS } from '../team/direction-rules';
 import {
-  cleanTitle, pickApproval, pickDeadline, pickEstimate, pickPriority,
+  cleanTitle, pickApproval, pickEstimate, pickPriority,
   taskTitleFrom,
 } from './task-draft';
 import { buildEventDraft, EventDraft } from './event-draft';
@@ -29,11 +29,13 @@ import { AutoConfirmService } from './auto-confirm.service';
 import { OrgService } from '../org/org.service';
 import { Org, ORG_PROMPT_HINT, orgForModel } from '../org/org-rules';
 import {
-  fastTitleFrom, NL_FAST_BUDGET_MS, NL_FAST_MAX_TOKENS, NL_MID_BUDGET_MS, NL_MID_MAX_TOKENS, NL_SPLIT_BUDGET_MS,
+  fastTitleFrom, wordCount, NL_FAST_BUDGET_MS, NL_FAST_MAX_TOKENS, NL_MID_BUDGET_MS, NL_MID_MAX_TOKENS, NL_SPLIT_BUDGET_MS,
   NlTiming, sliceByAnchors, NL_FULL_BUDGET_MS, modelJson,
 } from './fast-path';
 import { participantIdsIn } from '../tasks/participants';
 import { plainOf, TITLE_SYSTEM, titleFromText, tidyTitle } from './task-title';
+import { mentionsTime, pickDue, stripDue } from './due';
+import { selfAssigned, stripAddressee, stripSelf } from './self-assign';
 
 type Intent = 'create_task' | 'create_deal' | 'none';
 
@@ -45,6 +47,8 @@ export interface ParseOpts {
   fast?: boolean;
   /** #4712: обычная надиктовка — быстрая модель с потолком, не успела — полный разбор. */
   mid?: boolean;
+  /** #5574: пересланное сообщение — «я сделаю» в нём сказал не тот, кто переслал. */
+  forwarded?: boolean;
   /** Куда записать длительности этапов (журнал таймингов). */
   timing?: NlTiming;
 }
@@ -73,6 +77,10 @@ export interface NlDraft {
     };
     assigneeId: string | null; assigneeName: string | null;
     priority: string; deadline: string | null;
+    /** #5592: точный момент, если человек назвал время; без него срок — конец рабочего дня. */
+    deadlineAt?: string | null;
+    /** Важность прозвучала в самой фразе — переспрашивать не нужно (#5575). */
+    prioritySaid?: boolean;
     /** Завершать только с согласия постановщика. Умолчание — да. */
     requiresApproval: boolean;
     /** Шаги выполнения: ИИ разбивает работу, человек правит перед созданием. */
@@ -211,6 +219,20 @@ export class NlService {
     return { users, projects, clients, org };
   }
 
+  /** Название — только дело: без «поставь на меня» и без срока, у них свои поля (#5574). */
+  private workTitle(raw: string, description: string | null, hasDue: boolean, users: { id: string; name: string }[]): string {
+    const own = stripAddressee(stripSelf(cleanTitle(stripSelf(raw), description)), users);
+    return (hasDue ? stripDue(own) : own).slice(0, 255);
+  }
+
+  /** Часовой пояс человека: «завтра в 10» — это его десять часов. */
+  private async tzOf(tenantId: string, userId: string): Promise<string> {
+    const r = await this.db.one<{ tz: string | null }>(
+      `SELECT COALESCE(u.timezone, t.timezone) AS tz FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = $1 AND u.id = $2`,
+      [tenantId, userId || null]).catch(() => null);
+    return r?.tz || 'Europe/Moscow';
+  }
+
   /** Структура для модели: только если компания её хоть как-то задала (иначе — лишние токены). */
   private static orgInput(org: Org) {
     return org.departments.length || org.people.some((p) => p.positionName) ? orgForModel(org) : undefined;
@@ -330,11 +352,13 @@ export class NlService {
     const around = (whole ?? '').trim() && (whole ?? '').trim() !== clean ? String(whole).trim() : '';
     if (clean.length < 3) throw AppException.validation('Слишком короткая команда');
     const tCtx = Date.now();
-    const [{ users, projects, clients, org }, prompt] = await Promise.all([
+    const [{ users, projects, clients, org }, prompt, tz] = await Promise.all([
       this.context(tenantId, userId),
       this.prompts.resolve(tenantId, 'nl.command', { today: new Date().toISOString().slice(0, 10) }, userId),
+      this.tzOf(tenantId, userId),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
+    // «сегодня» — по часам человека: ночью по UTC это уже или ещё другой день
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: tz });
     if (opts.timing) opts.timing.contextMs = Date.now() - tCtx;
 
     const orgIn = NlService.orgInput(org);
@@ -451,7 +475,10 @@ export class NlService {
       // — тогда ищем имя в команде сами.
       // #4808: названы двое («на Глеба… приложение будет делать Сергей») — кому поручают
       const modelPick = idIn(t.assigneeId, userSet);
-      const namedId = namedAssignee(clean, users, modelPick) ?? (around ? matchUserInText(around, users) : null);
+      // #5598: «поставь на меня», «я сделаю» — такое же прямое указание, как имя
+      const self = !!userSet.get(String(userId)) && (selfAssigned(clean, users, opts.forwarded)
+        || (!!around && !namedAssignee(clean, users, modelPick) && selfAssigned(around, users, opts.forwarded)));
+      const namedId = self ? String(userId) : namedAssignee(clean, users, modelPick) ?? (around ? matchUserInText(around, users) : null);
       // #4798 §15: «Анне» при двух Аннах — не угадываем, а спрашиваем, какую
       const namesakes = namedId ? [] : namesakesInText(clean, users);
       const assigneeId = namesakes.length ? null : namedId ?? idIn(t.assigneeId, userSet);
@@ -459,12 +486,22 @@ export class NlService {
       else if (t.assigneeId && !assigneeId) warnings.push('Исполнитель не распознан');
       // Срочность и срок модель нередко пропускает, хотя они сказаны прямым текстом
       // («срочно», «к пятнице»), — то же самое разбирают правила.
-      const priority = PRIORITIES.includes(String(t.priority)) ? String(t.priority)
-        : pickPriority(clean) ?? (around ? pickPriority(around) : null) ?? 'normal';
-      const deadline = normalizeDeadline(t.deadline, today)
-        ?? pickDeadline(clean, new Date())
-        ?? (around ? pickDeadline(around, new Date()) : null);
-      if (t.deadline && !deadline) warnings.push('Срок не подставил: дата в прошлом или не распознана — выберите вручную');
+      const saidPriority = pickPriority(clean) ?? (around ? pickPriority(around) : null);
+      const priority = saidPriority ?? (PRIORITIES.includes(String(t.priority)) ? String(t.priority) : 'normal');
+      /*
+        #5592: срок — как сказал человек, вместе со временем. В короткой фразе решают правила:
+        модель путает «пятницу» и теряет часы. В длинной дата может быть частью рассказа —
+        там день выбирает модель, а время добавляем, если речь о том же дне. Срок, которого
+        человек не называл, не придумываем.
+      */
+      const now = new Date();
+      let due = pickDue(clean, now, tz);
+      if (!due.date && !due.unclear && around) due = pickDue(around, now, tz);
+      const modelDay = mentionsTime(clean) || (!!around && mentionsTime(around)) ? normalizeDeadline(t.deadline, today) : null;
+      const byRules = !!due.date && (!modelDay || modelDay === due.date || wordCount(clean) <= 25);
+      const deadline = byRules ? due.date : due.unclear && !modelDay ? null : modelDay;
+      const deadlineAt = byRules ? due.at : null;
+      if (!deadline && (due.unclear || (t.deadline && mentionsTime(clean)))) warnings.push('Срок не понял — выберите дату и время');
       // Согласование считаем правилами: это переключатель права закрыть задачу,
       // и ошибка модели тут стоит дорого в обе стороны.
       const requiresApproval = pickApproval(clean);
@@ -479,7 +516,7 @@ export class NlService {
       base.task = {
         // Последняя защита от «Задача на Сергея» в заголовке: модель иногда всё
         // равно берёт первую фразу, а список задач из адресатов нечитаем.
-        title: cleanTitle(title, t.description ? String(t.description) : null).slice(0, 255),
+        title: this.workTitle(title, t.description ? String(t.description) : null, !!deadline, users),
         description: t.description ? String(t.description) : null,
         projectId, projectName: projectId ? projectSet.get(projectId)! : null,
         projectHint: auto ? auto.why : projectId && resolved ? resolved.hint : '',
@@ -491,7 +528,7 @@ export class NlService {
           candidates, notFoundName: resolved.notFoundName,
         } : undefined,
         assigneeId, assigneeName: assigneeId ? userSet.get(assigneeId)! : null,
-        priority, deadline, requiresApproval, checklist, estimateHours,
+        priority, deadline, deadlineAt, prioritySaid: !!saidPriority, requiresApproval, checklist, estimateHours,
         assigneeNamed: !!namedId,
         modelAssigneeId: idIn(t.assigneeId, userSet),
       };
@@ -643,7 +680,7 @@ export class NlService {
       const source = String(item?.source ?? '').trim() || clean;
       const draft = await this.parseRaw(tenantId, userId, source, currentProjectId, clean, opts).catch(() => null);
       if (!draft?.task) return null;
-      draft.task.title = cleanTitle(title, item?.description ? String(item.description) : null).slice(0, 255);
+      draft.task.title = this.workTitle(title, item?.description ? String(item.description) : null, !!draft.task.deadline, users);
       if (item?.description) draft.task.description = String(item.description);
       if (Array.isArray(item?.checklist) && (wantsChecklist(source) || wantsChecklist(clean))) {
         draft.task.checklist = item.checklist.map((x: unknown) => String(x ?? '').trim()).filter(Boolean).slice(0, 12);
@@ -656,7 +693,7 @@ export class NlService {
       }
       return {
         draft, item, source: String(item?.source ?? ''), around: clean,
-        named: namedAssignee(source, users, draft.task.modelAssigneeId) ?? matchUserInText(clean, users),
+        named: draft.task.assigneeNamed ? draft.task.assigneeId : namedAssignee(source, users, draft.task.modelAssigneeId) ?? matchUserInText(clean, users),
       };
     }));
     const routed = parsedItems.filter((x): x is NonNullable<typeof x> => !!x);
@@ -717,7 +754,7 @@ export class NlService {
         const fromModel = matchUserInText(String(item.assignee), users);
         if (fromModel) draft.task.modelAssigneeId = fromModel;
       }
-      return { draft, item, source: p.part, around: clean, named: namedAssignee(p.part, users, draft.task.modelAssigneeId) ?? matchUserInText(clean, users) };
+      return { draft, item, source: p.part, around: clean, named: draft.task.assigneeNamed ? draft.task.assigneeId : namedAssignee(p.part, users, draft.task.modelAssigneeId) ?? matchUserInText(clean, users) };
     }));
     const routed = parsedParts.filter((x): x is NonNullable<typeof x> => !!x);
     if (routed.length < 2) return alone();
@@ -771,7 +808,9 @@ export class NlService {
       t.assigneeNamed = c.source === 'named';
       t.assigneeId = c.userId;
       t.assigneeName = c.name;
-      t.assigneeWhy = c.userId ? c.reason : '';
+      // #5598: «на меня» — объясняем так же просто, как сказано
+      if (c.source === 'named' && String(c.userId) === String(userId)) x.draft.routing.reason = 'вы поставили задачу на себя';
+      t.assigneeWhy = c.userId ? x.draft.routing.reason : '';
       t.assigneeSource = c.source;
       t.noLeadFor = c.noLeadFor;
       for (const w of c.warnings) if (!x.draft.warnings.includes(w)) x.draft.warnings.push(w);
@@ -895,17 +934,27 @@ export class NlService {
     */
     const users = await this.db.many<{ id: string; name: string }>(
       `SELECT id::text, full_name AS name FROM users WHERE tenant_id=$1 AND is_active=TRUE`, [tenantId]).catch(() => []);
+    const self = !!authorId && users.some((u) => u.id === String(authorId)) && selfAssigned(text, users);
     const c = await this.org.chooseFor(tenantId, {
       authorId, text, projectId: input.projectId ? String(input.projectId) : null,
-      directions: input.directions ?? null, namedUserId: matchUserInText(text, users),
+      directions: input.directions ?? null,
+      // #5598: «на меня» в форме — тот, кто ставит, а не «ведёт большинство задач проекта»
+      namedUserId: self ? String(authorId) : namedAssignee(text, users),
     });
+    // срок из слов — туда же, где направления и исполнитель: форма подставит его, если поле пустое
+    const due = authorId ? pickDue(text, new Date(), await this.tzOf(tenantId, authorId)) : null;
     const directions = c.directions.filter((d) => TASK_DIRECTIONS.includes(d));
     return {
       directions,
       assigneeId: c.userId,
       assigneeName: c.name,
-      reason: c.reason,
+      reason: self ? 'вы поставили задачу на себя' : c.reason,
       source: c.source,
+      self,
+      deadline: due?.date ?? null,
+      deadlineAt: due?.at ?? null,
+      deadlineUnclear: due?.unclear ?? false,
+      title: this.workTitle(input.title, null, !!due?.date, users),
       noLeadFor: c.noLeadFor,
       warnings: c.warnings,
       items,
@@ -1016,7 +1065,7 @@ export class NlService {
        * «Задача поставлена от вас» и назвать, откуда она (чат, бот, входящие).
        * Авто-постановка быстрой командой шлёт его и без этого флага.
        */
-      confirm?: ConfirmSource;
+      confirm?: ConfirmSource | false;
       /** Задача из голоса (пакет с голосовой надиктовки) — для лимита пробного периода. */
       voice?: boolean;
     } = {},
@@ -1123,7 +1172,8 @@ export class NlService {
       // #4615: через 30 секунд — «Задача поставлена, проверьте» (запись в базе, а не таймер);
       // #4665: и для остальных путей, где задачу разобрала модель (opts.confirm)
       // путь, назвавший себя (Telegram-бот #4619), главнее догадки «быстрая команда»
-      const source: ConfirmSource | null = opts.confirm ?? (auto ? (t.voice === true ? 'quick_voice' : 'quick_text') : null);
+      // false — человек только что сам проверил итог и нажал «Создать» (#5575): второе «проверьте» лишнее
+      const source: ConfirmSource | null = opts.confirm === false ? null : opts.confirm ?? (auto ? (t.voice === true ? 'quick_voice' : 'quick_text') : null);
       const confirmAt = source
         ? await this.autoConfirm.schedule(tenantId, userId, String(task.id), {
           projectWhy: auto && t.projectHint ? String(t.projectHint).slice(0, 200) : null,

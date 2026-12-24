@@ -1,4 +1,4 @@
-import { fromZonedInput, wall } from '../lib/app-tz';
+import { fromZonedInput, toZonedInput, wall } from '../lib/app-tz';
 import { useEffect, useRef, useState } from 'react';
 import { assignable } from '../lib/assignable';
 import { DatePicker } from './DatePicker';
@@ -98,6 +98,12 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
   const assigneeTouchedRef = useRef(assigneeTouched);
   assigneeTouchedRef.current = assigneeTouched;
   const [autoNote, setAutoNote] = useState('');
+  /*
+    #5598: срок из текста («сделать сегодня», «завтра в 15») встаёт в поле сам, пока человек
+    не выбрал свой. Запоминаем, что поставили мы: убрали дату из текста — уходит и срок.
+  */
+  const autoDue = useRef('');
+  const [dueNote, setDueNote] = useState('');
   /** Пунктов в описании: два и больше — это ТЗ, его можно разложить по специалистам. */
   const [items, setItems] = useState(0);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -135,9 +141,16 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
       }).then((r) => {
         setItems(r.items);
         if (!dirsTouched) setDirections(r.directions);
+        const due = r.deadlineAt ? toZonedInput(new Date(r.deadlineAt)) : r.deadline ? `${r.deadline}T18:00` : '';
+        setDeadline((cur) => {
+          if (cur !== autoDue.current) return cur; // срок выбрал человек
+          autoDue.current = due;
+          return due;
+        });
+        setDueNote(r.deadlineUnclear ? 'Срок в тексте не понял — выберите дату и время.' : '');
         if (!assigneeTouchedRef.current && r.assigneeId) {
           setAssigneeId(String(r.assigneeId));
-          setAutoNote(`Подобран автоматически: ${r.assigneeName} — ${r.reason}. Можно сменить.`);
+          setAutoNote(r.self ? 'Исполнитель — вы: так сказано в задаче. Можно сменить.' : `Подобран автоматически: ${r.assigneeName} — ${r.reason}. Можно сменить.`);
         }
       }).catch(() => undefined);
     }, 500);
@@ -341,7 +354,8 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         setAssigneeId(String(t.assigneeId)); setAssigneeTouched(!!t.assigneeNamed || t.assigneeSource === 'role');
         setAutoNote(t.assigneeNamed || !t.assigneeWhy ? '' : `Подобран автоматически: ${t.assigneeName} — ${t.assigneeWhy}. Можно сменить.`);
       }
-      if (t.deadline) setDeadline(/^\d{4}-\d{2}-\d{2}$/.test(t.deadline) ? `${t.deadline}T18:00` : localInput(t.deadline));
+      if (t.deadlineAt) setDeadline(toZonedInput(new Date(t.deadlineAt)));
+      else if (t.deadline) setDeadline(/^\d{4}-\d{2}-\d{2}$/.test(t.deadline) ? `${t.deadline}T18:00` : localInput(t.deadline));
       setPriority(t.priority || 'normal');
       if (t.estimateHours) setEstimate(String(t.estimateHours));
       setRequiresApproval(!!t.requiresApproval);
@@ -407,7 +421,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         managerId: managerId || undefined,
         priority,
         // поле даёт локальное время без зоны — приводим к ISO, как это делает карточка
-        deadlineAt: when ? new Date(when).toISOString() : undefined,
+        deadlineAt: when ? fromZonedInput(when).toISOString() : undefined,
         estimateHours: estimate ? Number(estimate) : undefined,
         labelIds: tags.tagIds.length ? tags.tagIds : undefined,
         suggestedTagIds: tags.suggested.length ? tags.suggested : undefined,
@@ -654,7 +668,8 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
               />
             </Field>
             <Field label="Срок">
-              <DatePicker value={deadline} onChange={setDeadline} withTime warnPast placeholder="срок не задан" />
+              <DatePicker value={deadline} onChange={(v) => { setDueNote(''); setDeadline(v); }} withTime warnPast placeholder="срок не задан" />
+              {dueNote && !deadline && <div className="error-text" role="alert" style={{ fontSize: 12 }}>{dueNote}</div>}
             </Field>
             <Field label="Приоритет">
               <Select ariaLabel="Приоритет" className="tv2-wide" value={priority} onValueChange={setPriority} options={PRIORITY_OPTIONS} />
@@ -797,7 +812,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         )}
 
         <footer className="ui-modal-foot">
-          <span className="ui-modal-hint">Ctrl+Enter — создать</span>
+          <span className="ui-modal-hint">{isTouch() ? '' : 'Ctrl+Enter — создать'}</span>
           {createdId ? (
             <Button variant="primary" onClick={finishAfterPartial}>Готово — открыть доску</Button>
           ) : (

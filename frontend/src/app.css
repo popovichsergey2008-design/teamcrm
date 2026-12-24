@@ -4119,7 +4119,7 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 .sheet {
   width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 2px;
   background: var(--bg-elev); border: 1px solid var(--border-2); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg); padding: 8px;
+  box-shadow: var(--shadow-lg); padding: 8px; max-height: 80%;
 }
 .sheet-grip { display: none; }
 .sheet-title { padding: 8px 12px 10px; font-weight: 600; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

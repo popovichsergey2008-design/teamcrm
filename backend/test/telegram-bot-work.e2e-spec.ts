@@ -22,10 +22,13 @@ describe('Рабочий Telegram-бот (e2e)', () => {
   let db: DbService;
   let work: TelegramBotWorkService;
   const calls: { method: string; body: any }[] = [];
+  let tgMsg = 1000;
   const fakeTg = {
     enabled: true,
     username: async () => 'qevo_test_bot',
-    call: async (method: string, body: any) => { calls.push({ method, body }); return {}; },
+    call: async (method: string, body: any) => { calls.push({ method, body }); return { message_id: ++tgMsg }; },
+    callFull: async (method: string, body: any) => { calls.push({ method, body }); return { ok: true }; },
+    deliverMessage: async () => ({ status: 'ok' as const, messageId: null }),
     fileBuffer: async () => null,
     fileUrl: async () => null,
     deliver: async (chat: string | number, text: string) => { calls.push({ method: 'deliver', body: { chat_id: chat, text } }); return 'ok' as const; },
@@ -44,7 +47,7 @@ describe('Рабочий Telegram-бот (e2e)', () => {
   const press = (from: number, data: string) => http$.post('/api/telegram/webhook').send({
     update_id: seq++, callback_query: { id: `cb${seq++}`, from: { id: from, first_name: 'Борис' }, data, message: { message_id: seq++, chat: { id: from } } },
   }).expect(201);
-  const sent = (chat: number) => calls.filter((c) => c.method === 'sendMessage' && String(c.body.chat_id) === String(chat)).map((c) => c.body);
+  const sent = (chat: number) => calls.filter((c) => (c.method === 'sendMessage' || c.method === 'editMessageText') && String(c.body.chat_id) === String(chat)).map((c) => c.body);
   const last = (chat: number) => sent(chat).at(-1);
   const buttons = (body: any): any[] => (body?.reply_markup?.inline_keyboard ?? []).flat();
   async function waitFor<T>(fn: () => Promise<T | null | undefined> | T | null | undefined, ms = 8000): Promise<T> {
@@ -113,35 +116,69 @@ describe('Рабочий Telegram-бот (e2e)', () => {
 
   const submissions = async () => (await http$.get('/api/standup/submissions').set(O).expect(200)).body.data.length;
 
-  it('пересланное сообщение → задача от привязанного, карточка с Mini App и «Отменить»', async () => {
+  /** Нажать кнопку по подписи под последним сообщением бота. */
+  const tap = (chat: number, label: string) => {
+    const b = buttons(last(chat)).find((x) => x.text === label);
+    if (!b) throw new Error(`нет кнопки «${label}» под «${last(chat)?.text}»`);
+    return press(chat, b.callback_data);
+  };
+  const madeBy = async (title: string) => db.many<{ id: string }>(`SELECT id::text FROM tasks WHERE tenant_id = $1 AND title ILIKE $2`, [tenantId, `%${title}%`]);
+
+  it('пересланное → вопросы по одному, итог, «Создать»; до него задачи нет', async () => {
     await text(ownerTg, 'Пришлите, пожалуйста, счёт на оплату до пятницы', {
       forward_origin: { type: 'user', sender_user: { id: 1, first_name: 'Ольга' }, date: 1 }, forward_date: 1,
     });
+    // исполнителя не назвали — ни на кого само не ставится
+    expect(last(ownerTg).text).toContain('Кому поставить?');
+    expect(buttons(last(ownerTg))[0].text).toBe('Мне');
+    await tap(ownerTg, 'Мне');
+    // срок сказан — сразу важность
+    expect(last(ownerTg).text).toContain('Насколько важно?');
+    await tap(ownerTg, 'Обычный');
+    expect(last(ownerTg).text).toMatch(/Проверьте задачу:[\s\S]+Кому: Борис Руководитель\nСрок: .+\nВажность: обычная\nПроект: Продажи/);
+    expect(await madeBy('счёт на оплату')).toHaveLength(0);
+    await tap(ownerTg, 'Создать');
     const card = last(ownerTg);
     expect(card.text).toContain('✅ Задача поставлена от вас');
-    expect(card.text).toMatch(/Исполнитель: .+\nСрок: .+\nПроект: Продажи/);
     const cancel = buttons(card).find((b) => b.callback_data?.startsWith('b:ux:'));
-    expect(cancel.text).toBe('Отменить');
     const taskId = cancel.callback_data.split(':')[2];
     expect(JSON.stringify(buttons(card))).toContain(`/tg/task/${taskId}`);
 
-    const t = await db.one<{ created_by: string; description: string; title: string }>(
-      `SELECT created_by::text, description, title FROM tasks WHERE tenant_id = $1 AND id = $2`, [tenantId, taskId]);
+    const t = await db.one<{ created_by: string; assignee_id: string; description: string; title: string }>(
+      `SELECT created_by::text, assignee_id::text, description, title FROM tasks WHERE tenant_id = $1 AND id = $2`, [tenantId, taskId]);
     expect(t!.created_by).toBe(ownerId);
+    expect(t!.assignee_id).toBe(ownerId);
     expect(t!.title).not.toMatch(/пересланн/i);
     expect(t!.description).toContain('Пересланное сообщение от Ольга');
-    // «Задача поставлена от вас» через 30 с — существующим механизмом (#4665), источник — бот
-    const ac = await db.one<{ source: string }>(`SELECT info->>'source' AS source FROM task_auto_confirm WHERE task_id = $1`, [taskId]);
-    expect(ac!.source).toBe('telegram');
+    // итог человек уже проверил — второго «проверьте» через 30 секунд нет
+    expect(await db.one(`SELECT 1 AS x FROM task_auto_confirm WHERE task_id = $1`, [taskId])).toBeNull();
 
     // чужой «Отменить» не срабатывает
     await press(memberTg, `b:ux:${taskId}`);
     expect(last(memberTg).text).toContain('Отменить можно только свою задачу');
     expect((await db.one<{ d: string | null }>(`SELECT deleted_at AS d FROM tasks WHERE id = $1`, [taskId]))!.d).toBeNull();
-    // постановщик — в первые минуты — отменяет: задача в корзине
     await press(ownerTg, `b:ux:${taskId}`);
     expect(last(ownerTg).text).toContain('Задача отменена');
     expect((await db.one<{ d: string | null }>(`SELECT deleted_at AS d FROM tasks WHERE id = $1`, [taskId]))!.d).not.toBeNull();
+  });
+
+  it('сказано всё — сразу итог; после создания срок и исполнитель меняются в самой задаче', async () => {
+    await text(ownerTg, 'поставь на меня срочную задачу позвонить подрядчику завтра в 15:00');
+    expect(last(ownerTg).text).toMatch(/Что: «Позвонить подрядчику»[\s\S]+Кому: Борис Руководитель\nСрок: .+, 15:00\nВажность: срочно/);
+    const create = buttons(last(ownerTg)).find((b) => b.text === 'Создать').callback_data;
+    await press(ownerTg, create);
+    await press(ownerTg, create); // второе нажатие второй задачи не создаёт
+    const made = await madeBy('позвонить подрядчику');
+    expect(made).toHaveLength(1);
+    await tap(ownerTg, 'Срок');
+    await tap(ownerTg, 'Без срока');
+    await tap(ownerTg, 'Кому');
+    await tap(ownerTg, 'Иван Исполнитель');
+    const t = await db.one<{ deadline_at: Date | null; assignee_id: string }>(`SELECT deadline_at, assignee_id::text FROM tasks WHERE id = $1`, [made[0].id]);
+    expect(t).toEqual({ deadline_at: null, assignee_id: memberId });
+    // чужой черновик не нажимается
+    await press(memberTg, create);
+    expect(last(memberTg).text).toContain('черновик уже закрыт');
   });
 
   it('текст без выбора → вопрос; «Это мой дейлик» → прежний путь, выбор помнится', async () => {
@@ -170,6 +207,8 @@ describe('Рабочий Telegram-бот (e2e)', () => {
     await text(ownerTg, '/task');
     expect((await said('Жду поручения')).text).toContain('Жду поручения');
     await text(ownerTg, 'Подготовить коммерческое предложение для клиента');
+    await said('Кому поставить?');
+    for (const label of ['Мне', 'Без срока', 'Обычный', 'Создать']) await tap(ownerTg, label);
     expect((await said('✅ Задача поставлена от вас')).text).toContain('✅ Задача поставлена от вас');
     expect(await db.one(`SELECT id FROM tasks WHERE tenant_id = $1 AND created_by = $2 AND title ILIKE '%коммерческое предложение%'`, [tenantId, ownerId])).toBeTruthy();
 

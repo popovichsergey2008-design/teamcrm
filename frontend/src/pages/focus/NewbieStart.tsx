@@ -4,6 +4,8 @@ import { InviteTeamDialog } from '../../components/InviteTeamDialog';
 import { NEW_PROJECT_FOCUS } from '../../components/ProjectsNav';
 import { api, ApiError } from '../../lib/api';
 import { newbieDone } from '../../lib/newbie';
+import { fromZonedInput } from '../../lib/app-tz';
+import { chipDate } from '../../lib/auto-task';
 import { navigate, type Section } from '../../lib/router';
 import { toastSaved } from '../../lib/notifications';
 import { useAuth } from '../../state/auth';
@@ -29,7 +31,12 @@ export function NewbieStart() {
   const [invite, setInvite] = useState(false);
   const manager = user?.role === 'owner' || user?.role === 'manager';
 
-  const create = async (e?: FormEvent) => {
+  /** Срок во фразе не назван или непонятен — спрашиваем одним нажатием, а не оставляем пустым молча. */
+  const [ask, setAsk] = useState<{ title: string; unclear: boolean } | null>(null);
+  const day = (key: 'today' | 'tomorrow' | 'week') => fromZonedInput(`${chipDate(key, new Date())}T${key === 'today' && new Date().getHours() >= 18 ? '23:59' : '18:00'}`).toISOString();
+
+  /** due: undefined — срок ещё не выясняли, null — «Без срока». */
+  const create = async (e?: FormEvent, due?: string | null) => {
     e?.preventDefault();
     const title = text.trim();
     if (!title) { setText(EXAMPLES[0]); return; }
@@ -38,7 +45,15 @@ export function NewbieStart() {
       // проект: первый из имеющихся, а если их нет — «Первый проект»
       const projects = await api.listProjects().catch(() => [] as { id: string }[]);
       const projectId = projects[0]?.id ?? (await api.createProject({ name: 'Первый проект', description: 'Ваш первый проект в QEVO.' })).id;
-      const task = await api.createTask({ projectId: String(projectId), title: title.slice(0, 250), assigneeId: user?.id ? String(user.id) : undefined });
+      // #5592 п. 1: срок — как написал человек («до пятницы», «завтра в 10»); в названии остаётся само дело
+      const heard = await api.autoAssign({ title: title.slice(0, 250), projectId: String(projectId) }).catch(() => null);
+      const name = (heard?.title || title).slice(0, 250);
+      const said = heard?.deadlineAt ?? (heard?.deadline ? fromZonedInput(`${heard.deadline}T18:00`).toISOString() : null);
+      if (due === undefined && !said) { setAsk({ title: name, unclear: !!heard?.deadlineUnclear }); return; }
+      const task = await api.createTask({
+        projectId: String(projectId), title: name, assigneeId: user?.id ? String(user.id) : undefined,
+        deadlineAt: (due === undefined ? said : due) ?? undefined,
+      });
       newbieDone();
       toastSaved('Первая задача создана', 'Она уже на доске проекта. Завтра утром QEVO соберёт по задачам ваш «Фокус дня».');
       navigate({ section: 'projects', projectId: String(projectId), taskId: String(task.id) });
@@ -63,16 +78,28 @@ export function NewbieStart() {
         </div>
       </div>
       <form onSubmit={create} style={{ display: 'grid', gap: 8 }}>
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={250}
+        <input className="input" value={text} onChange={(e) => { setText(e.target.value); setAsk(null); }} maxLength={250}
           placeholder={`Например: ${EXAMPLES[0].toLowerCase()}`} aria-label="Первая задача" />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {EXAMPLES.map((x) => <button key={x} type="button" style={chip} onClick={() => setText(x)}>{x}</button>)}
+          {EXAMPLES.map((x) => <button key={x} type="button" style={chip} onClick={() => { setText(x); setAsk(null); }}>{x}</button>)}
         </div>
-        <div>
-          <button type="submit" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy}>
-            <Icon name="plus" size={15} /> Создать первую задачу
-          </button>
-        </div>
+        {ask ? (
+          <div role="group" aria-label="К какому сроку?" style={{ display: 'grid', gap: 8 }}>
+            <div><b>К какому сроку?</b> <span className="dim">{ask.unclear ? 'Время в тексте не понял — выберите:' : `«${ask.title}»`}</span></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy} onClick={() => void create(undefined, day('today'))}>Сегодня</button>
+              <button type="button" className="ui-btn ui-btn-outline ui-btn-md" disabled={busy} onClick={() => void create(undefined, day('tomorrow'))}>Завтра</button>
+              <button type="button" className="ui-btn ui-btn-outline ui-btn-md" disabled={busy} onClick={() => void create(undefined, day('week'))}>Через неделю</button>
+              <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" disabled={busy} onClick={() => void create(undefined, null)}>Без срока</button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <button type="submit" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy}>
+              <Icon name="plus" size={15} /> Создать первую задачу
+            </button>
+          </div>
+        )}
         {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 13 }}>{err}</div>}
       </form>
       <div>

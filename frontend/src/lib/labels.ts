@@ -64,7 +64,8 @@ export function deadlineBadge(deadlineAt?: string | null, closed = false, paused
   // #4798 §2: красный — только просрочка; «сегодня» — предупреждение, со временем, если оно задано
   const hm = wall(due).getHours() || wall(due).getMinutes() ? due.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   if (days === 0) return { text: `⏰ сегодня${hm ? `, ${hm}` : ''}`, cls: 'badge badge-warn', title, label: `сегодня${hm ? `, ${hm}` : ''}`, tone: 'warn' };
-  if (days === 1) return { text: '⏰ завтра', cls: 'badge badge-warn', title, label: 'завтра', tone: 'warn' };
+  // #5592 п. 6: время — и у завтрашних, как на доске
+  if (days === 1) return { text: `⏰ завтра${hm ? `, ${hm}` : ''}`, cls: 'badge badge-warn', title, label: `завтра${hm ? `, ${hm}` : ''}`, tone: 'warn' };
   if (days <= 3) return { text: `⏰ ${date}`, cls: 'badge badge-warn', title: `${title} — через ${days} дн.`, label: date, tone: 'warn' };
   return { text: `⏰ ${date}`, cls: 'badge badge-muted', title, label: date, tone: 'neutral' };
 }

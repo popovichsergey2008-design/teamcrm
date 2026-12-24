@@ -3,7 +3,7 @@ import { DbService } from '../../database/db.service';
 import { TasksService } from '../tasks/tasks.service';
 import { runsBackground } from '../../common/process-role';
 import { LEAD_COLUMNS, LeadInput, leadDeadline, leadDescription, leadTitle, looksTest, normEmail, normPhone, leadMarks, leadWhen, repeatNote } from './lead-rules';
-import { leadAlertText, TgAccountInfo, tgAccountText, withTelegram } from './lead-alert-rules';
+import { leadAlertText, nameLine, spaceLine, TgAccountInfo, tgAccountText, withTelegram } from './lead-alert-rules';
 import { LeadAlertsService } from './lead-alerts.service';
 import { onLeadNamed, onLeadPaid, onLeadSignup, onLeadSite } from './lead-hooks';
 
@@ -85,6 +85,9 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
   async upsert(l: LeadInput): Promise<{ id: string; taskId: string | null; duplicate: boolean }> {
     const email = normEmail(l.email); const phone = normPhone(l.phone);
     const t = this.tenantId;
+    // #5570: проверочная заявка — сообщение с «ТЕСТ» и без звука
+    const test = looksTest((l.email ?? '').split('@')[0], l.name, l.company);
+    const about = { spaceId: l.spaceTenantId ?? null, silent: test };
     const dup = await this.db.one<{ id: string; task_id: string | null }>(
       `SELECT l.id::text, l.task_id::text FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id
         WHERE l.tenant_id = $1 AND (($2::text IS NOT NULL AND l.email_norm = $2) OR ($3::text IS NOT NULL AND l.phone_norm = $3))
@@ -96,7 +99,7 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
         [dup.id, email, phone, l.spaceTenantId ?? null]).catch(() => undefined);
       if (dup.task_id) await this.note(dup.task_id, repeatNote(l));
       // #5460: повтор — тоже человек, который ждёт ответа
-      await this.alerts.push(dup.task_id, leadAlertText(l, { url: await this.cardUrl(dup.task_id), repeat: true }));
+      await this.alerts.push(dup.task_id, leadAlertText(l, { url: await this.cardUrl(dup.task_id), repeat: true, test }), about);
       return { id: dup.id, taskId: dup.task_id, duplicate: true };
     }
     let taskId: string;
@@ -104,10 +107,10 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
       taskId = await this.createCard(l);
     } catch (e) {
       // #5460 п. 4: карточка не создалась — лид всё равно не теряется, контакты уходят Борису
-      await this.alerts.push(null, leadAlertText(l, { url: null, failed: true }));
+      await this.alerts.push(null, leadAlertText(l, { url: null, failed: true, test }), about);
       throw e;
     }
-    await this.alerts.push(taskId, leadAlertText(l, { url: await this.cardUrl(taskId) }));
+    await this.alerts.push(taskId, leadAlertText(l, { url: await this.cardUrl(taskId), test }), about);
     const row = await this.db.one<{ id: string }>(
       `INSERT INTO sales_leads (tenant_id, task_id, email_norm, phone_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT DO NOTHING RETURNING id::text`,
@@ -153,16 +156,20 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
               (SELECT min(pc.accepted_at) FROM policy_consents pc WHERE pc.user_id = u.id AND pc.policy = 'privacy') AS consent_at
          FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN signup_attribution a ON a.tenant_id = t.id
         WHERE u.id = $1 AND t.id = $2`, [userId, spaceTenantId]);
-    if (!r || r.is_test) return null;
-    // #5307: тестовые регистрации (почта или имя со словом «тест») — не лиды
-    if (looksTest(r.email.split('@')[0], r.full_name, r.tenant_name)) return null;
+    if (!r) return null;
     const placeholderName = !r.full_name || r.full_name === r.email.split('@')[0];
-    return this.upsert({
+    const lead: LeadInput = {
       name: placeholderName ? null : r.full_name, company: r.tenant_name === 'Моё пространство' ? null : r.tenant_name,
       email: r.email, source: 'Регистрация в приложении',
       utm: { utm_source: r.src === 'direct' ? null : r.src, utm_medium: r.med, utm_campaign: r.camp, utm_content: r.cont, utm_term: r.term, yclid: r.yclid },
       partner: r.partner, spaceTenantId, consent: { given: !!r.consent_at, at: r.consent_at }, at: new Date(r.at),
-    });
+    };
+    // #5307: тестовые регистрации — не лиды, карточки нет; #5570: сообщение о них — «ТЕСТ», без звука
+    if (r.is_test || looksTest(r.email.split('@')[0], r.full_name, r.tenant_name)) {
+      await this.alerts.push(null, leadAlertText(lead, { url: null, test: true }), { spaceId: spaceTenantId, silent: true });
+      return null;
+    }
+    return this.upsert(lead);
   }
 
   /**
@@ -194,10 +201,10 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
     const url = await this.cardUrl(taskId);
     await this.alerts.push(taskId, [
       'Новый лид подключил Telegram-бота', '',
-      `Имя: ${l.name ?? '—'}`, `Пространство: ${l.company ? `«${l.company}»` : 'ещё не названо'} (#${p.spaceTenantId})`,
+      nameLine(l.name), spaceLine(l.company, p.spaceTenantId),
       `Почта: ${email}`, `Telegram: ${tgAccountText(p.tg)}`, `Метки: ${leadMarks(l) || '—'}`, `Время: ${leadWhen(p.at)} (МСК)`,
       '', url ? `Карточка: ${url}` : null,
-    ].filter((x) => x !== null).join('\n'));
+    ].filter((x) => x !== null).join('\n'), { spaceId: p.spaceTenantId });
   }
 
   /** Карточка человека по его пространству или почте; нет или удалена — заводим одну. */
@@ -240,27 +247,32 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
 
   /** «Давайте познакомимся»: имя и компания — в название карточки и в поля. */
   async named(spaceTenantId: string) {
-    const lead = await this.db.one<{ task_id: string | null }>(`SELECT task_id::text FROM sales_leads WHERE tenant_id = $1 AND space_tenant_id = $2 LIMIT 1`, [this.tenantId, spaceTenantId]);
-    if (!lead?.task_id) return;
-    const r = await this.db.one<{ full_name: string; name: string; email: string }>(
-      `SELECT u.full_name, t.name, u.email FROM tenants t JOIN users u ON u.tenant_id = t.id
+    const r = await this.db.one<{ full_name: string; name: string; email: string; is_test: boolean }>(
+      `SELECT u.full_name, t.name, u.email, t.is_test FROM tenants t JOIN users u ON u.tenant_id = t.id
          JOIN roles ro ON ro.id = u.role_id AND ro.code = 'owner' WHERE t.id = $1 ORDER BY u.id LIMIT 1`, [spaceTenantId]);
     if (!r) return;
     const name = r.full_name && r.full_name !== r.email.split('@')[0] ? r.full_name : null;
     const company = r.name && r.name !== 'Моё пространство' ? r.name : null;
     if (!name && !company) return;
+    // #5570: сначала сообщения в Telegram — их дополняем, даже если карточки нет (тестовая регистрация)
+    const test = r.is_test || looksTest(name, company, r.email.split('@')[0]);
+    await this.alerts.renamed({ spaceId: spaceTenantId, name, company, test }).catch((e) => this.log.warn(`дополнить сообщение: ${(e as Error).message}`));
+    const lead = await this.db.one<{ task_id: string | null }>(`SELECT task_id::text FROM sales_leads WHERE tenant_id = $1 AND space_tenant_id = $2 LIMIT 1`, [this.tenantId, spaceTenantId]);
+    if (!lead?.task_id) return;
     // #5307: назвались «Тест …» / «ТЕСТ …» — это проверка, а не человек: карточку в корзину
-    if (looksTest(name, company)) {
+    if (test) {
       await this.tasks.remove(this.tenantId, lead.task_id, this.ownerId).catch((e) => this.log.warn(`тестовая карточка: ${(e as Error).message}`));
       await this.db.query(`UPDATE sales_leads SET task_id = NULL, updated_at = now() WHERE tenant_id = $1 AND space_tenant_id = $2`, [this.tenantId, spaceTenantId]);
       return;
     }
-    await this.db.query(
-      `UPDATE tasks SET title = $2,
+    const changed = await this.db.one(
+      // #5570: название правим, пока его не переписал человек; строки имени и компании — если они пустые
+      `UPDATE tasks SET title = CASE WHEN title IN ($5, $6, $7) THEN $2 ELSE title END,
               description = regexp_replace(regexp_replace(description, '^Имя: —$', $3, 'n'), '^Компания: —$', $4, 'n'), updated_at = now()
-        WHERE id = $1 AND title = $5`,
-      [lead.task_id, leadTitle({ name, company, email: r.email }), `Имя: ${name ?? '—'}`, `Компания: ${company ?? '—'}`, r.email]);
-    await this.note(lead.task_id, `Назвались: ${[name, company ? `«${company}»` : null].filter(Boolean).join(', ')}.`);
+        WHERE id = $1 AND (title IN ($5, $6, $7) AND title <> $2 OR ($6 <> '' AND description ~ '(?n)^Имя: —$') OR ($7 <> '' AND description ~ '(?n)^Компания: —$'))
+        RETURNING id`,
+      [lead.task_id, leadTitle({ name, company, email: r.email }), `Имя: ${name ?? '—'}`, `Компания: ${company ?? '—'}`, r.email, name ?? '', company ?? '']);
+    if (changed) await this.note(lead.task_id, `Назвались: ${[name, company ? `«${company}»` : null].filter(Boolean).join(', ')}.`);
   }
 
   /** Оплатил — карточка в «Оплатил». */

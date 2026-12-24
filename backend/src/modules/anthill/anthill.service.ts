@@ -37,6 +37,7 @@ import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
 import { FocusSessionService } from '../focus/focus-session.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
+import { whereText, type WhereNow } from './where-now';
 import { PlatformKbService } from '../knowledge/platform-kb.service';
 import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel } from './schedule-ru';
 import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
@@ -294,6 +295,8 @@ export class AnthillService {
     attachments: { name: string; text: string }[] = [],
     /** #5127: песочница консоли обучения — подставить текст промпта только в этот вопрос. */
     promptOverrides: Record<string, string> | null = null,
+    /** #5592 п. 4: открытый экран и телефон — чтобы кнопки назывались как на экране */
+    where: WhereNow | null = null,
   ): Promise<void> {
     let text = String(question ?? '').trim();
     if (text.length < 2) throw AppException.validation('Слишком короткий вопрос');
@@ -533,6 +536,7 @@ export class AnthillService {
     // #5223: короткая подсказка — последние 3 реплики; глубокому анализу и навыкам — весь контекст
     const payload = JSON.stringify({
       question: text, history: deep || skill ? history : history.slice(-3), page: pageText || null,
+      where_user_is: whereText(where),
       memory: memory.length ? memory : null,
       skill: skill ? { name: skill.name, steps: skill.steps, output: skill.output } : null,
       findings: findings.length ? findings.join('\n\n') : 'Инструменты ничего не нашли.',

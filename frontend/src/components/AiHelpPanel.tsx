@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { tzHuman } from '../lib/timezones';
 import { useEffect, useState } from 'react';
 import { api, ApiError, request } from '../lib/api';
@@ -89,7 +90,7 @@ export function AiHelpPanel({ canManage, onClose }: { canManage: boolean; onClos
               </div>
               <div style={row}>
                 <span>Конец рабочего дня</span>
-                <input className="input" type="time" value={mine.workEnd ?? '18:00'} onChange={(e) => void saveMine({ workEnd: e.target.value || null })} style={{ width: 110 }} />
+                <TimeField value={mine.workEnd ?? '18:00'} onChange={(v) => void saveMine({ workEnd: v })} ariaLabel="Конец рабочего дня" />
                 <span className="dim" style={{ fontSize: 12 }}>«до конца дня», «к пятнице» — до этого времени</span>
               </div>
               <div style={row}>
