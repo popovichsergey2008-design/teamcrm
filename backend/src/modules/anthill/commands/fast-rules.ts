@@ -68,9 +68,24 @@ export function productQuestion(t: string): boolean {
   return /(?:qevo|кево|бот|задач|проект|чат|созвон|встреч|календар|стикер|фокус|входящ|тариф|оплат|данн|сервер|безопасн|интеграц|почт|google|telegram|телеграм|приложени|раздел|кнопк|функци|настро|команд|клиент|отчёт|отчет|спринт|доск|колонк|уведомлен|пространств|аккаунт|пароль|роль|права|ии|нейросет|токен|ключ|импорт|битрикс|yougile)/.test(t);
 }
 
+/**
+ * #5538: про реестр российского ПО и сертификаты самого QEVO — один и тот же ответ в любой
+ * компании, без модели: старая фраза «внесён в реестр» живёт в документах и переписках, и поиск
+ * её находит. Подтвердится запись (#5535) — поменять здесь и в строках 23а/23б «Базы знаний для всех».
+ */
+export function unconfirmedClaim(t: string): string | null {
+  if (t.length > 140 || !/(^| )(qevo|кево|вы|вас|ваш\S*)( |$)/.test(t)) return null;
+  if (/(^| )(найди|найти|поставь|создай|добавь|напиши|сделай|подготовь|пришли|задач\S*|файл\S*|документ\S*)( |$)/.test(t)) return null;
+  if (/реестр/.test(t) && /российск|отечествен|минцифр|софт|(^| )по( |$)/.test(t)) return 'Подтверждённых данных о записи QEVO в реестре российского ПО у меня нет. Уточните у службы заботы.';
+  if (/сертифи(кат|цир)/.test(t)) return 'Подтверждённых данных о сертификатах QEVO у меня нет. Уточните у службы заботы.';
+  return null;
+}
+
 // eslint-disable-next-line complexity
 export function fastCommand(text: string, role: string, when: { now: Date; tz: string } = { now: new Date(), tz: 'Europe/Moscow' }): FastCommand | null {
   const t = clean(text);
+  const claim = unconfirmedClaim(t);
+  if (claim) return { kind: 'ui', action: 'support', text: claim, label: 'Написать в службу заботы' };
   if (!t || t.length > 120) return null;
   const boss = role === 'owner' || role === 'manager';
   const today = localDay(when.now, when.tz);

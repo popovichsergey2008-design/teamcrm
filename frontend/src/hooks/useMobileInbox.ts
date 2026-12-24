@@ -6,7 +6,7 @@ import { navigate, parsePath } from '../lib/router';
 import { playMessageChime } from '../lib/sound';
 import { platform, isNativeShell } from '../platform';
 import { setCenterUnread } from '../lib/notification-center';
-import { quietFor } from '../lib/quiet';
+import { isPersonalEvent, quietFor } from '../lib/quiet';
 
 const CURSOR_KEY = 'teamcrm.inbox-cursor';
 /** Оболочка сообщает о push, пришедшем при открытом приложении. */
@@ -38,11 +38,11 @@ export function useMobileInbox(signedIn: boolean): void {
         platform.notifications.prune(r.unread > 0 ? (r.unreadItems ?? []) : null);
         // без курсора это первый запуск: не заваливать человека всей историей
         // #4807 §6.5, п. 4: в глубоком фокусе — без всплывашек и звука, только значок
-        const fresh = cursor && !quietFor() ? r.items : [];
+        const fresh = cursor ? r.items.filter((it) => !quietFor({ personal: isPersonalEvent(it.eventKey) })) : [];
         for (const it of fresh.slice(-3)) {
           // приложение свёрнуто — всплывашку никто не увидит: в центр уведомлений ОС (волна 12)
-          if (document.hidden) showNotification(it.title, it.body, () => openInboxItem(it.id, it.path ?? undefined), { key: it.path ?? undefined });
-          else showToast({ title: it.title, body: it.body, section: 'inbox', inboxPath: it.path ?? undefined, inboxId: it.id });
+          if (document.hidden) showNotification(it.title, it.body, () => openInboxItem(it.id, it.path ?? undefined), { key: it.path ?? undefined, personal: isPersonalEvent(it.eventKey) });
+          else showToast({ title: it.title, body: it.body, section: 'inbox', inboxPath: it.path ?? undefined, inboxId: it.id, personal: isPersonalEvent(it.eventKey) });
         }
         if (fresh.length) playMessageChime();
       } catch { /* нет сети — догоним в следующий раз */ }

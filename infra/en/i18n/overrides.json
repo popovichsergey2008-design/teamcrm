@@ -87,5 +87,8 @@
   "Стикер удалён": "Sticky note deleted",
   "Стикер перенесён": "Sticky note moved",
   "Напомню позже": "I'll remind you later",
-  "Этот стикер уже закрыт или удалён": "This sticky note is already done or deleted"
+  "Этот стикер уже закрыт или удалён": "This sticky note is already done or deleted",
+ "Подтверждённых данных о записи QEVO в реестре российского ПО у меня нет. Уточните у службы заботы.": "I have no confirmed information about QEVO being listed in the Russian software registry. Please check with our support team.",
+ "Подтверждённых данных о сертификатах QEVO у меня нет. Уточните у службы заботы.": "I have no confirmed information about QEVO certifications. Please check with our support team.",
+ "Написать в службу заботы": "Message support"
 }

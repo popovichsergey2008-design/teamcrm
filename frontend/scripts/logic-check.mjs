@@ -1462,6 +1462,17 @@ test('Enter в чате отправляет, Shift/Ctrl+Enter переноси�
   assert.equal(enterAction(k({ altKey: true })), null);
 });
 
+test('тишина: свой стикер и упоминание проходят в «Занят», в фокусе и на созвоне — тихо (#5537)', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const { isPersonalEvent, quietFor, setStatusQuiet, setQuietSource } = await load('lib/quiet.ts');
+  const quiet = (key) => quietFor({ personal: isPersonalEvent(key) });
+  setStatusQuiet('personal');
+  assert.deepEqual(['sticker.reminder', 'sticker.digest', 'task.mention', 'task.commented'].map(quiet), [false, false, false, true]);
+  setStatusQuiet('all'); assert.equal(quiet('sticker.reminder'), true);
+  setStatusQuiet('none'); setQuietSource('session', true); assert.equal(quiet('sticker.reminder'), true);
+  setQuietSource('session', false); assert.equal(quiet('task.commented'), false);
+});
+
 // ── звук, вибрация и движение действий (ТЗ-23) ───────────────────────────────
 test('эффекты: задача закрыта — звук, касание и «щелчок» карточки; пачка — один сигнал', async () => {
   const { decide } = await load('lib/feedback-rules.ts');

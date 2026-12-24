@@ -37,6 +37,11 @@ export function setStatusQuiet(level: StatusQuiet): void {
   statusQuiet = level;
 }
 
+/** Личное: упоминание или свой стикер, который человек сам попросил напомнить в срок (#5537). */
+export function isPersonalEvent(eventKey: string): boolean {
+  return eventKey.endsWith('.mention') || eventKey.startsWith('sticker.');
+}
+
 /** Молчать ли о событии: `personal` — упоминание или личное сообщение, `critical` — стук, безопасность. */
 export function quietFor(o: { personal?: boolean; critical?: boolean } = {}): boolean {
   if (o.critical) return false;
