@@ -160,6 +160,26 @@ export class PromptRepository {
     });
   }
 
+  /**
+   * Текст в коде поменяли: заводим его новой активной версией. Только если действует нетронутая версия
+   * из кода — выбор людей в «Обучении агента» не перебиваем.
+   */
+  async refreshGlobalDefault(key: string, body: string): Promise<boolean> {
+    return this.db.withTransaction(async (c) => {
+      const t = await c.query<{ id: string }>(`SELECT id::text FROM prompt_templates WHERE tenant_id IS NULL AND key = $1 FOR UPDATE`, [key]);
+      if (!t.rows[0]) return false;
+      const a = await c.query<{ id: string; body: string; ours: boolean }>(
+        `SELECT id::text, body, (created_by IS NULL AND note = 'Текст из кода (#5309)') AS ours FROM prompt_versions
+          WHERE template_id = $1 AND status = 'active' ORDER BY version DESC LIMIT 1`, [t.rows[0].id]);
+      if (!a.rows[0]?.ours || a.rows[0].body === body) return false;
+      await c.query(`UPDATE prompt_versions SET status = 'deprecated' WHERE id = $1`, [a.rows[0].id]);
+      await c.query(
+        `INSERT INTO prompt_versions (template_id, version, body, params, status, note)
+         SELECT $1, max(version) + 1, $2, '{}'::jsonb, 'active', 'Текст из кода (#5309)' FROM prompt_versions WHERE template_id = $1`, [t.rows[0].id, body]);
+      return true;
+    });
+  }
+
   async nextVersion(templateId: string): Promise<number> {
     const r = await this.db.one<{ max: number | null }>(
       `SELECT max(version) AS max FROM prompt_versions WHERE template_id=$1`,

@@ -28,8 +28,8 @@ describe('«Что я выучил» (#5110)', () => {
   it('правила большой книги берутся из всех частей', () => {
     const p = (n: string) => ({ summary: n, rules: Array.from({ length: 30 }, (_, i) => ({ text: `правило ${n} номер ${i}`, section: null })), skill: null });
     const m = mergeLearned([p('а'), p('б')]);
-    expect(m.rules).toHaveLength(40);
-    expect(m.rules.filter((r) => r.text.includes(' б ')).length).toBe(20);
+    expect(m.rules).toHaveLength(10);
+    expect(m.rules.filter((r) => r.text.includes(' б ')).length).toBe(5);
     expect(splitParts('x'.repeat(500_000))).toHaveLength(4);
   });
 

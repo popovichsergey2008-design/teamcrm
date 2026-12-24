@@ -42,7 +42,13 @@ export class HubLearningService {
 
   async tick(now = new Date()): Promise<number> {
     let done = 0;
-    for (const t of await this.repo.dueTenants(now)) {
+    const due = await this.repo.dueTenants(now);
+    if (due.length) {
+      // текст запроса поменяли в коде — без этого действовала бы сохранённая в базе прежняя версия
+      await this.ai.refreshPrompt('hub.learn', LEARN_SYSTEM);
+      await this.ai.refreshPrompt('hub.conflicts', CONFLICT_SYSTEM);
+    }
+    for (const t of due) {
       if (!(await this.canUseModel(t.id))) continue; // ИИ подключат — вечер ещё не занят
       if (!(await this.repo.claimDay(t.id, t.day))) continue; // занял другой экземпляр
       const n = await this.evening(t.id, t.day).catch((e) => { this.log.warn(`пространство ${t.id}: ${(e as Error).message}`); return 0; });

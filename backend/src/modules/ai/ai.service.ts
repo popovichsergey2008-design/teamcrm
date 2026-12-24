@@ -281,6 +281,9 @@ export class AiService {
     return (await this.generateWithModel(tenantId, system, user, feature, opts)).text;
   }
 
+  /** Запрос этого места поменяли в коде — обновить сохранённую версию, если её не правили люди. */
+  refreshPrompt(key: string, body: string): Promise<void> { return this.prompts.refreshGlobalDefault(key, body); }
+
   /**
    * То же, но с моделью, которая ОТВЕТИЛА. Нужна там, где качество сравнивают по
    * версиям (разбор переписки): модель из настроек и модель после фолбэка — не одно и то же.

@@ -51,6 +51,11 @@ export class PromptsService {
     await this.repo.ensureGlobalDefault(key, title ?? key, body).catch(() => { this.seeded.delete(key); });
   }
 
+  /** Текст в коде новее сохранённого — обновить (кроме версий, которые вели люди). */
+  async refreshGlobalDefault(key: string, body: string): Promise<void> {
+    await this.repo.refreshGlobalDefault(key, body).catch(() => undefined);
+  }
+
   /**
    * Разрешить действующий промпт для арендатора: tenant-override > глобальный дефолт, активная версия,
    * интерполяция {{var}}. Если есть B-вариант (testing+ab_split) и передан routingKey (обычно userId) —

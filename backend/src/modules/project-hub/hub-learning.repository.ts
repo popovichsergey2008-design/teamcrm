@@ -21,6 +21,12 @@ export interface UnreadRow { item_id: string; project_id: string; file_id: strin
 /** Файлы и документы, которые бот изучает: у обычных ссылок и заметок учить нечего. */
 const LEARNABLE = `(i.kind = 'file' OR i.category = 'doc' OR i.url ~ '^https://docs\\.google\\.com/')`;
 
+/** Кому сводка: получатель или ответственный проекта, если он работает; никого нет — владелец пространства. */
+const RECIPIENT = `COALESCE(
+  (SELECT u.id FROM users u WHERE u.id = COALESCE(p.hub_summary_to, p.owner_user_id) AND u.is_active),
+  (SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+    WHERE u.tenant_id = p.tenant_id AND r.code = 'owner' AND u.is_active AND NOT u.is_service ORDER BY u.id LIMIT 1))::text`;
+
 /** Хранение «Что я выучил» (#5110): правила, противоречия, предложения навыков, вечерние сводки. */
 @Injectable()
 export class HubLearningRepository {
@@ -50,7 +56,7 @@ export class HubLearningRepository {
   toLearn(tenantId: string, limit: number): Promise<LearnItemRow[]> {
     return this.db.many(
       `SELECT i.id::text, i.project_id::text, p.name AS project, i.title, i.file_id::text, f.file_name, i.trust,
-              COALESCE(p.hub_summary_to, p.owner_user_id)::text AS to_user, k.hash
+              ${RECIPIENT} AS to_user, k.hash
          FROM project_hub_items i
          JOIN projects p ON p.id = i.project_id AND p.hub_librarian AND p.status <> 'archived'
          JOIN LATERAL (SELECT max(content_hash) AS hash, bool_or(${hasTextSql('content')}) AS has_text FROM knowledge_chunks c
@@ -66,7 +72,7 @@ export class HubLearningRepository {
   unread(tenantId: string): Promise<(LearnItemRow & { file_type: string | null; file_size: string | null })[]> {
     return this.db.many(
       `SELECT i.id::text, i.project_id::text, p.name AS project, i.title, i.file_id::text, f.file_name, i.trust,
-              COALESCE(p.hub_summary_to, p.owner_user_id)::text AS to_user, '' AS hash, f.content_type AS file_type, f.size_bytes::text AS file_size
+              ${RECIPIENT} AS to_user, '' AS hash, f.content_type AS file_type, f.size_bytes::text AS file_size
          FROM project_hub_items i
          JOIN projects p ON p.id = i.project_id AND p.hub_librarian AND p.status <> 'archived'
          JOIN files f ON f.id = i.file_id
