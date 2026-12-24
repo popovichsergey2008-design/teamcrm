@@ -359,8 +359,10 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
           {empty && (
             <div className="ib-empty">
               <Icon name="check-circle" size={28} />
-              <b>Всё разобрано ✓</b>
+              <b>{tab === 'done' || tab === 'snoozed' ? 'Здесь пока пусто' : 'Новых уведомлений нет'}</b>
+              <span className="dim">Сюда приходят новые задачи, упоминания и вопросы, которые ждут вас.</span>
               {aiToday && <span className="dim">{aiToday}</span>}
+              <Button size="sm" variant="outline" onClick={() => navigate({ section: 'tasks' })}>Открыть мои задачи</Button>
             </div>
           )}
           {next && <Button variant="ghost" size="sm" className="ib-more" onClick={() => void inboxApi.list(tab, next).then((p) => { setItems((l) => [...(l ?? []), ...p.items]); setNext(p.next); })}>Показать ещё</Button>}
@@ -369,7 +371,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
 
       {wide && (
         <section className="ib-preview" aria-label="Предпросмотр">
-          {!current && <div className="ib-empty dim"><Icon name="inbox" size={28} /> Выберите строку слева</div>}
+          {!current && rows.length > 0 && <div className="ib-empty dim"><Icon name="inbox" size={28} /> Выберите уведомление слева — оно откроется здесь</div>}
           {current?.type === 'decision' && (
             <ReviewQueue
               key={current.q.id}

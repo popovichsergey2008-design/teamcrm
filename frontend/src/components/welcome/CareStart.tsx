@@ -4,7 +4,6 @@ import type { SupportConcierge } from '../../lib/api';
 import { collectSupportContext } from '../../lib/support-context';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { useHoldToTalk } from '../../hooks/useHoldToTalk';
-import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { VoiceStatus } from '../VoiceStatus';
 import { openSupport } from '../support/SupportDock';
@@ -27,7 +26,7 @@ function concierge(): Promise<SupportConcierge | null> {
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 
-/** Живые лица дежурных инженеров: фото, а нет фото — инициалы. */
+/** Дежурные инженеры — инициалами: в личной аватарке бывает что угодно, и новичок видел вместо человека кота (#5595). */
 export function Faces({ max }: { max: number }) {
   const [d, setD] = useState<SupportConcierge | null>(null);
   useEffect(() => { let on = true; void concierge().then((v) => { if (on) setD(v); }); return () => { on = false; }; }, []);
@@ -44,7 +43,7 @@ export function Faces({ max }: { max: number }) {
   }
   return (
     <span className="wl-faces" aria-label={`На связи: ${list.map((e) => e.name).join(', ')}`}>
-      {list.map((e) => <Avatar key={e.userId} path={e.avatarUrl} fallback={initials(e.name)} className="wl-face" />)}
+      {list.map((e) => <span key={e.userId} className="wl-face wl-face-ph">{initials(e.name)}</span>)}
     </span>
   );
 }

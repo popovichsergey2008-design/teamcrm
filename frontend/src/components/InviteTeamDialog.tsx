@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
+import { SeatCost } from './billing';
 import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
@@ -96,6 +97,7 @@ export function InviteTeamDialog({ onClose, onDone }: {
               <span className="dim tpl-hint">Роль можно изменить позже в разделе «Команда».</span>
             </div>
 
+            <SeatCost adding={emails.length} />
             {err && <div className="error-text">{err}</div>}
 
             <div className="modal-actions">

@@ -63,13 +63,13 @@ export function weekAuditText(d: WeekAuditData): string | null {
   const share = d.workHours > 0 ? Math.round((d.meetingMinutes / 60 / d.workHours) * 100) : 0;
   const lines = [
     `Встречи: ${hours(d.meetingMinutes)}${d.workHours ? ` (${share}% рабочего времени)` : ''}`,
-    `Глубокая работа: ${hours(d.deepMinutes)}`,
+    `Работа без отвлечений: ${hours(d.deepMinutes)}`,
   ];
   if (d.trackedMinutes) lines.push(`Учтено в трекере: ${hours(d.trackedMinutes)}`);
   lines.push(`Закрыто задач: ${d.closed}${d.overdueNow ? `, просрочено сейчас: ${d.overdueNow}` : ''}`);
   const advice: string[] = [];
   if (share > 40) advice.push('встречи заняли больше 40% недели — посмотрите, какие можно сократить или провести без вас');
-  if (d.deepMinutes < 4 * 60) advice.push('на глубокую работу ушло меньше 4 часов — попробуйте закрепить фокус-блоки в календаре');
+  if (d.deepMinutes < 4 * 60) advice.push('на работу без отвлечений ушло меньше 4 часов — попробуйте закрепить фокус-блоки в календаре');
   if (d.overdueNow >= 3) advice.push('просрочек накопилось — разберите их в понедельник первым делом: перенести, передать или снять');
   if (advice.length) lines.push(`Совет: ${advice.join('; ')}.`);
   return lines.join('\n');

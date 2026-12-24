@@ -12,5 +12,5 @@ export function focusSize(kind: string, estimateMin: number | null | undefined):
   if (estimateMin <= 15) return { size: 'short', minutes: 10, label: 'Короткое решение · 10 мин' };
   if (estimateMin <= 45) return { size: 'medium', minutes: 30, label: 'Средняя задача · 30 мин' };
   const minutes = Math.min(120, Math.max(60, Math.round(estimateMin / 10) * 10));
-  return { size: 'deep', minutes, label: `Глубокая работа · ${minutes} мин` };
+  return { size: 'deep', minutes, label: `Работа без отвлечений · ${minutes} мин` };
 }

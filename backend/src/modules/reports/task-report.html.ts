@@ -151,7 +151,7 @@ function pctCell(v: number | null) {
 function groupTable(rows: GroupRow[], first: string, showHours: boolean): string {
   return `<table class="grid">
     <thead><tr><th>${first}</th><th class="num">Поставлено</th><th class="num">Выполнено</th><th class="num">В срок</th>
-    <th class="num">Просрочено</th><th class="num">В работе</th><th class="num">Срок вып.</th>${showHours ? '<th class="num">Часы</th>' : ''}</tr></thead>
+    <th class="num">Просрочено</th><th class="num">Не закрыто</th><th class="num">Срок вып.</th>${showHours ? '<th class="num">Часы</th>' : ''}</tr></thead>
     <tbody>${rows.map((r) => `<tr>
       <td class="name">${esc(r.name)}</td><td class="num">${r.created}</td><td class="num strong">${r.completed}</td>${pctCell(r.onTimePct)}
       <td class="num ${r.overdueEnd ? 'bad-text strong' : 'dim'}">${r.overdueEnd}</td><td class="num">${r.openEnd}</td>

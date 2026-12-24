@@ -77,7 +77,7 @@ export function MorningPlan({ day, accepted, busy, onDay, onEdit, onRefresh, onR
           <span className="deep" style={{ width: seg(Math.min(c.plannedMin, c.availableMin)) }} />
           <span className="rev" style={{ width: seg(c.reviewsMin) }} />
         </div>
-        <div className="fp-legend dim"><span><i className="meet" />встречи</span><span><i className="deep" />глубокая работа</span><span><i className="rev" />проверки и решения</span><span><i className="res" />резерв</span></div>
+        <div className="fp-legend dim"><span><i className="meet" />встречи</span><span><i className="deep" />работа без отвлечений</span><span><i className="rev" />проверки и решения</span><span><i className="res" />резерв</span></div>
 
         {c.overloadMin > 0 && (
           <div className="fp-warn" role="status">
@@ -181,7 +181,7 @@ export function Timeline({ slots, onMoved }: { slots: DaySlot[]; onMoved: () => 
             <b>{s.kind === 'reviews' ? `Проверки и решения` : s.title}</b>
             <span className="dim fp-small">
               {s.kind === 'reviews' ? perTasks(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000), s.count ?? 0)
-                : `${s.kind === 'task' ? 'глубокая работа · ' : ''}${s.estimated ? 'примерно ' : ''}${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`}
+                : `${s.kind === 'task' ? 'работа без отвлечений · ' : ''}${s.estimated ? 'примерно ' : ''}${dur(Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000))}`}
             </span>
           </span>
         </div>

@@ -68,7 +68,7 @@ export function WeekCard({ onClose }: { onClose: () => void }) {
       <div className="fp-head"><b><Icon name="chart" size={15} /> Итоги недели</b>
         <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Закрыть" onClick={onClose}><Icon name="close" size={14} /></button></div>
       <div className="fp-nums">
-        <div><b>{dur(w.deepMin)}</b><span>глубокой работы · {w.compare}</span></div>
+        <div><b>{dur(w.deepMin)}</b><span>работы без отвлечений · {w.compare}</span></div>
         <div><b>{w.results.length}</b><span>главных результатов</span></div>
         <div><b>{w.bestTime ?? '—'}</b><span>лучшее время для фокуса</span></div>
         <div><b>{w.interruptions ?? '—'}</b><span>лучшее время для пауз</span></div>

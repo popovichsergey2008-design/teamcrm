@@ -804,8 +804,8 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           )}
           {streak > 1 && <span className="fp-streak" title="Выходные и отпуск серию не прерывают, один пропущенный день — тоже">{streak} {plural(streak, 'день', 'дня', 'дней')} с планом</span>}
           {plus && <Button variant="ghost" size="sm" aria-label="План утром и итоги недели" title="План утром и итоги недели" onClick={() => setHabitOpen(true)}><Icon name="bell" size={14} /></Button>}
-          <Button variant={zen ? 'secondary' : 'outline'} size="sm" aria-pressed={zen} title="Только главное: тройка, начатая работа и таймер" onClick={toggleZen}>
-            <Icon name={zen ? 'eye' : 'eye-off'} size={14} /> {zen ? 'Выйти из Дзена' : 'Дзен-режим'}
+          <Button variant={zen ? 'secondary' : 'outline'} size="sm" aria-pressed={zen} title="Оставить на экране три главных дела, начатую работу и таймер" onClick={toggleZen}>
+            <Icon name={zen ? 'eye' : 'eye-off'} size={14} /> {zen ? 'Показать всё' : 'Только главное'}
           </Button>
         </div>
       </header>
@@ -817,7 +817,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           <div className="fp-head"><b><Icon name="check-circle" size={16} /> Сделано{doneInfo.title ? `: ${doneInfo.title}` : ''}</b>
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Закрыть" onClick={() => setDoneInfo(null)}><Icon name="close" size={14} /></button></div>
           <div className="dim">
-            {dur(doneInfo.minutes)} в фокусе · {doneInfo.progress.done} из {doneInfo.progress.total} {plural(doneInfo.progress.total, 'главной миссии', 'главных миссий', 'главных миссий')} · глубокой работы сегодня {dur(doneInfo.progress.deepMin)}
+            {dur(doneInfo.minutes)} в фокусе · {doneInfo.progress.done} из {doneInfo.progress.total} {plural(doneInfo.progress.total, 'главной миссии', 'главных миссий', 'главных миссий')} · работы без отвлечений сегодня {dur(doneInfo.progress.deepMin)}
             {doneInfo.notified ? ` · уведомление получил(а): ${doneInfo.notified}` : ''}
           </div>
           {doneInfo.next && (
@@ -969,7 +969,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
               : null;
             const line = [
               part('Короткие решения', groups.short, 10), part('Средние', groups.medium, 30),
-              part('Глубокая работа', groups.deep, 60), part('Без оценки', groups.unknown, null),
+              part('Работа без отвлечений', groups.deep, 60), part('Без оценки', groups.unknown, null),
             ].filter(Boolean).join(' · ');
             return line ? <div className="dim fd-split" style={{ fontSize: 13 }}>{line}</div> : null;
           })()}

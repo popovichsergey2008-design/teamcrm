@@ -29,7 +29,7 @@ function planName(v: BillingView): string {
 export function statusLine(v: BillingView): string {
   if (v.complimentary) return 'Все возможности открыты, платить не нужно.';
   switch (v.status) {
-    case 'TRIAL': return `Пробный период до ${day(v.until)}. Карта не нужна — выберите тариф, когда будете готовы.`;
+    case 'TRIAL': return `Пробный период до ${day(v.until)}. Карта не нужна. Не оплатите — ещё 3 дня всё работает, потом можно только смотреть. Задачи и файлы сохранятся, после оплаты всё откроется сразу.`;
     case 'ACTIVE': return `Оплачено до ${day(v.until)}${v.plan ? `, тариф «${v.plan.title}»${v.months && v.months > 1 ? ` на ${periodLabel(v.months)}` : ''}` : ''}.`;
     case 'GRACE': return `Подписка не оплачена. До ${day(v.until)} всё работает, потом QEVO перейдёт в режим «только чтение».`;
     default: return 'QEVO в режиме «только чтение»: смотреть можно, менять — нет. Данные сохранены — после оплаты всё заработает сразу.';

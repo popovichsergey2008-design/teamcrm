@@ -11,7 +11,7 @@ import { openSupport } from '../support/SupportDock';
  *
  * Модуль ленивый (см. ./index.ts): на первый экран он не едет ни строкой, ни стилем.
  */
-export type CareKind = 'tasks' | 'board' | 'rescue' | 'secretary' | 'chats' | 'team' | 'badge';
+export type CareKind = 'tasks' | 'board' | 'rescue' | 'secretary' | 'chats' | 'badge';
 
 /** Событие для окна заботы: открыть и сразу отправить просьбу. */
 export const CARE_REQUEST = 'qevo:care-request';
@@ -34,7 +34,6 @@ const SECRETARY = {
 };
 const RESCUE = 'Подключить инженера в этот экран за 30 секунд — загрузим базу и настроим воронку за вас';
 const CHATS = 'Помочь создать рабочие каналы по отделам и перенести команду из других мессенджеров? Инженер соберет всю структуру и разошлет приглашения за 5 минут';
-const TRUST = 'Добавляйте новых участников в проекты за 5 секунд без ожидания оплаты банковских счетов — мы включаем доступы мгновенно на полном доверии';
 const BADGE = 'Личный Отдел заботы (ответ за 30 сек в рабочее время, видеосозвоны, бесплатный перенос задач и настройка проектов руками наших инженеров) уже включён в каждый тариф бесплатно';
 
 /*
@@ -87,7 +86,7 @@ export function CareEmpty({ k }: { k: CareKind }) {
   const source = `empty:${k}`;
   const [closed, setClosed] = useState(() => readClosed().includes(k));
   const close = () => { rememberClosed(k); setClosed(true); };
-  if (closed && k !== 'team' && k !== 'badge') return null;
+  if (closed && k !== 'badge') return null;
   if (k === 'tasks') return <div className="care-wrap"><Card icon="folder" source={source} onClose={close} {...TASKS} /></div>;
   if (k === 'board') {
     // пустой проект — та самая «пустая воронка»: карточка переноса и кнопка спасения по центру
@@ -102,14 +101,6 @@ export function CareEmpty({ k }: { k: CareKind }) {
           <Icon name="support" size={16} /> <span>{CHATS}</span>
         </button>
         <Close onClose={close} />
-      </div>
-    );
-  }
-  if (k === 'team') {
-    return (
-      <div className="care-team">
-        <p className="care-trust"><Icon name="user-plus" size={16} /> <span>{TRUST}</span></p>
-        <Badge />
       </div>
     );
   }

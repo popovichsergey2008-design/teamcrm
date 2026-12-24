@@ -187,7 +187,7 @@ export function HubColumn({ projectId, ownerId, variant = 'column', signals, ope
   return (
     <aside className="hub-col" aria-label="Инфоцентр проекта">
       <header className="hub-head">
-        <span className="hub-head-title"><Icon name="book" size={16} /> Инфоцентр</span>
+        <span className="hub-head-title" title="Инфоцентр — описание, файлы, ссылки и решения проекта в одном месте"><Icon name="book" size={16} /> Инфоцентр <small className="dim">всё о проекте</small></span>
         <span className="hub-head-acts">
           {mayCollect && (
             <Button variant="ghost" size="icon-sm" onClick={() => void collect()} disabled={collecting} aria-label="Собрать сейчас" title="Собрать сейчас: ИИ разберёт события за сутки">

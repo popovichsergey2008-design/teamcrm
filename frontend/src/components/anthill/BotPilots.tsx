@@ -150,8 +150,8 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
   };
 
   return (
-    <div className="bv-pane" aria-label="Автопилоты">
-      <h2 className="bv-h">Автопилоты</h2>
+    <div className="bv-pane" aria-label="По расписанию">
+      <h2 className="bv-h">По расписанию</h2>
       <p className="bv-sub">
         Бот сам делает это по расписанию и присылает в чат{' '}
         <button type="button" className="link-btn" onClick={() => { void api.openSelfChat().then((c) => navigate({ section: 'chat', chatId: String(c.id) })).catch(() => navigate({ section: 'chat' })); }}>«Заметки»</button>
@@ -184,9 +184,9 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
       </section>
 
       <section className="bv-card">
-        <div className="bv-card-h"><b>Мои</b><span className="bv-sp" /><button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setAdding((x) => !x)}><Icon name="plus" size={13} /> Свой автопилот</button></div>
-        {adding && <PilotForm onCancel={() => setAdding(false)} onSave={async (d) => { await api.anthillAddSchedule(d); setAdding(false); load(); toastSaved('Автопилот создан', d.title); }} />}
-        {mine.length === 0 && !adding && <div className="bv-empty">Своих пока нет. Попросите в чате: «каждый понедельник в 9:00 дай список просроченных» — или нажмите «Свой автопилот».</div>}
+        <div className="bv-card-h"><b>Мои</b><span className="bv-sp" /><button type="button" className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => setAdding((x) => !x)}><Icon name="plus" size={13} /> Своё расписание</button></div>
+        {adding && <PilotForm onCancel={() => setAdding(false)} onSave={async (d) => { await api.anthillAddSchedule(d); setAdding(false); load(); toastSaved('Буду присылать по расписанию', d.title); }} />}
+        {mine.length === 0 && !adding && <div className="bv-empty">Своих пока нет. Попросите в чате: «каждый понедельник в 9:00 дай список просроченных» — или нажмите «Своё расписание».</div>}
         {mine.map((row) => (
           <div key={row.id} className="bv-pilot bv-pilot-mine">
             <div className="bv-pilot-text bv-pilot-static">
@@ -204,7 +204,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
                 onCancel={() => setEditing(null)}
                 onSave={async (d) => { await api.anthillPatchSchedule(row.id, d); setEditing(null); load(); }}
                 onDelete={async () => {
-                  if (!(await confirmAction({ title: `Удалить «${row.title}»?`, description: 'Автопилот перестанет выполняться.', danger: true }))) return;
+                  if (!(await confirmAction({ title: `Удалить «${row.title}»?`, description: 'Бот перестанет присылать это по расписанию.', danger: true }))) return;
                   await api.anthillDeleteSchedule(row.id); setEditing(null); load();
                 }}
                 onOpenSession={row.sessionId ? () => onOpenSession(row.sessionId!) : undefined}

@@ -82,7 +82,7 @@ export function CloseDayDialog({ open, onClose, onClosed }: {
           {all && <div className="fd-close-win" aria-hidden="true"><Icon name="check-circle" size={40} /></div>}
           <div className="fd-close-stats">
             <div><b>{sum.topDone} из {sum.topTotal}</b><span>результатов готово</span></div>
-            <div><b>{sum.deepHours}</b><span>глубокой работы</span></div>
+            <div><b>{sum.deepHours}</b><span>работы без отвлечений</span></div>
             <div><b>{sum.reviewsDone}</b><span>проверок и решений разобрано</span></div>
             <div><b>{sum.moved}</b><span>задач сдвинулось</span></div>
           </div>

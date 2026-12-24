@@ -302,8 +302,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       loadSessions();
       // Человек мог давно уйти из агента: без сигнала об отчёте он узнает, только
       // если сам заглянет. Отчёт уже лежит в «Заметках» — сюда даём короткий знак.
-      showToast({ kind: 'saved', title: 'QEVO-бот: автопилот выполнен', body: p?.title ?? 'Отчёт готов и ждёт в «Заметках»' });
-      showNotification('QEVO-бот', `${p?.title ?? 'Автопилот'} — отчёт готов`);
+      showToast({ kind: 'saved', title: 'QEVO-бот: отчёт по расписанию', body: p?.title ?? 'Отчёт готов и ждёт в «Заметках»' });
+      showNotification('QEVO-бот', `${p?.title ?? 'По расписанию'} — отчёт готов`);
     };
     socket.on('anthill.task.done', done);
     // #5176: фоновый помощник написал в разговор «Фоновый помощник» — список разговоров и открытая нить обновляются
@@ -768,7 +768,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
 
       {/* п. 2: вкладки — Чат · Что умеет бот · Автопилоты */}
       <div className="bv-tabs" role="tablist" aria-label="Разделы QEVO-бота">
-        {([['chat', 'Чат'], ['services', compact ? 'Что умеет' : 'Что умеет бот'], ['pilots', 'Автопилоты']] as const).map(([k, label]) => (
+        {([['chat', 'Чат'], ['services', compact ? 'Что умеет' : 'Что умеет бот'], ['pilots', 'По расписанию']] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => { setTab(k); setHistoryOpen(false); }}>{label}</button>
         ))}
       </div>

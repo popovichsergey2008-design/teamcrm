@@ -314,7 +314,7 @@ export function buildTaskReport(input: ReportInput): TaskReport {
     { key: 'completed', label: 'Выполнено', value: s.completed, prev: p.completed, unit: 'num', goodWhenUp: true, hint: 'закрыто за период' },
     { key: 'ontime', label: 'В срок', value: s.onTimePct, prev: p.onTimePct, unit: 'pct', goodWhenUp: true, hint: 'выполненных задач со сроком' },
     { key: 'overdue', label: 'Просрочено', value: s.overdueEnd, prev: p.overdueEnd, unit: 'num', goodWhenUp: false, hint: ongoing ? 'открытых задач сейчас' : 'открытых на конец периода' },
-    { key: 'open', label: 'В работе', value: s.openEnd, prev: p.openEnd, unit: 'num', goodWhenUp: null, hint: ongoing ? 'открытых задач сейчас' : 'открытых на конец периода' },
+    { key: 'open', label: 'Ещё не закрыто', value: s.openEnd, prev: p.openEnd, unit: 'num', goodWhenUp: null, hint: ongoing ? 'все открытые задачи сейчас, в любой колонке доски' : 'все открытые на конец периода, в любой колонке доски' },
     { key: 'lead', label: 'Срок выполнения', value: s.leadDays, prev: p.leadDays, unit: 'days', goodWhenUp: false, hint: 'медиана от постановки до закрытия' },
   ];
   if (showHours) {

@@ -56,7 +56,7 @@ export function HubPassport({ projectId, view, reload, initialTab = 'passport', 
       <div className="ui-modal hub-passport" role="dialog" aria-modal="true" aria-labelledby="hub-passport-title" onClick={(e) => e.stopPropagation()}>
         <header className="ui-modal-head">
           <div className="ui-modal-title-wrap">
-            <h2 id="hub-passport-title" className="ui-modal-title"><Icon name="book" size={18} /> Инфоцентр</h2>
+            <h2 id="hub-passport-title" className="ui-modal-title"><Icon name="book" size={18} /> Инфоцентр <small className="dim">— описание, файлы и решения проекта</small></h2>
             <span className="ui-modal-sub">{view.project.name}</span>
           </div>
           <span className="hub-head-acts">

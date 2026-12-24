@@ -16,6 +16,7 @@ import { confirmAction } from './ui/dialog';
 import { CareEmpty } from './care/CareEmpty';
 import { TeamBonusBlock } from './billing/TeamBonusBlock';
 import { billingApi, type BillingView } from '../lib/billing-api';
+import { SeatCost } from './billing';
 import { DirectionChips, directionLabel, useDirections } from './DirectionsPicker';
 import { loadOrg, OrgStructure, OrgView } from './team/OrgStructure';
 
@@ -58,7 +59,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   const [links, setLinks] = useState<any[]>([]);
   const [linkForm, setLinkForm] = useState({ role: 'member', maxUses: '', expiresInDays: '' });
   const [newLink, setNewLink] = useState<string | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(() => new URLSearchParams(window.location.search).has('add'));
   // #5194: акция «+1 месяц за команду» — счётчик из «Тариф и оплата»
   const [teamBonus, setTeamBonus] = useState<BillingView['teamBonus']>(null);
   const loadBonus = () => { void billingApi.view().then((b) => setTeamBonus(b.teamBonus)).catch(() => undefined); };
@@ -299,43 +300,6 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
 
         {tab === 'people' && (
           <>
-            {/*
-              Политика безопасности на телефонах сотрудников (ТЗ-9): что видно в push на
-              экране блокировки и как быстро приложение запирается. Владелец задаёт нижнюю
-              границу — сотрудник может только ужесточить у себя.
-            */}
-            {me?.role === 'owner' && policy && (
-              <details className="invite-box team-policy">
-                <summary><b>Телефоны сотрудников: уведомления и блокировка</b></summary>
-                <div className="drawer-grid2">
-                  <label className="field">
-                    <span className="dim">Что показывать в уведомлении на заблокированном экране</span>
-                    <OptionSelect className="input" value={policy.pushPrivacy} onChange={(e) => void savePolicy({ pushPrivacy: e.target.value as OrgPolicy['pushPrivacy'] })}>
-                      <option value="hide">только «есть новое»</option>
-                      <option value="sender_only">заголовок без текста</option>
-                      <option value="full">заголовок и текст</option>
-                    </OptionSelect>
-                  </label>
-                  <label className="field">
-                    <span className="dim">Блокировка биометрией — не мягче, чем</span>
-                    <OptionSelect className="input" value={policy.minLockPolicy} onChange={(e) => void savePolicy({ minLockPolicy: e.target.value as OrgPolicy['minLockPolicy'] })}>
-                      <option value="off">на усмотрение сотрудника</option>
-                      <option value="15">через 15 минут в фоне</option>
-                      <option value="5">через 5 минут в фоне</option>
-                      <option value="1">через минуту в фоне</option>
-                      <option value="immediately">сразу, как свернули</option>
-                    </OptionSelect>
-                  </label>
-                </div>
-              </details>
-            )}
-            {/* ТЗ-34 «Сегодня» п.6.1: плашка доверия и зелёный бейдж ценности */}
-            <CareEmpty k="team" />
-            {/* #5194 п. 3: акция «+1 месяц за команду» — владельцу и руководителю, над списком сотрудников */}
-            {teamBonus && (me?.role === 'owner' || me?.role === 'manager') && (
-              <TeamBonusBlock view="team" bonus={teamBonus} canInvite onChanged={loadBonus}
-                onInvite={() => setShowAdd(true)} onCopyLink={() => void copyJoinLink()} />
-            )}
             <div className="panel-toolbar">
               <div className="drawer-section-title" style={{ margin: 0 }}>Сотрудники ({users.length})</div>
               <button className="ui-btn ui-btn-primary ui-btn-sm team-add-btn" onClick={() => setShowAdd((v) => !v)}>{showAdd ? 'Скрыть' : '＋ Добавить людей'}</button>
@@ -344,6 +308,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
             {showAdd && (
               <div className="add-area">
                 <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>Выберите подходящий способ:</div>
+                <SeatCost />
 
                 <div className="drawer-section-title"><Icon name="link" size={14} /> Ссылка для многих</div>
                 <div className="add-user">
@@ -548,6 +513,43 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                 </>)}
               </div>
             ))}
+            {/* #5595 п. 6: условия бонуса и забота — под списком, сверху «Добавить людей» */}
+            <CareEmpty k="badge" />
+            {/* #5194 п. 3: акция «+1 месяц за команду» — владельцу и руководителю */}
+            {teamBonus && (me?.role === 'owner' || me?.role === 'manager') && (
+              <TeamBonusBlock view="team" bonus={teamBonus} canInvite onChanged={loadBonus}
+                onInvite={() => setShowAdd(true)} onCopyLink={() => void copyJoinLink()} />
+            )}
+            {/*
+              Политика безопасности на телефонах сотрудников (ТЗ-9): что видно в push на
+              экране блокировки и как быстро приложение запирается. Владелец задаёт нижнюю
+              границу — сотрудник может только ужесточить у себя.
+            */}
+            {me?.role === 'owner' && policy && (
+              <details className="invite-box team-policy">
+                <summary><b>Телефоны сотрудников: уведомления и блокировка</b></summary>
+                <div className="drawer-grid2">
+                  <label className="field">
+                    <span className="dim">Что показывать в уведомлении на заблокированном экране</span>
+                    <OptionSelect className="input" value={policy.pushPrivacy} onChange={(e) => void savePolicy({ pushPrivacy: e.target.value as OrgPolicy['pushPrivacy'] })}>
+                      <option value="hide">только «есть новое»</option>
+                      <option value="sender_only">заголовок без текста</option>
+                      <option value="full">заголовок и текст</option>
+                    </OptionSelect>
+                  </label>
+                  <label className="field">
+                    <span className="dim">Блокировка биометрией — не мягче, чем</span>
+                    <OptionSelect className="input" value={policy.minLockPolicy} onChange={(e) => void savePolicy({ minLockPolicy: e.target.value as OrgPolicy['minLockPolicy'] })}>
+                      <option value="off">на усмотрение сотрудника</option>
+                      <option value="15">через 15 минут в фоне</option>
+                      <option value="5">через 5 минут в фоне</option>
+                      <option value="1">через минуту в фоне</option>
+                      <option value="immediately">сразу, как свернули</option>
+                    </OptionSelect>
+                  </label>
+                </div>
+              </details>
+            )}
           </>
         )}
 

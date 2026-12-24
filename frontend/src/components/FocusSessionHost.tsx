@@ -11,7 +11,7 @@ import { lazyComponent } from '../lib/lazy';
 import { refreshFocusSession, setFocusSession, useFocusSession } from '../hooks/useFocusSession';
 
 /*
-  Окно глубокой работы — отдельным куском сборки: открывается только тогда, когда
+  Окно работы без отвлечений — отдельным куском сборки: открывается только тогда, когда
   фокус действительно идёт.
 */
 const FocusZen = lazyComponent(() => import('./FocusZen').then((m) => m.FocusZen));

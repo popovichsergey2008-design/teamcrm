@@ -119,7 +119,10 @@ export function OrgStructure({ org, onChanged }: { org: OrgView | null; onChange
             const others = org.people.filter((p) => !fits.includes(p));
             return (
               <label key={d.code} className="org-lead">
-                <span className="org-lead-name">{d.label}</span>
+                <span className="org-lead-name">{d.label}{!cur && (
+                  <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Убрать направление «${d.label}»`}
+                    onClick={(e) => { e.preventDefault(); void change(request('DELETE', `/org/directions/${encodeURIComponent(d.code)}`)); }}>убрать</button></>
+                )}</span>
                 <OptionSelect
                   className="input"
                   value={cur?.id ?? ''}
@@ -131,10 +134,7 @@ export function OrgStructure({ org, onChanged }: { org: OrgView | null; onChange
                   {fits.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   {others.map((p) => <option key={p.id} value={p.id}>{p.name} (другое направление)</option>)}
                 </OptionSelect>
-                {cur ? <span className="dim org-lead-dept">отдел «{cur.dept}»</span> : (
-                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={!!busy} aria-label={`Убрать направление «${d.label}»`} title="Убрать направление"
-                    onClick={(e) => { e.preventDefault(); void change(request('DELETE', `/org/directions/${encodeURIComponent(d.code)}`)); }}><Icon name="close" size={14} /></button>
-                )}
+                {cur && <span className="dim org-lead-dept">отдел «{cur.dept}»</span>}
               </label>
             );
           })}

@@ -231,21 +231,9 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
     catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
   };
 
-  // notify
-  const toggleNotify = async (key: string) => {
-    const next = { ...(me.notifyPrefs ?? {}), [key]: !me.notifyPrefs?.[key] };
-    try { await api.setNotifications(next); setMe({ ...me, notifyPrefs: next }); } catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
-  };
-
   const phone = isPhone();
   if (!me) return null;
-  const NOTIFY_KEYS: [string, string][] = [
-    ['taskAssigned', 'Назначена задача'],
-    ['taskBlocked', 'Задача заблокирована'],
-    ['mentions', 'Упоминания в комментариях'],
-    ['dailyDigest', 'Ежедневная сводка'],
-  ];
-
+  
   return (
     <div className="page profile-page">
       <div className="page-head">
@@ -425,22 +413,8 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
               {profileSave === 'saving' ? 'Сохраняю…' : profileSave === 'saved' ? <><Icon name="check" size={15} /> Сохранено</> : 'Сохранить'}
             </button>
 
-            <div className="drawer-section">
-              <div className="drawer-section-title">Письма на почту</div>
-              <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>
-                Приходят на {me.email ?? 'вашу почту'} — по задачам, где вы исполнитель или постановщик.
-                О собственных действиях писем нет.
-              </div>
-              {mailPrefs.filter((p) => !TG_KEYS.includes(p.eventKey)).map((p) => (
-                <label key={p.eventKey} className="notify-row" style={{ cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={p.enabled}
-                    onChange={(e) => setMailPref(p.eventKey, e.target.checked)}
-                  />
-                  <span>{p.title}</span>
-                </label>
-              ))}
+            <div className="dim" style={{ fontSize: 12, margin: '12px 0' }}>
+              Какие письма приходят на почту — во вкладке <button type="button" className="link-btn" onClick={() => setTab('notify')}>«Уведомления»</button>.
             </div>
 
             {/* #5413 п. 2: в EN Telegram не предлагаем */}
@@ -555,13 +529,23 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
             <InboxPrefs />
             {/* #5176 п. 22 */}
             <LoopsPrefs />
-            <div className="drawer-section-title">Письма</div>
-            {NOTIFY_KEYS.map(([k, label]) => (
-              <label key={k} className="notify-row">
-                <input type="checkbox" checked={!!me.notifyPrefs?.[k]} onChange={() => toggleNotify(k)} />
-                {label}
-              </label>
-            ))}
+            <div className="drawer-section">
+              <div className="drawer-section-title">Письма на почту</div>
+              <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>
+                Приходят на {me.email ?? 'вашу почту'} — по задачам, где вы исполнитель или постановщик.
+                О собственных действиях писем нет.
+              </div>
+              {mailPrefs.filter((p) => !TG_KEYS.includes(p.eventKey)).map((p) => (
+                <label key={p.eventKey} className="notify-row" style={{ cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={p.enabled}
+                    onChange={(e) => setMailPref(p.eventKey, e.target.checked)}
+                  />
+                  <span>{p.title}</span>
+                </label>
+              ))}
+            </div>
 
             {!isNativeShell() && (
               <>

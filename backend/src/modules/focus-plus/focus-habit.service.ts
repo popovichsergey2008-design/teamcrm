@@ -246,7 +246,7 @@ export class FocusHabitService implements OnModuleInit {
     const streak = (await this.streak(v)).days;
     const lines = [
       '📊 Итоги недели',
-      `Глубокая работа: ${hours(deepMin)} (${compareMinutes(deepMin, prevMin, hours)}).`,
+      `Работа без отвлечений: ${hours(deepMin)} (${compareMinutes(deepMin, prevMin, hours)}).`,
       results.length ? `Главные результаты: ${results.map((r) => `«${shortTitle(r.title, 50)}»`).join(', ')}.` : 'Главных результатов в Фокусе на этой неделе не отмечено.',
       best !== null ? `Лучшее время для фокуса: ${hourRange(best)}.` : '',
       // #5073: тот же час — «лучшее время для пауз»: работать там всё равно не дают

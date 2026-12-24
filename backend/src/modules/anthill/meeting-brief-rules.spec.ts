@@ -26,7 +26,7 @@ describe('meeting-brief-rules', () => {
   it('аудит недели: доли и советы по порогам', () => {
     const text = weekAuditText({ workHours: 40, meetingMinutes: 18 * 60, deepMinutes: 120, trackedMinutes: 0, closed: 7, overdueNow: 3 })!;
     expect(text).toContain('Встречи: 18 ч (45% рабочего времени)');
-    expect(text).toContain('Глубокая работа: 2 ч');
+    expect(text).toContain('Работа без отвлечений: 2 ч');
     expect(text).toContain('Закрыто задач: 7, просрочено сейчас: 3');
     expect(text).toContain('больше 40% недели');
     expect(text).toContain('меньше 4 часов');

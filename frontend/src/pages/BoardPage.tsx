@@ -1058,7 +1058,7 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
                   ? <HubColumn key={`hb${board.project.id}`} projectId={String(board.project.id)} ownerId={board.project.owner_user_id} variant="button" />
                   : (
                     <button className={`bb-hub-toggle${hubOpen ? ' is-on' : ''}`} onClick={() => setHubOpen(!hubOpen)} aria-expanded={hubOpen} title="Паспорт проекта, база знаний, решения и «Что сейчас важно»">
-                      <Icon name="info" size={13} /> {hubOpen ? 'Скрыть Инфоцентр' : 'Инфоцентр проекта'}
+                      <Icon name="info" size={13} /> {hubOpen ? 'Скрыть Инфоцентр' : 'Инфоцентр — всё о проекте'}
                       {!hubOpen && signals.length > 0 && <span className="bb-n">{signals.length}</span>}
                       {!hubOpen && ' →'}
                     </button>

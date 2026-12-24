@@ -35,6 +35,8 @@ async function ask(system, text, attempt = 0) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
     body: JSON.stringify({ model: MODEL, temperature: 0.2, messages: [{ role: 'system', content: system }, { role: 'user', content: text }] }),
   });
+  // деньги на счёте кончились — повторять незачем: выходим сразу, остаётся прежний перевод справки
+  if (r.status === 429 && /insufficient_quota|no credits/i.test(await r.clone().text())) { console.error('на счёте OpenAI нет денег — справка остаётся прежней'); process.exit(1); }
   if ((r.status === 429 || r.status >= 500) && attempt < 6) {
     await new Promise((res) => setTimeout(res, 2000 * (attempt + 1)));
     return ask(system, text, attempt + 1);

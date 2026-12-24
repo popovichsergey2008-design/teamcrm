@@ -102,7 +102,7 @@ export function PlanningTab({ d, users, onChanged, onOpenTask }: {
     <section className={`spr-card${over === 'backlog' ? ' is-over' : ''}`}
       onDragOver={(e) => { if (drag?.from === 'sprint') { e.preventDefault(); setOver('backlog'); } }} onDragLeave={() => setOver(null)} onDrop={() => drop('backlog')}>
       <div className="spr-card-h">
-        <span>{scrum ? 'Бэклог продукта' : 'Бэклог'}</span>
+        <span>{scrum ? 'Бэклог продукта' : 'Задачи без спринта'}</span>
         <span className="dim">{scrum ? (poName ? `порядок задаёт ${poName} (владелец продукта)` : 'порядок задаёт владелец продукта') : `${backlog.length} ${plural(backlog.length, 'задача', 'задачи', 'задач')}`}</span>
       </div>
       <div className="spr-list">

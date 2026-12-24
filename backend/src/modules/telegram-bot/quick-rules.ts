@@ -72,7 +72,7 @@ export function stickerFrom(text: string, now: Date, tz: string, remind: boolean
   // срок убираем из текста, только если он сохранён отдельно
   const said = w.date || w.time ? cut : body.replace(/[\s.]+$/, '');
   // «напомни завтра» — осталась одна команда или один срок: спросим, о чём
-  const bare = EMPTY.test(said) || /^ы+$/i.test(stripDue(`${body.replace(/[\s.!]+$/, '')} ыыы`)) || /^(?:напомни|напомнить|запомни|(?:поставь|создай|сделай)\s+(?:мне\s+)?(?:напоминание|стикер|заметку))[\s.!]*$/i.test(text.trim());
+  const bare = EMPTY.test(said) || /^(?:ы+|z+)$/i.test(stripDue(`${body.replace(/[\s.!]+$/, '')} ыыы`)) || /^(?:напомни|напомнить|запомни|(?:поставь|создай|сделай)\s+(?:мне\s+)?(?:напоминание|стикер|заметку))[\s.!]*$/i.test(text.trim());
   return {
     kind: 'sticker', text: bare ? '' : cap(said), date: w.date, time: w.time, remind, people: [],
     note: w.unclear ? 'Это время уже прошло или я его не понял.' : null,

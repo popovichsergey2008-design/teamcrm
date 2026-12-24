@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { wall } from '../lib/app-tz';
 import { Icon } from './Icon';
 import { DatePicker } from './DatePicker';
 import { api, ApiError, ReportKpi, ReportSummary, request } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
+import { navigate } from '../lib/router';
 import { platform } from '../platform';
 import { OptionSelect } from './ui/option-select';
 import { TimeReport } from './TimeReport';
@@ -113,7 +114,10 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
     }
   }, [canManage]);
 
-  const pick = (p: Preset) => {
+  /** Пока человек сам не выбрал период, ищем ближайший, где есть задачи: открывать пустой отчёт незачем. */
+  const auto = useRef<Preset[] | null>(['month', 'quarter', 'prevquarter', 'year']);
+  const pick = (p: Preset, byHand = true) => {
+    if (byHand) auto.current = null;
     setPreset(p);
     const r = presetRange(p);
     if (r) { setFrom(r.from); setTo(r.to); }
@@ -129,12 +133,16 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
     setLoading(true); setErr('');
     const t = window.setTimeout(() => {
       api.reportSummary(query)
-        .then((s) => { if (alive) setSummary(s); })
+        .then((s) => {
+          if (!alive) return;
+          const next = s.empty ? auto.current?.shift() : undefined;
+          if (next) pick(next, false); else { auto.current = null; setSummary(s); }
+        })
         .catch((e) => { if (alive) { setSummary(null); setErr(e instanceof ApiError ? e.message : 'Не удалось посчитать отчёт'); } })
         .finally(() => { if (alive) setLoading(false); });
     }, 300);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [query, valid]);
+  }, [query, valid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = async () => {
     if (!valid) return;
@@ -201,10 +209,10 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
         </div>
         <div className="reports-dates">
           <label><span className="dim">с</span>
-            <DatePicker value={from} onChange={(v) => { setFrom(v); setPreset('custom'); }} />
+            <DatePicker value={from} onChange={(v) => { auto.current = null; setFrom(v); setPreset('custom'); }} />
           </label>
           <label><span className="dim">по</span>
-            <DatePicker value={to} onChange={(v) => { setTo(v); setPreset('custom'); }} />
+            <DatePicker value={to} onChange={(v) => { auto.current = null; setTo(v); setPreset('custom'); }} />
           </label>
         </div>
         {!valid && <div className="error-text">{!from || !to ? 'Укажите обе даты периода.' : 'Дата «с» позже даты «по».'}</div>}
@@ -232,7 +240,10 @@ export function ReportsPanel({ canManage, onClose }: { canManage: boolean; onClo
         </div>
         {loading && !summary && <div className="dim">Считаю…</div>}
         {summary && summary.empty && (
-          <div className="dim reports-empty">За этот период по выбранным условиям задач нет — PDF получится пустым.</div>
+          <div className="dim reports-empty">
+            За этот период задач нет. Отчёт показывает, что поставили, что сделали и где опаздываете, — выберите другой период или поставьте задачу.
+            <div style={{ marginTop: 8 }}><button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => navigate({ section: 'tasks' })}>Перейти к задачам</button></div>
+          </div>
         )}
         {summary && !summary.empty && (
           <>

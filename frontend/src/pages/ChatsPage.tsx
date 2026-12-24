@@ -2926,7 +2926,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
               compact
               icon="users"
               title="Писать пока некому"
-              hint="В организации нет других сотрудников. Пригласите команду в разделе «Команда» — и они появятся здесь."
+              hint="Здесь переписка и созвоны с командой. Пригласите коллегу — и он появится в этом списке."
+              action={user?.role === 'owner' || user?.role === 'manager' ? { label: 'Пригласить коллегу', onClick: () => navigate('/settings/team?add=1') } : undefined}
             />
             <CareEmpty k="chats" />
           </>)
