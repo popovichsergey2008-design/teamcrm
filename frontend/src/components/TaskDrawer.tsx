@@ -322,8 +322,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
     api.securityMe().then(({ permissions, policy }) => {
       const p = permissions['task.delete'];
       const me = String(user?.id ?? '');
-      const mine = !p?.scope || p.scope === 'all' || p.scope === 'any'
-        || String(task.created_by ?? '') === me || String(task.assignee_id ?? '') === me;
+      const creator = String(task.created_by ?? '') === me;
+      const mine = (p?.scope ?? 'all') === 'all' || creator || (p?.scope === 'assigned' && String(task.assignee_id ?? '') === me);
       setMayDelete(!!p?.allowed && mine && !(policy.tasks.deleteMode === 'owner_only' && user?.role !== 'owner')
         && !(policy.tasks.protectClosed && task.closed_at));
     }).catch(() => undefined);
