@@ -52,7 +52,7 @@ describe('онбординг владельца (e2e)', () => {
     expect(step(view, 'workspace').done).toBe(true);
     expect(view.completed).toBe(false);
     expect(view.steps.some((s: any) => s.key === 'ai_plan')).toBe(false);
-    expect(view.next).toBe('project');
+    expect(view.next).toBe('task');
 
     // выбор — один раз; «Расширенный» — пробный с жёстким лимитом
     const plan = (await http.post('/api/ai/plan/select').set(O).send({ plan_code: 'AI_EXTENDED' }).expect(201)).body.data;
@@ -61,7 +61,7 @@ describe('онбординг владельца (e2e)', () => {
     expect(plan.capabilities['ai.web_search']).toBe(true);
     await http.post('/api/ai/plan/select').set(O).send({ plan_code: 'AI_BASIC' }).expect(409);
     const after = (await http.get('/api/onboarding').set(O).expect(200)).body.data;
-    expect(after.next).toBe('project');
+    expect(after.next).toBe('task');
 
     // понижение — сам владелец: интернет закрыт сразу
     const basic = (await http.post('/api/ai/plan/downgrade').set(O).expect(201)).body.data;
@@ -99,8 +99,8 @@ describe('онбординг владельца (e2e)', () => {
 
     const view = (await http.get('/api/onboarding').set(O).expect(200)).body.data;
     expect(step(view, 'team').skipped).toBe(true);
-    // к отложенному больше не зовём; первым — обязательный проект (шага тарифа ИИ нет, ТЗ 10.11)
-    expect(view.next).toBe('project');
+    // к отложенному больше не зовём; первой — задача (#5594), проект обязателен (шага тарифа ИИ нет, ТЗ 10.11)
+    expect(view.next).toBe('task');
 
     // «позже» на проект — отказ: без него системой не пользуются
     await http.post('/api/onboarding/skip').set(O).send({ step: 'project' }).expect(400);
