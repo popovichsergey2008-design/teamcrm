@@ -85,7 +85,8 @@ export class PushService {
   async pathsSeen(tenantId: string, userId: string, paths: string[], eventKeys: string[]): Promise<void> {
     try {
       const ids = await this.inbox.markPathsRead(userId, paths, eventKeys);
-      if (ids.length) this.realtime.emitToUsers(tenantId, [userId], 'inbox.read', { ids });
+      // и когда запись уже прочитана: открытая на другом устройстве доска стикеров обновляется по этому сигналу
+      this.realtime.emitToUsers(tenantId, [userId], 'inbox.read', { ids });
     } catch (e) {
       this.log.warn(`ящик: погасить напоминание: ${(e as Error).message}`);
     }
