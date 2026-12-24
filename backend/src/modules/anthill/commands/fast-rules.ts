@@ -8,6 +8,7 @@
  *
  * Чистая функция: фраза → что сделать. Исполняет AnthillService.
  */
+import { stageQuestion } from './task-stage';
 import { norm } from './nav-rules';
 import { chatPeriod } from './chat-find';
 import { numeralsToDigits } from '../../nl/event-draft';
@@ -80,6 +81,17 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
   // «Show people and due dates.» вторым предложением — список и так с людьми и датами
   if (/^(?:(?:show|list|give|tell)(?: me)?(?: all)?(?: the)? |which |what )?(?:my |all |the |our )?(?:tasks? (?:are|is) (?:overdue|late|past due)|overdue(?: tasks?)?|(?:is|are) overdue)(?: (?:right )?now| today| across the (?:whole )?team| in the team| for the (?:whole )?team)?(?: (?:and )?(?:please )?(?:show|list|with|include|give|tell)(?: me)?(?: the| their)?(?: (?:people|person|persons|names?|assignees?|owners?|who|responsible|due|dates?|deadlines?|and|their|the|is|are))+)?$/.test(t)) {
     return { kind: 'tool', tool: 'search_tasks', params: { scope: /^(?:.* )?my /.test(t) || !boss ? 'mine' : 'all', due: 'overdue' } };
+  }
+
+  // ── #5523: задачи по этапу и своё свободное время ──
+  {
+    const st = stageQuestion(t);
+    if (st) return { kind: 'tool', tool: 'search_tasks', params: { scope: st.mine ? 'mine' : 'all', status: st.status, ...(st.assignee ? { assignee: st.assignee } : {}) } };
+  }
+  if ((m = /^(?:а )?(?:когда (?:я|у меня) (?:свобод\S+(?: время| окна| окно)?|есть (?:свободное )?(?:время|окно))|(?:мое )?свободное время)(?: (сегодня|завтра))?$/.exec(t))
+    || (m = /^when am i (?:free|available)(?: (today|tomorrow))?$/.exec(t))) {
+    const day = /завтра|tomorrow/.test(m[1] ?? '') ? tomorrow : m[1] ? today : null;
+    return { kind: 'tool', tool: 'find_slots', params: day ? { from: day, to: day } : {} };
   }
 
   // ── #5505 ──

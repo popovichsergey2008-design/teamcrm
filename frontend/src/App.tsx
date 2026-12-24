@@ -18,7 +18,6 @@ import { TasksPage } from './pages/TasksPage';
 import { MY_SCOPE, toScope } from './lib/task-registry-view';
 import { ChatsPage } from './pages/chats-lazy';
 import { preloadWhenIdle } from './lib/lazy';
-import { TzMismatchPrompt } from './components/TzMismatchPrompt';
 import { IncomingCallBanner, IncomingCallDialog, useIncomingCalls } from './components/IncomingCall';
 import { GuestHostCallCard, useGuestHostCalls } from './components/GuestHostCall';
 import { useCalendarReminders } from './hooks/useCalendarReminders';
@@ -119,6 +118,7 @@ const VerifyEmailBar = lazy(() => import('./components/auth/VerifyEmailBar'));
 const MfaGate = lazy(() => import('./components/auth/MfaGate'));
 const BillingBar = lazy(() => import('./components/billing/BillingBar'));
 const SystemNoticeBar = lazy(() => import('./components/SystemNoticeBar'));
+const TzMismatchPrompt = lazy(() => import('./components/TzMismatchPrompt'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const ClientPortal = lazy(() => import('./pages/ClientPortal').then((m) => ({ default: m.ClientPortal })));
@@ -957,6 +957,8 @@ export function App() {
         <OfflineBar online={offline.online} items={offline.items} summary={offline.summary} onRetry={offline.flush} />
         {user.qaSwitch?.actingAs && <Suspense fallback={null}><QaSwitchBar name={user.fullName} /></Suspense>}
         <Suspense fallback={null}><SystemNoticeBar /></Suspense>
+        {/* #5419 п. 4, #5525: пояс устройства не тот, что в профиле — полосой над разделом, а не поверх кнопок */}
+        <Suspense fallback={null}><TzMismatchPrompt /></Suspense>
         {!user.platformStaff && <Suspense fallback={null}><BillingBar isOwner={user.role === 'owner'} /></Suspense>}
         {emailUnverified && !user.qaSwitch?.actingAs && (
           <Suspense fallback={null}><VerifyEmailBar email={user.email} onVerified={() => setEmailUnverified(false)} /></Suspense>
@@ -1159,8 +1161,6 @@ export function App() {
 
       {/* «Черновик» несозданной задачи — в любом разделе (#1534) */}
       <TaskDraftButton />
-      {/* #5419 п. 4: пояс устройства не тот, что в профиле — спросить один раз */}
-      <TzMismatchPrompt />
 
       <Toasts
         onOpenChat={(chatId, threadId) => navigate({ section: 'chat', chatId: chatId ?? undefined, threadId: chatId ? threadId : undefined })}

@@ -148,6 +148,9 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const cleanTitle = (s: string) => cap(dropDueWords(s).replace(/(^|\s)(?:утром|днём|днем|вечером|через\s+(?:полчаса|полтора\s+часа))(?=[\s,.!?;:]|$)/giu, ' ')
   .replace(/\s{2,}/g, ' ').replace(/\s+([,.!?;:])/g, '$1').replace(/^[\s,;:–—-]+|[\s,;:–—.!-]+$/gu, '').trim()).slice(0, 255);
 
+/** Вступление кончается датой или номером: «ТЕСТ 23.12», «Проверка #5420» — а не часом («в 15:»). */
+const LABEL_END = /(?:\d{1,2}\.\d{1,2}(?:\.\d{2,4})?|#\d+)$/;
+
 /** Все поручения сообщения. Ни одного — пустой список: дальше решает прежний путь. */
 export function planMessage(text: string, ctx: PlanContext): PlanItem[] {
   const src = String(text ?? '').replace(/\r/g, '').trim();
@@ -166,10 +169,11 @@ export function planMessage(text: string, ctx: PlanContext): PlanItem[] {
     line = line.replace(/^(?:\d{1,2}[.)]|[-•*—–])\s+/, '');
     // вступление до двоеточия: «Проверка #5420:», «Глеб, к пятнице:», «Коллеги, на сегодня:»
     const intro = /^([^:]{1,60}):(?:\s+(.*))?$/.exec(line);
-    if (intro && !isAction(intro[1].trim()) && !/https?$/i.test(intro[1]) && !/\d$/.test(intro[1]) && !selfPart(intro[1].trim())) {
+    if (intro && !isAction(intro[1].trim()) && !/https?$/i.test(intro[1]) && (!/\d$/.test(intro[1]) || LABEL_END.test(intro[1])) && !selfPart(intro[1].trim())) {
       const named = intro[1].split(/[\s,]+/).filter((w) => /^@?[А-ЯЁA-Z]/.test(w)).map((w) => whoIs(w, ctx.users)).find((x) => x?.id);
       if (named) who = named;
-      headDue = dueOf(intro[1], ctx.now) ?? headDue;
+      // «ТЕСТ 23.12:» — пометка с датой, а не срок; «к 23.12:» — срок
+      if (!LABEL_END.test(intro[1]) || /(?:^|\s)(?:к|до|на)\s+\d{1,2}\.\d{1,2}(?:\.\d{2,4})?$/i.test(intro[1])) headDue = dueOf(intro[1], ctx.now) ?? headDue;
       line = (intro[2] ?? '').trim();
       if (!line) continue;
     }

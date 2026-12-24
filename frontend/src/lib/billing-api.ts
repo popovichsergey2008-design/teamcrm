@@ -25,6 +25,8 @@ export interface BillingView {
   /** #5039: скидка клиенту партнёра (5 % на 12 месяцев с первой оплаты); null — не положена. */
   partnerDiscount?: { code: string; pct: number; until: string | null } | null;
   configured: boolean;
+  /** Оплата на сервере выключена: всё открыто бесплатно, цены показываем для сведения. */
+  paymentsOff?: boolean;
   testMode: boolean;
   /** #4778: пробный период — 14 дней сразу, без условий. */
   trial: { baseDays: number; until: string | null } | null;

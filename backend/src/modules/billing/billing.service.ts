@@ -2,7 +2,8 @@ import { PartnersService } from '../partners/partners.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
-import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS } from './billing-rules';
+import { serverIsEn } from '../../common/time/human';
+import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS, USD_PRICE } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
 import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
 import { emitLeadPaid } from '../sales-leads/lead-hooks';
@@ -133,6 +134,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         createdAt: p.created_at, paidAt: p.paid_at, periodEnd: p.period_end,
       })),
       configured: !!this.kassa,
+      /** Оплата на сервере выключена (web.qevo.app до выбора сервиса): всё открыто, цены — для сведения. */
+      paymentsOff: this.disabled,
       testMode: this.kassa?.testMode ?? false,
       trial: this.trialOut(row, eff),
       teamBonus: eff.complimentary ? null : await this.teamBonusOut(tenantId),
@@ -182,8 +185,11 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   }
 
   private planOut(p: PlanRow) {
+    const usd = serverIsEn() && !!p.per_member;
     return {
-      code: p.code, title: p.title, price: Number(p.price_rub), priceYear: p.price_year_rub == null ? null : Number(p.price_year_rub),
+      code: p.code, title: p.title,
+      price: usd ? USD_PRICE.month : Number(p.price_rub),
+      priceYear: usd ? USD_PRICE.year : p.price_year_rub == null ? null : Number(p.price_year_rub),
       maxMembers: p.max_members, description: p.description, perMember: !!p.per_member,
     };
   }

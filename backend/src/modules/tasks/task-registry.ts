@@ -1,4 +1,4 @@
-import { assigneeOwesSql } from './responsibility';
+import { assigneeOwesSql, stageSql } from './responsibility';
 /**
  * Реестр задач: сборка условий выборки по всем проектам сразу.
  *
@@ -71,6 +71,10 @@ export interface RegistryFilters {
    * сразу, — таких обычно нет вовсе, и фильтр выглядел бы сломанным.
    */
   tagIds?: string | null;
+  /** #5523: этап — `review`: сдана и ждёт проверки или приёмки. */
+  stage?: 'review' | null;
+  /** #5523: название колонки — «В работе». */
+  column?: string[] | null;
   /** Только эти задачи (номера через запятую) — предпросмотр созданных быстрой командой. */
   ids?: string | null;
   page?: number | null;
@@ -258,6 +262,9 @@ export function buildRegistry(tenantId: string, userId: string, f: RegistryFilte
   const projectIds = String(f.projectId ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
   if (projectIds.length === 1) where.push(`t.project_id = ${add(projectIds[0])}`);
   else if (projectIds.length > 1) where.push(`t.project_id = ANY(${add(projectIds)}::bigint[])`);
+
+  if (f.stage === 'review') where.push(`${stageSql('t')} IN ('testing', 'review', 'approval')`);
+  if (f.column?.length) where.push(`lower(btrim(bc.name)) = ANY(${add(f.column)}::text[])`);
 
   if (f.assigneeId === 'none') where.push('t.assignee_id IS NULL');
   /*

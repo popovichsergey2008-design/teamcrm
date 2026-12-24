@@ -3,7 +3,7 @@ import { DbService } from '../../database/db.service';
 import { runsBackground } from '../../common/process-role';
 import { isServiceEmail } from '../../common/mail/service-email';
 import { AuthSecurityRepository } from './auth-security.repository';
-import { CARE_FROM_NAME, CARE_REPLY_TO, careLetter, CareStep, nextCareLetter } from './care-letters';
+import { CARE_FROM_NAME, careLetter, careReplyTo, CareStep, nextCareLetter } from './care-letters';
 import { NOT_TEST } from './welcome-letters.scheduler';
 
 const TICK_MS = 60_000;
@@ -29,11 +29,6 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
-
-  private replyTo(): string {
-    const v = String(process.env.WELCOME_REPLY_TO ?? '').trim();
-    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : CARE_REPLY_TO;
-  }
 
   async tick(now = new Date()): Promise<number> {
     if (this.busy) return 0;
@@ -76,7 +71,7 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
         if (!step) continue;
         await this.repo.enqueueMail({
           tenantId: r.tenant_id, to: r.email, ...careLetter(step, r.name), eventKey: `care.${step}`, dedupKey: `care-${step}:${r.id}`,
-          fromName: CARE_FROM_NAME, replyTo: this.replyTo(),
+          fromName: CARE_FROM_NAME, replyTo: careReplyTo(),
         });
         sent++;
       }

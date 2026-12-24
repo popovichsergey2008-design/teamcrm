@@ -10,9 +10,10 @@ import { openSupport } from '../support/SupportDock';
 import { isNativeShell } from '../../platform';
 import '../ai-plan.css';
 import './billing.css';
-import { en, IS_EN } from '../../lib/locale';
+import { en, IS_EN, money } from '../../lib/locale';
 
-const rub = (n: number) => `${n.toLocaleString('ru-RU')} ₽`;
+/** #5526: на web.qevo.app — доллары, на app.qevo.one — рубли. */
+const rub = (n: number) => (IS_EN ? money(n) : `${n.toLocaleString('ru-RU')} ₽`);
 // без « г.» на конце: дальше в тексте точка, и выходило «2027 г..»
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '') : '');
 const PAY_STATUS: Record<string, string> = { pending: 'ждёт оплаты', succeeded: 'оплачен', canceled: 'отменён', refunded: 'возвращён' };
@@ -74,7 +75,7 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
     if (paid) {
       history.replaceState(history.state, '', window.location.pathname);
       billingApi.check(paid)
-        .then((r) => setNote(r.status === 'succeeded' || r.status === 'already' ? 'Оплата прошла — спасибо!' : r.status === 'canceled' ? 'Оплата отменена.' : 'Платёж ещё обрабатывается — обновим, как только ЮKassa подтвердит.'))
+        .then((r) => setNote(r.status === 'succeeded' || r.status === 'already' ? 'Оплата прошла — спасибо!' : r.status === 'canceled' ? 'Оплата отменена.' : en('Платёж ещё обрабатывается — обновим, как только ЮKassa подтвердит.', 'Your payment is still processing. We’ll update this page once it goes through.')))
         .catch(() => undefined)
         .finally(() => void load());
     } else void load();
@@ -114,10 +115,26 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
               </dl>
               <div className={v.status === 'READ_ONLY' || v.status === 'GRACE' ? 'error-text' : ''}>{statusLine(v)}</div>
               <div className="dim bil-note">{IS_EN ? `Your team has ${v.members} ${v.members === 1 ? 'person' : 'people'}: you and ${Math.max(0, v.members - 1)} ${v.members - 1 === 1 ? 'member' : 'members'}.` : <>В команде сейчас {v.members} {people(v.members)} — вы и {Math.max(0, v.members - 1)} {colleagues(v.members - 1)}.</>}{v.seats ? (IS_EN ? ` Paid seats: ${v.seats}.` : ` Оплачено мест: ${v.seats}.`) : ''}</div>
-              {v.testMode && <div className="dim bil-note">Тестовый режим ЮKassa: настоящие деньги не списываются.</div>}
+              {v.testMode && !IS_EN && <div className="dim bil-note">Тестовый режим ЮKassa: настоящие деньги не списываются.</div>}
             </div>
 
             {v.teamBonus && <TeamBonusBlock bonus={v.teamBonus} canInvite={canPay} onChanged={() => void billingApi.view().then(setV).catch(() => undefined)} />}
+
+            {/* #5526: на web.qevo.app оплата ещё не подключена — всё открыто, но цену человек видит ту же, что на сайте */}
+            {IS_EN && v.paymentsOff && v.plans.filter((p) => p.perMember).slice(0, 1).map((p) => (
+              <div className="drawer-section" key={p.code}>
+                <div className="drawer-section-title">Pricing</div>
+                <div className="bil-plan">
+                  <div className="bil-plan-title">{p.title}</div>
+                  <div className="bil-plan-price">{rub((p.priceYear ?? p.price * 12) / 12)} <span className="dim">per user per month, billed annually</span></div>
+                  <div className="dim bil-note">{rub(p.price)} per user per month, billed monthly</div>
+                  <div className="bil-note">
+                    {`For your team of ${Math.max(1, v.members)}: ${rub((p.priceYear ?? p.price * 12) / 12 * Math.max(1, v.members))} a month billed annually, or ${rub(p.price * Math.max(1, v.members))} billed monthly.`}
+                  </div>
+                </div>
+                <div className="dim bil-note">Online card payment is being set up. Until then, everything stays open at no charge.</div>
+              </div>
+            ))}
 
             {!v.complimentary && (
               <div className="drawer-section">

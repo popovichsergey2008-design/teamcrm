@@ -11,6 +11,12 @@ export const CARE_FROM_NAME = 'Евгения, Qevo';
 /** Ответы — сюда, пока нет корпоративного ящика (#5436); задан WELCOME_REPLY_TO — в него. */
 export const CARE_REPLY_TO = 'qevo.app@gmail.com';
 
+/** Куда приходит ответ человека на письма Евгении. */
+export function careReplyTo(): string {
+  const v = String(process.env.WELCOME_REPLY_TO ?? '').trim();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : CARE_REPLY_TO;
+}
+
 const SIGN = 'Евгения, команда Qevo';
 
 export function careLetter(step: CareStep, name: string | null | undefined): AuthLetter {

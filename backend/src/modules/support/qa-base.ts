@@ -24,6 +24,20 @@ export function scrubRu(text: string): string {
     .replace(/\s*,\s*,/g, ',').replace(/;\s*;/g, ';').replace(/,\s*(?=[.<])/g, '');
 }
 
+/**
+ * #5526: цены и оплата в английской справке бота. Справку переводит сборка вместе с рублями и
+ * ЮKassa; здесь — цены сайта qevo.app и нейтральные слова об оплате.
+ */
+export function usdPrices(text: string): string {
+  return text
+    .replace(/(?:₽|RUB)\s?(4[\s\u00a0,]?788|449|399)(?!\d)/g, '$1 ₽')
+    .replace(/(?<!\d)399\s*(?:₽|rubles?|RUB)/gi, '$$5')
+    .replace(/(?<!\d)449\s*(?:₽|rubles?|RUB)/gi, '$$6')
+    .replace(/(?<!\d)4[\s\u00a0,]?788\s*(?:₽|rubles?|RUB)/gi, '$$60')
+    .replace(/[^.\n]*\b(?:YooKassa|YuKassa|ЮKassa)\b[^.\n]*\.?/gi, (m) => `${/^\s/.test(m) ? ' ' : ''}Online card payment is being set up. For an invoice, write to us via “Help and bot”.`)
+    .replace(/(Online card payment is being set up\. For an invoice, write to us via “Help and bot”\.)(?:\s*\1)+/g, '$1');
+}
+
 export function qaBaseFor(locale: string | undefined, base: QaEntry[] = qaBaseRaw as QaEntry[], over: Record<string, unknown> = enOverrides): QaEntry[] {
   if (locale !== 'en') return base;
   const out: QaEntry[] = [];

@@ -1,5 +1,6 @@
 import { hubItemVisibleSql } from '../../../common/access/project-visibility';
 import { AppException } from '../../../common/http/app-exception';
+import { serverIsEn } from '../../../common/time/human';
 import { DbService } from '../../../database/db.service';
 import { AccountService } from '../../account/account.service';
 import { BillingService } from '../../billing/billing.service';
@@ -20,6 +21,7 @@ import { Source } from '../anthill.repository';
 import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 import { assigneeOwesSql, personalDeadlineSql } from '../../tasks/responsibility';
+import { USD_PRICE } from '../../billing/billing-rules';
 import { personMatches } from './nav-rules';
 import { taskLink } from './work-report';
 
@@ -576,8 +578,10 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         const plan = await d.db.one<{ title: string; price_rub: string; price_year_rub: string | null }>(
           `SELECT title, price_rub::text, price_year_rub::text FROM billing_plans WHERE is_active AND per_member ORDER BY sort_order, price_rub LIMIT 1`);
         if (!plan) return { text: 'Цены сейчас не нашёл — откройте «Тариф и оплата».', sources: [] };
-        const month = Number(plan.price_rub); const year = plan.price_year_rub ? Number(plan.price_year_rub) : null;
-        const rub = (x: number) => `${Math.round(x).toLocaleString('ru-RU')} ₽`;
+        const usd = serverIsEn();
+        const month = usd ? USD_PRICE.month : Number(plan.price_rub);
+        const year = usd ? USD_PRICE.year : plan.price_year_rub ? Number(plan.price_year_rub) : null;
+        const rub = (x: number) => (usd ? `$${Math.round(x).toLocaleString('en-US')}` : `${Math.round(x).toLocaleString('ru-RU')} ₽`);
         const n = Math.max(0, Math.min(10_000, Math.round(Number(p.people) || 0)));
         const yearMonth = year ? year / 12 : null;
         const lines = [`Тариф ${plan.title}: ${yearMonth ? `${rub(yearMonth)} за пользователя в месяц при оплате за год, ` : ''}${rub(month)} при помесячной оплате. Всё включено: задачи, мессенджер, созвоны, ИИ (1 000 000 токенов в месяц на пространство) и служба заботы.`];

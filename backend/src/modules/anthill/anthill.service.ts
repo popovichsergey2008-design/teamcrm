@@ -58,6 +58,7 @@ import { FAST_STATUS, fastCommand, FastCommand } from './commands/fast-rules';
 import { meetingPhrase } from '../calendar-plus/phrase-rules';
 import { buildExtraTools } from './commands/extra-tools';
 import { buildFindTools } from './commands/find-tools';
+import { englishQuestion } from './commands/task-stage';
 import { CommitmentsService } from '../commitments/commitments.service';
 import { serverIsEn } from '../../common/time/human';
 
@@ -339,7 +340,9 @@ export class AnthillService {
       return;
     }
     // #5118 п. 3: ответ инструмента отдаётся как есть, без модели, — лимит вопросов не тратится
-    const direct = fast?.kind === 'tool' && !!this.tools.find((t) => t.name === fast.tool)?.direct;
+    // #5523 п. 2: спросили по-английски на app.qevo.one — готовый русский список не отдаём, отвечает модель
+    const english = !serverIsEn() && englishQuestion(text);
+    const direct = !english && fast?.kind === 'tool' && !!this.tools.find((t) => t.name === fast.tool)?.direct;
     const spent = await this.repo.askedToday(tenantId, user.userId);
     if (!direct && spent >= settings.limits.requestsPerDay) {
       throw AppException.conflict(`На сегодня исчерпан лимит вопросов к агенту (${settings.limits.requestsPerDay}). Лимит меняется в настройках агента.`);
@@ -493,7 +496,7 @@ export class AnthillService {
       #5118 п. 2–3: команда раздела с direct-инструментом — ответ человеку как есть: быстро,
       цифры те же, что на странице, кнопки действий у строк. Модель не вызывается.
     */
-    if (fastDef?.direct && findings.length) {
+    if (fastDef?.direct && !english && findings.length) {
       const answer = enQuotes(findings.map((f) => f.replace(/^\[[^\]]+\]\n/, '')).join('\n\n'));
       const uniqD = dedupeSources(sources);
       const msg = await this.repo.addMessage({ tenantId, sessionId, role: 'assistant', content: answer, citations: uniqD, tools: used, model: 'rules', trace: { ...trace, path: 'rules', ms: Date.now() - t0 } });
@@ -547,7 +550,8 @@ export class AnthillService {
       const who = identity ?? (await this.botPrompts.get(tenantId, 'anthill.identity', user.userId, promptOverrides)).text;
       const answerPrompt = deepPrompt ?? rules;
       trace.prompts.push({ key: deepPrompt ? 'anthill.deep' : 'anthill.answer_rules', version: answerPrompt.version });
-      const system = deepPrompt ? deepPrompt.text : `${who} ${rules.text}`;
+      const system = (deepPrompt ? deepPrompt.text : `${who} ${rules.text}`)
+        + (english ? '\n\nThe question is in English. Write the whole answer in English, whatever language the findings are in. Keep every item, number, person and date from the findings; keep task titles and links exactly as they are.' : '');
       // #5171 п. 3: стрим оборвался — провайдер присылает ответ целиком с replace, иначе на экране был кусок + весь ответ
       /*
         #5223: простой вопрос (не глубокий анализ, без навыка и вложений, найдено немного,

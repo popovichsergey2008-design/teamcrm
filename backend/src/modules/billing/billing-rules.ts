@@ -10,6 +10,11 @@ export const GRACE_DAYS = 3;
 export const TEAM_BONUS_INVITES = 6;
 export const TEAM_BONUS_MONTHS = 1;
 export const PERIOD_MONTHS = 1;
+/**
+ * #5526: цены зарубежной версии (web.qevo.app) в долларах за человека — те же, что на qevo.app:
+ * $6 в месяц, при оплате за год $5 в месяц ($60 за год).
+ */
+export const USD_PRICE = { month: 6, year: 60 } as const;
 const DAY = 86_400_000;
 
 export type SubStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'READ_ONLY' | 'CANCELLED';

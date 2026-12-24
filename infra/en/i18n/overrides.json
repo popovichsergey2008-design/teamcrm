@@ -70,5 +70,9 @@
  "«Как в системе» — тема меняется вместе с настройкой телефона: светлая днём, тёмная вечером, если так настроено там.": "\"System\" follows your phone's setting: light during the day, dark in the evening, if that's how your phone is set up.",
  "«Как в системе» — тема меняется вместе с настройкой компьютера: светлая днём, тёмная вечером, если так настроено там.": "\"System\" follows your computer's setting: light during the day, dark in the evening, if that's how your computer is set up.",
  "Крупнее — всему приложению сразу. Настройка своя на каждом устройстве: на компьютере размер не изменится.": "Changes the text size across the whole app. Each device has its own setting, so the size on your computer won't change.",
- "Крупнее — всему приложению сразу. Настройка своя на каждом устройстве: на большом мониторе можно оставить обычный размер.": "Changes the text size across the whole app. Each device has its own setting, so you can keep the regular size on a large monitor."
+ "Крупнее — всему приложению сразу. Настройка своя на каждом устройстве: на большом мониторе можно оставить обычный размер.": "Changes the text size across the whole app. Each device has its own setting, so you can keep the regular size on a large monitor.",
+ "₽/час": "$/hour",
+ "Поступило, ₽": "Received",
+ "Скидка, ₽": "Discount",
+ "Сумма до скидки, ₽": "Amount before discount"
 }

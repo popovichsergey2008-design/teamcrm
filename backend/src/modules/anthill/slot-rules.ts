@@ -68,6 +68,36 @@ export function findSlots(o: {
   return out;
 }
 
+/**
+ * #5523 п. 4: «Когда я свободен завтра?» — всё свободное время рабочих дней целиком, а не пара
+ * вариантов для встречи. Буфера нет: это ответ «когда свободен», а не подбор места под встречу.
+ */
+export function freeWindows(o: { from: Date; to: Date; busy: Busy[]; work: Work; tz: string; now: Date; minMin?: number }): { date: string; off: boolean; whole: boolean; windows: Slot[] }[] {
+  const busy = o.busy.filter(blocks).map((b) => ({ s: b.start.getTime(), e: b.end.getTime() })).sort((a, b) => a.s - b.s);
+  const earliest = Math.max(o.from.getTime(), Math.ceil(o.now.getTime() / 300_000) * 300_000);
+  const min = (o.minMin ?? 15) * 60_000;
+  const out: { date: string; off: boolean; whole: boolean; windows: Slot[] }[] = [];
+  let day = localParts(new Date(earliest), o.tz).date;
+  const lastDay = localParts(o.to, o.tz).date;
+  for (let i = 0; i < 7 && day <= lastDay; i += 1, day = addDays(day, 1)) {
+    const dow = new Date(`${day}T12:00:00Z`).getUTCDay();
+    if (o.work.weekendDays.includes(dow) || o.work.holidays.includes(day)) { out.push({ date: day, off: true, whole: false, windows: [] }); continue; }
+    const open = zonedTime(day, o.work.workStart, o.tz).getTime();
+    const close = zonedTime(day, o.work.workEnd, o.tz).getTime();
+    const windows: Slot[] = [];
+    let t = Math.max(open, earliest);
+    for (const b of [...busy, { s: close, e: close }]) {
+      if (b.e <= t && b.s < close) continue;
+      const end = Math.min(b.s, close);
+      if (end - t >= min) windows.push({ start: new Date(t), end: new Date(end) });
+      t = Math.max(t, b.e);
+      if (t >= close) break;
+    }
+    out.push({ date: day, off: false, whole: windows.length === 1 && windows[0].start.getTime() === open && windows[0].end.getTime() === close, windows });
+  }
+  return out;
+}
+
 export interface CalEvent { id: string; title: string; start: Date; end: Date; allDay?: boolean }
 
 /** Пересечения встреч: пары, где одна начинается раньше, чем кончилась другая. */

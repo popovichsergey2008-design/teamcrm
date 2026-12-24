@@ -1,3 +1,4 @@
+import { latinName } from '../../../common/text/latin-name';
 /**
  * #5118, волна 1, п. 1: переходы по приложению без нейросети.
  *
@@ -215,12 +216,30 @@ export function nameMatches(query: string, name: string): boolean {
 /** Ключ имени для сравнения в падежах и уменьшительных: «Олей», «Оля», «Ольга» → «ол», «ол», «ольг». */
 export const nameKey = (w: string): string => norm(w).split(' ')[0].replace(/(ей|ею|ой|ою|ью|ии|ия|ию|ие|е|и|у|ю|я|а|ь|й)$/, '');
 
+/** Имя латиницей в одном виде для сравнения: Sergey / Sergei / Сергей → «serge», Yuri / Юрий → «iur». */
+function latinKey(w: string): string {
+  return latinName(w.replace(/ё/gi, 'е'), true).toLowerCase().replace(/[^a-z]/g, '')
+    .replace(/x/g, 'ks').replace(/ph/g, 'f').replace(/kh/g, 'h').replace(/ck/g, 'k').replace(/c(?!h)/g, 'k').replace(/w/g, 'v')
+    .replace(/[yj]/g, 'i').replace(/ie/g, 'e').replace(/i{2,}/g, 'i').replace(/[aeiou]{1,2}$/, '');
+}
+/** Запрос и имя на разных алфавитах: имя совпало целиком или его начало («Alex» — Алексей), фамилия — целиком. */
+function latinMatches(query: string, fullName: string): boolean {
+  const q = query.trim().split(/\s+/).map(latinKey).filter((w) => w.length >= 2);
+  const parts = fullName.trim().split(/\s+/).map(latinKey).filter((w) => w.length >= 2);
+  if (!q.length || !parts.length) return false;
+  const first = parts[0] === q[0] || (q[0].length >= 3 && parts[0].startsWith(q[0]));
+  if (q.length === 1) return first || parts.slice(1).includes(q[0]);
+  return first && parts.slice(1).includes(q[1]);
+}
+
 /**
  * Человек подходит к имени из фразы: по ключам имени — одно начало другого, от двух букв.
  * Первое слово полного имени — имя: по нему и сравниваем; фамилия подходит только целиком
  * («Глебу» — Глеб, но не Глебова).
  */
 export function personMatches(query: string, fullName: string): boolean {
+  // #5523 п. 3: Sergey и Сергей — один человек
+  if (/[a-z]/i.test(query) !== /[a-z]/i.test(fullName)) return latinMatches(query, fullName);
   const q = nameKey(query);
   const parts = norm(fullName).split(' ').filter(Boolean).map(nameKey);
   if (q.length < 2 || !parts.length) return false;

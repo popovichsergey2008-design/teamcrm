@@ -700,10 +700,10 @@ export class ProjectHubRepository {
   }
 
   /**
-   * Законченные дни рабочих чатов без итога (#5489 п. 2): по каждому чату — пять последних дней с
+   * Законченные дни рабочих чатов без итога (#5489 п. 2, #5524: писал хоть один человек — итог есть): по каждому чату — пять последних дней с
    * перепиской за месяц, а дальше только новые дни (раньше уже собранного не возвращаемся).
    */
-  chatDaysToSum(tenantId: string, projectId: string, minMessages = 5): Promise<{ chat_id: string; title: string | null; is_private: boolean; day: string; from: Date; to: Date; n: number }[]> {
+  chatDaysToSum(tenantId: string, projectId: string, minMessages = 1): Promise<{ chat_id: string; title: string | null; is_private: boolean; day: string; from: Date; to: Date; n: number }[]> {
     return this.db.many(
       `SELECT * FROM (
          SELECT c.id::text AS chat_id, c.title, (c.is_private AND c.kind <> 'project') AS is_private, x.day::text AS day,

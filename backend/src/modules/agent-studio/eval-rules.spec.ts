@@ -7,3 +7,13 @@ describe('#5309, п. 7: проверка случая набора', () => {
     expect(checkCase(r, { contains: ['магазин'], maxItems: 1 }).reasons).toEqual(['нет «магазин»', 'пунктов 2, нужно не больше 1']);
   });
 });
+
+describe('#5523 п. 6: число поручений у «Задач из выделенных сообщений»', () => {
+  const three = { json: { tasks: [{ title: 'а' }, { title: 'б' }, { title: 'в' }] } };
+  it('список внутри объекта считается', () => {
+    expect(checkCase(three, { minItems: 3, maxItems: 3 }).pass).toBe(true);
+    expect(checkCase(three, { maxItems: 0 }).pass).toBe(false);
+    expect(checkCase({ json: { tasks: [] } }, { maxItems: 0 }).pass).toBe(true);
+    expect(checkCase({ json: { tasks: [] } }, { minItems: 1 }).pass).toBe(false);
+  });
+});

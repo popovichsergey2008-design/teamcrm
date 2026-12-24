@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { RedisService } from '../../cache/redis.service';
 import { AppException } from '../../common/http/app-exception';
 import { isServiceEmail } from '../../common/mail/service-email';
+import { serverIsEn } from '../../common/time/human';
 import { newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri, verifyTotp } from '../../common/auth/totp';
 import { IntegrationCryptoService } from '../integrations/crypto.service';
 import { UsersRepository } from '../users/users.repository';
@@ -14,6 +15,8 @@ import { AccountsRepository } from './accounts.repository';
 import { AuthSecurityRepository } from './auth-security.repository';
 import { AuthThrottleService, RULES } from './auth-throttle.service';
 import { verifyEmailLetter, verifyReminderLetter } from './auth-letters';
+import { CARE_FROM_NAME, careReplyTo } from './care-letters';
+import { stuckSpaceLetter, stuckVerifyLetter } from './stuck-letters';
 
 const VERIFY_TTL_MS = 48 * 60 * 60 * 1000;
 /** Сколько живёт незавершённая настройка второго фактора (секрет показан, код ещё не введён). */
@@ -105,8 +108,9 @@ export class AccountSecurityService {
   }
 
   /**
-   * #5325: одно напоминание «Остался один шаг» через 15 минут после регистрации, если почта не
-   * подтверждена. Ключ письма — по аккаунту: второй раз очередь его не примет.
+   * #5325, #5530: одно письмо «Остался один шаг», если почта не подтверждена. На app.qevo.one —
+   * от Евгении через 5 минут, в зарубежной версии — прежнее напоминание через 15 (тексты Евгении
+   * русские). Ключ письма — по аккаунту: второй раз очередь его не примет.
    */
   async sendVerifyReminder(accountId: string): Promise<{ sent: boolean }> {
     const acc = await this.repo.account(accountId);
@@ -115,8 +119,21 @@ export class AccountSecurityService {
     if (!tenantId) return { sent: false };
     const token = randomBytes(24).toString('hex');
     await this.repo.createVerification(accountId, acc.email, this.sha256(token), new Date(Date.now() + VERIFY_TTL_MS));
-    const letter = verifyReminderLetter(acc.full_name, `${this.base()}/?verify=${token}`);
+    const url = `${this.base()}/?verify=${token}`;
+    const letter = serverIsEn()
+      ? verifyReminderLetter(acc.full_name, url)
+      : { ...stuckVerifyLetter(url), fromName: CARE_FROM_NAME, replyTo: careReplyTo() };
     await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, eventKey: 'auth.verify-remind', dedupKey: `auth.verify-remind:${accountId}` });
+    return { sent: true };
+  }
+
+  /** #5530, письмо 2: вошёл, но не назвал себя и пространство. Один раз (ключ — по аккаунту). */
+  async sendSpaceReminder(accountId: string, tenantId: string, email: string): Promise<{ sent: boolean }> {
+    if (isServiceEmail(email)) return { sent: false };
+    await this.repo.enqueueMail({
+      tenantId, to: email, ...stuckSpaceLetter(this.base()), eventKey: 'stuck.space', dedupKey: `stuck-space:${accountId}`,
+      fromName: CARE_FROM_NAME, replyTo: careReplyTo(),
+    });
     return { sent: true };
   }
 

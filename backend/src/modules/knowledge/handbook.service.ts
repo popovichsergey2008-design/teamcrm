@@ -2,6 +2,8 @@ import { Optional, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { BotTextsService } from '../bot-texts/bot-texts.service';
+import { serverIsEn } from '../../common/time/human';
+import { usdPrices } from '../support/qa-base';
 import { DbService } from '../../database/db.service';
 import { KnowledgeService } from './knowledge.service';
 import { KnowledgeRepository } from './knowledge.repository';
@@ -119,7 +121,8 @@ export class HandbookService implements OnModuleInit {
     }
     const out: { file: string; title: string; body: string }[] = [];
     for (const file of names) {
-      const body = (await readFile(join(this.dir, file), 'utf8')).trim();
+      const raw = (await readFile(join(this.dir, file), 'utf8')).trim();
+      const body = serverIsEn() ? usdPrices(raw) : raw;
       // Заголовок раздела — первая строка «# …»; без неё берём имя файла.
       const head = body.split('\n').find((l) => l.startsWith('# '));
       out.push({ file, title: (head ? head.slice(2) : file.replace(/\.md$/, '')).trim(), body });

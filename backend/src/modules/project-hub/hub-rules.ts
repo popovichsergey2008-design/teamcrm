@@ -35,8 +35,12 @@ export interface Placement { section: HubSection; category: string; title: strin
 export function extractUrls(text: string | null | undefined): string[] {
   const out: string[] = [];
   for (const m of String(text ?? '').matchAll(/(?:https?:\/\/|www\.)[^\s<>"'()\]]+/gi)) {
-    const url = m[0].replace(/[).,;:!?»"'\]]+$/, '');
-    if (url && !out.includes(url)) out.push(url);
+    // #5524: ссылки, вставленные подряд без пробела («…sharinghttps://…»), — каждая отдельно;
+    // адрес внутри параметра («?u=https://…») остаётся частью ссылки
+    for (const part of m[0].split(/(?<![=/&?])(?=https?:\/\/)/i)) {
+      const url = part.replace(/[).,;:!?»"'\]]+$/, '');
+      if (url && !out.includes(url)) out.push(url);
+    }
   }
   return out;
 }
@@ -353,7 +357,7 @@ export function buildCandidates(
 
 /** Раскладка правилами: что правила узнали — сразу место; остальное — для модели. */
 /** Названия ссылок, которые сами по себе ничего не говорят: десять «Документ Google» подряд не различить. */
-const GENERIC_LINK = new Set(['Документ Google', 'Таблица Google', 'Презентация Google', 'Файл Google Диска', 'Страница Notion', 'Макет Figma']);
+export const GENERIC_LINK = new Set(['Документ Google', 'Таблица Google', 'Презентация Google', 'Файл Google Диска', 'Страница Notion', 'Макет Figma']);
 
 /** О чём ссылка — по тексту вокруг неё (название задачи, сообщение) без самих адресов. */
 export function contextTitle(context: string): string {

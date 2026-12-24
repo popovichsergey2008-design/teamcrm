@@ -22,7 +22,7 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
  */
 /** #5443 п. 6: письма регистрации — по-человечески для колонки «Письма». */
 const LETTER_NAME: Record<string, string> = {
-  'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг',
+  'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг', 'stuck.space': 'Помочь с пространством',
   'welcome.1': 'Добро пожаловать', 'welcome.2': 'Спасибо, что выбрали Qevo',
   'care.a': 'А: что доработать', 'care.b': 'Б: один вопрос', 'care.c': 'В: что помешало',
   // #5461: сообщения Telegram-бота от Евгении — в той же колонке
@@ -209,7 +209,7 @@ export class PartnersService {
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
                  FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email) AND o.user_id IS NULL
-                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c')) AS letters,
+                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'stuck.space', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c')) AS letters,
               (SELECT json_agg(json_build_object('key', 'tg.' || c.step, 'at', to_char(COALESCE(c.sent_at, c.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', c.status, 'error', c.last_error, 'replied', c.replied_at IS NOT NULL) ORDER BY c.created_at)
                  FROM tg_chain_messages c WHERE c.user_id = a.user_id) AS tg_letters,

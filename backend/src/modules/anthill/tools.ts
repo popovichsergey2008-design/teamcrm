@@ -37,7 +37,8 @@ import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
 import { classify, digestText, unansweredText } from './chat-digest-rules';
-import { BUFFER_MIN, conflicts, dayRu, findSlots, slotRu, timeRu } from './slot-rules';
+import { BUFFER_MIN, conflicts, dayRu, findSlots, freeWindows, slotRu, timeRu } from './slot-rules';
+import { taskStage } from './commands/task-stage';
 import { whenHuman, serverIsEn } from '../../common/time/human';
 import { StickersService } from '../stickers/stickers.service';
 import { stripCommand } from '../stickers/sticker-rules';
@@ -271,8 +272,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     {
       // #5487 п. 1: по понятной фразе («просроченные задачи проекта X») ответ уходит сразу, без модели
       name: 'search_tasks', kind: 'read', direct: true,
-      description: 'Найти задачи по словам, номеру, проекту, исполнителю или сроку. scope: mine — я исполнитель, delegated — я поставил, all — все задачи компании. due: overdue — просроченные, today — срок сегодня, week — срок на неделе, none — без срока.',
-      params: { q: 'слова или номер (необязательно)', scope: 'mine|delegated|all', due: 'overdue|today|week|none (необязательно)', project: 'название проекта (необязательно)', assignee: 'имя исполнителя, в любой форме: «у Алины», «Глебу» (необязательно)', closed: 'true — включая завершённые' },
+      description: 'Найти задачи по словам, номеру, проекту, исполнителю или сроку. scope: mine — я исполнитель, delegated — я поставил, all — все задачи компании. due: overdue — просроченные, today — срок сегодня, week — срок на неделе, none — без срока. status — отбор по этапу: review — сдана и ждёт проверки (на тестировании, проверке, согласовании), in_progress — в работе, или название колонки. Для «сколько задач у Сергея в работе», «какие задачи ждут проверки» status обязателен: итог считает база, а не ты по списку.',
+      params: { q: 'слова или номер (необязательно)', scope: 'mine|delegated|all', due: 'overdue|today|week|none (необязательно)', status: 'review|in_progress|название колонки (необязательно)', project: 'название проекта (необязательно)', assignee: 'имя исполнителя, в любой форме: «у Алины», «Глебу» (необязательно)', closed: 'true — включая завершённые' },
       async run(ctx, p) {
         const project = p.project ? await repo.projectByName(ctx.tenantId, str(p.project)) : null;
         // раньше незнакомый проект молча превращался в «все проекты»
@@ -290,15 +291,16 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           if (hits.length > 1) return { text: `«${who}» — несколько сотрудников: ${hits.map((u) => u.full_name).join(', ')}. Уточните, кого.`, sources: [] };
           assigneeId = String(hits[0].id); assigneeName = hits[0].full_name;
         }
+        const stage = taskStage(str(p.status, 60));
         const dayEnd = new Date(ctx.now); dayEnd.setHours(23, 59, 59, 999);
         const r = await tasks.registry(ctx.tenantId, ctx.user.userId, {
           q: str(p.q, 120) || null, scope: (str(p.scope) || 'all') as string, due: str(p.due) || null,
           projectId, closed: p.closed === true || p.closed === 'true', dayEnd: dayEnd.toISOString(), page: 1,
-          ...(assigneeId ? { assigneeId } : {}),
+          ...(assigneeId ? { assigneeId } : {}), ...stage.filter,
         } as any);
         const items = (r.items ?? []).slice(0, 25) as any[];
         const late = str(p.due) === 'overdue';
-        const where = project ? ` в проекте «${project.name}»` : '';
+        const where = `${stage.label ? `, ${stage.label}` : ''}${assigneeName && stage.label ? `, исполнитель ${assigneeName}` : ''}${project ? ` в проекте «${project.name}»` : ''}`;
         if (!items.length) return { text: late ? `Просроченных задач${where} нет.` : `Задач по этому условию${where} не найдено.`, sources: [] };
         const total = Number(r.total ?? items.length);
         const lines = items.map((t) => `- ${taskLink(ctx.base, String(t.project_id), String(t.id), String(t.title))} — ${[
@@ -1738,7 +1740,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     // ── календарь секретаря (ТЗ-18, этап 3) ──
     {
       name: 'find_slots', kind: 'read',
-      description: 'Найти свободное время для встречи с людьми: «когда поставить встречу с Иваном на следующей неделе», «найди час с Глебом и Анной». Учитывает рабочие часы компании, выходные, отпуска и встречи всех участников. people — имена через запятую (себя не нужно), duration — минуты, from и to — даты ISO (по умолчанию ближайшая неделя).',
+      description: 'Свободное время. Без people — всё моё свободное время по дням: «когда я свободен завтра» (from и to — этот день). С people — время для встречи с людьми: «когда поставить встречу с Иваном на следующей неделе», «найди час с Глебом и Анной». Учитывает рабочие часы компании, выходные, отпуска и встречи всех участников. people — имена через запятую (себя не нужно), duration — минуты, from и to — даты ISO (по умолчанию ближайшая неделя).',
       params: { people: 'имена участников через запятую', duration: 'длительность в минутах (по умолчанию 60)', from: 'с какой даты, ISO (необязательно)', to: 'по какую дату, ISO (необязательно)' },
       async run(ctx, p) {
         const tz = ctx.timezone || 'Europe/Moscow';
@@ -1755,6 +1757,16 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const ids = [ctx.user.userId, ...people.map((x) => x.id)];
         const [{ busy }, work] = await Promise.all([calendar.busy(ctx.tenantId, ids, from.toISOString(), to.toISOString()), calendar.work(ctx.tenantId)]);
         const all = Object.values(busy).flat().map((b) => ({ start: new Date(b.startsAt), end: new Date(b.endsAt), kind: b.kind }));
+        if (!names.length) {
+          const days = freeWindows({ from, to, busy: all, work, tz, now: ctx.now, minMin: Number(p.duration) > 0 ? Number(p.duration) : 15 });
+          const lines = days.map((x) => {
+            const head = dayRu(new Date(`${x.date}T12:00:00Z`), 'UTC');
+            if (x.off) return `- ${head}: выходной`;
+            if (!x.windows.length) return `- ${head}: свободного времени нет`;
+            return `- ${head}: ${x.windows.map((w) => `${timeRu(w.start, tz)}–${timeRu(w.end, tz)}`).join(', ')}${x.whole ? ' — свободен весь рабочий день' : ''}`;
+          });
+          return { text: `Ваше свободное время (рабочие часы ${work.workStart}–${work.workEnd}, показано всё):\n${lines.join('\n')}`, sources: [] };
+        }
         const duration = Number(p.duration) > 0 ? Number(p.duration) : 60;
         const slots = findSlots({ from, to, durationMin: duration, busy: all, work, tz, now: ctx.now });
         const who = people.length ? `вы и ${people.map((x) => x.name).join(', ')}` : 'вы';

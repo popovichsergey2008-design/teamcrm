@@ -103,7 +103,19 @@ const plural = (n: number, one: string, few: string, many: string) => {
 export interface DigestFile { title: string; project: string; rules: string[] }
 
 /** Сообщение в «Заметки»: читается и без кнопок (push, Telegram); кнопки у правил рисует приложение по ссылке. */
-export function digestText(files: DigestFile[], unread: { title: string; reason: string }[], conflicts: number, skills: number, link: string): string {
+/** #5524: один документ, приложенный дважды, — одна строка; правила обоих вместе, без повторов. */
+export function uniqueFiles(files: DigestFile[]): DigestFile[] {
+  const by = new Map<string, DigestFile>();
+  for (const f of files) {
+    const key = `${f.project}|${f.title.trim().toLowerCase()}`;
+    const was = by.get(key);
+    by.set(key, was ? { ...was, rules: [...new Set([...was.rules, ...f.rules])] } : f);
+  }
+  return [...by.values()];
+}
+
+export function digestText(all: DigestFile[], unread: { title: string; reason: string }[], conflicts: number, skills: number, link: string): string {
+  const files = uniqueFiles(all);
   const out: string[] = ['Что я выучил сегодня'];
   if (files.length) out.push('', `Изучено: ${plural(files.length, 'файл', 'файла', 'файлов')}`);
   // сами правила — в карточке под сообщением, с кнопками; здесь — главное из каждого файла
