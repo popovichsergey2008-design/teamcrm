@@ -7,6 +7,7 @@ import { useAuth } from '../state/auth';
 const KEEP = 'qevo.tz.keep';
 
 /**
+ * Стоит над нижним меню телефона, а не поверх него (#5516 п. 1).
  * #5419 п. 4: пояс устройства не совпадает с поясом профиля — один раз спрашиваем, сменить ли
  * его в профиле. Без ответа пояс не меняется. После «Оставить» молчим, пока пояс устройства
  * снова не изменится (запоминаем, при каком поясе устройства ответили).
@@ -29,7 +30,7 @@ export function TzMismatchPrompt() {
   const name = device.replace(/_/g, ' ');
   return (
     <div role="dialog" aria-label={en('Часовой пояс', 'Time zone')}
-      style={{ position: 'fixed', left: '50%', bottom: 20, transform: 'translateX(-50%)', zIndex: 1200, maxWidth: 'min(520px, calc(100vw - 24px))',
+      style={{ position: 'fixed', left: 0, right: 0, margin: '0 auto', bottom: 'calc(var(--bottom-nav-h, 0px) + 28px)', zIndex: 1200, width: 'min(520px, calc(100vw - 24px))',
         background: 'var(--bg-elev)', color: 'var(--text)', border: '1px solid var(--border-2)', borderRadius: 12,
         boxShadow: '0 8px 28px rgba(0,0,0,.18)', padding: '12px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ flex: '1 1 240px', fontSize: 14 }}>
