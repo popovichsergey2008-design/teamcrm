@@ -206,10 +206,27 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   useEffect(() => { setChecks({ done: Number(task.checklistDone ?? 0), total: Number(task.checklistTotal ?? 0) }); }, [task.id, task.checklistDone, task.checklistTotal]);
   /** Повтор словами для нижней строки «главного»: «Каждый пн, 10:00». */
   const [repeatLabel, setRepeatLabel] = useState<string | null>(null);
+  /** Когда появится следующая — у копии по расписанию тоже (#5603): видно, откуда задача взялась. */
+  const [repeatNext, setRepeatNext] = useState<string | null>(null);
+  const [noRepeat, setNoRepeat] = useState(false);
+  useEffect(() => { setNoRepeat(false); }, [task.id]);
   useEffect(() => {
-    if (!task.recurrence_id) { setRepeatLabel(null); return; }
-    api.taskRecurrence(task.id).then((r) => setRepeatLabel(r?.active === false ? null : repeatShort(r))).catch(() => undefined);
-  }, [task.id, task.recurrence_id, task.version]);
+    if (!task.recurrence_id || noRepeat) { setRepeatLabel(null); setRepeatNext(null); return; }
+    api.taskRecurrence(task.id).then((r) => {
+      setRepeatLabel(r?.active === false ? null : repeatShort(r));
+      setRepeatNext(r?.active ? r.nextRunAt : null);
+    }).catch(() => undefined);
+  }, [task.id, task.recurrence_id, task.version, noRepeat]);
+  const stopRepeat = async () => {
+    if (!(await confirmAction({
+      title: 'Остановить повтор?', description: 'Новые задачи по этому расписанию больше не появятся. Уже созданные останутся.',
+      confirmLabel: 'Остановить', danger: true,
+    }))) return;
+    try { await api.clearTaskRecurrence(task.id); setNoRepeat(true); toastSaved('Повтор остановлен'); onRefresh(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Не удалось остановить повтор'); }
+  };
+  /** Кто не может удалить эту задачу, кнопки не видит (#5599): те же правила, что проверит сервер. */
+  const [mayDelete, setMayDelete] = useState(false);
   const [clientName, setClientName] = useState<string | null>(null);
   const clientId = (task as { client_id?: string | null }).client_id ?? null;
   useEffect(() => {
@@ -300,6 +317,17 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
   const { user } = useAuth();
   /** Решение принимает постановщик; владельцу тоже даём — он последняя инстанция. */
   const isManager = String(task.created_by ?? '') === String(user?.id ?? '') || user?.role === 'owner';
+  useEffect(() => {
+    if (!canDelete) return;
+    api.securityMe().then(({ permissions, policy }) => {
+      const p = permissions['task.delete'];
+      const me = String(user?.id ?? '');
+      const mine = !p?.scope || p.scope === 'all' || p.scope === 'any'
+        || String(task.created_by ?? '') === me || String(task.assignee_id ?? '') === me;
+      setMayDelete(!!p?.allowed && mine && !(policy.tasks.deleteMode === 'owner_only' && user?.role !== 'owner')
+        && !(policy.tasks.protectClosed && task.closed_at));
+    }).catch(() => undefined);
+  }, [canDelete, task.id, task.created_by, task.assignee_id, task.closed_at, user?.id, user?.role]);
   /**
    * «Сделал — срок на среду»: кому и на каких задачах показывать.
    *
@@ -830,9 +858,9 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
 
   const removeTask = async (confirmTimeLoss = false) => {
     if (!confirmTimeLoss && !(await confirmAction({
-      title: `Удалить задачу «${task.title}»?`,
-      // задача уходит в корзину целиком — с комментариями, чек-листом и файлами
-      description: 'Задача попадёт в корзину вместе с комментариями, чек-листом и вложениями. Вернуть её можно в «Общие задачи» → «Корзина».',
+      title: 'Удалить задачу?',
+      description: 'Её можно вернуть из корзины в «Общих задачах».',
+      confirmLabel: 'Удалить',
       danger: true,
     }))) return;
     setErr(''); setMoving(true);
@@ -947,6 +975,13 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
       )}
     </>
   );
+  // «Удалить задачу» — и под стрелкой у «Завершить», и в трёх точках (#5599)
+  const deleteItem = canDelete && mayDelete && (
+    <>
+      <MenuSeparator />
+      <MenuItem destructive onSelect={() => void removeTask()} icon={<Icon name="trash" size={15} />} disabled={moving}>Удалить задачу</MenuItem>
+    </>
+  );
   const hasFinishExtras = (!inReview && !task.closed_at && !!reviewCol && flow.isDoer) || canShift;
   const moreItems = (withNarrow: boolean) => (
     <>
@@ -967,12 +1002,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
       {/* Шаблон — про СПОСОБ работы, поэтому среди действий над задачей целиком. */}
       <MenuItem onSelect={() => setSaveTpl(true)} icon={<Icon name="copy" size={15} />} disabled={moving}>Сохранить как шаблон</MenuItem>
       <MenuItem onSelect={copyLink} icon={<Icon name="link" size={15} />}>Скопировать ссылку</MenuItem>
-      {canDelete && (
-        <>
-          <MenuSeparator />
-          <MenuItem destructive onSelect={() => void removeTask()} icon={<Icon name="trash" size={15} />} disabled={moving}>Удалить задачу</MenuItem>
-        </>
-      )}
+      {deleteItem}
     </>
   );
 
@@ -1149,6 +1179,15 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
               suggest={<SuggestAssignee title={title} description={desc} projectId={String(task.project_id)} onPick={setAssigneeId} />}
             />
 
+            {/* #5603: закрываешь копию, а через неделю приходит новая — говорим почему и даём остановить */}
+            {repeatNext && (
+              <p className="ts-hint">
+                Задача создаётся по расписанию: {repeatLabel}. {task.closed_at ? 'Новая появится' : 'Закроете — новая появится'}{' '}
+                {new Date(repeatNext).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}.{' '}
+                <button type="button" className="ts-link" onClick={() => void stopRepeat()}>Остановить повтор</button>
+              </p>
+            )}
+
             {/* a-4. Все кнопки действий одной строкой (ТЗ п. 4) */}
             <div className="ts-actions">
               {targets.length > 0 && (
@@ -1171,6 +1210,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                         ))}
                         {hasFinishExtras && <MenuSeparator />}
                         {finishExtras}
+                        {deleteItem}
                       </DropdownMenu>
                     </>
                   ) : (
@@ -1189,6 +1229,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       ))}
                       {hasFinishExtras && <MenuSeparator />}
                       {finishExtras}
+                      {deleteItem}
                     </DropdownMenu>
                   )}
                 </div>

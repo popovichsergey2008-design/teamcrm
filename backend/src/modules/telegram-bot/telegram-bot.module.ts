@@ -16,6 +16,9 @@ import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 import { TelegramBotWorkService } from './telegram-bot-work.service';
 import { StickersModule } from '../stickers/stickers.module';
 import { CacheModule } from '../../cache/cache.module';
+import { CalendarModule } from '../calendar/calendar.module';
+import { ChatsModule } from '../chats/chats.module';
+import { TelegramBotQuickService } from './telegram-bot-quick.service';
 import { TelegramBotDraftService } from './telegram-bot-draft.service';
 import { ForecastModule } from '../forecast/forecast.module';
 import { TelegramPollingService } from './telegram-polling.service';
@@ -30,10 +33,12 @@ import { TelegramPollingService } from './telegram-polling.service';
     StickersModule,
     // #5574: срок уже созданной задачи меняется тем же путём, что в карточке
     ForecastModule,
+    // #5600: событие в календаре и сообщение коллеге из Telegram
+    CalendarModule, ChatsModule,
     // #5173: замок лидера опроса Telegram — в Redis
     CacheModule],
   controllers: [TelegramBotController],
-  providers: [TelegramBotService, TelegramBotRepository, TelegramBotWorkService, TelegramBotWorkRepository, TelegramBotDraftService, TelegramPollingService],
+  providers: [TelegramBotService, TelegramBotRepository, TelegramBotWorkService, TelegramBotWorkRepository, TelegramBotDraftService, TelegramBotQuickService, TelegramPollingService],
   exports: [TelegramBotWorkService],
 })
 export class TelegramBotModule {}

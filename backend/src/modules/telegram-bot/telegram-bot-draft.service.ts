@@ -248,7 +248,7 @@ export class TelegramBotDraftService {
     const row = await this.db.one<Row>(
       `UPDATE telegram_task_drafts SET status = 'open', updated_at = now()
         WHERE id = (SELECT id FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status = 'queued' AND ${LIVE} ORDER BY id LIMIT 1)
-          AND NOT EXISTS (SELECT 1 FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status IN ('open', 'creating') AND updated_at > now() - interval '1 hour')
+          AND NOT EXISTS (SELECT 1 FROM telegram_task_drafts WHERE telegram_user_id = $1 AND data->>'kind' IS NULL AND status IN ('open', 'creating') AND updated_at > now() - interval '1 hour')
         RETURNING ${COLS}`, [tgId]);
     if (row) await this.show(row, chatId, nextStep(row.data));
   }

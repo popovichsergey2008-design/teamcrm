@@ -82,13 +82,13 @@ export class TelegramBotWorkRepository {
   }
 
   /** Черновик задачи задал вопрос — ответить можно и текстом (#5575). */
-  async setDraft(tgId: string, draftId: string, step: string): Promise<void> {
+  async setDraft(tgId: string, draftId: string, step: string, kind: 'task' | 'quick' = 'task'): Promise<void> {
     await this.db.query(
       `INSERT INTO telegram_bot_state (telegram_user_id, pending_kind, pending, pending_until)
        VALUES ($1, 'draft', $2::jsonb, now() + interval '30 minutes')
        ON CONFLICT (telegram_user_id) DO UPDATE SET pending_kind = 'draft', pending = EXCLUDED.pending,
          pending_until = EXCLUDED.pending_until, updated_at = now()`,
-      [tgId, JSON.stringify({ id: draftId, step })],
+      [tgId, JSON.stringify({ id: draftId, step, kind })],
     );
   }
 

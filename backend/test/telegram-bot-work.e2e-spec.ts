@@ -184,10 +184,10 @@ describe('Рабочий Telegram-бот (e2e)', () => {
     expect(last(memberTg).text).toContain('черновик уже закрыт');
   });
 
-  it('текст без выбора → вопрос; «Это мой дейлик» → прежний путь, выбор помнится', async () => {
+  it('текст без выбора → вопрос; «Отчёт за день» → прежний путь, выбор помнится', async () => {
     const before = await submissions();
     await text(ownerTg, 'Сделал макет главной страницы');
-    expect(buttons(last(ownerTg)).map((b) => b.text)).toEqual(['Поставить задачу', 'Это мой дейлик']);
+    expect(buttons(last(ownerTg)).map((b) => b.text)).toEqual(['Отчёт за день', 'Задача', 'Стикер', 'Событие в календаре', 'Сообщение']);
     expect(await submissions()).toBe(before);
     // вторая подряд — копится в ту же серию, второй раз не спрашиваем
     const asked = sent(ownerTg).length;

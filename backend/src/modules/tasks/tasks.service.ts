@@ -389,7 +389,7 @@ ${dto.description ?? ''}`,
    * и считать её дважды значит однажды разойтись в словах.
    */
   async getRecurrence(tenantId: string, taskId: string) {
-    const row = await this.recurrence.byTask(tenantId, taskId);
+    const row = await this.recurrence.forTask(tenantId, taskId);
     if (!row) return null;
     const rule = ruleOf(row);
     return {
@@ -412,16 +412,18 @@ ${dto.description ?? ''}`,
     // отсутствующего — о нём уже перестали думать.
     if (!rule) throw AppException.validation('Расписание повтора задано неверно');
 
-    const row = await this.recurrence.upsert(tenantId, taskId, rule, nextRun(rule, new Date()), actorId);
+    // из копии правят то же расписание, что и из образца, — второго не заводим (#5603)
+    const source = String((await this.recurrence.forTask(tenantId, taskId))?.task_id ?? taskId);
+    const row = await this.recurrence.upsert(tenantId, source, rule, nextRun(rule, new Date()), actorId);
     await this.activity.log(tenantId, taskId, actorId, 'recurrence_set', { rule: describeRule(rule) });
     this.realtime.emit(tenantId, String(task.project_id), 'task.updated', { ...task, recurrence_id: row.id } as never);
     return this.getRecurrence(tenantId, taskId);
   }
 
   async clearRecurrence(tenantId: string, taskId: string, actorId: string | null) {
-    const existing = await this.recurrence.byTask(tenantId, taskId);
+    const existing = await this.recurrence.forTask(tenantId, taskId);
     if (!existing) return { cleared: false };
-    await this.recurrence.remove(tenantId, taskId);
+    await this.recurrence.remove(tenantId, String(existing.task_id));
     await this.activity.log(tenantId, taskId, actorId, 'recurrence_cleared', {});
     return { cleared: true };
   }

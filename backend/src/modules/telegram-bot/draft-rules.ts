@@ -64,7 +64,7 @@ export interface ViewCtx { id: string; tz: string; me: string; people: Person[];
 
 /** Сообщение для шага. editing — открыто из «Изменить»: есть «Назад». */
 export function view(step: Step, d: DraftData, c: ViewCtx): View {
-  const back = c.editing || c.created ? [[b(c.id, '← Назад', 'k')]] : [[b(c.id, 'Отменить', 'x')]];
+  const back = c.editing || c.created ? [[b(c.id, '← Назад', 'k')]] : [[b(c.id, 'Отмена', 'x')]];
   const head = `Задача: «${d.title}»${d.note ? `\n${d.note}` : ''}`;
   // уже известное видно и во время вопросов: ошибку замечают сразу, а не в итоге
   const asked = [head, d.who && step !== 'who' ? `Кому: ${d.assigneeName ?? 'не назначен'}` : null,
@@ -135,7 +135,7 @@ export function view(step: Step, d: DraftData, c: ViewCtx): View {
     default:
       return {
         text: `Проверьте задачу:\n\n${[`Что: «${d.title}»${d.note ? `\n${d.note}` : ''}`, ...facts(d, c.tz)].join('\n')}`,
-        markup: { inline_keyboard: [[b(c.id, 'Создать', 'c'), b(c.id, 'Изменить', 'e')], [b(c.id, 'Отменить', 'x')]] },
+        markup: { inline_keyboard: [[b(c.id, 'Создать', 'c'), b(c.id, 'Изменить', 'e')], [b(c.id, 'Отмена', 'x')]] },
       };
   }
 }

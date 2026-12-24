@@ -43,6 +43,22 @@ export class TaskRecurrenceRepository {
   }
 
   /**
+   * Расписание, к которому относится задача, — и у образца, и у созданной по нему копии (#5603).
+   *
+   * Копии приходят каждую неделю, а расписание жило только в самой первой, давно закрытой
+   * задаче: человек закрывал копию за копией и не видел, откуда они берутся.
+   */
+  async forTask(tenantId: string, taskId: string): Promise<RecurrenceRow | null> {
+    return this.db.one<RecurrenceRow>(
+      `SELECT r.* FROM task_recurrences r
+        WHERE r.tenant_id = $1
+          AND (r.task_id = $2 OR r.id = (SELECT t.recurrence_id FROM tasks t WHERE t.tenant_id = $1 AND t.id = $2))
+        ORDER BY (r.task_id = $2) DESC LIMIT 1`,
+      [tenantId, taskId],
+    );
+  }
+
+  /**
    * Завести или переписать расписание задачи.
    *
    * Одна задача — одно расписание (уникальный индекс), поэтому UPSERT: человек правит

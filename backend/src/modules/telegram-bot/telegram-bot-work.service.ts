@@ -16,20 +16,22 @@ import { TgAccount } from '../telegram/telegram.repository';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { TelegramService } from '../telegram/telegram.service';
 import {
-  canCancel, focusDue, focusText, forwardedCommand, forwardFrom, isForwarded, moveOfferDue, staffIntent, explicitTask,
+  canCancel, focusDue, focusText, forwardedCommand, forwardFrom, isForwarded, moveOfferDue, staffIntent, explicitTask, looksLikeReport,
   TASK_VOICE_MAX_SECONDS,
 } from './bot-work-rules';
 import * as T from './bot-texts';
 import { TelegramBotRepository } from './telegram-bot.repository';
 import { DraftData } from './draft-rules';
 import { TelegramBotDraftService } from './telegram-bot-draft.service';
+import { TelegramBotQuickService } from './telegram-bot-quick.service';
+import type { QuickKind } from './quick-rules';
 import { stripDue } from '../nl/due';
 import { stripSelf } from '../nl/self-assign';
 import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 
 import { runsBackground } from '../../common/process-role';
 import { StickersService } from '../stickers/stickers.service';
-import { looksLikeSticker, stripCommand } from '../stickers/sticker-rules';
+import { looksLikeSticker } from '../stickers/sticker-rules';
 const TICK_MS = 60_000;
 
 interface Own { tenantId: string; userId: string }
@@ -66,6 +68,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     private readonly inbox: InboxRepository,
     private readonly stickers: StickersService,
     private readonly drafts: TelegramBotDraftService,
+    private readonly quick: TelegramBotQuickService,
   ) {
     this.base = (config.get<string>('APP_BASE_URL') || 'https://app.qevo.one').replace(/\/+$/, '');
   }
@@ -108,11 +111,22 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
     const state = await this.work.state(tgId);
     let intent = staffIntent(msg, state);
+    // расшифровка голосового: распознаём один раз на всё сообщение
+    let heard = '';
     // ответ на вопрос черновика текстом или голосом; не ответ — обычным путём, как новое сообщение
     if (intent.kind === 'draft_reply') {
-      const said = intent.text || (msg.voice?.file_id && Number(msg.voice.duration ?? 0) <= 30 ? await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) }) : '');
-      if (said && !explicitTask(said) && await this.drafts.reply(own, tgId, chatId, said)) return;
+      const said = intent.text || (msg.voice?.file_id && Number(msg.voice.duration ?? 0) <= 30 ? heard = await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) }) : '');
+      const answer = said && !explicitTask(said) && !looksLikeSticker(said);
+      if (answer && await (state?.pending?.kind === 'quick' ? this.quick : this.drafts).reply(own, tgId, chatId, said)) return;
       intent = staffIntent(msg, state ? { ...state, pendingKind: null } : null);
+    }
+    /*
+      #5600: «напомни…», «поставь напоминание…», «запиши в стикер…» — сразу стикер, что бы ни
+      выбрали минуту назад. Пересланное — задача, причина возврата — причина.
+    */
+    const words = typeof msg.text === 'string' ? msg.text : typeof msg.caption === 'string' ? msg.caption : '';
+    if (words && !words.startsWith('/') && !isForwarded(msg) && intent.kind !== 'return_reason' && looksLikeSticker(words)) {
+      return this.quick.start(own, tgId, chatId, 'sticker', words);
     }
     const direct = intent.kind === 'task' && typeof msg.text === 'string' && explicitTask(msg.text);
     // клиент по ссылке с итогами встречи (#1525) — его ответы первыми, как в дейлике;
@@ -123,10 +137,11 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     }
     if (msg.voice?.file_id && intent.kind === 'ask'
       && await this.telegram.handleVoice(chatId, { fileId: String(msg.voice.file_id), duration: Number(msg.voice.duration ?? 0) })) return;
-    // #5575: «поставь на меня задачу…» голосом — сразу к задаче, без «задача или дейлик?»
-    if (msg.voice?.file_id && intent.kind === 'ask' && Number(msg.voice.duration ?? 0) <= 60) {
+    // #5575, #5600: сказанное голосом — тем же путём, что написанное: задача или стикер без вопроса
+    if (msg.voice?.file_id && ['ask', 'daily', 'task'].includes(intent.kind) && !isForwarded(msg) && Number(msg.voice.duration ?? 0) <= 60) {
       this.typing(chatId);
-      const said = await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) });
+      const said = heard = heard || await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) });
+      if (said && looksLikeSticker(said)) return this.quick.start(own, tgId, chatId, 'sticker', said);
       if (said && explicitTask(said)) return this.makeTask(own, tgId, chatId, { text: said, heard: true });
     }
 
@@ -136,12 +151,6 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
       const agent = await askCalendarAgent(own.tenantId, { userId: own.userId, role: 'member' }, msg.text);
       if (agent) return this.say(chatId, { text: agent.text, markup: { inline_keyboard: [[{ text: 'Открыть в QEVO', url: `${this.base}${agent.url}` }]] } as never });
     }
-    /*
-      #4997, шаг 10.2: «напомни завтра…», «не забыть…», «мысль…», «идея…» — стикер на доску, а не
-      задача и не дейлик. Ответ: «📌 Приклеил на завтра» с кнопками «Изменить дату» и «Отменить».
-    */
-    const said = typeof msg.text === 'string' ? msg.text : typeof msg.caption === 'string' ? msg.caption : '';
-    if (said && !direct && !said.startsWith('/') && looksLikeSticker(said)) return this.makeSticker(own, chatId, said);
     switch (intent.kind) {
       case 'standup':
       case 'daily':
@@ -155,13 +164,13 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
         if (intent.rest) return this.makeTask(own, tgId, chatId, { text: intent.rest });
         return this.say(chatId, { text: T.TASK_MODE });
       case 'task':
-        return this.makeTask(own, tgId, chatId, inputOf(msg));
+        return this.makeTask(own, tgId, chatId, heard ? { text: heard, heard: true } : inputOf(msg));
       case 'return_reason':
         return this.returnWithReason(tgId, chatId, own, intent.text);
       case 'ask': {
-        const n = await this.work.pushAsk(tgId, slim(msg));
+        const n = await this.work.pushAsk(tgId, { ...slim(msg), ...(heard ? { heard } : {}) });
         // серия: спрашиваем один раз, кнопка разложит всё накопленное
-        if (n <= 1) return this.say(chatId, T.askTaskOrDaily());
+        if (n <= 1) return this.say(chatId, T.askWhat({ report: heard || words ? looksLikeReport(heard || words) : true, heard }));
         return;
       }
     }
@@ -169,13 +178,17 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
   /** Кнопки рабочего бота. false — не наша кнопка. */
   async onButton(tgId: string, chatId: string, action: string, arg: string, cbMessageId: number | null): Promise<boolean> {
-    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh', 'td'].includes(action)) return false;
+    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh', 'td', 'qs', 'qe', 'qm', 'qd'].includes(action)) return false;
     const actor = await this.telegram.resolveActor(tgId);
     if (!actor) { await this.say(chatId, { text: T.NO_SPACE }); return true; }
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
     const id = /^\d{1,18}$/.test(arg) ? arg : '';
     switch (action) {
       case 'td': return this.drafts.button(own, tgId, chatId, arg, cbMessageId).then(() => true);
+      case 'qd': return this.quick.button(own, tgId, chatId, arg, cbMessageId).then(() => true);
+      case 'qs': return this.pickQuick(tgId, chatId, own, 'sticker').then(() => true);
+      case 'qe': return this.pickQuick(tgId, chatId, own, 'event').then(() => true);
+      case 'qm': return this.pickQuick(tgId, chatId, own, 'message').then(() => true);
       case 'tq': return this.pickTask(tgId, chatId, own).then(() => true);
       case 'dq': return this.pickDaily(tgId, chatId).then(() => true);
       case 'ux': return this.cancel(chatId, own, id).then(() => true);
@@ -194,9 +207,22 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
   private async pickTask(tgId: string, chatId: string, own: Own): Promise<void> {
     const items = await this.work.take(tgId, 'ask');
-    await this.work.setMode(tgId, 'task');
     if (!Array.isArray(items) || !items.length) return this.say(chatId, { text: T.ASK_EXPIRED });
-    for (const m of items) await this.makeTask(own, tgId, chatId, inputOf(m));
+    for (const m of items) await this.makeTask(own, tgId, chatId, m.heard ? { text: String(m.heard), heard: true } : inputOf(m));
+  }
+
+  /** Стикер, событие или сообщение: несколько сообщений подряд — это одна мысль, складываем вместе. */
+  private async pickQuick(tgId: string, chatId: string, own: Own, kind: QuickKind): Promise<void> {
+    const items = await this.work.take(tgId, 'ask');
+    if (!Array.isArray(items) || !items.length) return this.say(chatId, { text: T.ASK_EXPIRED });
+    const parts: string[] = [];
+    for (const m of items) {
+      const written = m.heard ?? m.text ?? m.caption;
+      parts.push(String(written ?? (m.voice?.file_id ? await this.hear(own.tenantId, { fileId: String(m.voice.file_id) }) : '')).trim());
+    }
+    const text = parts.filter(Boolean).join('\n');
+    if (!text) return this.say(chatId, { text: T.TASK_VOICE_FAILED });
+    return this.quick.start(own, tgId, chatId, kind, text);
   }
 
   private async pickDaily(tgId: string, chatId: string): Promise<void> {
@@ -426,21 +452,6 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     }
     this.log.warn(`действие в Telegram: ${(e as Error).message}`);
     return T.SOMETHING_WRONG;
-  }
-
-  /** Стикер из Telegram (#4997, шаг 10.2): дата и время — из текста, без даты — в «Идеи без даты». */
-  private async makeSticker(own: Own, chatId: string, text: string): Promise<void> {
-    const s = await this.stickers.create(own.tenantId, own.userId, { text: stripCommand(text), source: 'telegram', fallbackDate: 'none' });
-    const when = s.date
-      ? new Date(`${s.date}T12:00:00Z`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' })
-      : null;
-    await this.say(chatId, {
-      text: `📌 Приклеил${when ? ` на ${when}${s.time ? `, ${s.time}` : ''}` : ' в «Идеи без даты»'}: «${s.text}»${s.time ? '\nНапомню в это время.' : ''}`,
-      markup: { inline_keyboard: [[
-        { text: 'Изменить дату', url: `${this.base}/stickers` },
-        { text: 'Отменить', callback_data: `b:sx:${s.id}` },
-      ]] } as never,
-    });
   }
 
   private async say(chatId: string, m: { text: string; markup?: T.Keyboard }): Promise<void> {

@@ -1,7 +1,7 @@
 import {
   canCancel, explicitTask, focusDue, focusText, forwardedCommand, forwardFrom, moveOfferDue, staffIntent, StaffState,
 } from './bot-work-rules';
-import { approvalAsk, askTaskOrDaily, moveOffer } from './bot-texts';
+import { approvalAsk, askWhat, moveOffer } from './bot-texts';
 import { DraftData, dueText, nextStep, priorityFromText, view } from './draft-rules';
 
 const NOW = new Date('2026-10-27T07:00:00Z');
@@ -71,7 +71,7 @@ describe('карточка и «Отменить»', () => {
     // «Мне» — первой кнопкой на любой странице
     expect(view('who', d, ctx).markup.inline_keyboard[0][0].text).toBe('Мне');
     const a = approvalAsk({ taskId: '999999999999999999', title: 'T', who: 'Иван', project: 'P', base: 'http://x' }).markup.inline_keyboard.flat();
-    for (const b of [...k, ...a, ...askTaskOrDaily().markup.inline_keyboard.flat(), ...moveOffer().markup.inline_keyboard.flat()]) {
+    for (const b of [...k, ...a, ...askWhat({ report: true }).markup.inline_keyboard.flat(), ...moveOffer().markup.inline_keyboard.flat()]) {
       if ('callback_data' in b) expect(Buffer.byteLength(b.callback_data)).toBeLessThanOrEqual(64);
     }
     expect(a.map((b) => b.text)).toEqual(['Принять работу', 'Вернуть на доработку', 'Открыть задачу']);

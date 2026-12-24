@@ -134,7 +134,7 @@ export class TelegramBotService {
         case 'link_code': {
           const linked = await this.telegram.tryLink(who.tgId, route.code);
           return this.say(who.chatId, {
-            text: linked ? linkReply(linked, 'Можно присылать дейлик.') : T.LINK_CODE_BAD,
+            text: linked ? linkReply(linked, 'Напишите, что сделать: поставлю задачу, стикер с напоминанием или событие.') : T.LINK_CODE_BAD,
           });
         }
         case 'start': return await this.onStart(who, actor ? { tenantId: actor.tenant_id, userId: actor.user_id } : null);

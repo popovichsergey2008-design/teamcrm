@@ -700,7 +700,11 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
         }
         // задача закрылась этим переносом — подтверждение, когда сервер согласился (ТЗ-23)
         const el = document.querySelector(`[data-task-id="${CSS.escape(String(taskId))}"]`);
-        if (server?.closed_at && !current?.closed_at) feedback('task.completed', { el });
+        if (server?.closed_at && !current?.closed_at) {
+          feedback('task.completed', { el });
+          // #5603: копия по расписанию — закрыть её мало, через неделю придёт новая
+          if (server.recurrence_id) showToast({ title: 'Задача повторяется по расписанию', body: 'Появится снова. Остановить повтор можно в карточке задачи.', kind: 'info' });
+        }
         else if (current && current.column_id !== columnId) feedback('task.moved', { el });
       } catch (e) {
         if (!(e instanceof ApiError && gateFromError(e.details))) feedback('error');

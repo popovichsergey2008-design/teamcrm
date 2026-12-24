@@ -58,7 +58,7 @@ export class StandupService {
         const linked = await this.telegram.tryLink(tgUser, msg.text);
         await this.sender.sendMessage(
           tgUser,
-          linked ? linkReply(linked, 'Можно присылать дейлик.') : 'Аккаунт не привязан. Отправьте код привязки из веб-CRM.',
+          linked ? linkReply(linked, 'Напишите, что сделать: поставлю задачу, стикер с напоминанием или событие.') : 'Аккаунт не привязан. Отправьте код привязки из веб-CRM.',
         );
       } else {
         await this.sender.sendMessage(tgUser, 'Аккаунт не привязан. Получите код в веб-CRM и отправьте его сюда.');
@@ -86,7 +86,7 @@ export class StandupService {
     try {
       if (action === 'confirm') {
         await this.confirm(actor.tenant_id, subId, actor.user_id);
-        await this.sender.sendMessage(cb.from.id, '✅ Применяю действия дейлика…');
+        await this.sender.sendMessage(cb.from.id, '✅ Отмечаю в задачах…');
       } else if (action === 'cancel') {
         await this.undo(actor.tenant_id, subId, actor.user_id).catch(() => undefined);
         await this.sender.sendMessage(cb.from.id, '↩️ Отменено.');
@@ -344,7 +344,7 @@ export class StandupService {
       if (a.blocker_detected) bits.push(`⛔ ${a.blocker_detected}`);
       return '• ' + bits.join(' ');
     });
-    const text = `Распознанный дейлик:\n${lines.join('\n')}\n\nПрименить?`;
+    const text = `Отчёт за день — вот что понял:\n${lines.join('\n')}\n\nПрименить?`;
     const markup = {
       inline_keyboard: [[
         { text: '✅ Подтвердить', callback_data: `confirm:${submissionId}` },
