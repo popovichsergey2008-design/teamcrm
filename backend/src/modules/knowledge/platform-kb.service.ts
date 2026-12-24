@@ -119,7 +119,7 @@ export class PlatformKbService implements OnApplicationBootstrap {
       await c.query(`UPDATE platform_kb SET status='old' WHERE slug=$1 AND status='active'`, [slug]);
       return (await c.query<{ version: number }>(
         `INSERT INTO platform_kb (slug, version, title, file_name, body, status, note, created_by_pc, created_by_name)
-         VALUES ($1, coalesce((SELECT max(version) FROM platform_kb WHERE slug=$1), 0) + 1, $2, $3, $4, 'active', $5, $6, $7)
+         VALUES ($1::text, coalesce((SELECT max(version) FROM platform_kb WHERE slug=$1::text), 0) + 1, $2, $3, $4, 'active', $5, $6, $7)
          RETURNING version`,
         [slug, title, input.fileName.slice(0, 200), body, input.note ?? null, input.by.pcId, input.by.name])).rows[0];
     });
