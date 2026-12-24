@@ -1,3 +1,4 @@
+import { dropRefs, joinDelta } from '../anthill/answer-refs';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { AnthillService } from '../anthill/anthill.service';
@@ -590,13 +591,13 @@ export class SupportDeskService implements OnModuleInit {
         + `Если ответа там нет или нужна правка в системе — скажи прямо, что уточнишь у коллег `
         + `и подключишь старшего специалиста.${where}${err})\n\n${META_RULES}`,
         null,
-        (e) => { if (e.type === 'delta') text += e.text; },
+        (e) => { if (e.type === 'delta') text = joinDelta(text, e); },
         () => false,
         null,
         false,
         identity,
       );
-      const verdict = parseAnswer(text);
+      const verdict = parseAnswer(dropRefs(text));
       if (!verdict.text) throw new Error('пустой ответ');
       // Что помощник понял — в само обращение: по этому его потом маршрутизировать.
       await this.repo.saveAiVerdict(tenantId, conversationId, {
@@ -2054,7 +2055,7 @@ export class SupportDeskService implements OnModuleInit {
         + '«Суть» (одно предложение), «Что проверить» (2–4 пункта), «Что сказать человеку» (одна фраза). '
         + `Без вступлений.\n\nПереписка:\n${talk}\n\nЭкран: ${c.route ?? '—'}, ошибка: ${c.last_error ?? 'нет'}.`,
         null,
-        (e) => { if (e.type === 'delta') text += e.text; },
+        (e) => { if (e.type === 'delta') text = joinDelta(text, e); },
         () => false,
       );
     } catch (e) {
@@ -2062,7 +2063,7 @@ export class SupportDeskService implements OnModuleInit {
     }
 
     return {
-      summary: text.trim() || null,
+      summary: dropRefs(text).trim() || null,
       known: known ? { id: known.id, taskId: known.task_id, title: known.title } : null,
     };
   }

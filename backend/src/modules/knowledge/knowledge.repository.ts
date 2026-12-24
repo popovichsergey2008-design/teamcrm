@@ -25,6 +25,9 @@ export interface MemoryFilters {
   from?: Date | null;
   to?: Date | null;
   authorId?: string | null;
+  /** Только документы, чьё название начинается так (справка) — или, наоборот, кроме них (#5604). */
+  titlePrefix?: string[];
+  notTitlePrefix?: string[];
 }
 
 /**
@@ -176,6 +179,9 @@ export class KnowledgeRepository {
     if (f.from) { params.push(f.from); where += ` AND COALESCE(source_at, created_at) >= $${params.length}`; }
     if (f.to) { params.push(f.to); where += ` AND COALESCE(source_at, created_at) < $${params.length}`; }
     if (f.authorId) { params.push(f.authorId); where += ` AND author_id = $${params.length}::bigint`; }
+    // starts_with, а не LIKE: в названиях бывают «%» и «_»
+    if (f.titlePrefix?.length) { params.push(f.titlePrefix); where += ` AND EXISTS (SELECT 1 FROM unnest($${params.length}::text[]) tp WHERE starts_with(title, tp))`; }
+    if (f.notTitlePrefix?.length) { params.push(f.notTitlePrefix); where += ` AND NOT EXISTS (SELECT 1 FROM unnest($${params.length}::text[]) tp WHERE starts_with(COALESCE(title, ''), tp))`; }
     let vecCte = `SELECT NULL::bigint AS id, NULL::bigint AS r WHERE FALSE`;
     if (vec) {
       params.push(this.vec(vec));

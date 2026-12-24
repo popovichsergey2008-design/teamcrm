@@ -42,6 +42,7 @@ import { taskStage } from './commands/task-stage';
 import { whenHuman, serverIsEn } from '../../common/time/human';
 import { StickersService } from '../stickers/stickers.service';
 import { stripCommand } from '../stickers/sticker-rules';
+import { asksCompanyDocs, HELP_PREFIXES, helpQueries, mergeHits } from '../knowledge/help-search';
 
 /** «пн, 23 ноября» — день стикера по-человечески. */
 const stickerDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -75,6 +76,8 @@ export interface ToolContext {
   base: string;
   /** Пояс человека: «каждый понедельник в 9:00» — это его девять, а не серверные. */
   timezone?: string | null;
+  /** Вопрос человека дословно: планировщик его пересказывает и теряет суть (#5604). */
+  question?: string | null;
 }
 
 /** Пояс человека для разбора и показа времени; не задан — Москва, как везде в продукте. */
@@ -555,21 +558,32 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
           организаций нет ключа эмбеддингов, и «поиск по смыслу» на заглушке отдавал
           случайные разделы. По словам справочник находится и без ключа.
         */
-        // #5239 п. 5: общая база знаний о QEVO — в каждом пространстве; #5242 — оба поиска разом, а не по очереди
-        const [ownAll, shared] = await Promise.all([
-          knowledge.memory(ctx.tenantId, q, ctx.user, { types: ['regulation'] }, 8),
-          platformKb ? platformKb.search(q, 4).catch(() => []) : Promise.resolve([]),
+        /*
+          #5604: ищем вопрос человека дословно, пересказ планировщика — вторым; справка — отдельно
+          от ТЗ и файлов из задач: их вдвое больше, и они вытесняли её из выдачи.
+          #5239 п. 5: общая база знаний о QEVO — в каждом пространстве; #5242 — все поиски разом.
+        */
+        const asked = str(ctx.question, 300);
+        const qs = helpQueries(asked, q);
+        const wantDocs = asksCompanyDocs(`${asked} ${q}`);
+        const [help, shared, other] = await Promise.all([
+          Promise.all(qs.map((x) => knowledge.memory(ctx.tenantId, x, ctx.user, { types: ['regulation'], titlePrefix: ['Справочник QEVO · '] }, 6))),
+          Promise.all(qs.map((x) => (platformKb ? platformKb.search(x, 4).catch(() => []) : Promise.resolve([])))),
+          Promise.all(qs.map((x) => knowledge.memory(ctx.tenantId, x, ctx.user, { types: ['regulation'], notTitlePrefix: HELP_PREFIXES }, wantDocs ? 6 : 3))),
         ]);
-        const own = ownAll.filter((h) => h.sourceType === 'regulation');
-        const seen = new Set(own.map((d) => d.content.slice(0, 120)));
-        const docs = [...own.slice(0, 6), ...shared.filter((d) => !seen.has(d.content.slice(0, 120))), ...own.slice(6)].slice(0, 10);
-        if (!docs.length) {
+        const guide = mergeHits([...help, ...shared], wantDocs ? 6 : 9);
+        const docs = mergeHits(other, wantDocs ? 6 : 2);
+        if (!guide.length && !docs.length) {
           return { text: `В справочнике и регламентах про «${q}» ничего не нашлось.`, sources: [] };
         }
         // кусок целиком (раздел справочника, до 1200 знаков): по 400-знаковому началу шаги инструкции терялись
-        const lines = docs.map((d) => `— ${d.title}:\n${d.content}`);
+        const block = (list: { title: string | null; content: string }[]) => list.map((d) => `— ${d.title}:\n${d.content}`).join('\n');
         // #4776: куски документации — опора для рассуждения, а не готовый ответ
-        return { text: `Из справочника и регламентов (опора: рассуждай по ним своими словами, не переписывай):\n${lines.join('\n')}`, sources: [] };
+        const parts = [
+          guide.length ? `Из справки QEVO (действующая; на вопрос о самой QEVO отвечай по ней, своими словами):\n${block(guide)}` : '',
+          docs.length ? `Из ТЗ и документов компании (могут быть устаревшими планами: о том, как QEVO работает сейчас, верь справке выше):\n${block(docs)}` : '',
+        ].filter(Boolean);
+        return { text: (wantDocs ? parts.reverse() : parts).join('\n\n').replace('справке выше', wantDocs ? 'справке ниже' : 'справке выше'), sources: [] };
       },
     },
 

@@ -77,7 +77,7 @@ export class PlatformKbService implements OnApplicationBootstrap {
   async search(q: string, k = 4) {
     const p = await this.platform();
     if (!p) return [];
-    const hits = await this.knowledge.memory(p.tenantId, q, { userId: p.ownerId, role: 'owner' }, { types: ['regulation'] }, k * 3).catch(() => []);
+    const hits = await this.knowledge.memory(p.tenantId, q, { userId: p.ownerId, role: 'owner' }, { types: ['regulation'], titlePrefix: [KB_PREFIX] }, k).catch(() => []);
     return hits.filter((h) => h.sourceType === 'regulation' && String(h.title ?? '').startsWith(KB_PREFIX)).slice(0, k)
       .map((h) => ({ ...h, title: String(h.title).slice(KB_PREFIX.length) }));
   }

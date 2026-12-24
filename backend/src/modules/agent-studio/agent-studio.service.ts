@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { AppException } from '../../common/http/app-exception';
 import { AnthillService, StreamEvent } from '../anthill/anthill.service';
+import { joinDelta } from '../anthill/answer-refs';
 import { BOT_PROMPT_KEYS } from '../anthill/bot-prompts';
 import { PcAuth } from '../pconsole/pc.guard';
 import { PcRepository } from '../pconsole/pc.repository';
@@ -321,7 +322,7 @@ export class AgentStudioService implements OnApplicationBootstrap {
     let error: string | null = null;
     await this.anthill.ask(
       sandbox.tenantId, auth, sessionId, question, null,
-      (e) => { events.push(e); if (e.type === 'delta') answer += e.text; if (e.type === 'error') error = e.text; },
+      (e) => { events.push(e); if (e.type === 'delta') answer = joinDelta(answer, e); if (e.type === 'error') error = e.text; },
       () => false, null, false, null, [], Object.keys(overrides).length ? overrides : null,
     ).catch((e: Error) => { error = e instanceof AppException ? e.message : 'Бот не ответил'; });
     const done = events.find((e) => e.type === 'done') as { messageId?: string } | undefined;

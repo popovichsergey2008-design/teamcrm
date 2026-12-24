@@ -62,6 +62,7 @@ import { buildFindTools } from './commands/find-tools';
 import { englishQuestion } from './commands/task-stage';
 import { CommitmentsService } from '../commitments/commitments.service';
 import { serverIsEn } from '../../common/time/human';
+import { joinDelta, linkRefs } from './answer-refs';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
 export interface PageContext { type: 'task' | 'project' | 'chat' | 'meeting'; id: string }
@@ -358,7 +359,7 @@ export class AnthillService {
       }
     }
     // #5171 п. 20: без названного пояса время — в поясе компьютера (X-Client-Tz), а не профиля
-    const tctx: ToolContext = { tenantId, user, now: new Date(), base: this.base(), timezone: (user as { clientTz?: string }).clientTz ?? await this.repo.userTz(tenantId, user.userId) };
+    const tctx: ToolContext = { tenantId, user, question: text, now: new Date(), base: this.base(), timezone: (user as { clientTz?: string }).clientTz ?? await this.repo.userTz(tenantId, user.userId) };
     // #5127: след ответа — что участвовало и сколько заняло; показывается под ответом («Как бот думал»)
     const t0 = Date.now();
     const trace: BotTrace = { startedAt: new Date(t0).toISOString(), ms: 0, path: 'model', fast: fast?.kind === 'tool' ? fast.tool : null, skill: null, prompts: [], plan: null, tools: [] };
@@ -575,9 +576,11 @@ export class AnthillService {
       if (!answer) { emit({ type: 'error', text: 'Не удалось получить ответ от модели. Попробуйте снова.' }); return; }
     }
     // #5341: ссылка «[5]» без источника — модель сослалась на номер, которого в списке нет; убираем и на экране
-    const clean = enQuotes(tablesToLists(screenNames(dropTechLines(dropOrphanRefs(answer, uniq.length)))));
+    // #5605: сноска — только с источником, который можно открыть; номера — как в списке под ответом
+    const refs = linkRefs(answer, uniq);
+    const clean = enQuotes(tablesToLists(screenNames(dropTechLines(refs.text))));
     if (clean !== answer) { answer = clean; emit({ type: 'delta', text: answer, replace: true }); }
-    const cited = citedSources(answer, uniq);
+    const cited = refs.cited.length ? refs.cited : uniq.filter((s) => s.url).slice(0, 5);
     const msg = await this.repo.addMessage({
       tenantId, sessionId, role: 'assistant', content: answer, citations: cited, tools: used,
       trace: { ...trace, answer: { feature: deep ? 'anthill_deep' : 'anthill_answer', ms: Date.now() - tAnswer, chars: answer.length }, ms: Date.now() - t0 },
@@ -878,7 +881,7 @@ export class AnthillService {
     }
     let text = '';
     await this.ask(String(row.tenant_id), user, sessionId, row.instruction, null, (e) => {
-      if (e.type === 'delta') text = e.replace ? e.text : text + e.text;
+      if (e.type === 'delta') text = joinDelta(text, e);
     }, () => false);
     return { text: text.trim(), sessionId };
   }
@@ -1444,11 +1447,6 @@ function dedupeSources(list: Source[]): Source[] {
   return out.slice(0, 40);
 }
 
-/** #5341: «[n]» без источника под этим номером — убрать (вместе с пробелом перед ним). */
-export function dropOrphanRefs(answer: string, sources: number): string {
-  return answer.replace(/\s?\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sources ? m : ''));
-}
-
 /**
  * #5495 п. 5: таблица разметкой («| Task | Due |») в чате видна палками. Каждая строка таблицы —
  * пункт списка: первая ячейка жирным, остальные — «Заголовок: значение».
@@ -1524,13 +1522,6 @@ export function screenNames(answer: string): string {
 }
 
 /** Из ответа берём только те источники, на которые модель сослалась номером [n]; без ссылок — первые пять. */
-function citedSources(answer: string, sources: Source[]): Source[] {
-  const nums = new Set<number>();
-  for (const m of answer.matchAll(/\[(\d{1,2})\]/g)) nums.add(Number(m[1]));
-  const cited = [...nums].map((n) => sources[n - 1]).filter(Boolean);
-  return cited.length ? cited : sources.slice(0, 5);
-}
-
 /**
  * Четыре сценария, которые спрашивают чаще всего (разд. 16).
  *
