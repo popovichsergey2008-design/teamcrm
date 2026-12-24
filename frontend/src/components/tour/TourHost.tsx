@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Route } from '../../lib/router';
-import { markTourDone, stopTourAuto, takeManualTour, tourDone, tourPrefs, TOUR_START_EVENT, TourKey } from '../../lib/tour';
+import { keepTourAt, markTourDone, stopTourAuto, takeManualTour, tourAt, tourDone, tourPrefs, TOUR_START_EVENT, TourKey } from '../../lib/tour';
 import { askBot } from '../../lib/bot-ask';
 import { TOURS, TourStep } from './steps';
 import { Icon } from '../Icon';
@@ -10,8 +10,8 @@ import './tour.css';
  * Обучение новичка (#4605) — как в Яндекс.Вордстате: экран затемнён, нужное место
  * подсвечено, рядом карточка «что это» с «Дальше» и счётчиком «3/14».
  *
- * При первом входе — общий обзор по меню. Подсказки разделов (доска, чаты, фокус) —
- * при первом заходе в раздел: обучать всему сразу бесполезно, запоминается то, что
+ * Начинается только по просьбе («Обучение» в меню профиля, #5594): общий обзор по меню, а
+ * подсказки разделов (доска, чаты, фокус) — при первом заходе в раздел: обучать всему сразу бесполезно, запоминается то, что
  * показали в момент, когда оно понадобилось. Как в играх.
  *
  * Не мешаем: пока открыто окно или идёт созвон — ждём; закрыл крестиком или Esc —
@@ -91,7 +91,7 @@ export default function TourHost({ route }: { route: Route }) {
     // Чего на экране нет (раздел скрыт в меню, нет прав, нет карточек) — не показываем
     // вовсе, иначе счётчик «3/14» прыгал бы через пропуски.
     const steps = stepsFor(key, narrow).filter((s) => s.center || findTarget(narrow ? s.mobile : s.desktop));
-    if (steps.some((s) => !s.center)) setRun({ key, steps, i: 0, dir: 1 });
+    if (steps.some((s) => !s.center)) setRun({ key, steps, i: Math.min(tourAt(key), steps.length - 1), dir: 1 });
   }, []);
 
   /*
@@ -121,17 +121,17 @@ export default function TourHost({ route }: { route: Route }) {
     return () => window.removeEventListener(TOUR_START_EVENT, on);
   }, [start]);
 
-  // Первый вход — общий обзор.
+  // Обзор, начатый до обновления страницы, — дальше с того же шага.
   useEffect(() => {
-    if (tourPrefs().auto === false || tourDone('intro')) return undefined;
-    return whenFree('intro', () => tourPrefs().auto !== false && !tourDone('intro'));
+    if (tourPrefs().auto !== true || tourDone('intro')) return undefined;
+    return whenFree('intro', () => tourPrefs().auto === true && !tourDone('intro'));
   }, [whenFree]);
 
   // Первый заход в раздел — его подсказки; после общего обзора и не поверх него.
   const sectionKey = sectionTour(route);
   useEffect(() => {
     if (!sectionKey) return undefined;
-    const due = () => tourPrefs().auto !== false && tourDone('intro') && !tourDone(sectionKey) && sectionTour(route) === sectionKey;
+    const due = () => tourPrefs().auto === true && tourDone('intro') && !tourDone(sectionKey) && sectionTour(route) === sectionKey;
     if (!due()) return undefined;
     return whenFree(sectionKey, due);
     // route — объект, новый на каждый рендер; важно только, какой раздел
@@ -141,6 +141,8 @@ export default function TourHost({ route }: { route: Route }) {
   const close = useCallback(() => {
     setRun((r) => { if (r) markTourDone(r.key); return null; });
   }, []);
+
+  useEffect(() => { if (run) keepTourAt(run.key, run.i); }, [run]);
 
   if (!run) return null;
   return (

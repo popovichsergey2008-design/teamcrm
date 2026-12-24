@@ -1,24 +1,24 @@
-import { isStarterDescription, reshapeColumns, SOLO_COLUMNS, sphereFromText, starterPlan, TEAM_COLUMNS, teamFromText } from './starter-plan';
+import { isStarterDescription, reshapeColumns, SOLO_COLUMNS, sphereFromText, STARTER_EXAMPLES, starterPlan, TEAM_COLUMNS, teamFromText } from './starter-plan';
 
 describe('первый проект от Qevo-бота (#4620)', () => {
-  it('вариант А «Пока работаю один» — Сделать / В работе / Готово', () => {
+  it('вариант А «Пока работаю один» — Нужно сделать / В работе / Готово', () => {
     const p = starterPlan({ sphere: 'business', name: 'Текущие задачи команды', team: false });
-    expect(p.columns).toEqual(['Сделать', 'В работе', 'Готово']);
+    expect(p.columns).toEqual(['Нужно сделать', 'В работе', 'Готово']);
     expect(p.columns).toEqual(SOLO_COLUMNS);
   });
 
-  it('вариант Б «Работаю с командой» — Бэклог / В работе / На проверке / Готово', () => {
+  it('вариант Б «Работаю с командой» — Нужно сделать / В работе / На проверке / Готово', () => {
     const p = starterPlan({ sphere: 'it', name: 'Запуск нового проекта', team: true });
-    expect(p.columns).toEqual(['Бэклог', 'В работе', 'На проверке', 'Готово']);
+    expect(p.columns).toEqual(['Нужно сделать', 'В работе', 'На проверке', 'Готово']);
     expect(p.columns).toEqual(TEAM_COLUMNS);
   });
 
   it('два примера задач под каждую сферу, у сфер — разные', () => {
     const seen = new Set<string>();
     for (const sphere of ['business', 'it', 'services', 'personal', 'custom'] as const) {
-      const p = starterPlan({ sphere, name: 'X', team: false });
-      expect(p.examples).toHaveLength(2);
-      for (const e of p.examples) { expect(e.length).toBeGreaterThan(5); expect(seen.has(e)).toBe(false); seen.add(e); }
+      const examples = STARTER_EXAMPLES[sphere];
+      expect(examples).toHaveLength(2);
+      for (const e of examples) { expect(e.length).toBeGreaterThan(5); expect(seen.has(e)).toBe(false); seen.add(e); }
     }
   });
 
@@ -31,8 +31,7 @@ describe('первый проект от Qevo-бота (#4620)', () => {
   });
 
   it('незнакомая сфера — как «своя»', () => {
-    expect(starterPlan({ sphere: 'zzz' as never, name: 'A', team: false }).examples)
-      .toEqual(starterPlan({ sphere: 'custom', name: 'A', team: false }).examples);
+    expect(starterPlan({ sphere: 'zzz' as never, name: 'A', team: false })).toEqual(starterPlan({ sphere: 'custom', name: 'A', team: false }));
   });
 
   it('сфера из голоса или текста', () => {
@@ -55,16 +54,18 @@ describe('первый проект от Qevo-бота (#4620)', () => {
 
   it('#4632: передумал «один ↔ команда» — колонки по местам, без второго проекта', () => {
     expect(reshapeColumns(SOLO_COLUMNS, TEAM_COLUMNS)).toEqual([
-      { op: 'rename', index: 0, name: 'Бэклог' },
       { op: 'rename', index: 2, name: 'На проверке' },
       { op: 'add', name: 'Готово' },
     ]);
     expect(reshapeColumns(TEAM_COLUMNS, SOLO_COLUMNS)).toEqual([
-      { op: 'rename', index: 0, name: 'Сделать' },
       { op: 'rename', index: 2, name: 'Готово' },
       { op: 'delete', index: 3 },
     ]);
     expect(reshapeColumns(SOLO_COLUMNS, SOLO_COLUMNS)).toEqual([]);
+    // «Первый проект» с обычными колонками, доски прежних первых входов — тоже перестраиваются
+    expect(reshapeColumns(['Новые', 'В работе', 'На тестировании', 'Готово'], TEAM_COLUMNS)).toEqual([
+      { op: 'rename', index: 0, name: 'Нужно сделать' }, { op: 'rename', index: 2, name: 'На проверке' },
+    ]);
     // колонки уже свои — не трогаем
     expect(reshapeColumns(['Идеи', 'В работе', 'Готово'], TEAM_COLUMNS)).toEqual([]);
   });

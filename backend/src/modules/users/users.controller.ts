@@ -11,9 +11,9 @@ import {
   Max,
   MaxLength,
   Min,
-  MinLength,
+  MinLength, Matches,
 } from 'class-validator';
-import { SKILLS } from '../team/skills';
+import { SKILL_CODE } from '../team/skills';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser, RoleCode } from '../../common/auth/jwt.types';
 import { BillingService } from '../billing/billing.service';
@@ -35,7 +35,7 @@ class UpdateUserDto {
   @IsOptional() @IsArray() @IsString({ each: true }) groupIds?: string[];
   @IsOptional() @IsBoolean() isActive?: boolean;
   /** Чем занимается: направления из справочника (ТЗ-10, этап 3). */
-  @IsOptional() @IsArray() @IsIn(SKILLS as unknown as string[], { each: true }) skills?: string[];
+  @IsOptional() @IsArray() @Matches(SKILL_CODE, { each: true }) skills?: string[];
   @IsOptional() @IsBoolean() canReceiveAutoTasks?: boolean;
   @IsOptional() @IsNumber() @Min(0.5) @Max(2) autoAssignmentWeight?: number;
   /** #4615, 23.10: кому подчиняется; null — руководитель его отдела. */

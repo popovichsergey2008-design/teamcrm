@@ -40,6 +40,7 @@ import { Agreements } from './focus/Agreements';
 import { FirstDay } from './focus/FirstDay';
 import { NewbieStart } from './focus/NewbieStart';
 import { useNewbie } from '../lib/newbie';
+import { useNewbieStart } from '../lib/newbie-start';
 import { HabitSettings, WeekCard } from './focus/Habit';
 import { bookedFrom, dur, focusApi, perTasks, PlusDay } from './focus/focus-api';
 import { useAuth } from '../state/auth';
@@ -103,7 +104,9 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
 }) {
   const { user } = useAuth();
   // #5325 / #5326: новичок без единой задачи — вместо «Фокуса дня» блок QEVO-бота
-  const newbie = useNewbie(!!user && user.role !== 'client');
+  const isNew = useNewbie(!!user && user.role !== 'client');
+  // #5594: задача уже есть, а знакомство не дошло до конца — карточка остаётся на своём шаге
+  const newbie = !!useNewbieStart() || isNew;
   const [day, setDay] = useState<Day>(initial);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -779,7 +782,7 @@ export function FocusDayPage({ initial, onOpenTask, onJoinCall, active = true }:
           </div>
         </header>
         <NewbieStart />
-        <div className="fd-secondary fd-stack"><OnboardingCard /></div>
+        <div className="fd-secondary fd-stack"><OnboardingCard folded /></div>
       </div>
     );
   }

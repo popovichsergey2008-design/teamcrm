@@ -6,7 +6,7 @@ import { SOLO_COLUMNS, starterPlan, TEAM_COLUMNS } from './starter-plan';
  * он правится (имя, колонки), а второй не появляется и примеры не дублируются.
  */
 describe('StarterService: «Назад» без дублей (#4632)', () => {
-  function setup(cols: string[], project: { name: string; description: string }) {
+  function setup(cols: string[], project: { name: string; description: string }, task: object | null = null) {
     let columns = cols.map((name, i) => ({ id: String(i + 1), name }));
     const projects = {
       create: jest.fn(async () => ({ id: 77, name: 'Новый' })),
@@ -19,8 +19,10 @@ describe('StarterService: «Назад» без дублей (#4632)', () => {
       deleteColumn: jest.fn(async (_t: string, _p: string, id: string) => { columns = columns.filter((c) => c.id !== id); }),
     };
     const repo = { listColumns: jest.fn(async () => columns) };
-    const tasks = { create: jest.fn(async () => ({ id: 1 })) };
-    const svc = new StarterService(projects as never, repo as never, tasks as never);
+    const tasks = { create: jest.fn(async () => ({ id: 1 })), moveToProject: jest.fn(async () => ({})) };
+    const db = { one: jest.fn(async () => task) };
+    const org = { useSphere: jest.fn(async () => undefined) };
+    const svc = new StarterService(projects as never, repo as never, tasks as never, db as never, org as never);
     return { svc, projects, tasks };
   }
   const a = { tenantId: 't1', userId: 'u1', role: 'owner' };
@@ -44,11 +46,29 @@ describe('StarterService: «Назад» без дублей (#4632)', () => {
     expect(r.columns.map((c) => c.name)).toEqual(TEAM_COLUMNS);
   });
 
-  it('без projectId — обычное создание с примерами', async () => {
+  it('без projectId — обычное создание; примеров задач сами не заводим (#5594)', async () => {
     const { svc, projects, tasks } = setup(SOLO_COLUMNS, { name: '', description: '' });
     const r = await svc.create(a, { sphere: 'it', name: 'Сайт', team: false });
     expect(projects.create).toHaveBeenCalledTimes(1);
-    expect(tasks.create).toHaveBeenCalledTimes(2);
+    expect(tasks.create).not.toHaveBeenCalled();
     expect(r.revised).toBe(false);
+  });
+
+  it('#5594: первая задача лежит в «Первом проекте» — он и становится новым, второго проекта нет', async () => {
+    const auto = { name: 'Первый проект', description: 'Ваш первый проект в QEVO.' };
+    const { svc, projects, tasks } = setup(['Новые', 'В работе', 'На тестировании', 'Готово'], auto, { id: '5', project_id: '77', description: auto.description });
+    const r = await svc.create(a, { sphere: 'services', name: 'Ремонт офиса', team: true, taskId: '5' });
+    expect(projects.create).not.toHaveBeenCalled();
+    expect(tasks.moveToProject).not.toHaveBeenCalled();
+    expect(projects.update).toHaveBeenCalledWith('t1', '77', expect.anything(), expect.objectContaining({ name: 'Ремонт офиса' }));
+    expect(r).toMatchObject({ projectId: '77', name: 'Ремонт офиса' });
+    expect(r.columns.map((c) => c.name)).toEqual(TEAM_COLUMNS);
+  });
+
+  it('#5594: первая задача в своём проекте человека — переносим её в новый', async () => {
+    const { svc, projects, tasks } = setup(TEAM_COLUMNS, { name: '', description: '' }, { id: '5', project_id: '9', description: 'Мой проект' });
+    await svc.create(a, { sphere: 'it', name: 'Сайт', team: true, taskId: '5' });
+    expect(projects.create).toHaveBeenCalledTimes(1);
+    expect(tasks.moveToProject).toHaveBeenCalledWith('t1', '5', { userId: 'u1', role: 'owner' }, '77');
   });
 });

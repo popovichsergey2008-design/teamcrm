@@ -16,7 +16,7 @@ import { confirmAction } from './ui/dialog';
 import { CareEmpty } from './care/CareEmpty';
 import { TeamBonusBlock } from './billing/TeamBonusBlock';
 import { billingApi, type BillingView } from '../lib/billing-api';
-import { DIRECTIONS } from './DirectionsPicker';
+import { DirectionChips, directionLabel, useDirections } from './DirectionsPicker';
 import { loadOrg, OrgStructure, OrgView } from './team/OrgStructure';
 
 type Tab = 'people' | 'structure' | 'positions' | 'groups';
@@ -29,16 +29,6 @@ const levelOptions = LEVELS.map(([v, l]) => <option key={v} value={v}>{l}</optio
 const roleOptions = ASSIGNABLE_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>);
 
 /** kind приходит из базы по-английски — в интерфейсе он не нужен в таком виде. */
-/**
- * Направления работы — тот же список, что у сервера (backend/src/modules/team/skills.ts).
- * Держим рядом с разметкой: это словарь интерфейса, а не бизнес-правило.
- */
-const SKILLS: [string, string][] = [
-  ['backend', 'Бэкенд'], ['frontend', 'Фронтенд'], ['fullstack', 'Фулстек'],
-  ['content', 'Контент'], ['design', 'Дизайн'], ['qa', 'Тестирование'],
-  ['analytics', 'Аналитика'], ['other', 'Другое'],
-];
-
 const KIND_LABEL: Record<string, string> = { department: 'отдел', group: 'группа' };
 const inGroup = (user: any, groupId: string) =>
   (user.groups ?? []).some((g: any) => String(g.id) === String(groupId));
@@ -52,6 +42,10 @@ const plural = (n: number, one: string, few: string, many: string) => {
 export function TeamPanel({ onClose }: { onClose: () => void }) {
   useEscape(onClose); // закрытие с клавиатуры, а не только крестиком
   // из чек-листа «Кто руководит направлениями?» приходят сразу во вкладку структуры
+  // направления компании; «Фулстек» — только там, где есть разработка
+  const directions = useDirections();
+  const skillList = (own: string[]) => [...new Set([...directions.map((d) => d.code), ...(directions.some((d) => d.code === 'backend') ? ['fullstack'] : []), ...own, 'other'])]
+    .map((code) => ({ code, label: directionLabel(code) }));
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'structure' ? 'structure' : 'people'));
   const [org, setOrg] = useState<OrgView | null>(null);
   const [users, setUsers] = useState<any[]>([]);
@@ -453,7 +447,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                   уходят в подсказку модели. Несколько сразу — обычное дело.
                 */}
                 <div className="chip-row" style={{ marginTop: 6 }}>
-                  {SKILLS.map(([code, label]) => {
+                  {skillList(u.skills ?? []).map(({ code, label }) => {
                     const on = (u.skills ?? []).includes(code);
                     return (
                       <button
@@ -720,22 +714,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
                         </label>
                       )}
                       <div className="dim">Направления — задачи по ним уходят руководителю</div>
-                      <div className="directions-picker" role="group" aria-label={`Направления отдела «${g.name}»`}>
-                        {DIRECTIONS.map(([code, label]) => {
-                          const list: string[] = g.directions ?? [];
-                          const on = list.includes(code);
-                          return (
-                            <label key={code} className={`directions-chip${on ? ' on' : ''}`}>
-                              <input
-                                type="checkbox"
-                                checked={on}
-                                onChange={() => void saveGroup(g.id, { directions: on ? list.filter((x) => x !== code) : [...list, code] })}
-                              />
-                              {label}
-                            </label>
-                          );
-                        })}
-                      </div>
+                      <DirectionChips value={g.directions ?? []} label={`Направления отдела «${g.name}»`} onChange={(next) => void saveGroup(g.id, { directions: next })} />
                     </div>
                   )}
 

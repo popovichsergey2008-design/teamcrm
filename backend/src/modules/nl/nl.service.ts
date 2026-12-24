@@ -801,7 +801,7 @@ export class NlService {
         половины задач этого проекта за три месяца («везде только ты»). Подпись честная.
       */
       if (t.projectId && !c.userId && c.source === 'none') c = await this.org.byProject(tenantId, org, canSee, c, String(t.projectId), userId);
-      t.directions = (directions.length ? directions : c.directions).filter((d) => TASK_DIRECTIONS.includes(d)).slice(0, MAX_AUTO_DIRECTIONS);
+      t.directions = [...new Set([...c.directions.filter((d) => !TASK_DIRECTIONS.includes(d)), ...(directions.length ? directions : c.directions)])].filter((d) => d !== 'fullstack' && d !== 'other').slice(0, MAX_AUTO_DIRECTIONS);
       x.draft.routing = {
         department, skill: c.skill ?? skill, confidence,
         suggestedAssigneeId: c.userId, suggestedAssigneeName: c.name, reason: c.reason,
@@ -945,7 +945,7 @@ export class NlService {
     });
     // срок из слов — туда же, где направления и исполнитель: форма подставит его, если поле пустое
     const due = authorId ? pickDue(text, new Date(), await this.tzOf(tenantId, authorId)) : null;
-    const directions = c.directions.filter((d) => TASK_DIRECTIONS.includes(d));
+    const directions = c.directions;
     return {
       directions,
       assigneeId: c.userId,

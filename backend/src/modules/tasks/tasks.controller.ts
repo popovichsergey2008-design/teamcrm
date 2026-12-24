@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn } from 'class-validator';
-import { SKILLS } from '../team/skills';
+import { IsArray, IsBoolean, Matches } from 'class-validator';
+import { SKILL_CODE } from '../team/skills';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { TasksService } from './tasks.service';
@@ -29,7 +29,7 @@ class ChecklistRequiredDto {
 }
 
 class DirectionsDto {
-  @IsArray() @IsIn(SKILLS as unknown as string[], { each: true }) directions!: string[];
+  @IsArray() @Matches(SKILL_CODE, { each: true }) directions!: string[];
 }
 
 @ApiTags('tasks')

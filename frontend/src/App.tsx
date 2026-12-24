@@ -62,6 +62,7 @@ import { ChatOverlay } from './components/chatbar/ChatOverlay';
 import { useSeedStickyChecks } from './lib/sticky-checks';
 import { setEffectsPrefs } from './lib/feedback';
 import { seedTour, useTourWanted, useWelcome } from './lib/tour';
+import { seedNewbieStart } from './lib/newbie-start';
 import { confirmAction, promptText } from './components/ui/dialog';
 import { dmPushAsked, enableDmPush, setDmPush } from './lib/device-prefs';
 import { BOT_PANEL_OPEN, STICKER_NEW, stickerTaskCreated } from './lib/stickers-api';
@@ -755,6 +756,7 @@ export function App() {
   setEffectsPrefs(user?.uiPrefs?.effects);
   // обучение (#4605): что пройдено — из аккаунта, общее на все устройства
   seedTour(user?.id ? String(user.id) : null, user?.uiPrefs ? (user.uiPrefs.tour ?? {}) : undefined);
+  seedNewbieStart(user?.id ? String(user.id) : null, user?.uiPrefs ? (user.uiPrefs.welcome ?? {}) : undefined);
   const tourWanted = useTourWanted();
   // #4632: бот начат и не закрыт — продолжаем его и после перезагрузки
   // настроек ещё нет (#4696) — первый запуск не показываем: неизвестно, пройден ли он

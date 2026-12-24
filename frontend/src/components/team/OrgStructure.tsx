@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Icon } from '../Icon';
 import { OptionSelect } from '../ui/option-select';
 import { request, ApiError } from '../../lib/api';
+import { reloadDirections } from '../DirectionsPicker';
 import './org.css';
 
 /**
@@ -41,12 +42,21 @@ function leadOf(org: OrgView, code: string): { id: string; dept: string } | null
 export function OrgStructure({ org, onChanged }: { org: OrgView | null; onChanged: () => Promise<void> | void }) {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [own, setOwn] = useState('');
   if (!org) return <div className="dim">Загружаю структуру…</div>;
 
   const setLead = async (skill: string, userId: string) => {
     if (!userId) return;
     setBusy(skill); setErr('');
     try { await request('POST', '/org/direction-lead', { skill, userId }); await onChanged(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); }
+    finally { setBusy(''); }
+  };
+
+  /** Своё направление вписать, лишнее убрать (#5594) — список у компании свой. */
+  const change = async (what: Promise<unknown>) => {
+    setBusy('list'); setErr('');
+    try { await what; setOwn(''); await Promise.all([reloadDirections(), onChanged()]); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); }
     finally { setBusy(''); }
   };
@@ -121,11 +131,18 @@ export function OrgStructure({ org, onChanged }: { org: OrgView | null; onChange
                   {fits.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   {others.map((p) => <option key={p.id} value={p.id}>{p.name} (другое направление)</option>)}
                 </OptionSelect>
-                {cur && <span className="dim org-lead-dept">отдел «{cur.dept}»</span>}
+                {cur ? <span className="dim org-lead-dept">отдел «{cur.dept}»</span> : (
+                  <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" disabled={!!busy} aria-label={`Убрать направление «${d.label}»`} title="Убрать направление"
+                    onClick={(e) => { e.preventDefault(); void change(request('DELETE', `/org/directions/${encodeURIComponent(d.code)}`)); }}><Icon name="close" size={14} /></button>
+                )}
               </label>
             );
           })}
         </div>
+        <form className="org-lead" onSubmit={(e) => { e.preventDefault(); if (own.trim()) void change(request('POST', '/org/directions', { label: own })); }}>
+          <input className="input" value={own} maxLength={40} onChange={(e) => setOwn(e.target.value)} placeholder="Своё направление, например «Геодезия»" aria-label="Своё направление" />
+          <button type="submit" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!!busy || own.trim().length < 2}>Добавить</button>
+        </form>
         {err && <div className="error-text">{err}</div>}
       </section>
 

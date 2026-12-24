@@ -8,7 +8,7 @@ import { confirmMessage, ConfirmSource, isConfirmSource } from './auto-task';
 import { AutoConfirmInfo, scheduleAutoConfirm, SNAP_SQL } from './auto-confirm.schedule';
 import { OrgService } from '../org/org.service';
 import { directionHasLead, leadOptions } from '../org/org-rules';
-import { isSkill, Skill, SKILL_LABEL } from '../team/skills';
+import { isSkill, Skill, skillLabel } from '../team/skills';
 
 import { runsBackground } from '../../common/process-role';
 /** Как часто смотреть, не подошло ли время сообщения: 3 секунды ± 1 (#4728). */
@@ -159,7 +159,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       sourceType: 'task', sourceId: t.id, sourceAt: new Date(), sourceLabel: `Задача #${t.id}`, sourceLink: link,
       title: msg.title, summary: msg.summary, why: msg.why,
       recommend: ask.length
-        ? `проверить задачу и ответить: кто отвечает за «${SKILL_LABEL[skill!]}»? — выберите человека, и такие задачи будут сразу уходить ему`
+        ? `проверить задачу и ответить: кто отвечает за «${skillLabel(skill!)}»? — выберите человека, и такие задачи будут сразу уходить ему`
         : 'проверить задачу: всё ок — «Ок», нет — «Править»',
       effect: ask.length
         ? '«Ок» отметит задачу проверенной вами; «Править» откроет её карточку; имя — назначит руководителя направления.'
@@ -168,7 +168,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       actions: [
         { key: 'ok', label: 'Ок', risk: 'low_write', primary: true },
         { key: 'edit', label: 'Править', link },
-        ...ask.map((p) => ({ key: `lead:${p.id}`, label: `За «${SKILL_LABEL[skill!]}» — ${p.name}`, risk: 'low_write' as const })),
+        ...ask.map((p) => ({ key: `lead:${p.id}`, label: `За «${skillLabel(skill!)}» — ${p.name}`, risk: 'low_write' as const })),
       ],
       payload: { taskId: t.id, projectId: t.project_id, edited, ...(ask.length ? { skill } : {}) },
       fingerprint: fingerprint({ skill: 'autotask', sourceType: 'task', sourceId: t.id }),
@@ -225,7 +225,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       if (!skill || !userId) throw AppException.validation('Не понял, кого назначить');
       const d = await this.org.setDirectionLead(a.tenantId, skill, userId);
       const name = (await this.db.one<{ name: string }>(`SELECT full_name AS name FROM users WHERE tenant_id=$1 AND id=$2`, [a.tenantId, userId]))?.name ?? 'Сотрудник';
-      const text = `Готово: ${name} — руководитель направления «${SKILL_LABEL[skill]}» (отдел «${d.departmentName}»). Такие задачи теперь сразу уходят ему.`;
+      const text = `Готово: ${name} — руководитель направления «${skillLabel(skill)}» (отдел «${d.departmentName}»). Такие задачи теперь сразу уходят ему.`;
       // в сообщении-подтверждении «Ок» ещё нужен — карточка остаётся открытой
       return { text, link: '/settings/team', keepOpen: action !== 'lead_yes' };
     }

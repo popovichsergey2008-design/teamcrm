@@ -49,7 +49,11 @@ function check(src, tr) {
   return null;
 }
 
+/** Деньги на счёте кончились: повторять бесполезно — 24.12 выкладка простояла на повторах 45 минут. */
+let broke = false;
+
 async function call(items, attempt = 0) {
+  if (broke) throw new Error('счёт OpenAI не пополнен');
   const body = {
     model: MODEL,
     temperature: 0.2,
@@ -65,6 +69,11 @@ async function call(items, attempt = 0) {
     body: JSON.stringify(body),
   });
   if (r.status === 429 || r.status >= 500) {
+    if (/insufficient_quota|no credits|billing/i.test(await r.text().catch(() => ''))) {
+      if (!broke) console.error('счёт OpenAI не пополнен — новые строки остаются без перевода');
+      broke = true;
+      throw new Error(`HTTP ${r.status}`);
+    }
     if (attempt > 5) throw new Error(`HTTP ${r.status}`);
     await new Promise((res) => setTimeout(res, 2000 * (attempt + 1)));
     return call(items, attempt + 1);

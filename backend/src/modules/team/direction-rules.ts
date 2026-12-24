@@ -1,4 +1,4 @@
-import { Skill } from './skills';
+import { BaseSkill, EXTRA_LABEL, ExtraSkill, Skill, skillLabel } from './skills';
 
 /**
  * Направления задачи по её тексту — правилами, без модели (задачи #1295, #1363).
@@ -15,7 +15,7 @@ import { Skill } from './skills';
  * Чистая функция; проверяется тестом рядом.
  */
 
-const WORDS: Record<Exclude<Skill, 'fullstack' | 'other'>, string[]> = {
+const WORDS: Record<Exclude<BaseSkill, 'fullstack' | 'other'>, string[]> = {
   backend: [
     'api$', 'апи$', 'бэкенд', 'бекенд', 'backend', 'бэк$', 'сервер', 'базу данных', 'база данных', 'бд$', 'sql$',
     'эндпоинт', 'endpoint', 'интеграци', 'выгрузк', 'импорт', 'парсер', 'вебхук', 'webhook', 'авторизаци',
@@ -33,6 +33,35 @@ const WORDS: Record<Exclude<Skill, 'fullstack' | 'other'>, string[]> = {
   qa: ['протестир', 'тестирован', 'тест-кейс', 'регресс', 'qa$', 'проверить работу', 'чек-лист проверки'],
   analytics: ['аналитик', 'метрик', 'дашборд', 'статистик', 'ga4', 'конверси', 'отчёт по трафик', 'воронк'],
 };
+
+/** Слова направлений других сфер (#5594) — работают только там, где направление включено. */
+const EXTRA_WORDS: Record<ExtraSkill, string[]> = {
+  estimates: ['смет', 'калькуляц', 'расчёт стоимост', 'расчет стоимост', 'посчитать стоимост', 'коммерческое предложени'],
+  purchasing: ['закуп', 'заказать материал', 'поставщик', 'поставк', 'материал', 'снабжен', 'купить'],
+  installation: ['монтаж', 'смонтир', 'установить', 'установк', 'бригад', 'демонтаж', 'объект'],
+  acceptance: ['приёмк', 'приемк', 'принять работ', 'сдать объект', 'сдача объект', 'акт выполнен', 'дефект'],
+  sales: ['продаж', 'продать', 'сделк', 'коммерческое предложени', 'лид$', 'лиды$', 'прайс'],
+  marketing: ['маркетинг', 'реклам', 'продвижени', 'акци', 'соцсет'],
+  finance: ['оплат', 'счёт', 'счет', 'бюджет', 'налог', 'бухгалтер', 'зарплат', 'финанс'],
+  clients: ['клиент', 'заказчик', 'покупател', 'отзыв', 'жалоб'],
+};
+
+/**
+ * Направления компании, которых нет в общем списке: её сферы и вписанные самой. `enabled` —
+ * только те, что у неё отмечены в отделах: чужие слова («смета») другим компаниям ничего не скажут.
+ */
+export function companyDirections(text: string, enabled: readonly string[]): Skill[] {
+  const t = String(text ?? '').toLowerCase().replace(/ё/g, 'е');
+  if (!t.trim()) return [];
+  return [...new Set(enabled)].filter((s) => s in EXTRA_LABEL || s.startsWith('own:'))
+    .map((s) => {
+      // у своего направления ключевое слово — его название: «Геодезия» ловит «геодезию»
+      const words = EXTRA_WORDS[s as ExtraSkill]
+        ?? skillLabel(s).toLowerCase().split(/[^а-яёa-z0-9]+/i).filter((w) => w.length > 3).map((w) => w.slice(0, Math.max(4, w.length - 2)));
+      return { skill: s as Skill, score: words.reduce((n, w) => n + hits(t, w.replace(/ё/g, 'е')), 0) };
+    })
+    .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, MAX_AUTO_DIRECTIONS).map((x) => x.skill);
+}
 
 /** Направления, которые бывают отметками у задачи (фулстек и «другое» — только у людей). */
 export const TASK_DIRECTIONS = Object.keys(WORDS) as Skill[];

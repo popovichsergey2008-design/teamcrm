@@ -14,16 +14,16 @@ import { Icon } from '../Icon';
 import type { IconName } from '../Icon';
 import { VoiceStatus } from '../VoiceStatus';
 import { PROJECTS_CHANGED } from '../ProjectsNav';
-import { nameSuggestions, phraseDeadline, phraseTitle, type Sphere } from './phrase';
-import { answered, at, back as stepBack, built, canBack, canForward, initial, keyOf, starterBody, sync, TOTAL, type BotState, type Starter } from './flow';
+import { nameSuggestions, phraseDeadline, phraseTitle, SPHERES, type Sphere } from './phrase';
+import { answered, at, back as stepBack, built, canBack, canForward, initial, keyOf, moved, QUESTIONS, starterBody, sync, type BotState, type Starter } from './flow';
 import { Spot } from './Spot';
 
 /**
- * Qevo-бот первого запуска (#4620, «Старт», пункт 2; #4632 — «вести за ручку»):
- * сфера → название → один или с командой → проект → «Данные о проекте» → первая
- * задача → ответы на вопросы.
+ * Qevo-бот первого запуска (#4620, #5594): три вопроса — сфера, название, один или с
+ * командой — и проект готов. Первая задача уже есть — предлагает забрать её в этот проект,
+ * а не просит вторую. Подробности о проекте, направления, примеры задач — кнопками в конце.
  *
- * #4632: у каждого шага — «Назад» и «Вперёд» и счётчик «шаг N из M»; бота можно
+ * #4632: у каждого шага — «Назад» и «Вперёд» и счётчик «Вопрос N из 3»; бота можно
  * свернуть в кнопку и закрыть. Где он остановился, лежит в ui_prefs.welcome.bot —
  * переживает переход по разделам и перезагрузку. Вернулся и поменял ответ — тот же
  * проект правится, второй не создаётся (flow.ts).
@@ -34,35 +34,26 @@ import { Spot } from './Spot';
 
 type Msg = { id: number; from: 'bot' | 'me'; text: ReactNode };
 
-const Q1 = 'Привет! Я Qevo-бот, твой личный проводник. Давай за 1 минуту соберем твой первый проект. Для чего ты планируешь использовать Qevo в первую очередь?';
-const Q2 = 'Отлично! Как назовем твой первый проект или направление? Выбери из подсказок ниже, напиши или просто скажи голосом';
-const Q3 = 'Супер! Ты будешь вести этот проект один или с командой? Выбери удобные этапы движения задач:';
-const HOW = 'В Qevo не нужно заполнять сложные поля. Напиши свою первую реальную задачу или просто зажми кнопку микрофона и скажи, например: "Подготовить план встречи завтра к 15:00" — я сам распознаю голос и поставлю срок!';
+const Q1 = 'Здравствуйте! Я Qevo-бот. Три вопроса — и у вас будет готовый проект. Чем вы занимаетесь?';
+const Q2 = 'Как назовём проект? Выберите из подсказок ниже, напишите или скажите голосом.';
+const Q3 = 'Вы будете вести этот проект один или с командой? От этого зависят этапы на доске:';
+const HOW = 'Осталась первая задача. Напишите её или зажмите кнопку микрофона и скажите, например: «Подготовить план встречи завтра к 15:00» — срок поставлю сам.';
 const ENGINEER = 'Позвать живого инженера (30 сек) или перенести старые задачи за меня';
-/** #4632, шаг «Данные о проекте» — смысл слов заказчика с созвона. */
-const INFO = 'Чтобы QEVO сам ставил задачи из встреч и чатов — без ошибок и лишних вопросов, — расскажи ему о проекте как можно больше. Чем полнее заполнишь, тем быстрее и точнее дальше всё будет делаться за тебя автоматически. Вот что стоит заполнить:';
-const INFO_LATER_ASK = 'Это работа не на минуту — можно и отдельно. Заполнишь сейчас или сначала поставим первую задачу?';
-const NOW = 'Заполню сейчас';
-const LATER = 'Сделаю потом';
-const DONE_FILL = 'Готово, дальше';
-const LEADS = 'И последнее перед задачей: кто у тебя руководит направлениями — программированием, контентом, дизайном? Отметь их, и QEVO сам будет ставить задачи нужному руководителю. Можно пропустить и настроить потом в «Настройки → Команда».';
-const S_LEADS = at('leads');
+/** Кнопка «Рассказать о проекте подробнее» — смысл слов заказчика с созвона (#4632). */
+const INFO = 'Чем больше QEVO знает о проекте, тем точнее сам ставит задачи из встреч и чатов. Вот что стоит заполнить:';
+const DONE_FILL = 'Готово';
 const S_TASK = at('task');
 const S_ASK = at('ask');
-const ASK_INTRO = 'Готово — первая задача стоит на доске со сроком. Спрашивай что угодно — голосом или текстом, а вот частые вопросы:';
+const MORE_INFO = 'Рассказать о проекте подробнее';
+const MORE_LEADS = 'Выбрать, кто руководит направлениями';
+const MORE_EXAMPLES = 'Добавить два примера задач';
 
-const SPHERES: { key: Exclude<Sphere, 'custom'>; label: string }[] = [
-  { key: 'business', label: 'Бизнес и команда' },
-  { key: 'it', label: 'IT, продукт и маркетинг' },
-  { key: 'services', label: 'Услуги, стройка, производство' },
-  { key: 'personal', label: 'Личные дела и задачи' },
-];
 const SAY = 'Сказать голосом';
 const SOLO = 'Пока работаю один';
 const TEAM = 'Работаю с командой';
 const ASK_INVITE = 'Как пригласить сотрудников в этот проект?';
 const ASK_TG = 'Как ставить задачи через Telegram и QEVO-бота?';
-const ASK_PROJECT = 'Как создать еще один проект или общую доску?';
+const ASK_PROJECT = 'Как создать ещё один проект или общую доску?';
 
 /** Перечень «Данные о проекте»: что и где заполнять — только то, что в продукте есть на самом деле. */
 type InfoItem = { icon: IconName; title: string; text: string; where: string; to: 'settings' | 'clients' };
@@ -95,13 +86,11 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   const [noRights, setNoRights] = useState(false);
   const [draft, setDraft] = useState('');
   /** Разовые подсветки шага «вопросы»: кнопка «Новый проект». */
-  const [extra, setExtra] = useState<'project' | null>(null);
+  const [extra, setExtra] = useState<'project' | 'settings' | null>(null);
   const [phrase, setPhrase] = useState('');
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
   const [asking, setAsking] = useState(false);
-  /** «Заполню сейчас»: подсветка кнопки «Настройки» на доске проекта. */
-  const [pointSettings, setPointSettings] = useState(false);
   const askedAt = useRef<string | null>(null);
   const feed = useRef<HTMLDivElement | null>(null);
   const seq = useRef(1);
@@ -111,6 +100,13 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   const patch = (p: Partial<BotState>) => setS((v) => ({ ...v, ...p }));
   const note = (step: number, text: ReactNode, from: Msg['from'] = 'bot') =>
     setNotes((n) => ({ ...n, [step]: [...(n[step] ?? []), { id: ++seq.current, from, text }] }));
+
+  // #5594: первая задача уже есть — помним её и предлагаем забрать в новый проект
+  useEffect(() => {
+    if (s.project || s.first !== undefined) return;
+    request<{ id: string; title: string; projectName: string } | null>('GET', '/onboarding/starter/first')
+      .then((first) => setS((v) => (v.project ? v : { ...v, first }))).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // где остановились — в ui_prefs (переживает перезагрузку); первое — то, что пришло
   const first = useRef(true);
@@ -123,26 +119,26 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   useEffect(() => { const el = feed.current; if (el) el.scrollTop = el.scrollHeight; }, [s.step, notes, busy, s.mini]);
 
   const key = keyOf(s);
-  // #5591 п. 4: все шаги пройдены и бот свёрнут — плашка «шаг 7 из 7» уходит сама
-  useEffect(() => { if (keyOf(s) === 'ask' && s.mini) onClose(); }, [s.step, s.mini]); // eslint-disable-line react-hooks/exhaustive-deps
+  // #5591 п. 4: всё пройдено и бот свёрнут — плашка уходит сама; пока заполняют данные — ждёт
+  useEffect(() => { if (keyOf(s) === 'ask' && s.mini && !s.filling) onClose(); }, [s.step, s.mini, s.filling]); // eslint-disable-line react-hooks/exhaustive-deps
   const board = () => { if (s.project) navigate({ section: 'projects', projectId: s.project.projectId }); };
 
   // Продолжили после перезагрузки на шаге задачи — к доске проекта: подсказка — у её кнопки.
   useEffect(() => {
-    if (start && (key === 'task' || (key === 'info' && s.filling)) && !s.mini) board();
+    if (start && key === 'task' && !s.mini) board();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Путь: после первой задачи ушёл в другой раздел — сворачиваемся, обучение идёт своим чередом.
   const path = window.location.pathname;
   useEffect(() => {
-    if (key !== 'ask' || extra) return;
+    if (key !== 'ask' || extra || s.filling) return;
     if (askedAt.current == null) { askedAt.current = path; return; }
     if (path !== askedAt.current) patch({ mini: true });
-  }, [route, key, extra, path]);
+  }, [route, key, extra, path, s.filling]);
 
   // Заполняет данные проекта: подсвечиваем нужные разделы окна «Настройки проекта».
   useEffect(() => {
-    if (hidden || key !== 'info' || !s.filling) return undefined;
+    if (hidden || !s.filling) return undefined;
     const mark = () => {
       for (const el of Array.from(document.querySelectorAll('.modal-card .drawer-section'))) {
         const t = el.querySelector('.drawer-section-title')?.textContent?.trim() ?? '';
@@ -155,7 +151,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
       window.clearInterval(t);
       document.querySelectorAll('.wl-glow').forEach((el) => el.classList.remove('wl-glow'));
     };
-  }, [hidden, key, s.filling]);
+  }, [hidden, s.filling]);
 
   // ── голос: отвечает на текущий вопрос, в задаче — сама фраза ──
   const sink = useRef<(t: string) => void>(() => undefined);
@@ -192,7 +188,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
         .then((r) => r.team).catch(() => null);
       setBusy(false);
     }
-    if (t === null) { note(3, 'Выбери кнопкой: один или с командой.'); return; }
+    if (t === null) { note(3, 'Выберите кнопкой: один или с командой.'); return; }
     await leaveTeam({ ...sRef.current, team: t });
   };
 
@@ -200,13 +196,16 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   const leaveTeam = async (next: BotState) => {
     setS(next);
     const todo = sync(next);
-    if (!todo) { patch({ step: 4 }); return; }
+    if (!todo) { patch({ step: next.task ? S_ASK : S_TASK }); if (!next.task) board(); return; }
     setBusy(true); setErr(''); setNoRights(false);
     try {
       const r = await request<Starter & { revised?: boolean }>('POST', '/onboarding/starter', starterBody(next));
       window.dispatchEvent(new Event(PROJECTS_CHANGED));
-      setS((v) => built(v, r));
-      if (todo === 'update') note(4, `Поправил проект — теперь «${r.name}»${r.revised ? ', этапы доски под новый ответ' : ''}. Второй проект не создавал.`);
+      const after = built(next, r);
+      setS((v) => ({ ...built(v, r), mini: v.mini }));
+      askedAt.current = null;
+      if (todo === 'update') note(after.step, `Поправил проект — теперь «${r.name}»${r.revised ? ', этапы доски под новый ответ' : ''}. Второй проект не создавал.`);
+      navigate({ section: 'projects', projectId: r.projectId });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'FORBIDDEN') {
         note(3, 'Создавать проекты в этой компании вам пока нельзя — это делает руководитель. Позовите живого инженера: он всё настроит за вас.');
@@ -221,45 +220,60 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
     } finally { setBusy(false); }
   };
 
-  /** К первой задаче: доска проекта, подсказка у кнопки «Новая задача». */
-  const toTask = (why: 'later' | 'filled') => {
-    if (why === 'later') {
-      note(4, user?.role === 'owner'
-        ? 'Хорошо — это можно сделать отдельно, задача не быстрая. Я оставил напоминание «Данные о проекте» в списке «Настройка QEVO».'
-        : 'Хорошо — это можно сделать отдельно, задача не быстрая.');
-    } else {
-      note(4, 'Отлично! Теперь QEVO точнее поймёт, о каком проекте речь.');
-      // окно «Настройки проекта» закрываем: иначе оно закрывает кнопку «Новая задача»
-      document.querySelector<HTMLButtonElement>('.modal-card .drawer-head button[aria-label="Закрыть"]')?.click();
-    }
-    patch({ step: S_LEADS, filling: false, mini: false });
-    setPointSettings(false);
-  };
-  /** «Кто руководит направлениями»: настроить сейчас — «Настройки → Команда → Структура». */
-  const toTaskStep = () => { patch({ step: S_TASK, mini: false }); board(); };
-
-  const fillNow = (to: InfoItem['to'] = 'settings') => {
-    if (to === 'clients' && CLIENTS_ENABLED) {
-      navigate({ section: 'clients' });
-      patch({ filling: true, mini: true });
-      return;
-    }
+  /** Данные о проекте: подсвечиваем «Настройки» на его доске, сами ждём внизу. */
+  const fillNow = (to: InfoItem['to']) => {
+    patch({ filling: true, mini: to === 'clients' });
+    if (to === 'clients') { navigate({ section: 'clients' }); return; }
     board();
-    patch({ filling: true, mini: false });
-    setPointSettings(true);
+    setExtra('settings');
+  };
+  const filled = () => {
+    // окно «Настройки проекта» закрываем: человек сказал, что закончил
+    document.querySelector<HTMLButtonElement>('.modal-card .drawer-head button[aria-label="Закрыть"]')?.click();
+    note(S_ASK, 'Отлично! Теперь QEVO точнее поймёт, о каком проекте речь.');
+    askedAt.current = null; setExtra(null);
+    patch({ filling: false, mini: false });
+  };
+  const askInfo = () => {
+    note(S_ASK, MORE_INFO, 'me');
+    note(S_ASK, (
+      <>
+        {INFO}
+        <ul className="wl-check">
+          {INFO_ITEMS.filter((it) => it.to === 'settings' || CLIENTS_ENABLED).map((it) => (
+            <li key={it.title}>
+              <Icon name={it.icon} size={16} />
+              <span><b>{it.title}</b> — {it.text}. <span className="wl-where">Где: {it.where}.</span></span>
+            </li>
+          ))}
+        </ul>
+        <span className="wl-linkrow">
+          <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => fillNow('settings')}><Icon name="settings" size={14} /> Показать, где заполнять</button>
+          {CLIENTS_ENABLED && <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => fillNow('clients')}><Icon name="handshake" size={14} /> Открыть «Клиенты»</button>}
+        </span>
+      </>
+    ));
+  };
+  /** Примеры — только по просьбе и с пометкой «Пример:» в названии (#5594). */
+  const askExamples = async () => {
+    if (!s.project) return;
+    note(S_ASK, MORE_EXAMPLES, 'me');
+    try {
+      const r = await request<{ taskIds: string[] }>('POST', '/onboarding/starter/examples', { projectId: s.project.projectId, sphere: s.sphere ?? 'custom' });
+      note(S_ASK, r.taskIds.length ? 'Добавил в первую колонку. В названии стоит «Пример:» — удалите, когда станут не нужны.' : 'Примеры уже на доске — в названии стоит «Пример:».');
+    } catch (e) { note(S_ASK, e instanceof ApiError ? e.message : 'Не получилось добавить примеры — попробуйте ещё раз.'); }
   };
 
   const goBack = () => {
-    setErr(''); setExtra(null); setNoRights(false); setPointSettings(false);
-    setS((v) => stepBack(v));
-    const prev = s.step - 1;
-    if (prev === S_TASK) board();
+    setErr(''); setExtra(null); setNoRights(false);
+    const prev = stepBack(s);
+    setS(prev);
+    if (keyOf(prev) === 'task') board();
   };
   const goForward = () => {
     if (!canForward(s) || busy) return;
     setErr('');
     if (key === 'team') { void leaveTeam(s); return; }
-    if (key === 'info') { toTask(s.filling ? 'filled' : 'later'); return; }
     patch({ step: s.step + 1, filling: false });
     if (s.step + 1 === S_TASK) board();
   };
@@ -372,9 +386,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
 
   // ── ввод: текст или голос ──
   const spot = hidden || s.mini || asking ? 'none'
-    : extra === 'project' ? 'project'
-      : key === 'task' ? (s.task ? 'card' : 'task')
-        : key === 'info' && s.filling && pointSettings ? 'settings' : 'none';
+    : extra ?? (key === 'task' ? (s.task ? 'card' : 'task') : 'none');
   sink.current = (t: string) => {
     if (spot === 'task') { setPhrase(t); void addTask(t); return; }
     submit(t);
@@ -396,12 +408,13 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   const hold = true;
 
   const sphereLabel = s.sphereText || SPHERES.find((x) => x.key === s.sphere)?.label || '';
+  const stepLabel = s.step <= QUESTIONS ? `Вопрос ${s.step} из ${QUESTIONS}` : key === 'task' ? 'Первая задача' : 'Проект готов';
   const nav = (
     <Nav
-      step={s.step}
+      label={stepLabel}
       back={canBack(s) && !busy ? goBack : undefined}
       forward={canForward(s) && !busy && !noRights ? goForward : undefined}
-      onMin={() => { setExtra(null); setPointSettings(false); patch({ mini: true }); }}
+      onMin={() => { setExtra(null); patch({ mini: true }); }}
       onClose={() => setAsking(true)}
     />
   );
@@ -413,28 +426,14 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   push('q1', 'bot', Q1); pushNotes(1);
   if (s.step >= 2) { push('a1', 'me', sphereLabel); push('q2', 'bot', Q2); pushNotes(2); }
   if (s.step >= 3) { push('a2', 'me', s.name); push('q3', 'bot', Q3); pushNotes(3); }
-  if (s.step >= 4 && s.project) {
-    push('a3', 'me', s.team ? TEAM : SOLO);
-    push('made', 'bot', `Твой первый проект «${s.project.name}» создан!`);
-    push('info', 'bot', (
-      <>
-        {INFO}
-        <ul className="wl-check">
-          {INFO_ITEMS.filter((it) => it.to === 'settings' || CLIENTS_ENABLED).map((it) => (
-            <li key={it.title}>
-              <Icon name={it.icon} size={16} />
-              <span><b>{it.title}</b> — {it.text}. <span className="wl-where">Где: {it.where}.</span></span>
-            </li>
-          ))}
-        </ul>
-        {s.step === 4 && !s.filling && INFO_LATER_ASK}
-      </>
-    ));
-    pushNotes(4);
+  if (s.step >= S_TASK && s.project) push('a3', 'me', s.team ? TEAM : SOLO);
+  if (s.step >= S_TASK && s.project && !moved(s)) { push('t', 'bot', `Проект «${s.project.name}» создан. Первая задача — на его доске: подсветил, где её ставить.`); pushNotes(S_TASK); }
+  if (s.step >= S_ASK && s.project) {
+    push('ask', 'bot', moved(s)
+      ? `Проект «${s.project.name}» готов, ваша задача «${s.first!.title}» — в нём. Дальше — только по желанию:`
+      : 'Готово — задача на доске. Дальше — только по желанию:');
+    pushNotes(S_ASK);
   }
-  if (s.step >= S_LEADS) { push('leads', 'bot', LEADS); pushNotes(S_LEADS); }
-  if (s.step >= S_TASK) { push('t', 'bot', 'Первая задача — на доске проекта: подсветил, где её ставить.'); pushNotes(S_TASK); }
-  if (s.step >= S_ASK) { push('ask', 'bot', ASK_INTRO); pushNotes(S_ASK); }
 
   return (
     <>
@@ -508,12 +507,10 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
       )}
 
       {spot === 'settings' && (
-        <Spot selector={SETTINGS_BTN} wait={8000} passThrough onTargetClick={() => { setPointSettings(false); patch({ mini: true }); }}>
-          {nav}
-          <p className="wl-spot-text">Нажми «Настройки» — там описание, ключевые слова и ответственный. Нужные поля подсвечу, а сам подожду внизу: как заполнишь — нажми «{DONE_FILL}».</p>
+        <Spot selector={SETTINGS_BTN} wait={8000} passThrough onTargetClick={() => { setExtra(null); patch({ mini: true }); }}>
+          <p className="wl-spot-text">Нажмите «Настройки» — там описание, ключевые слова и ответственный. Нужные поля подсвечу, а сам подожду внизу: закончите — нажмите «{DONE_FILL}».</p>
           <div className="wl-spot-acts">
-            <button className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => toTask('later')}>{LATER}</button>
-            <button className="ui-btn ui-btn-outline ui-btn-md" onClick={() => toTask('filled')}>{DONE_FILL}</button>
+            <button className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => { askedAt.current = null; setExtra(null); patch({ filling: false }); }}>Потом</button>
           </div>
         </Spot>
       )}
@@ -529,12 +526,10 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
 
       {!hidden && s.mini && !asking && (
         <div className="wl-mini">
-          <button className="wl-mini-open" onClick={() => { patch({ mini: false }); if (key === 'task') board(); }} aria-label={`Развернуть Qevo-бота, шаг ${s.step} из ${TOTAL}`}>
-            <Icon name="robot" size={16} /> Qevo-бот · шаг {s.step} из {TOTAL}
+          <button className="wl-mini-open" onClick={() => { patch({ mini: false }); if (key === 'task') board(); }} aria-label={`Развернуть Qevo-бота: ${stepLabel}`}>
+            <Icon name="robot" size={16} /> Qevo-бот · {stepLabel}
           </button>
-          {key === 'info' && s.filling && (
-            <button className="wl-mini-go" onClick={() => toTask('filled')}>{DONE_FILL}</button>
-          )}
+          {s.filling && <button className="wl-mini-go" onClick={filled}>{DONE_FILL}</button>}
           <button className="wl-mini-x" onClick={() => setAsking(true)} aria-label="Закрыть Qevo-бота" title="Закрыть"><Icon name="close" size={14} /></button>
         </div>
       )}
@@ -547,7 +542,7 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
             <button className="wl-icon-btn" onClick={() => patch({ mini: true })} aria-label="Свернуть" title="Свернуть"><Icon name="minimize" size={15} /></button>
             <button className="wl-icon-btn" onClick={() => setAsking(true)} aria-label="Закрыть Qevo-бота" title="Закрыть"><Icon name="close" size={16} /></button>
           </header>
-          <Nav step={s.step} back={canBack(s) && !busy ? goBack : undefined} forward={canForward(s) && !busy && !noRights ? goForward : undefined} />
+          <Nav label={stepLabel} back={canBack(s) && !busy ? goBack : undefined} forward={canForward(s) && !busy && !noRights ? goForward : undefined} />
 
           <div className="wl-feed" ref={feed} aria-live="polite">
             {items.map((m) => <div key={m.id} className={`wl-msg wl-msg-${m.from}`}>{m.text}</div>)}
@@ -569,32 +564,17 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
             ))}
             {key === 'team' && !noRights && (
               <>
+                {s.first && !s.project && (
+                  <label className="wl-chip">
+                    <input type="checkbox" checked={!s.keepFirst} onChange={(e) => patch({ keepFirst: !e.target.checked })} /> Перенести сюда вашу задачу «{s.first.title}»
+                  </label>
+                )}
                 <button className={`wl-chip wl-chip-col${s.team === false ? ' is-on' : ''}`} aria-pressed={s.team === false} disabled={busy} onClick={() => void answerTeam(false, SOLO)}>
-                  <b>{SOLO}</b><span>«Сделать», «В работе», «Готово»</span>
+                  <b>{SOLO}</b><span>«Нужно сделать», «В работе», «Готово»</span>
                 </button>
                 <button className={`wl-chip wl-chip-col${s.team === true ? ' is-on' : ''}`} aria-pressed={s.team === true} disabled={busy} onClick={() => void answerTeam(true, TEAM)}>
-                  <b>{TEAM}</b><span>«Бэклог», «В работе», «На проверке», «Готово»</span>
+                  <b>{TEAM}</b><span>«Нужно сделать», «В работе», «На проверке», «Готово»</span>
                 </button>
-              </>
-            )}
-            {key === 'info' && (
-              s.filling ? (
-                <>
-                  <button className="wl-chip" onClick={() => fillNow('settings')}><Icon name="settings" size={14} /> Показать, где заполнять</button>
-                  {CLIENTS_ENABLED && <button className="wl-chip" onClick={() => fillNow('clients')}><Icon name="handshake" size={14} /> Открыть «Клиенты»</button>}
-                  <button className="wl-chip is-on" onClick={() => toTask('filled')}><Icon name="check" size={14} /> {DONE_FILL}</button>
-                </>
-              ) : (
-                <>
-                  <button className="wl-chip is-on" onClick={() => fillNow('settings')}><Icon name="edit" size={14} /> {NOW}</button>
-                  <button className="wl-chip" onClick={() => toTask('later')}><Icon name="clock" size={14} /> {LATER}</button>
-                </>
-              )
-            )}
-            {key === 'leads' && (
-              <>
-                {canInvite && <button className="wl-chip is-on" onClick={() => { patch({ mini: true }); navigate('/settings/team?tab=structure'); }}><Icon name="users" size={14} /> Настроить сейчас</button>}
-                <button className={`wl-chip${canInvite ? '' : ' is-on'}`} onClick={toTaskStep}><Icon name="clock" size={14} /> Пропустить</button>
               </>
             )}
             {key === 'task' && (
@@ -604,6 +584,10 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
             )}
             {key === 'ask' && (
               <>
+                <button className="wl-chip is-on" onClick={() => { board(); patch({ mini: true }); }}><Icon name="board" size={14} /> Перейти к моей задаче</button>
+                <button className="wl-chip" onClick={() => void askExamples()}><Icon name="plus" size={14} /> {MORE_EXAMPLES}</button>
+                <button className="wl-chip" onClick={askInfo}><Icon name="edit" size={14} /> {MORE_INFO}</button>
+                {canInvite && <button className="wl-chip" onClick={() => { patch({ mini: true }); navigate('/settings/team?tab=structure'); }}><Icon name="users" size={14} /> {MORE_LEADS}</button>}
                 <button className="wl-chip" onClick={() => void askInvite()}><Icon name="user-plus" size={14} /> {ASK_INVITE}</button>
                 {!IS_EN && <button className="wl-chip" onClick={() => void askTelegram()}><Icon name="send" size={14} /> {ASK_TG}</button>}
                 <button className="wl-chip" onClick={askProject}><Icon name="folder" size={14} /> {ASK_PROJECT}</button>
@@ -641,16 +625,16 @@ export function GuideBot({ hidden, start, onSave, onEngineer, onClose }: {
   );
 }
 
-/** «Назад» · «шаг N из M» · «Вперёд»; в подсветках — ещё «Свернуть» и «Закрыть». */
-function Nav({ step, back, forward, onMin, onClose }: {
-  step: number; back?: () => void; forward?: () => void; onMin?: () => void; onClose?: () => void;
+/** «Назад» · «Вопрос N из 3» · «Вперёд»; в подсветках — ещё «Свернуть» и «Закрыть». */
+function Nav({ label, back, forward, onMin, onClose }: {
+  label: string; back?: () => void; forward?: () => void; onMin?: () => void; onClose?: () => void;
 }) {
   return (
     <div className="wl-nav">
       <button className="wl-nav-btn" onClick={back} disabled={!back} aria-label="Назад, к прошлому шагу">
         <Icon name="chevron-left" size={15} /> Назад
       </button>
-      <span className="wl-stepno" aria-live="polite">Шаг {step} из {TOTAL}</span>
+      <span className="wl-stepno" aria-live="polite">{label}</span>
       <button className="wl-nav-btn" onClick={forward} disabled={!forward} aria-label="Вперёд, к следующему шагу">
         Вперёд <Icon name="chevron-right" size={15} />
       </button>

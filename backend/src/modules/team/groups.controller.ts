@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { SKILLS } from './skills';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, MaxLength, MinLength, Matches } from 'class-validator';
+import { SKILL_CODE } from './skills';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { AppException } from '../../common/http/app-exception';
@@ -18,7 +18,7 @@ class UpdateGroupDto {
   @IsOptional() @IsIn(['department', 'group']) kind?: string;
   @IsOptional() @IsString() leadUserId?: string | null;
   /** #4615: направления отдела (Бэкенд, Контент, Дизайн…) — по ним задача уходит руководителю. */
-  @IsOptional() @IsArray() @ArrayMaxSize(16) @IsIn(SKILLS as unknown as string[], { each: true }) directions?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(16) @Matches(SKILL_CODE, { each: true }) directions?: string[];
   /** #4615, 23.10: вышестоящий отдел (вложенность); null — верхний уровень. */
   @IsOptional() @IsString() parentId?: string | null;
 }

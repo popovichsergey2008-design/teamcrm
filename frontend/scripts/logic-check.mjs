@@ -1544,7 +1544,7 @@ test('обновление по воздуху: какой бандл качат
 
 // ── первый запуск: Qevo-бот (#4620) ───────────────────────────────────────────
 test('первая задача от Qevo-бота: срок с часом и название без срока', async () => {
-  const { phraseDeadline, phraseTitle, nameSuggestions } = await load('components/welcome/phrase.ts');
+  const { phraseDeadline, phraseTitle, nameSuggestions, taskSuggestions } = await load('components/welcome/phrase.ts');
   const now = new Date(2026, 9, 22, 10, 0); // чт 22.10, 10:00
   const at = (iso) => { const d = new Date(iso); return [d.getDate(), d.getHours(), d.getMinutes()]; };
   // пример из документа: день дал разбор команды («завтра»), час — фраза
@@ -1558,16 +1558,18 @@ test('первая задача от Qevo-бота: срок с часом и н
   assert.equal(phraseTitle('сдать отчёт до пятницы'), 'Сдать отчёт');
   assert.equal(phraseTitle('Разбить работу в 3 этапа'), 'Разбить работу в 3 этапа');
   assert.equal(phraseTitle('завтра'), 'Завтра', 'от названия ничего не осталось — оставляем как сказано');
-  // кнопки второго вопроса: всегда все четыре из документа, первой — подходящая сфере
+  // #5594: названия и примеры — под сферу: у стройки сметы, а не «контент-план»
   for (const s of ['business', 'it', 'services', 'personal', 'custom']) {
-    assert.deepEqual([...nameSuggestions(s)].sort(), ['Запуск нового проекта', 'Маркетинг и клиенты', 'Мои задачи на неделю', 'Текущие задачи команды']);
+    assert.equal(nameSuggestions(s).length, 3);
+    assert.equal(taskSuggestions(s).length, 3);
   }
+  assert.ok(taskSuggestions('services')[0].includes('смету'));
   assert.equal(nameSuggestions('personal')[0], 'Мои задачи на неделю');
 });
 
 test('Qevo-бот #4632: «Назад»/«Вперёд» по шагам, проект один — правится, а не создаётся второй', async () => {
   const f = await load('components/welcome/flow.ts');
-  assert.equal(f.TOTAL, 7);
+  assert.equal(f.QUESTIONS, 3, 'обещаем три вопроса — столько и есть');
   let s = f.initial();
   assert.equal(f.canBack(s), false, 'с первого шага назад некуда');
   assert.equal(f.canForward(s), false, 'вперёд — только по отвеченному');
@@ -1578,8 +1580,7 @@ test('Qevo-бот #4632: «Назад»/«Вперёд» по шагам, про
   assert.equal('projectId' in f.starterBody(s), false);
   const p = { projectId: '7', name: 'Альфа', columns: [{ id: 'c1', name: 'Сделать' }], taskIds: ['t1', 't2'] };
   s = f.built(s, p);
-  assert.equal(s.step, 4);
-  assert.equal(f.keyOf(s), 'info');
+  assert.equal(f.keyOf(s), 'task', 'задачи ещё нет — после вопросов ставим её');
   assert.equal(f.sync(s), null, 'ответы те же — запрос не нужен');
   // назад к названию, новое имя — вперёд через третий шаг
   s = f.back(f.back(s));
@@ -1590,13 +1591,16 @@ test('Qevo-бот #4632: «Назад»/«Вперёд» по шагам, про
   assert.equal(f.starterBody(s).projectId, '7', 'в запросе id проекта: сервер переименует, а не создаст');
   s = f.built(s, { ...p, name: 'Альфабет', taskIds: [] });
   assert.equal(s.project.projectId, '7');
-  assert.deepEqual(s.project.taskIds, ['t1', 't2'], 'примеры — от первого создания');
   assert.equal(f.sync(s), null);
   // передумал «один → с командой»
   assert.equal(f.sync({ ...s, team: true }), 'update');
-  // #4615, 23.10: «Кто руководит направлениями» — после данных о проекте, вперёд можно всегда
-  assert.equal(f.keyOf({ ...s, step: 5 }), 'leads');
-  assert.equal(f.canForward({ ...s, step: 5 }), true, 'шаг можно пропустить');
+  // #5594: первая задача уже есть — забираем её в проект и второй не просим
+  const q = { ...f.initial(), step: 3, sphere: 'services', name: 'Ремонт', team: true, first: { id: '55', title: 'Смета', projectName: 'Первый проект' } };
+  assert.equal(f.starterBody(q).taskId, '55');
+  assert.equal(f.keyOf(f.built(q, p)), 'ask');
+  assert.equal(f.keyOf(f.back(f.built(q, p))), 'team', '«Назад» — к вопросам, мимо шага задачи');
+  assert.equal('taskId' in f.starterBody({ ...q, keepFirst: true }), false, '«Не переносить» — задача остаётся на месте');
+  assert.equal(f.keyOf(f.built({ ...q, keepFirst: true }, p)), 'task');
   // шаг задачи: вперёд — только когда задача поставлена
   s = { ...s, step: f.at('task') };
   assert.equal(f.canForward(s), false);
@@ -1610,9 +1614,10 @@ test('Qevo-бот #4632: «Назад»/«Вперёд» по шагам, про
   assert.equal(f.restore({ v: 1, step: 9 }), null);
   assert.equal(f.restore({ v: 1, step: 5, name: 'X', sphere: 'it', team: true, project: null }).step, 3);
   assert.equal(f.restore({ ...s, mini: true }).mini, true);
-  // сохранено до шага «Кто руководит»: старая «задача» (5) — снова задача, а не новый шаг
-  assert.equal(f.keyOf(f.restore({ ...s, lv: undefined, step: 5 })), 'task');
-  assert.equal(f.restore({ ...s, step: 5 }).step, 5, 'новая раскладка не сдвигается');
+  // сохранено с прежними семью шагами — «Данные о проекте» и «направления» стали задачей или концом
+  assert.equal(f.keyOf(f.restore({ ...s, lv: 2, step: 4, task: null })), 'task');
+  assert.equal(f.keyOf(f.restore({ ...s, lv: 2, step: 7 })), 'ask');
+  assert.equal(f.keyOf(f.restore({ ...s, lv: undefined, step: 6 })), 'ask');
 });
 
 // ── ТЗ-34 (#4620): Отдел заботы ────────────────────────────────────────────────

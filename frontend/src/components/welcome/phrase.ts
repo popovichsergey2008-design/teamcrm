@@ -4,18 +4,32 @@
 
 export type Sphere = 'business' | 'it' | 'services' | 'personal' | 'custom';
 
-/** Кнопки-примеры второго вопроса — дословно из документа, порядок под сферу. */
-const NAMES = ['Текущие задачи команды', 'Запуск нового проекта', 'Маркетинг и клиенты', 'Мои задачи на неделю'];
-const ORDER: Record<Sphere, number[]> = {
-  business: [0, 1, 2, 3],
-  it: [1, 2, 0, 3],
-  services: [0, 2, 1, 3],
-  personal: [3, 1, 0, 2],
-  custom: [0, 1, 2, 3],
+/** Кнопки первого вопроса. «Своё» человек пишет сам — это `custom`. */
+export const SPHERES: { key: Exclude<Sphere, 'custom'>; label: string }[] = [
+  { key: 'business', label: 'Бизнес и команда' },
+  { key: 'it', label: 'IT, продукт и маркетинг' },
+  { key: 'services', label: 'Услуги, стройка, производство' },
+  { key: 'personal', label: 'Личные дела и задачи' },
+];
+
+/** #5594, п. 4: названия проекта и примеры первой задачи — под сферу, а не одни на всех. */
+const NAMES: Record<Sphere, string[]> = {
+  business: ['Текущие задачи команды', 'Продажи и клиенты', 'Маркетинг и клиенты'],
+  it: ['Запуск нового проекта', 'Сайт и приложение', 'Маркетинг и клиенты'],
+  services: ['Ремонт офиса', 'Закупки и поставки', 'Объекты в работе'],
+  personal: ['Мои задачи на неделю', 'Дом и семья', 'Учёба'],
+  custom: ['Текущие задачи команды', 'Запуск нового проекта', 'Мои задачи на неделю'],
 };
-export function nameSuggestions(sphere: Sphere): string[] {
-  return ORDER[sphere].map((i) => NAMES[i]);
-}
+export const nameSuggestions = (sphere: Sphere): string[] => NAMES[sphere] ?? NAMES.custom;
+
+const TASKS: Record<Sphere, string[]> = {
+  business: ['Подготовить коммерческое предложение для клиента', 'Собрать отчёт по продажам за месяц', 'Составить план работ на неделю'],
+  it: ['Собрать требования к новой функции', 'Подготовить макет главной страницы', 'Составить контент-план на месяц'],
+  services: ['Подготовить смету на ремонт офиса', 'Заказать материалы для монтажа', 'Согласовать приёмку работ с заказчиком'],
+  personal: ['Составить список дел на неделю', 'Записаться к врачу', 'Оплатить счета'],
+  custom: ['Подготовить коммерческое предложение для клиента', 'Созвониться с подрядчиком и согласовать сроки', 'Составить план работ на неделю'],
+};
+export const taskSuggestions = (sphere: Sphere): string[] => TASKS[sphere] ?? TASKS.custom;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

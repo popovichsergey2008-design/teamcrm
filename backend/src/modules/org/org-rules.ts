@@ -12,7 +12,7 @@
  * компанию — только то, что она сама настроила.
  */
 import { AssigneeCandidate, pickAssignee } from '../nl/assignee-pick';
-import { isSkill, Skill, SKILL_LABEL, skillFits } from '../team/skills';
+import { isSkill, Skill, skillLabel, skillFits } from '../team/skills';
 
 // ───────────────────────── уровни должностей ─────────────────────────
 
@@ -257,7 +257,7 @@ export function roleAddressee(text: string, org: Org, authorId: string | null): 
     }
     const deps = dept ? [dept] : skill ? departmentsFor(org, skill) : [];
     if (!deps.length) {
-      if (skill) return { skill, reason: `${deputy ? 'тимлид' : 'руководитель'} направления «${SKILL_LABEL[skill]}» не задан` };
+      if (skill) return { skill, reason: `${deputy ? 'тимлид' : 'руководитель'} направления «${skillLabel(skill)}» не задан` };
       continue;
     }
     const ids: string[] = []; let reason = '';
@@ -269,7 +269,7 @@ export function roleAddressee(text: string, org: Org, authorId: string | null): 
     }
     const list = [...new Set(ids)].filter((u) => u !== authorId);
     if (list.length) return { userIds: list, skill, reason };
-    if (skill) return { skill, reason: `руководитель направления «${SKILL_LABEL[skill]}» не задан` };
+    if (skill) return { skill, reason: `руководитель направления «${skillLabel(skill)}» не задан` };
   }
 
   // своя должность компании руководящего уровня: «арт-директору», «тимлиду фронтенда».
@@ -374,7 +374,7 @@ export function chooseAssignee(org: Org, input: ChooseInput): Choice {
   const fits = (u: string) => !!skill && skillFits(people.get(u)?.skills ?? [], skill);
 
   if (skill) {
-    const label = SKILL_LABEL[skill];
+    const label = skillLabel(skill);
     const deps = departmentsFor(org, skill);
     const hasLead = deps.some((d) => !!leadOf(org, d));
     for (const d of deps) {
@@ -446,7 +446,7 @@ export function orgForModel(org: Org, limit = 60) {
     name: d.name,
     ...(leadOf(org, d) ? { lead: nm(leadOf(org, d)) } : {}),
     ...(deputiesOf(org, d).length ? { deputies: deputiesOf(org, d).map(nm).filter(Boolean) } : {}),
-    ...(d.directions.length ? { directions: d.directions.filter(isSkill).map((s) => SKILL_LABEL[s]) } : {}),
+    ...(d.directions.length ? { directions: d.directions.filter(isSkill).map((s) => skillLabel(s)) } : {}),
     ...(d.parentId && depName.get(d.parentId) ? { parent: depName.get(d.parentId) } : {}),
   }));
   const list = org.people.slice(0, limit).map((p) => {
@@ -458,7 +458,7 @@ export function orgForModel(org: Org, limit = 60) {
       ...(p.level ? { level: LEVEL_LABEL[p.level] } : {}),
       ...(deps.length ? { departments: deps } : {}),
       ...(boss ? { manager: nm(boss) } : {}),
-      ...(p.skills.length ? { directions: p.skills.filter(isSkill).map((s) => SKILL_LABEL[s]) } : {}),
+      ...(p.skills.length ? { directions: p.skills.filter(isSkill).map((s) => skillLabel(s)) } : {}),
     };
   });
   return { departments, people: list };

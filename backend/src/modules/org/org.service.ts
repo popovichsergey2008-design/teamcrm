@@ -4,8 +4,8 @@ import { AppException } from '../../common/http/app-exception';
 import { assigneeOwesSql } from '../tasks/responsibility';
 import { ProactiveService } from '../proactive/proactive.service';
 import { fingerprint } from '../proactive/proactive-rules';
-import { isSkill, Skill, SKILL_LABEL } from '../team/skills';
-import { directionsFromText } from '../team/direction-rules';
+import { directionsOfSphere, isSkill, ownSkill, Skill, skillLabel } from '../team/skills';
+import { companyDirections, directionsFromText } from '../team/direction-rules';
 import {
   Choice, chooseAssignee, DEFAULT_POSITIONS, departmentsFor, isLevel, leadOf, LEVEL_LABEL, LEVELS, managerOf, mentionsRole,
   Org, RoleHit, roleAddressee,
@@ -138,7 +138,9 @@ export class OrgService {
       role = { userIds: [String(input.modelAssigneeId)], skill: null, reason: 'по структуре компании' };
     }
     const given = (input.directions ?? []).filter(isSkill);
-    const directions = given.length ? given : directionsFromText(input.text);
+    // направления самой компании — вперёд общих: «согласовать смету» у стройки идёт руководителю смет
+    const own = companyDirections(input.text, org.departments.flatMap((d) => d.directions));
+    const directions = [...new Set([...own, ...(given.length ? given : directionsFromText(input.text))])];
     const roleSkill = hit && !('userIds' in hit) ? hit.skill : role?.skill ?? null;
     const skill = roleSkill ?? directions[0] ?? null;
     const choice = chooseAssignee(org, {
@@ -208,9 +210,62 @@ export class OrgService {
         reportsTo: p.reportsTo, managerId: managerOf(org, p.id),
       })),
       // фулстек — не отдельное направление отдела: его берут отделы бэкенда и фронтенда
-      directions: (Object.keys(SKILL_LABEL) as Skill[]).filter((s) => s !== 'other' && s !== 'fullstack')
-        .map((s) => ({ code: s, label: SKILL_LABEL[s], hasLead: departmentsFor(org, s).some((d) => !!leadOf(org, d)) })),
+      directions: (await this.directions(tenantId, org))
+        .map((s) => ({ code: s, label: skillLabel(s), hasLead: departmentsFor(org, s).some((d) => !!leadOf(org, d)) })),
     };
+  }
+
+  /**
+   * Направления компании (#5594): набор по её сфере или отрасли плюс вписанные самой. Уже
+   * отмеченные у отделов остаются в списке всегда — иначе назначенный руководитель пропал бы из вида.
+   */
+  async directions(tenantId: string, org?: Org): Promise<Skill[]> {
+    const t = await this.db.one<{ directions: string[] | null; industry: string | null }>(
+      `SELECT directions, industry FROM tenants WHERE id = $1`, [tenantId]);
+    const base = (t?.directions?.filter(isSkill) as Skill[] | undefined) ?? directionsOfSphere(t?.industry) ?? directionsOfSphere('it')!;
+    const used = (org ?? await this.snapshot(tenantId)).departments.flatMap((d) => d.directions) as Skill[];
+    return [...new Set([...base, ...used])].filter((s) => s !== 'other' && s !== 'fullstack');
+  }
+
+  /** Список для выбора: код и название. */
+  async directionList(tenantId: string): Promise<{ code: string; label: string }[]> {
+    return (await this.directions(tenantId)).map((code) => ({ code, label: skillLabel(code) }));
+  }
+
+  /** Вписать своё направление. Уже есть с таким названием — берём его. */
+  async addDirection(tenantId: string, label: string): Promise<{ code: string; label: string }> {
+    const code = ownSkill(label);
+    if (!code) throw AppException.validation('Назовите направление — хотя бы два знака');
+    const now = await this.directions(tenantId);
+    const same = now.find((s) => skillLabel(s).toLowerCase() === skillLabel(code).toLowerCase());
+    if (same) return { code: same, label: skillLabel(same) };
+    if (now.length >= 16) throw AppException.validation('Направлений уже 16 — уберите лишнее, прежде чем добавлять новое');
+    await this.db.query(`UPDATE tenants SET directions = $2::text[] WHERE id = $1`, [tenantId, [...now, code]]);
+    return { code, label: skillLabel(code) };
+  }
+
+  /** Убрать направление из списка. Отмеченное у отдела сначала снимают там. */
+  async removeDirection(tenantId: string, code: string): Promise<{ removed: boolean }> {
+    const org = await this.snapshot(tenantId);
+    const dep = org.departments.find((d) => d.directions.includes(code));
+    if (dep) throw AppException.conflict(`Направление отмечено у отдела «${dep.name}» — сначала снимите отметку там`);
+    const now = await this.directions(tenantId, org);
+    await this.db.query(`UPDATE tenants SET directions = $2::text[] WHERE id = $1`, [tenantId, now.filter((s) => s !== code)]);
+    return { removed: now.includes(code as Skill) };
+  }
+
+  /**
+   * Сфера, названная при первом входе: свой набор направлений. Компании, где список уже
+   * меняли руками или работают отделы с направлениями, не трогаем.
+   */
+  async useSphere(tenantId: string, sphere: string): Promise<void> {
+    const set = directionsOfSphere(sphere);
+    if (!set) return;
+    await this.db.query(
+      `UPDATE tenants t SET directions = $2::text[]
+        WHERE t.id = $1 AND NOT EXISTS (SELECT 1 FROM unnest(COALESCE(t.directions, '{}')) d WHERE d LIKE 'own:%')
+          AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.tenant_id = t.id AND cardinality(COALESCE(g.directions, '{}')) > 0)`,
+      [tenantId, set]);
   }
 
   /**
@@ -227,7 +282,7 @@ export class OrgService {
         WHERE u.tenant_id=$1 AND u.id=$2 AND u.is_active AND r.code <> 'client'`, [tenantId, userId]);
     if (!user) throw AppException.validation('Сотрудник не найден');
     const org = await this.snapshot(tenantId);
-    const label = SKILL_LABEL[skill];
+    const label = skillLabel(skill);
     const exact = org.departments.filter((d) => d.directions.includes(skill));
     let target: { id: string; name: string } | null = null;
 
@@ -303,7 +358,7 @@ export class OrgService {
       if (departmentsFor(org, skill).some((d) => leadOf(org, d) === String(input.assigneeId))) return; // уже руководит
       const person = org.people.find((p) => p.id === String(input.assigneeId));
       if (!person) return;
-      const label = SKILL_LABEL[skill];
+      const label = skillLabel(skill);
       await this.proactive.propose({
         tenantId, userId: String(input.actorId), skill: 'autotask', kind: 'lead',
         sourceType: 'user', sourceId: person.id, sourceAt: new Date(), sourceLabel: person.name, sourceLink: '/settings/team',

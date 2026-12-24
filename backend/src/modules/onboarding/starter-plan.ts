@@ -10,9 +10,11 @@
 export type StarterSphere = 'business' | 'it' | 'services' | 'personal' | 'custom';
 export const STARTER_SPHERES: StarterSphere[] = ['business', 'it', 'services', 'personal', 'custom'];
 
-/** Этапы задач — дословно из документа: вариант А и вариант Б. */
-export const SOLO_COLUMNS = ['Сделать', 'В работе', 'Готово'];
-export const TEAM_COLUMNS = ['Бэклог', 'В работе', 'На проверке', 'Готово'];
+/** Этапы задач: вариант А и вариант Б. Первая — «Нужно сделать» (#5595): «Бэклог» новичку ничего не говорит. */
+export const SOLO_COLUMNS = ['Нужно сделать', 'В работе', 'Готово'];
+export const TEAM_COLUMNS = ['Нужно сделать', 'В работе', 'На проверке', 'Готово'];
+/** Доски, собранные раньше или заведённые обычным путём, — тоже ещё «не свои», их перестраиваем. */
+const UNTOUCHED = [SOLO_COLUMNS, TEAM_COLUMNS, ['Сделать', 'В работе', 'Готово'], ['Бэклог', 'В работе', 'На проверке', 'Готово'], ['Новые', 'В работе', 'На тестировании', 'Готово']];
 
 /** Названия сфер — как на кнопках первого вопроса. */
 const SPHERE_LABEL: Record<Exclude<StarterSphere, 'custom'>, string> = {
@@ -22,8 +24,8 @@ const SPHERE_LABEL: Record<Exclude<StarterSphere, 'custom'>, string> = {
   personal: 'Личные дела и задачи',
 };
 
-/** Два понятных примера задач под сферу — чтобы проект сразу выглядел живым. */
-const EXAMPLES: Record<StarterSphere, [string, string]> = {
+/** Два понятных примера задач под сферу — человек добавляет их кнопкой. */
+export const STARTER_EXAMPLES: Record<StarterSphere, [string, string]> = {
   business: ['Провести планёрку и раздать задачи на неделю', 'Подготовить отчёт по продажам за месяц'],
   it: ['Собрать требования к новой функции и оценить сроки', 'Составить контент-план на месяц'],
   services: ['Согласовать с клиентом смету и сроки работ', 'Заказать материалы и проверить сроки поставки'],
@@ -64,7 +66,6 @@ export interface StarterPlan {
   name: string;
   description: string;
   columns: string[];
-  examples: string[];
 }
 
 export function starterPlan(input: {
@@ -80,7 +81,6 @@ export function starterPlan(input: {
     // описание нужно определителю проекта: по нему ИИ узнаёт проект в переписке
     description: `Первый проект, собранный Qevo-ботом${about ? `: ${about}` : ''}. ${input.team ? 'Работаем с командой' : 'Пока работаю один'}.`,
     columns: input.team ? [...TEAM_COLUMNS] : [...SOLO_COLUMNS],
-    examples: [...EXAMPLES[sphere]],
   };
 }
 
@@ -101,7 +101,7 @@ export type ColumnOp =
 export function reshapeColumns(current: readonly string[], target: readonly string[]): ColumnOp[] {
   const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   if (same(current, target)) return [];
-  if (!same(current, SOLO_COLUMNS) && !same(current, TEAM_COLUMNS)) return [];
+  if (!UNTOUCHED.some((x) => same(current, x))) return [];
   const ops: ColumnOp[] = [];
   const n = Math.min(current.length, target.length);
   for (let i = 0; i < n; i++) if (current[i] !== target[i]) ops.push({ op: 'rename', index: i, name: target[i] });
@@ -112,4 +112,8 @@ export function reshapeColumns(current: readonly string[], target: readonly stri
 }
 
 /** Описание от бота — его можно переписать при смене ответов; написанное человеком — нет. */
-export const isStarterDescription = (d: string | null | undefined) => String(d ?? '').startsWith('Первый проект, собранный Qevo-ботом');
+export const isStarterDescription = (d: string | null | undefined) =>
+  String(d ?? '').startsWith('Первый проект, собранный Qevo-ботом') || AUTO_DESCRIPTIONS.includes(String(d ?? '').trim());
+
+/** Проект «Первый проект», который завели вместе с первой задачей, — его и превращаем в настоящий (#5594). */
+const AUTO_DESCRIPTIONS = ['Ваш первый проект в QEVO.', 'Проект с задачей из демо на сайте QEVO.'];

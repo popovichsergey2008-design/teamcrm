@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
@@ -23,6 +23,13 @@ class StarterDto {
   @IsBoolean() team!: boolean;
   /** #4632: проект уже создан, человек вернулся «Назад» и поменял ответ — правим его, второй не заводим. */
   @IsOptional() @IsString() @MaxLength(40) projectId?: string;
+  /** #5594: первая задача уже есть — забрать её в этот проект. */
+  @IsOptional() @IsString() @MaxLength(40) taskId?: string;
+}
+
+class ExamplesDto {
+  @IsString() @MaxLength(40) projectId!: string;
+  @IsIn(STARTER_SPHERES) sphere!: StarterSphere;
 }
 
 /**
@@ -48,6 +55,17 @@ export class StarterController {
   @Post('demo-task')
   demoTask(@CurrentUser() u: AuthUser, @Body() dto: DemoTaskDto) {
     return this.starter.demoTask({ tenantId: u.tenantId, userId: u.userId }, dto.title);
+  }
+
+  /** #5594: первая задача человека, если он уже её поставил. */
+  @Get('first')
+  first(@CurrentUser() u: AuthUser) {
+    return this.starter.first({ tenantId: u.tenantId, userId: u.userId });
+  }
+
+  @Post('examples')
+  examples(@CurrentUser() u: AuthUser, @Body() dto: ExamplesDto) {
+    return this.starter.examples({ tenantId: u.tenantId, userId: u.userId }, dto.projectId, dto.sphere);
   }
 
   @Post()

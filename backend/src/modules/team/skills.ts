@@ -12,13 +12,46 @@
  */
 
 export const SKILLS = ['backend', 'frontend', 'fullstack', 'content', 'design', 'qa', 'analytics', 'other'] as const;
-export type Skill = (typeof SKILLS)[number];
+export type BaseSkill = (typeof SKILLS)[number];
+
+/**
+ * Направления других сфер (#5594): у стройки нет «бэкенда», у неё сметы и монтаж. Показываем
+ * их только компаниям этих сфер (набор — в tenants.directions); в промпты моделям они не идут.
+ */
+export const EXTRA_LABEL = {
+  estimates: 'Сметы', purchasing: 'Закупки', installation: 'Монтаж', acceptance: 'Приёмка',
+  sales: 'Продажи', marketing: 'Маркетинг', finance: 'Финансы', clients: 'Работа с клиентами',
+} as const;
+export type ExtraSkill = keyof typeof EXTRA_LABEL;
+/** Направление, которое компания вписала сама: код несёт название. */
+export type OwnSkill = `own:${string}`;
+export type Skill = BaseSkill | ExtraSkill | OwnSkill;
+/** Код направления во входных данных: из списка или своё. */
+export const SKILL_CODE = new RegExp(`^(?:${[...SKILLS, ...Object.keys(EXTRA_LABEL)].join('|')}|own:[^\\s,"'{}\\\\][^,"'{}\\\\]{1,39})$`, 'u');
+
+/** Своё направление из слов человека; пусто или слишком коротко — null. */
+export function ownSkill(label: string): OwnSkill | null {
+  const t = String(label ?? '').replace(/[,"'{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  return t.length < 2 ? null : `own:${t.charAt(0).toUpperCase()}${t.slice(1)}`;
+}
+
+/** Набор направлений по сфере, выбранной при первом входе, или отрасли компании. */
+const BY_SPHERE: Record<string, Skill[]> = {
+  it: ['backend', 'frontend', 'content', 'design', 'qa', 'analytics'],
+  services: ['estimates', 'purchasing', 'installation', 'acceptance'],
+  construction: ['estimates', 'purchasing', 'installation', 'acceptance'],
+  manufacturing: ['estimates', 'purchasing', 'installation', 'acceptance'],
+  business: ['sales', 'marketing', 'purchasing', 'finance', 'clients'],
+  custom: ['sales', 'marketing', 'purchasing', 'finance', 'clients'],
+  personal: ['clients', 'finance', 'purchasing'],
+};
+export const directionsOfSphere = (sphere: string | null | undefined): Skill[] | null => BY_SPHERE[String(sphere ?? '')] ?? null;
 
 /** Отдел — то, что видит человек в предпросмотре; направления внутри него. */
 export const DEPARTMENTS = ['development', 'content', 'unknown'] as const;
 export type Department = (typeof DEPARTMENTS)[number];
 
-export const SKILL_LABEL: Record<Skill, string> = {
+export const SKILL_LABEL: Record<BaseSkill, string> = {
   backend: 'Бэкенд',
   frontend: 'Фронтенд',
   fullstack: 'Фулстек',
@@ -28,6 +61,12 @@ export const SKILL_LABEL: Record<Skill, string> = {
   analytics: 'Аналитика',
   other: 'Другое',
 };
+
+/** Название любого направления: общего, своей сферы или вписанного компанией. */
+export function skillLabel(skill: string): string {
+  if (skill.startsWith('own:')) return skill.slice(4);
+  return SKILL_LABEL[skill as BaseSkill] ?? EXTRA_LABEL[skill as ExtraSkill] ?? skill;
+}
 
 export const DEPARTMENT_LABEL: Record<Department, string> = {
   development: 'Программирование',
@@ -51,7 +90,7 @@ export function departmentOf(skill: Skill | null): Department {
 }
 
 export function isSkill(value: unknown): value is Skill {
-  return typeof value === 'string' && (SKILLS as readonly string[]).includes(value);
+  return typeof value === 'string' && SKILL_CODE.test(value);
 }
 
 export function isDepartment(value: unknown): value is Department {

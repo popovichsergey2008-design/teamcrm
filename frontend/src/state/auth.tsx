@@ -1,3 +1,4 @@
+import { forgetMe, keepMe, readMe } from '../lib/saved-me';
 import { claimFresh, setActiveTenant, funnelGoal } from '../lib/metrika';
 import { createContext, Fragment, useContext, useEffect, useState, ReactNode } from 'react';
 import { api, ApiError, SIGNED_OUT_EVENT, tokens } from '../lib/api';
@@ -41,23 +42,20 @@ const ORGS_KEY = 'teamcrm.orgs';
  * кто вошёл, — раньше каждый экран ждал этот ответ. Права всё равно проверяет сервер у каждого
  * запроса; профиль берём, только если он от того же человека и пространства, что и ключ входа.
  */
-const ME_KEY = 'teamcrm.me';
 function savedMe(): User | null {
   try {
     const t = tokens.access;
     if (!t || new URLSearchParams(location.search).get('tglogin')) return null;
     const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string; tenantId?: string; role?: string; mfa?: string };
-    const me = JSON.parse(localStorage.getItem(ME_KEY) || 'null') as User | null;
+    const me = readMe<User>();
     return me && !p.mfa && String(me.id) === String(p.sub) && String(me.tenantId) === String(p.tenantId) && me.role === p.role ? me : null;
   } catch { return null; }
 }
 
-const forgetMe = () => { try { localStorage.removeItem(ME_KEY); } catch { /* приватный режим */ } };
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(savedMe);
   useEffect(() => {
-    try { if (user) localStorage.setItem(ME_KEY, JSON.stringify(user)); } catch { /* приватный режим */ }
+    if (user) keepMe(user);
   }, [user]);
   // #5039: цели Метрики привязываем к пространству, зарегистрированному в этом браузере
   const uTenant = user?.tenantId ?? null; const uEmail = user?.email ?? null;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../state/auth';
 import { useNewbie } from '../../lib/newbie';
+import { startPart } from '../../lib/newbie-start';
 import { Icon } from '../Icon';
 import { GuideBot } from './GuideBot';
 import { initial, restore, type BotState } from './flow';
@@ -53,7 +54,7 @@ export default function WelcomeHost({ resume = false }: {
 
   const auto = resume && !start && !careOpen;
   useEffect(() => {
-    if (auto && newbie === false) void api.saveUiPrefs({ welcome: { done: true } }).catch(() => undefined);
+    if (auto && newbie === false) void api.saveUiPrefs({ welcome: { done: true, ...startPart() } }).catch(() => undefined);
   }, [auto, newbie]);
 
   if (!user || user.role === 'client' || user.platformStaff) return null;
@@ -67,13 +68,13 @@ export default function WelcomeHost({ resume = false }: {
   const shown = () => {
     if (saved.current) return;
     saved.current = true;
-    void api.saveUiPrefs({ welcome: { done: true } }).catch(() => undefined);
+    void api.saveUiPrefs({ welcome: { done: true, ...startPart() } }).catch(() => undefined);
   };
   /** Где бот остановился — ключ welcome целиком: сервер сливает ui_prefs только верхним уровнем. */
   const keep = (bot: BotState | null, care = false) => {
     lastBot.current = bot;
     saved.current = true;
-    void api.saveUiPrefs({ welcome: { done: true, ...(bot ? { bot } : {}), ...(care ? { care: true } : {}) } }).catch(() => undefined);
+    void api.saveUiPrefs({ welcome: { done: true, ...startPart(), ...(bot ? { bot } : {}), ...(care ? { care: true } : {}) } }).catch(() => undefined);
   };
   /** Окно «Откуда переносим задачи?» открыто — помним; закрыли или отправили — забываем. */
   const openCare = () => { keep(botOn ? lastBot.current : null, true); setPhase('care'); };
@@ -191,7 +192,7 @@ function Choice({ onSelf, onCare, onClose }: { onSelf: () => void; onCare: () =>
           <button className="wl-card wl-card-self" onClick={onSelf}>
             <span className="wl-card-mark" aria-hidden="true"><Icon name="robot" size={22} /></span>
             <b className="wl-card-title">Создам проекты и задачи сам (с умным помощником Qevo)</b>
-            <span className="wl-card-text">Умный Qevo-бот задаст вам 3 быстрых вопроса, на основе ваших ответов сам соберет ваш первый проект, наглядно покажет, как ставится задача, и ответит на любые вопросы вместе с подсказками приложения</span>
+            <span className="wl-card-text">Умный Qevo-бот задаст вам 3 быстрых вопроса, сам соберёт по ответам ваш проект и ответит на вопросы. Первая задача уже есть — перенесёт её в этот проект</span>
           </button>
           {/* Кнопка 2 (крупная яркая: пульсирующая зелёная точка и фото дежурных) */}
           <button ref={care} className="wl-card wl-card-care" onClick={onCare}>

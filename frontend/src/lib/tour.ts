@@ -9,13 +9,14 @@ import { api } from './api';
  *
  * Что пройдено — у человека в ui_prefs.tour, а не в браузере: сел за другой компьютер
  * или открыл приложение на телефоне — обучение не начинается заново.
- * `auto: false` — сам не запускается (так помечены все, кто пришёл до обучения, и
- * кто нажал «Больше не показывать»); вручную — из меню профиля в любой момент.
+ * #5594: сам обзор не начинается ни у кого — только по «Обучение» в меню профиля
+ * (`auto: true`); тогда же приходят и подсказки разделов. Где остановились — в `at`:
+ * обновили страницу — продолжаем с того же шага, а не с начала.
  */
 // #4632: подсказки и у остальных разделов меню — при первом заходе в каждый
 export const TOUR_KEYS = ['intro', 'board', 'chats', 'focus', 'calendar', 'projects', 'news', 'pulse', 'support', 'settings', 'profile', 'secretary'] as const;
 export type TourKey = (typeof TOUR_KEYS)[number];
-export interface TourPrefs { auto?: boolean; done?: string[] }
+export interface TourPrefs { auto?: boolean; done?: string[]; at?: { key: string; i: number } }
 
 const START = 'qevo:tour';
 let prefs: TourPrefs = {};
@@ -34,7 +35,7 @@ export function seedTour(userId: string | null | undefined, from: TourPrefs | un
 export const tourPrefs = (): TourPrefs => prefs;
 export const tourDone = (key: TourKey): boolean => (prefs.done ?? []).includes(key);
 /** Есть ли что показать самому — тогда и стоит грузить показ. */
-export const tourPending = (): boolean => seededFor !== null && prefs.auto !== false && TOUR_KEYS.some((k) => !tourDone(k));
+export const tourPending = (): boolean => seededFor !== null && prefs.auto === true && TOUR_KEYS.some((k) => !tourDone(k));
 
 function save(next: TourPrefs) {
   prefs = next;
@@ -43,7 +44,14 @@ function save(next: TourPrefs) {
 
 export function markTourDone(key: TourKey): void {
   if (tourDone(key)) return;
-  save({ ...prefs, done: [...(prefs.done ?? []), key] });
+  save({ ...prefs, done: [...(prefs.done ?? []), key], at: undefined });
+}
+
+/** Шаг, на котором человек сейчас, — чтобы после обновления страницы показ не начался сначала. */
+export const tourAt = (key: TourKey): number => (prefs.at?.key === key ? Math.max(0, Number(prefs.at.i) || 0) : 0);
+export function keepTourAt(key: TourKey, i: number): void {
+  if (tourDone(key) || tourAt(key) === i) return;
+  save({ ...prefs, at: { key, i } });
 }
 
 /** «Больше не показывать»: сам больше не запустится, из меню — можно. */

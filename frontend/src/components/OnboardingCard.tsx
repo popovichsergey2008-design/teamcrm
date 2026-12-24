@@ -22,7 +22,9 @@ const AiPlanChooser = lazy(() => import('./AiPlanChooser'));
  * Так требует ТЗ (разд. 74), и это правильно: подсказка, висящая над работающей
  * компанией, из помощи превращается в мусор на экране.
  */
-export function OnboardingCard({ always = false }: {
+export function OnboardingCard({ always = false, folded = false }: {
+  /** Пока идёт знакомство — одной строкой: остальное по желанию (#5594). */
+  folded?: boolean;
   /**
    * Показывать, даже если подсказку убрали или путь пройден.
    *
@@ -32,7 +34,7 @@ export function OnboardingCard({ always = false }: {
   always?: boolean;
 }) {
   const [view, setView] = useState<OnboardingView | null>(null);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!folded);
   const [dialog, setDialog] = useState<'company' | 'departments' | 'team' | 'ai_plan' | null>(null);
   const [err, setErr] = useState('');
 

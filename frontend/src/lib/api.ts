@@ -1,4 +1,5 @@
 import type { EffectsPrefs } from './feedback';
+import { keepPrefs } from './saved-me';
 import type {
   Agenda, AiAction, Approval, AssistantMode, AuthResult, Board, Focus, GateSettings, Ping,
   Project, Proposal, SearchResults, SemanticHit, SupportContextInput, SupportConversation,
@@ -1277,8 +1278,8 @@ export const api = {
   /** Настройки интерфейса сливаются на сервере: присылайте только свой кусок. */
   /** #4779: задача из демо на сайте — в новый проект после регистрации. */
   starterDemoTask: (title: string) => request<{ projectId: string | null; taskId: string | null }>('POST', '/onboarding/starter/demo-task', { title }),
-  saveUiPrefs: (prefs: { setupNames?: boolean; tgOffer?: { due?: string; later?: number; done?: boolean }; lang?: string; translateChats?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[] }; welcome?: { done?: boolean; bot?: unknown; care?: boolean }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
-    request<{ uiPrefs: any }>('PUT', '/me/ui-prefs', { prefs }),
+  saveUiPrefs: (prefs: { setupNames?: boolean; tgOffer?: { due?: string; later?: number; done?: boolean }; lang?: string; translateChats?: boolean; order?: string[]; hidden?: string[]; home?: string; more?: string[] | null; startup?: string; startProject?: string; chatBar?: { expanded?: boolean; width?: number }; chatSections?: { order?: string[]; collapsed?: string[] }; anthill?: { memoryAuto?: boolean }; checks?: Record<string, boolean>; effects?: EffectsPrefs; tour?: { auto?: boolean; done?: string[]; at?: { key: string; i: number } }; welcome?: { done?: boolean; bot?: unknown; care?: boolean; start?: unknown }; favorites?: { kind: 'project' | 'task' | 'view' | 'file'; id: string; title: string; projectId?: string; url?: string | null; fileId?: string | null; fileName?: string | null }[] }) =>
+    { keepPrefs(prefs); return request<{ uiPrefs: any }>('PUT', '/me/ui-prefs', { prefs }); },
   /** Присутствие людей компании — для Chat Bar: в сети, когда видели, что о себе поставили. */
   presence: () => request<{ userId: string; online: boolean; lastSeenAt: string | null; status: 'busy' | 'away' | null }[]>('GET', '/presence'),
   setPresenceStatus: (status: 'busy' | 'away' | null) =>

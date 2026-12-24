@@ -45,9 +45,9 @@ export interface User {
     /** Эффекты интерфейса (ТЗ-23): вибрация, акценты ИИ, праздничные, «минимальные». Звук — на устройстве. */
     effects?: { haptics?: boolean; ai?: boolean; celebration?: boolean; minimal?: boolean };
     /** Обучение новичка (#4605): что пройдено и запускать ли самому. */
-    tour?: { auto?: boolean; done?: string[] };
+    tour?: { auto?: boolean; done?: string[]; at?: { key: string; i: number } };
     /** Первый запуск (#4620): слайды, выбор и Qevo-бот уже показаны. */
-    welcome?: { done?: boolean; bot?: unknown; care?: boolean };
+    welcome?: { done?: boolean; bot?: unknown; care?: boolean; /** Знакомство на три шага (#5594). */ start?: unknown };
     /** #4779: зарегистрировался без имени и названия пространства — спросить после входа. */
     setupNames?: boolean;
     /** #5467: окно «Пространство готово!» про Telegram — когда показать, сколько раз отложили, закрыто ли. */

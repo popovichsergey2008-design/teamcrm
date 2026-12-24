@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { SKILLS } from '../team/skills';
+import { SKILL_CODE } from '../team/skills';
 import {
   IsArray,
   IsBoolean,
@@ -85,7 +85,7 @@ export class CreateTaskDto {
   /** Направления задачи: бэкенд, фронтенд, контент… (задача #1295). */
   @IsOptional()
   @IsArray()
-  @IsIn(SKILLS as unknown as string[], { each: true })
+  @Matches(SKILL_CODE, { each: true })
   directions?: string[];
 
   @IsOptional()

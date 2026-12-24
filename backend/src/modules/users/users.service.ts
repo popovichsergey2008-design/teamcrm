@@ -5,7 +5,7 @@ import { AppException } from '../../common/http/app-exception';
 import { RoleCode } from '../../common/auth/jwt.types';
 import { PositionsRepository } from '../team/positions.repository';
 import { GroupsRepository } from '../team/groups.repository';
-import { isSkill, SKILLS } from '../team/skills';
+import { isSkill } from '../team/skills';
 import { AccountsRepository } from '../auth/accounts.repository';
 import { UserRow, UsersRepository } from './users.repository';
 import { isAssignableTeamRole, removesLastActiveOwner, Role } from './team-invariants';
@@ -198,7 +198,7 @@ export class UsersService {
     if (patch.groupIds !== undefined) await this.groups.setUserGroups(tenantId, id, patch.groupIds);
     // Направления и автоназначение (ТЗ-10, этап 3): чужие значения до базы не доходят.
     if (patch.skills !== undefined) {
-      await this.repo.setSkills(tenantId, id, patch.skills.filter(isSkill).slice(0, SKILLS.length));
+      await this.repo.setSkills(tenantId, id, patch.skills.filter(isSkill).slice(0, 16));
     }
     if (patch.canReceiveAutoTasks !== undefined || patch.autoAssignmentWeight !== undefined) {
       await this.repo.setAutoAssignment(tenantId, id, {
