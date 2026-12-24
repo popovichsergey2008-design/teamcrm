@@ -134,6 +134,16 @@ button.bv-pilot-text:hover b { color: var(--accent); }
 .bv-settings-nav button.is-on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 .bv-settings-main { overflow-y: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 10px; }
 .bv-settings-main .anthill-pane { padding: 0; overflow: visible; }
+/* #5534: панель бота узкая и на большом экране — раскладку считаем по ней самой, а не по окну */
+.bv-settings { container: bv-settings / inline-size; }
+.bv-settings-main .anthill-adm-num { width: 96px; }
+.bv-settings-main .anthill-form-acts { flex-wrap: wrap; }
+@container bv-settings (max-width: 640px) {
+  .bv-settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .bv-settings-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; }
+  .bv-settings-nav button { white-space: nowrap; padding: 8px 10px; }
+  .bv-settings-main { padding: 14px; }
+}
 
 /* п. 10: «Полезный ответ / Не подошёл» — при наведении; кнопки действий остаются */
 @media (hover: hover) {
