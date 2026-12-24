@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { DbService } from '../../database/db.service';
+import { CodeAction, codeTextAction, NOTE_DRAFT, noteUrgent, VersionLite } from './code-default';
 
 export interface PromptTemplateRow {
   id: string;
@@ -24,6 +25,8 @@ export interface PromptVersionRow {
   note: string | null;
   created_by: string | null;
   created_at: string;
+  chosen_at?: string | null;
+  chosen_by?: string | null;
 }
 
 /** Хранилище шаблонов/версий промптов. Приоритет: tenant-override > глобальный дефолт (tenant_id IS NULL). */
@@ -161,23 +164,44 @@ export class PromptRepository {
   }
 
   /**
-   * Текст в коде поменяли: заводим его новой активной версией. Только если действует нетронутая версия
-   * из кода — выбор людей в «Обучении агента» не перебиваем.
+   * #5602: текст инструкции из кода при старте. Выбор человека не вытесняем — новый текст ложится
+   * черновиком. Замок на ключ: процессов при выкладке несколько, а черновик нужен один.
    */
-  async refreshGlobalDefault(key: string, body: string): Promise<boolean> {
+  async applyCodeText(key: string, body: string, notes: { first: string; update: string }, urgent?: string | null): Promise<{ action: CodeAction; from: number | null; version: number | null }> {
     return this.db.withTransaction(async (c) => {
       const t = await c.query<{ id: string }>(`SELECT id::text FROM prompt_templates WHERE tenant_id IS NULL AND key = $1 FOR UPDATE`, [key]);
-      if (!t.rows[0]) return false;
-      const a = await c.query<{ id: string; body: string; ours: boolean }>(
-        `SELECT id::text, body, (created_by IS NULL AND note = 'Текст из кода (#5309)') AS ours FROM prompt_versions
-          WHERE template_id = $1 AND status = 'active' ORDER BY version DESC LIMIT 1`, [t.rows[0].id]);
-      if (!a.rows[0]?.ours || a.rows[0].body === body) return false;
-      await c.query(`UPDATE prompt_versions SET status = 'deprecated' WHERE id = $1`, [a.rows[0].id]);
-      await c.query(
+      if (!t.rows[0]) return { action: 'keep' as CodeAction, from: null, version: null };
+      const id = t.rows[0].id;
+      const list = (await c.query<VersionLite>(
+        `SELECT version, body, status, note, created_by::text, chosen_at FROM prompt_versions WHERE template_id = $1 ORDER BY version`, [id])).rows;
+      const from = list.filter((v) => v.status === 'active').at(-1)?.version ?? null;
+      const action = codeTextAction(list, body, urgent);
+      if (action === 'keep') return { action, from, version: null };
+      const on = action !== 'draft';
+      if (on) await c.query(`UPDATE prompt_versions SET status = 'deprecated' WHERE template_id = $1 AND status = 'active'`, [id]);
+      const note = action === 'first' ? notes.first : action === 'activate' ? notes.update : action === 'urgent' ? noteUrgent(urgent!) : NOTE_DRAFT;
+      const r = await c.query<{ version: number }>(
         `INSERT INTO prompt_versions (template_id, version, body, params, status, note)
-         SELECT $1, max(version) + 1, $2, '{}'::jsonb, 'active', 'Текст из кода (#5309)' FROM prompt_versions WHERE template_id = $1`, [t.rows[0].id, body]);
-      return true;
+         SELECT $1::bigint, COALESCE(max(version), 0) + 1, $2::text, '{}'::jsonb, $3::varchar, $4::text FROM prompt_versions WHERE template_id = $1::bigint RETURNING version`,
+        [id, body, on ? 'active' : 'draft', note]);
+      if (action === 'draft' || action === 'urgent') {
+        await c.query(`INSERT INTO pc_audit (action, target, meta) VALUES ($1, $2, $3::jsonb)`,
+          [action === 'urgent' ? 'agent.prompt.code_replace' : 'agent.prompt.code_draft', key, JSON.stringify({ from, version: r.rows[0].version, why: urgent ?? undefined })]);
+      }
+      return { action, from, version: r.rows[0].version };
     });
+  }
+
+  /** Срочная замена: письмо тем, кто ведёт обучение и владеет платформой. */
+  async mailReplaced(key: string, title: string, from: number | null, to: number, why: string): Promise<void> {
+    const text = `Обновление приложения срочно заменило инструкцию «${title}» (${key}): была версия ${from ?? '—'}, действует ${to}. Причина: ${why}. Вернуть прежнюю: owner.qevo.one → «Обучение агента» → «Промпты».`;
+    await this.db.query(
+      `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
+       SELECT t.id, NULL, a.email, $1::text, $2::text, '<p>' || $2::text || '</p>', 'ai.prompt.replaced', 'prompt_replaced:' || $3::text || ':' || $4::text || ':' || a.id
+         FROM pc_accounts a CROSS JOIN (SELECT id FROM tenants WHERE is_platform ORDER BY id LIMIT 1) t
+        WHERE a.status = 'active' AND a.roles && ARRAY['owner', 'trainer']::text[]
+       ON CONFLICT (dedup_key) DO NOTHING`,
+      [`QEVO: инструкция «${title}» заменена обновлением`, text, key, String(to)]);
   }
 
   async nextVersion(templateId: string): Promise<number> {
@@ -203,7 +227,8 @@ export class PromptRepository {
    * Активация версии с инвариантом «одна active»: прочие active→deprecated.
    * Активируемая версия становится контролем — сбрасываем её ab_split (промоут B-варианта завершает A/B).
    */
-  async activateVersion(templateId: string, version: number): Promise<void> {
+  /** by — кто включил для всех: такую версию обновление приложения не заменит (#5602). */
+  async activateVersion(templateId: string, version: number, by?: string | null): Promise<void> {
     await this.db.withTransaction(async (c) => {
       await c.query(
         `UPDATE prompt_versions SET status='deprecated'
@@ -211,8 +236,10 @@ export class PromptRepository {
         [templateId, version],
       );
       await c.query(
-        `UPDATE prompt_versions SET status='active', ab_split=NULL WHERE template_id=$1 AND version=$2`,
-        [templateId, version],
+        `UPDATE prompt_versions SET status='active', ab_split=NULL,
+                chosen_at = CASE WHEN $3::text IS NULL THEN chosen_at ELSE now() END, chosen_by = COALESCE($3::text, chosen_by)
+          WHERE template_id=$1 AND version=$2`,
+        [templateId, version, by ?? null],
       );
     });
   }

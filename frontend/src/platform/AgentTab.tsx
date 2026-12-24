@@ -12,7 +12,7 @@ const PANES: [Pane, string][] = [
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
-interface Ver { id: string; version: number; body: string; status: string; note: string | null; createdAt: string }
+interface Ver { id: string; version: number; body: string; status: string; note: string | null; createdAt: string; chosenBy?: string | null; chosenAt?: string | null }
 interface PromptView { key: string; title: string; description: string | null; versions: Ver[]; overrides: number; sandbox: { version: number; body: string; note: string | null } | null; rollbackTo: number | null }
 interface Trace { path: string; ms: number; fast: string | null; skill: string | null; prompts: { key: string; version: number | null }[]; plan: { calls: { tool: string }[]; actions: { tool: string }[]; byRules: boolean } | null; tools: { tool: string; ms: number; chars: number; error?: boolean; params: Record<string, unknown> }[] }
 interface TraceItem { id: string; at: string; user: string | null; question: string | null; answer: string; trace: Trace | null; vote: number | null; reason: string | null; comment: string | null }
@@ -183,6 +183,7 @@ function PromptsPane({ onTry }: { onTry: (key: string, body: string) => void }) 
             ))}
           </div>
           {pickedVer?.note && <p className="dim">Заметка к версии: {pickedVer.note}</p>}
+          {pickedVer?.chosenAt && <p className="dim">Для всех включал человек: {pickedVer.chosenBy ?? '—'}, {new Date(pickedVer.chosenAt).toLocaleString('ru-RU')}. Обновление приложения её не заменит.</p>}
           <textarea className="pc-prompt" rows={18} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} />
           <input className="pc-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Что изменили и зачем (останется в истории)" maxLength={500} />
           <div className="pc-row pc-wrap pc-gap">

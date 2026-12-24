@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { AppException } from '../../common/http/app-exception';
+import { NOTE_CODE, NOTE_FIRST, NOTE_SEED } from './code-default';
 import { PromptRepository, PromptTemplateRow, PromptVersionRow } from './prompt.repository';
 
 export interface ResolvedPrompt {
@@ -53,7 +54,7 @@ export class PromptsService {
 
   /** Текст в коде новее сохранённого — обновить (кроме версий, которые вели люди). */
   async refreshGlobalDefault(key: string, body: string): Promise<void> {
-    await this.repo.refreshGlobalDefault(key, body).catch(() => undefined);
+    await this.repo.applyCodeText(key, body, { first: NOTE_SEED, update: NOTE_SEED }).catch((e: Error) => this.log.warn(`refresh(${key}): ${e.message}`));
   }
 
   /**
@@ -96,26 +97,24 @@ export class PromptsService {
   }
 
   /**
-   * #5127: системный дефолт из кода. Шаблон заводится при старте; если текст в коде изменился —
-   * добавляется новая глобальная версия и становится активной. Переопределения арендаторов не
-   * трогаются: они клонированы и живут своей историей (вернуться к исходному — версия 1 клона).
+   * #5127: системный дефолт из кода. Шаблон заводится при старте; изменился текст в коде —
+   * новая глобальная версия. #5602: сама она включается, только пока действует текст из кода;
+   * человек включал свою — новый текст ложится черновиком. urgent — причина срочной замены:
+   * тогда версия включается сразу, в консоли остаётся запись, владельцам и обучающим уходит письмо.
    */
-  async ensureGlobal(def: { key: string; title: string; description: string; body: string }): Promise<void> {
+  async ensureGlobal(def: { key: string; title: string; description: string; body: string; urgent?: string }): Promise<void> {
     try {
-      let tpl = await this.repo.findGlobalTemplate(def.key);
-      if (!tpl) tpl = await this.repo.insertGlobalTemplate(def.key, def.title, def.description);
+      const tpl = await this.repo.findGlobalTemplate(def.key);
+      if (!tpl) await this.repo.insertGlobalTemplate(def.key, def.title, def.description);
       else if (tpl.title !== def.title || (tpl.description ?? '') !== def.description) {
         await this.repo.updateTemplateMeta(tpl.id, def.title, def.description);
       }
-      if (!tpl) return;
-      const active = await this.repo.activeVersion(tpl.id);
-      if (active && active.body === def.body) return;
-      const version = await this.repo.nextVersion(tpl.id);
-      await this.repo.insertVersion({
-        templateId: tpl.id, version, body: def.body, model: null, params: {}, variables: [], status: 'draft',
-        note: active ? 'Обновлено из кода' : 'Начальная версия (из кода)', createdBy: null,
-      });
-      await this.repo.activateVersion(tpl.id, version);
+      const r = await this.repo.applyCodeText(def.key, def.body, { first: NOTE_FIRST, update: NOTE_CODE }, def.urgent);
+      if (r.action === 'draft') this.log.log(`${def.key}: новый текст из обновления — черновик v${r.version}, действует v${r.from}`);
+      if (r.action === 'urgent') {
+        this.log.warn(`${def.key}: срочная замена v${r.from} → v${r.version}`);
+        await this.repo.mailReplaced(def.key, def.title, r.from, r.version!, def.urgent!);
+      }
     } catch (e) {
       this.log.warn(`ensureGlobal(${def.key}): ${(e as Error).message}`);
     }
@@ -150,12 +149,12 @@ export class PromptsService {
   }
 
   /** Включить глобальную версию для всех компаний без своей копии. Вызывающий требует код из приложения. */
-  async activateGlobal(key: string, version: number) {
+  async activateGlobal(key: string, version: number, by: string) {
     const tpl = await this.repo.findGlobalTemplate(key);
     if (!tpl) throw AppException.notFound('Промпт не найден');
     const v = await this.repo.getVersion(tpl.id, version);
     if (!v) throw AppException.notFound('Версия не найдена');
-    await this.repo.activateVersion(tpl.id, version);
+    await this.repo.activateVersion(tpl.id, version, by);
     return this.globalVersions(key);
   }
 
@@ -316,5 +315,7 @@ function view(v: PromptVersionRow) {
     note: v.note,
     createdBy: v.created_by,
     createdAt: v.created_at,
+    chosenBy: v.chosen_by ?? null,
+    chosenAt: v.chosen_at ?? null,
   };
 }

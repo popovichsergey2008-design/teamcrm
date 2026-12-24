@@ -1,4 +1,6 @@
 import { Global, Injectable, Module } from '@nestjs/common';
+import { createHash } from 'crypto';
+import { NOTE_DRAFT } from '../prompts/code-default';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
 import { SETTINGS, settingValue } from './settings';
@@ -102,6 +104,27 @@ export class BotTextsService {
     });
     this.cache = null;
     return { kind, name, from: cur.version, to: prev?.version ?? 'текст из кода' };
+  }
+
+  /**
+   * #5602: тексты из кода при старте. Своя версия в консоли действует дальше — код её не заменяет;
+   * но если текст в самом коде изменился, он ложится рядом черновиком. Возвращает, что добавлено.
+   */
+  async noteCodeTexts(kind: BotTextKind, texts: Map<string, Record<string, unknown>>): Promise<string[]> {
+    const names = [...texts.keys()];
+    if (!names.length) return [];
+    const hashes = names.map((n) => createHash('sha256').update(JSON.stringify(texts.get(n))).digest('hex'));
+    // прежний отпечаток и запись нового — одним запросом: второй процесс изменений уже не увидит
+    const changed = await this.db.many<{ name: string }>(
+      `WITH src AS (SELECT * FROM unnest($2::text[], $3::text[]) AS s(name, hash)),
+            old AS (SELECT c.name, c.hash FROM bot_code_texts c WHERE c.kind = $1::varchar),
+            up AS (INSERT INTO bot_code_texts (kind, name, hash) SELECT $1::varchar, s.name, s.hash FROM src s
+                   ON CONFLICT (kind, name) DO UPDATE SET hash = EXCLUDED.hash, seen_at = now() WHERE bot_code_texts.hash <> EXCLUDED.hash RETURNING name)
+       SELECT up.name FROM up JOIN old ON old.name = up.name
+        WHERE EXISTS (SELECT 1 FROM bot_texts b WHERE b.kind = $1::varchar AND b.name = up.name AND b.status IN ('active', 'sandbox'))`,
+      [kind, names, hashes]);
+    for (const { name } of changed) await this.draft(kind, name, texts.get(name)!, NOTE_DRAFT, 'Обновление QEVO');
+    return changed.map((x) => x.name);
   }
 
   private async need(kind: BotTextKind, name: string, version: number) {

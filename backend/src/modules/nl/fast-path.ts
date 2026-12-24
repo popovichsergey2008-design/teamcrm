@@ -1,3 +1,4 @@
+import { stripDue } from './due';
 import { splitCommand } from './split-command';
 
 /*
@@ -43,9 +44,6 @@ export function isShortCommand(text: string): boolean {
   return splitCommand(clean).length < 2;
 }
 
-const DAY = '(?:завтра|сегодня|послезавтра|понедельник[а-я]*|вторник[а-я]*|сред[а-я]*|четверг[а-я]*|пятниц[а-я]*|суббот[а-я]*|воскресень[а-я]*|конц[а-я]*\\s+недели)';
-const TAIL_DUE = new RegExp(`(?:[\\s,]+(?:к|до|на|в)\\s+${DAY}|[\\s,]+${DAY}|[\\s,]+срочно)+[\\s.!,]*$`, 'iu');
-const HEAD_DUE = new RegExp(`^(?:срочно|${DAY})[\\s,]+`, 'iu');
 
 /**
  * Заголовок короткой фразы без модели (модель не успела за потолок).
@@ -66,7 +64,7 @@ export function fastTitleFrom(text: string, people: string[] = []): string {
     const w = head[1].toLowerCase().replace(/ё/g, 'е');
     if (stems.some((s) => w.startsWith(s))) t = t.slice(head[0].length);
   }
-  t = t.replace(HEAD_DUE, '').replace(TAIL_DUE, '').trim();
+  t = stripDue(t); // день вместе со временем: иначе оставалось «В 10 позвонить» (#5592)
   if (t.length < 3) t = (text ?? '').trim();
   return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 255);
 }

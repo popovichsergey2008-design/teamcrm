@@ -1,6 +1,7 @@
 import { DbService } from '../../database/db.service';
 import { PlatformKbService } from '../knowledge/platform-kb.service';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { runsBackground } from '../../common/process-role';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { AppException } from '../../common/http/app-exception';
@@ -21,7 +22,7 @@ import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
 import { SETTINGS, settingValue } from '../bot-texts/settings';
 import { checkCase, EvalExpected } from './eval-rules';
 import { HandbookService } from '../knowledge/handbook.service';
-import { qaMerged } from '../support/qa-base';
+import { QA_BASE, qaMerged } from '../support/qa-base';
 import { loopsPromptTooLong } from '../agent-loops/agent-loops-rules';
 
 const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
@@ -35,7 +36,7 @@ const HANDBOOK_DIR = join(__dirname, '..', '..', '..', 'handbook');
  * откат — одной кнопкой. Тексты других компаний сюда не попадают — только числа.
  */
 @Injectable()
-export class AgentStudioService {
+export class AgentStudioService implements OnApplicationBootstrap {
   private readonly log = new Logger('AgentStudio');
   private readonly touched = new Map<string, number>();
 
@@ -52,6 +53,32 @@ export class AgentStudioService {
     private readonly texts: BotTextsService,
     private readonly handbookSvc: HandbookService,
   ) {}
+
+  onApplicationBootstrap(): void {
+    if (runsBackground() && process.env.NODE_ENV !== 'test') void this.noteCodeTexts();
+  }
+
+  /** #5602: справка, ответы, инструменты и настройки из обновления — черновиком рядом со своей версией. */
+  async noteCodeTexts(): Promise<Record<string, string[]>> {
+    const out: Record<string, string[]> = {};
+    const files = existsSync(HANDBOOK_DIR) ? readdirSync(HANDBOOK_DIR).filter((n) => n.endsWith('.md')) : [];
+    const sets: [BotTextKind, Map<string, Record<string, unknown>>][] = [
+      ['handbook', new Map(files.map((f) => [f, { markdown: readFileSync(join(HANDBOOK_DIR, f), 'utf8').replace(/\r\n/g, '\n').trim() }]))],
+      ['qa', new Map(QA_BASE.map((e) => [e.id, { question: e.question, answer: e.answer, aliases: e.aliases, segment: e.segment, handoff: e.handoff }]))],
+      ['tool', new Map(this.anthill.toolCatalog().map((t) => [t.name, { description: t.description, params: t.params }]))],
+      ['setting', new Map(SETTINGS.map((s) => [s.key, { value: s.default }]))],
+    ];
+    for (const [kind, texts] of sets) {
+      try {
+        const names = await this.texts.noteCodeTexts(kind, texts);
+        if (!names.length) continue;
+        out[kind] = names;
+        this.log.log(`новый текст из обновления — черновиком (${kind}): ${names.join(', ')}`);
+        for (const n of names) await this.pcRepo.audit({ accountId: null, app: null, action: `agent.${kind}.code_draft`, target: n, meta: {}, ip: null });
+      } catch (e) { this.log.warn(`тексты из кода (${kind}): ${(e as Error).message}`); }
+    }
+    return out;
+  }
 
   docs() { return { markdown: AGENT_STUDIO_DOCS }; }
 
@@ -254,7 +281,7 @@ export class AgentStudioService {
   async activateGlobal(pc: PcAuth, key: string, version: number, ip?: string | null) {
     const before = await this.prompts.globalVersions(key);
     const was = before.versions.find((v) => v.status === 'active')?.version ?? null;
-    await this.prompts.activateGlobal(key, version);
+    await this.prompts.activateGlobal(key, version, pc.name ?? pc.email);
     const overrides = Number((await this.repo.overrideCounts()).find((o) => o.key === key)?.n ?? 0);
     const affected = Math.max(0, (await this.repo.tenantsTotal()) - overrides);
     await this.audit(pc, 'agent.prompt.activate', key, { from: was, to: version, affectedTenants: affected }, ip);
