@@ -221,7 +221,9 @@ export class NlService {
 
   /** Название — только дело: без «поставь на меня» и без срока, у них свои поля (#5574). */
   private workTitle(raw: string, description: string | null, hasDue: boolean, users: { id: string; name: string }[]): string {
-    const own = stripAddressee(stripSelf(cleanTitle(stripSelf(raw), description)), users);
+    // срок снимаем до чистки: она убирает «завтра» и оставляет в названии «В 10 позвонить»
+    const bare = stripSelf(raw);
+    const own = stripAddressee(stripSelf(cleanTitle(hasDue ? stripDue(bare) : bare, description)), users);
     return (hasDue ? stripDue(own) : own).slice(0, 255);
   }
 
