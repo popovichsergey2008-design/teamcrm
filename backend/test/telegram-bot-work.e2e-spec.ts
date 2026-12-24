@@ -116,9 +116,12 @@ describe('Рабочий Telegram-бот (e2e)', () => {
 
   const submissions = async () => (await http$.get('/api/standup/submissions').set(O).expect(200)).body.data.length;
 
-  /** Нажать кнопку по подписи под последним сообщением бота. */
+  /**
+   * Нажать кнопку по подписи под самым свежим сообщением, где она есть: ответ на дейлик
+   * приходит с задержкой и может встать последним, а кнопок под ним нет.
+   */
   const tap = (chat: number, label: string) => {
-    const b = buttons(last(chat)).find((x) => x.text === label);
+    const b = [...sent(chat)].reverse().flatMap((m) => buttons(m)).find((x) => x.text === label);
     if (!b) throw new Error(`нет кнопки «${label}» под «${last(chat)?.text}»`);
     return press(chat, b.callback_data);
   };
