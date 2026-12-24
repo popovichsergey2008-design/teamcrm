@@ -94,6 +94,15 @@ export function fastCommand(text: string, role: string, when: { now: Date; tz: s
     return { kind: 'tool', tool: 'find_slots', params: day ? { from: day, to: day } : {} };
   }
 
+  // «Что сделал Сергей на этой неделе?», «What did Sergey do this week?» — отчёт за названный период
+  if ((m = /^(?:а )?что (?:с)?делал[аи]?\s+([а-яa-z]+)\s+(?:на |за )?(сегодня|вчера|эт\S+ недел\S+|прошл\S+ недел\S+|эт\S+ месяц\S*|прошл\S+ месяц\S*)$/.exec(t))
+    || (m = /^what (?:did|has) ([a-z]+) (?:do|done|get done|finish|complete) (today|yesterday|(?:this|last) (?:week|month))$/.exec(t))) {
+    const me = /^(?:я|i)$/.test(m[1]);
+    if (!/^(?:мы|we|they|они|команда|team|бот|bot|агент|agent|ты|you)$/.test(m[1])) {
+      return { kind: 'tool', tool: 'work_report', params: { period: m[2], ...(me ? {} : { assignee: m[1] }) } };
+    }
+  }
+
   // ── #5505 ──
   // п. 6: «#5118 п. 7: какое сочетание клавиш…» — ТЗ задачи с файлами целиком (номер пункта — из исходной фразы: точки ещё на месте)
   {

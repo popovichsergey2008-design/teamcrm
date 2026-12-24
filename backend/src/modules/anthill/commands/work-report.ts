@@ -22,13 +22,20 @@ function shift(y: number, m: number, d: number, n: number) {
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), wd: t.getUTCDay() };
 }
 
+/** #5523 п. 3: «this week» не узнавался, и вместо недели с понедельника считались последние 7 дней. */
+const EN_PERIOD: [RegExp, string][] = [
+  [/\b(?:last|previous|past) week\b/g, 'прошлая неделя'], [/\b(?:this|current) week\b/g, 'эта неделя'],
+  [/\b(?:last|previous) month\b/g, 'прошлый месяц'], [/\b(?:this|current) month\b/g, 'этот месяц'],
+  [/\b(?:last|past) (\d{1,3}) days\b/g, 'за $1 дней'], [/\byesterday\b/g, 'вчера'], [/\btoday\b/g, 'сегодня'], [/\ball time\b/g, 'за все время'],
+];
+
 /**
  * Период из фразы: «за неделю» (последние 7 дней), «прошлая неделя» (пн–вс), «эта неделя»,
  * «за месяц» (30 дней), «прошлый месяц», «за ноябрь», «7–13.12», «с 1.12 по 15.12», «за N дней»,
  * «вчера», «сегодня», «за всё время». Ничего не сказано — последние 7 дней.
  */
 export function parsePeriod(text: string, now: Date, tz: string): Period {
-  const t = ` ${String(text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[—–]/g, '-')} `;
+  const t = EN_PERIOD.reduce((s, [re, ru]) => s.replace(re, ru), ` ${String(text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[—–]/g, '-')} `);
   const p = zonedParts(now.getTime(), tz);
   const today = { y: p.y, m: p.m, d: p.d };
   const wd = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();

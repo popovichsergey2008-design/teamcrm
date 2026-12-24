@@ -2,6 +2,7 @@ import { fastCommand } from './fast-rules';
 import { personMatches } from './nav-rules';
 import { englishQuestion, taskStage } from './task-stage';
 import { freeWindows } from '../slot-rules';
+import { parsePeriod } from './work-report';
 import { buildRegistry } from '../../tasks/task-registry';
 
 const when = { now: new Date('2026-12-24T09:00:00Z'), tz: 'Europe/Moscow' };
@@ -55,4 +56,16 @@ describe('#5523: «Когда я свободен завтра?»', () => {
     expect(w).toEqual([{ start: at('2026-12-25T09:00:00'), end: at('2026-12-25T10:00:00') }, { start: at('2026-12-25T12:00:00'), end: at('2026-12-25T17:00:00') }]);
   });
   it('выходной назван выходным', () => expect(run([], '2026-12-26T00:00:00', '2026-12-26T23:00:00')[0].off).toBe(true));
+});
+
+describe('#5523: неделя в отчёте — с понедельника', () => {
+  const span = (x: string) => { const p = parsePeriod(x, when.now, when.tz); return [p.from, p.to].map((d) => d.toLocaleDateString('sv-SE', { timeZone: when.tz })); };
+  it.each([['this week', 'эта неделя'], ['last week', 'прошлая неделя'], ['this month', 'этот месяц'], ['last month', 'прошлый месяц'], ['yesterday', 'вчера'], ['today', 'сегодня'], ['last 10 days', 'за 10 дней']])('%s = %s', (en, ru) => expect(span(en)).toEqual(span(ru)));
+  it('24.12.2026: неделя началась 21.12', () => expect(span('this week')[0]).toBe('2026-12-21'));
+  it('вопрос ведёт в отчёт', () => {
+    expect(tool('What did Sergey do this week?')).toEqual({ kind: 'tool', tool: 'work_report', params: { period: 'this week', assignee: 'sergey' } });
+    expect(tool('Что сделал Сергей на этой неделе?')).toEqual({ kind: 'tool', tool: 'work_report', params: { period: 'этой неделе', assignee: 'сергей' } });
+    expect(span('этой неделе')[0]).toBe('2026-12-21');
+    expect(tool('What did we do this week?')).toBeNull();
+  });
 });
