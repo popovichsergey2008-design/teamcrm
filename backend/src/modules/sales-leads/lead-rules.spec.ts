@@ -20,6 +20,11 @@ describe('#5268: доска лидов — правила', () => {
   it('название и поля карточки по шаблону ТЗ', () => {
     expect(leadTitle({ name: 'Иван', company: 'Ромашка', email: 'i@r.ru' })).toBe('Иван — Ромашка');
     expect(leadTitle({ email: 'i@r.ru' })).toBe('i@r.ru');
+    // #5444 п. 8a: без имени — «контакт — форма»
+    expect(leadTitle({ telegram: '@ivan', phone: '79990000000', form: 'Квиз «План переезда»' })).toBe('@ivan — Квиз «План переезда»');
+    expect(leadTitle({ phone: '79990000000', form: 'Демо' })).toBe('79990000000 — Демо');
+    expect(leadTitle({ name: 'Иван', email: 'i@r.ru', form: 'Демо' })).toBe('Иван');
+    expect(leadTitle({})).toBe('Новый лид');
     const d = leadDescription({ email: 'i@r.ru', source: 'Регистрация в приложении', utm: { utm_source: 'yandex', yclid: 'TEST' }, partner: 'P1', spaceTenantId: '150', consent: { given: true, at: new Date('2026-12-15T08:00:00Z') }, at: new Date('2026-12-15T08:00:00Z') });
     expect(d).toContain('Метки: utm_source=yandex; yclid=TEST; партнёр=P1');
     expect(d).toContain('Пространство: #150');

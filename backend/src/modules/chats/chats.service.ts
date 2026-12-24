@@ -279,7 +279,7 @@ export class ChatsService {
 
   async messages(
     tenantId: string, chatId: string, user: { userId: string; role: string },
-    beforeId?: string, afterId?: string, peek = false,
+    beforeId?: string, afterId?: string, peek = false, open = false,
   ) {
     const chat = await this.access(tenantId, chatId, user);
     const rows = await this.repo.messages(tenantId, chatId, beforeId ?? null, PAGE, user.userId, afterId ?? null);
@@ -292,10 +292,14 @@ export class ChatsService {
 
       `peek` (#5503): экран сам перечитал ленту — обновить галочки, догнать обрыв связи.
       Человек чат не открывал, и пометка «непрочитанное» с него слетать не должна.
+
+      `open` — чат открыл человек. Без него запрос читает чат, но ручную пометку не трогает:
+      вкладка, открытая до обновления, перечитывала ленту сама по себе, и пометка слетала
+      через секунды после того, как её поставили в соседней (#5503, 24.12).
     */
     const opened = !beforeId && !afterId && !peek;
     if (opened) {
-      await this.repo.markRead(tenantId, chatId, user.userId);
+      if (!(await this.repo.markRead(tenantId, chatId, user.userId, !open))) return rows;
       void this.push.chatRead(tenantId, user.userId, chatId);
     }
     /*
@@ -1733,7 +1737,7 @@ export class ChatsService {
     await this.repo.clearUnreadMark(tenantId, chatId, userId);
   }
 
-  /** `auto` — чат просто на экране, его не открывали: помеченный вручную остаётся непрочитанным (#5503). */
+  /** `auto` — чат просто на экране (или вкладка старой версии), его не открывали: помеченный вручную остаётся непрочитанным (#5503). */
   async markRead(tenantId: string, chatId: string, user: { userId: string; role: string }, auto = false) {
     const chat = await this.access(tenantId, chatId, user);
     if (!(await this.repo.markRead(tenantId, chatId, user.userId, auto))) return { read: false };

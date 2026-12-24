@@ -25,6 +25,9 @@ const LETTER_NAME: Record<string, string> = {
   'auth.verify-email': 'Подтверждение почты', 'auth.verify-remind': 'Остался один шаг', 'stuck.space': 'Помочь с пространством',
   'welcome.1': 'Добро пожаловать', 'welcome.2': 'Спасибо, что выбрали Qevo',
   'care.a': 'А: что доработать', 'care.b': 'Б: один вопрос', 'care.c': 'В: что помешало',
+  // #5545: конец пробного периода; прежние письма об оплате раньше в журнале не показывались
+  'trial.1': 'Через 2 дня конец пробного', 'trial.2': 'Пробный закончился',
+  'billing.trial_3d': 'Пробный: осталось 3 дня', 'billing.trial_1d': 'Пробный: последний день', 'billing.grace': 'Не оплачен: 3 дня на оплату', 'billing.read_only': 'Режим «только чтение»',
   // #5461: сообщения Telegram-бота от Евгении — в той же колонке
   'tg.t1': 'Telegram: приветствие', 'tg.t2': 'Telegram: подсказка, день 2', 'tg.t3': 'Telegram: всё ли получается', 'tg.t4': 'Telegram: прошла неделя',
   'tg.t5': 'Telegram: конец пробного', 'tg.t6': 'Telegram: спасибо за оплату',
@@ -208,8 +211,9 @@ export class PartnersService {
               -- #5443 п. 6: какие письма ушли человеку — подтверждение, «Остался один шаг», письма Евгении
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
-                 FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email) AND o.user_id IS NULL
-                  AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'stuck.space', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c')) AS letters,
+                 FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email)
+                  AND ((o.user_id IS NULL AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'stuck.space', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c', 'trial.1', 'trial.2'))
+                    OR (o.tenant_id = a.tenant_id AND o.event_key IN ('billing.trial_3d', 'billing.trial_1d', 'billing.grace', 'billing.read_only')))) AS letters,
               (SELECT json_agg(json_build_object('key', 'tg.' || c.step, 'at', to_char(COALESCE(c.sent_at, c.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', c.status, 'error', c.last_error, 'replied', c.replied_at IS NOT NULL) ORDER BY c.created_at)
                  FROM tg_chain_messages c WHERE c.user_id = a.user_id) AS tg_letters,

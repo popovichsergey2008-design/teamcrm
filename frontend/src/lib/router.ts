@@ -51,6 +51,8 @@ export type Route = {
   clientId?: string;
   /** пост в «Новостях»: `/news/:id` (ТЗ-20) — ссылки из писем, push и хайлайтов */
   postId?: string;
+  /** стикеры из напоминания, номера через запятую: `/stickers/12` (#5537) */
+  stickerIds?: string;
   /** встреча с записью: `/meetings/:id?t=735` (ТЗ-21) — из ответов памяти и обещаний */
   meetingId?: string;
   /**
@@ -185,6 +187,8 @@ export function parsePath(pathname: string): Route {
     case 'settings':
     case 'console':
       return seg[1] ? { section, tab: seg[1] } : { section };
+    case 'stickers':
+      return /^\d+(,\d+)*$/.test(seg[1] ?? '') ? { section, stickerIds: seg[1] } : { section };
     case 'meet':
       return seg[1] ? { section, meetId: seg[1] } : { section: 'calendar' };
     case 'clients':
@@ -202,6 +206,8 @@ export function buildPath(r: Route): string {
   switch (r.section) {
     case 'search':
       return r.view ? `/search/${enc(r.view)}` : '/search';
+    case 'stickers':
+      return r.stickerIds ? `/stickers/${r.stickerIds}` : '/stickers';
     case 'inbox':
       return r.tab && r.tab !== 'important' ? `/inbox/${enc(r.tab)}` : '/inbox';
     case 'focus':

@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from '../src/common/http/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/http/response.interceptor';
 import { DbService } from '../src/database/db.service';
 import { BillingService } from '../src/modules/billing/billing.service';
+import { TrialLettersScheduler } from '../src/modules/auth/trial-letters.scheduler';
 
 /** Оплата (мастер-план релиза, этап 4): пробный период, «только чтение», места, уведомления. */
 describe('Оплата подписки (e2e)', () => {
@@ -101,10 +102,14 @@ describe('Оплата подписки (e2e)', () => {
     await db.query(`UPDATE tenants SET created_at = now() - interval '12 days', trial_started_at = now() - interval '12 days',
                            trial_ends_at = now() + interval '2 days' WHERE id = $1`, [o.tenantId]);
     const svc = app.get(BillingService);
+    const mails = async () => (await db.many(`SELECT event_key FROM mail_outbox WHERE tenant_id=$1 AND (event_key LIKE 'billing.%' OR event_key LIKE 'trial.%')`, [o.tenantId])).map((m: any) => m.event_key);
+    // #5545: о пробном за 2 дня пишет Евгения, прежнее «заканчивается» о том же не уходит
     await svc.sweep(new Date());
-    await svc.sweep(new Date());
-    const mails = await db.many(`SELECT event_key FROM mail_outbox WHERE tenant_id=$1 AND event_key LIKE 'billing.%'`, [o.tenantId]);
-    expect(mails.map((m: any) => m.event_key)).toEqual(['billing.trial_3d']);
+    expect(await mails()).toEqual([]);
+    const letters = app.get(TrialLettersScheduler);
+    await letters.tick(new Date(Date.now() + 60_000));
+    await letters.tick(new Date(Date.now() + 60_000));
+    expect(await mails()).toEqual(['trial.1']);
   });
 
   it('уведомление ЮKassa о неизвестном платеже и повтор — 200, без последствий', async () => {

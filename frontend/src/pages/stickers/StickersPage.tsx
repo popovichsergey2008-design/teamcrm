@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
 import { ApiError } from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import { openChatMessage } from '../../lib/chat-jump';
 import { navigate } from '../../lib/router';
 import {
@@ -28,7 +29,7 @@ const nowHm = (plusMin = 0) => { const d = wall(Date.now() + plusMin * 60_000); 
  * «Завтра», дни недели, «Позже», «Идеи без даты»; режим «Месяц»; на телефоне — лента по дням.
  * Стикеры личные — видит только автор. Любое действие отменяется 5 секунд.
  */
-export function StickersPage() {
+export function StickersPage({ focusIds }: { focusIds?: string }) {
   const [data, setData] = useState<StickerBoard | null>(null);
   const [err, setErr] = useState('');
   const [mode, setMode] = useState<'week' | 'month'>('week');
@@ -47,11 +48,28 @@ export function StickersPage() {
     void load();
     const on = () => void load();
     window.addEventListener(STICKERS_CHANGED, on);
+    // #5537: ответил на напоминание на другом устройстве — и здесь стикер сразу закрыт
+    const socket = getSocket();
+    socket.on('inbox.read', on);
     const mq = window.matchMedia('(max-width: 720px)');
     const onMq = () => setNarrow(mq.matches);
     mq.addEventListener('change', onMq);
-    return () => { window.removeEventListener(STICKERS_CHANGED, on); mq.removeEventListener('change', onMq); };
+    return () => { window.removeEventListener(STICKERS_CHANGED, on); socket.off('inbox.read', on); mq.removeEventListener('change', onMq); };
   }, [load]);
+
+  // #5537: пришли из напоминания — показываем именно эти стикеры, подсвеченными
+  const target = useMemo(() => new Set((focusIds ?? '').split(',').filter(Boolean)), [focusIds]);
+  const [gone, setGone] = useState(false);
+  const shownFor = useRef('');
+  const loaded = !!data;
+  useEffect(() => {
+    if (!focusIds || !data || shownFor.current === focusIds) return;
+    shownFor.current = focusIds;
+    setMode('week'); setQ(''); setOnlyColor(null);
+    setGone(!data.items.some((s) => target.has(s.id)));
+    window.setTimeout(() => document.querySelector('.st-note.is-target')?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusIds, loaded, target]);
 
   /** Действие с отменой: сразу на сервер, 5 секунд — «Отменить». */
   const act = useCallback(async (run: () => Promise<unknown>, text: string, revert: () => Promise<unknown>) => {
@@ -106,7 +124,7 @@ export function StickersPage() {
     return out;
   }, [items, today]);
 
-  const cardProps = { today, onDone: (s: Sticker) => done([s.id]), onRemove: (s: Sticker) => remove([s.id]), onMove: move, onRecolor: recolor,
+  const cardProps = { today, target, onDone: (s: Sticker) => done([s.id]), onRemove: (s: Sticker) => remove([s.id]), onMove: move, onRecolor: recolor,
     onText: retext, onTask: setToTask, selected, onSelect: (s: Sticker) => setSelected((v) => { const n = new Set(v); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; }) };
 
   return (
@@ -141,6 +159,7 @@ export function StickersPage() {
         </span>
       </div>
       {err && <div className="error-text" role="alert">{err}</div>}
+      {gone && <div className="dim" role="status">Этот стикер уже закрыт или удалён</div>}
       {selected.size > 0 && (
         <div className="stk-selbar">
           Выбрано: {selected.size}
@@ -151,7 +170,7 @@ export function StickersPage() {
       )}
 
       {!data ? <div className="dim">Загружаю…</div> : narrow ? (
-        <MobileRibbon cols={cols} today={today} card={cardProps} onOverdue={() => void act(() => stickersApi.overdueToToday(), 'Всё просроченное — на сегодня', () => load())} />
+        <MobileRibbon key={focusIds ?? ''} cols={cols} today={today} card={cardProps} onOverdue={() => void act(() => stickersApi.overdueToToday(), 'Всё просроченное — на сегодня', () => load())} />
       ) : mode === 'week' ? (
         <div className="stk-board">
           {cols.map((c) => (
@@ -192,7 +211,7 @@ export function StickersPage() {
 }
 
 type CardProps = {
-  today: string; selected: Set<string>; onDone: (s: Sticker) => void; onRemove: (s: Sticker) => void;
+  today: string; selected: Set<string>; target?: Set<string>; onDone: (s: Sticker) => void; onRemove: (s: Sticker) => void;
   onMove: (s: Sticker, date: string | null, time?: string | null) => void; onRecolor: (s: Sticker, c: StickerColor) => void;
   onText: (s: Sticker, t: string) => void; onTask: (s: Sticker) => void; onSelect: (s: Sticker) => void;
 };
@@ -214,7 +233,7 @@ function DropCol({ col, today, onDrop, findSticker, children }: {
 }
 
 /** Листок: ✓ готово, ⏭ перенос, 🗑 удалить, «…» — цвет, правка, задача. */
-export function StickerNote({ s, showDate, today, selected, onDone, onRemove, onMove, onRecolor, onText, onTask, onSelect, compact }: CardProps & { s: Sticker; showDate?: boolean; compact?: boolean }) {
+export function StickerNote({ s, showDate, today, selected, target, onDone, onRemove, onMove, onRecolor, onText, onTask, onSelect, compact }: CardProps & { s: Sticker; showDate?: boolean; compact?: boolean }) {
   const [menu, setMenuState] = useState<'move' | 'more' | null>(null);
   /** #5032: меню — порталом в body по координатам кнопки: листки повёрнуты (transform), и меню
    *  уходило под соседние стикеры и обрезалось прокруткой доски. */
@@ -248,7 +267,7 @@ export function StickerNote({ s, showDate, today, selected, onDone, onRemove, on
   const later = (date: string | null, time?: string | null) => { setMenu(null); onMove(s, date, time); };
   const overdue = !!s.date && s.date < today;
   return (
-    <div className={`st-note st-${s.color}${leaving ? ' is-done' : ''}${selected.has(s.id) ? ' is-sel' : ''}${compact ? ' is-compact' : ''}`}
+    <div className={`st-note st-${s.color}${leaving ? ' is-done' : ''}${selected.has(s.id) ? ' is-sel' : ''}${target?.has(s.id) ? ' is-target' : ''}${compact ? ' is-compact' : ''}`}
       style={{ ['--st-tilt' as string]: tilt(s.id) }} draggable={!editing}
       onDragStart={(e) => { e.dataTransfer.setData('text/sticker', s.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={(e) => { if (e.shiftKey) { e.preventDefault(); onSelect(s); } }}
@@ -384,8 +403,10 @@ function MonthGrid({ items, today, onMove, card }: { items: Sticker[]; today: st
 /** Телефон (пункт 9): полоска недели с точками, стикеры дня крупно, «Просрочено» и «Идеи» — свернутые. Жесты: вправо — готово, влево — перенос. */
 function MobileRibbon({ cols, today, card, onOverdue }: { cols: Col[]; today: string; card: CardProps; onOverdue: () => void }) {
   const days = cols.filter((c) => c.kind === 'day');
-  const [day, setDay] = useState(today);
-  const [openOver, setOpenOver] = useState(false);
+  // пришли из напоминания (#5537): день, в котором стоит этот стикер; просроченный — в раскрытом списке
+  const hit = (c: Col) => c.items.some((s) => card.target?.has(s.id));
+  const [day, setDay] = useState(() => days.find(hit)?.date ?? today);
+  const [openOver, setOpenOver] = useState(() => cols.some((c) => c.kind === 'overdue' && hit(c)));
   const [openIdeas, setOpenIdeas] = useState(false);
   const cur = days.find((c) => c.date === day) ?? days[0];
   const overdue = cols.find((c) => c.kind === 'overdue');

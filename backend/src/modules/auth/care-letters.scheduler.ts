@@ -48,7 +48,7 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
                 (SELECT o.sent_at FROM mail_outbox o WHERE o.dedup_key = 'care-a:' || a.id AND o.status = 'done') AS a_sent_at,
                 (SELECT max(COALESCE(o.sent_at, o.created_at)) FROM mail_outbox o
                   WHERE lower(o.to_email) = lower(a.email) AND o.user_id IS NULL AND o.status <> 'error'
-                    AND (o.event_key LIKE 'care.%' OR o.event_key LIKE 'billing.%')) AS last_letter_at,
+                    AND (o.event_key LIKE 'care.%' OR o.event_key LIKE 'billing.%' OR o.event_key LIKE 'trial.%')) AS last_letter_at,
                 EXISTS (SELECT 1 FROM tg_chain_messages m WHERE m.user_id = u.id AND m.step IN ('t3', 't6') AND m.status = 'done') AS bot_improve,
                 EXISTS (SELECT 1 FROM tg_chain_messages m WHERE m.user_id = u.id AND m.step = 't4' AND m.status = 'done') AS bot_useful
            FROM signup_attribution s

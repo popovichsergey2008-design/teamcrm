@@ -320,8 +320,9 @@ export class ChatsController {
   messages(
     @CurrentUser() u: AuthUser, @Param('id') id: string,
     @Query('before') before?: string, @Query('after') after?: string, @Query('peek') peek?: string,
+    @Query('open') open?: string,
   ) {
-    return this.chats.messages(u.tenantId, id, u, before, after, peek === '1');
+    return this.chats.messages(u.tenantId, id, u, before, after, peek === '1', open === '1');
   }
 
   @Post(':id/messages')
@@ -621,8 +622,9 @@ export class ChatsController {
   }
 
   @Post(':id/read')
-  read(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('auto') auto?: string) {
-    return this.chats.markRead(u.tenantId, id, u, auto === '1');
+  read(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('open') open?: string) {
+    // ручную пометку снимает только явное «прочитал»: старая вкладка параметра open не знает (#5503)
+    return this.chats.markRead(u.tenantId, id, u, open !== '1');
   }
 
   /** «Пометить как непрочитанное»: вернуться к разговору позже, как в Telegram. */

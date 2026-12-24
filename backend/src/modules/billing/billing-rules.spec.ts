@@ -44,6 +44,9 @@ describe('подписка: деньги и сроки', () => {
     const e = effective(null, ago(12), now);
     const key = noticeDue(e, {}, now, 'p1');
     expect(key).toBe('trial_3d:p1');
+    // #5545: о пробном пишет Евгения — прежние письма о нём молчат, остальные идут
+    expect(noticeDue(e, {}, now, 'p1', true)).toBeNull();
+    expect(noticeDue(effective(null, ago(20), now), {}, now, 'p1', true)).toBe('read_only:p1');
     expect(noticeDue(e, { [key!]: true }, now, 'p1')).toBeNull();
     expect(noticeDue(effective(null, ago(20), now), {}, now, 'p1')).toBe('read_only:p1');
     expect(noticeDue(effective(row({ complimentary: true }), ago(1), now), {}, now, 'p')).toBeNull();

@@ -138,8 +138,12 @@ describe('Чаты команды (e2e)', () => {
     expect((await http$.post(`/api/chats/${chat.id}/read?auto=1`).set(M).expect(201)).body.data.read).toBe(true);
 
     await http$.post(`/api/chats/${chat.id}/unread`).set(M).expect(201);
-    // открыл чат — пометка снята
+    // вкладка, открытая до обновления, перечитала ленту сама — пометка держится
     await http$.get(`/api/chats/${chat.id}/messages`).set(M).expect(200);
+    expect((await http$.post(`/api/chats/${chat.id}/read`).set(M).expect(201)).body.data.read).toBe(false);
+    expect(byChat((await http$.get('/api/chats').set(M).expect(200)).body.data).markedUnread).toBe(true);
+    // открыл чат — пометка снята
+    await http$.get(`/api/chats/${chat.id}/messages?open=1`).set(M).expect(200);
     expect(byChat((await http$.get('/api/chats').set(M).expect(200)).body.data).markedUnread).toBe(false);
 
     // в чужой чат пометку не поставить
@@ -166,7 +170,7 @@ describe('Чаты команды (e2e)', () => {
     await http$.post(`/api/chats/${chat.id}/messages/999999999/unread`).set(M).expect(404);
 
     // открыл — снова всё прочитано
-    await http$.get(`/api/chats/${chat.id}/messages`).set(M).expect(200);
+    await http$.get(`/api/chats/${chat.id}/messages?open=1`).set(M).expect(200);
     expect(byChat((await http$.get('/api/chats').set(M).expect(200)).body.data).unread).toBe(0);
   });
 

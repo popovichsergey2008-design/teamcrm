@@ -68,7 +68,7 @@ export class StickersRepository {
     if (p.position !== undefined) add('position = ?', p.position);
     if (p.taskId !== undefined) add('task_id = ?::bigint', p.taskId);
     if (p.eventId !== undefined) add('event_id = ?::bigint', p.eventId);
-    if (p.date !== undefined || p.time !== undefined) sets.push('reminded_at = NULL, snooze_until = NULL');
+    if (p.date !== undefined || p.time !== undefined) sets.push('reminded_at = NULL, snooze_until = NULL, dated_at = now()');
     if (!sets.length) return this.get(tenantId, userId, id);
     return this.db.one<StickerRow>(
       `UPDATE stickers SET ${sets.join(', ')}, updated_at = now() WHERE tenant_id=$1 AND user_id=$2 AND id=$3 RETURNING ${COLS}`, vals);
@@ -95,7 +95,7 @@ export class StickersRepository {
   /** «Всё просроченное → на сегодня». */
   async overdueToToday(tenantId: string, userId: string, today: string): Promise<number> {
     const r = await this.db.query(
-      `UPDATE stickers SET due_date = $3::date, reminded_at = NULL, updated_at = now()
+      `UPDATE stickers SET due_date = $3::date, reminded_at = NULL, dated_at = now(), updated_at = now()
         WHERE tenant_id=$1 AND user_id=$2 AND deleted_at IS NULL AND done_at IS NULL AND due_date < $3::date`,
       [tenantId, userId, today]);
     return r.rowCount ?? 0;

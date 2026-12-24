@@ -150,7 +150,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
   /** Кнопки рабочего бота. false — не наша кнопка. */
   async onButton(tgId: string, chatId: string, action: string, arg: string, cbMessageId: number | null): Promise<boolean> {
-    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx'].includes(action)) return false;
+    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh'].includes(action)) return false;
     const actor = await this.telegram.resolveActor(tgId);
     if (!actor) { await this.say(chatId, { text: T.NO_SPACE }); return true; }
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
@@ -161,6 +161,11 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
       case 'ux': return this.cancel(chatId, own, id).then(() => true);
       case 'ap': return this.approve(chatId, own, id, cbMessageId).then(() => true);
       case 'rw': return this.askReason(tgId, chatId, own, id).then(() => true);
+      // #5537: ответ на напоминание о стикере — само сообщение переписывает StickerReminders
+      case 'sd': return this.stickers.mark(own.tenantId, own.userId, [id], 'done').then((r) => r.changed > 0).catch(() => false)
+        .then((ok) => (ok ? undefined : this.say(chatId, { text: 'Этого стикера уже нет.' }))).then(() => true);
+      case 'sh': return this.stickers.snooze(own.tenantId, own.userId, id, 60).then(() => true).catch(() => false)
+        .then((ok) => (ok ? undefined : this.say(chatId, { text: 'Этот стикер уже закрыт.' }))).then(() => true);
       case 'sx': return this.stickers.mark(own.tenantId, own.userId, [id], 'delete')
         .then(() => this.say(chatId, { text: 'Стикер убран.' })).catch(() => this.say(chatId, { text: 'Этого стикера уже нет.' })).then(() => true);
     }

@@ -368,6 +368,17 @@ test('упоминания: подсказка открывается по де�
   // подсказка: @ в начале слова — да, внутри адреса почты — нет
   assert.deepEqual(m.activeQuery('привет @Ив', 10), { start: 7, query: 'Ив' });
   assert.equal(m.activeQuery('mail@teamsmrt.com', 17), null, 'адрес почты не упоминание');
+
+  // #5564: адрес info@qevo.one внутри текста — не обращение к боту, сообщение уходит в переписку
+  for (const t of ['Письмо пришло с info@qevo.one, контакт @ivan', 'ник @qevo_test_1', 'см. @qevo.one', 'карточка «@ivan — Квиз»']) {
+    assert.equal(m.callsBot(t), false, t);
+  }
+  for (const t of ['@QEVO-бот что осталось?', 'спроси (@бот)', '@ии итог', '@AI', 'ну что, @qevo, успеем?', '@ai-помощник, план']) {
+    assert.equal(m.callsBot(t), true, t);
+    assert.equal(m.callsBot(t), true, `${t} — повторно`);
+  }
+  assert.equal(m.withoutBotCall('@QEVO-бот что осталось?'), 'что осталось?');
+  assert.equal(m.withoutBotCall('@бот'), '@бот');
   assert.equal(m.activeQuery('@Иван Петров сделал всё и ушёл', 30), null, 'предложение — уже не поиск');
 
   // ищем по любой части имени, а не только по началу

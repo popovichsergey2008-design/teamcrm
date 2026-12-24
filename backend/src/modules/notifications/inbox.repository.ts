@@ -132,6 +132,15 @@ export class InboxRepository {
     return r.rowCount ?? 0;
   }
 
+  /** Напоминания, ведущие по этим адресам, — прочитаны; номера погашенных. */
+  async markPathsRead(userId: string, paths: string[], eventKeys: string[]): Promise<string[]> {
+    const rows = await this.db.many<{ id: string }>(
+      `UPDATE notification_inbox SET read_at=now()
+        WHERE user_id=$1 AND path = ANY($2::text[]) AND event_key = ANY($3::text[]) AND read_at IS NULL RETURNING id::text`,
+      [userId, paths, eventKeys]);
+    return rows.map((r) => r.id);
+  }
+
   markRead(userId: string, upToId: string) {
     return this.db.query(
       `UPDATE notification_inbox SET read_at=now() WHERE user_id=$1 AND id<=$2 AND read_at IS NULL`,

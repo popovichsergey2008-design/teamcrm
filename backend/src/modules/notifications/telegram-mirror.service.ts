@@ -114,6 +114,31 @@ export class TelegramMirror {
     }
   }
 
+  /** Как push(), но с кнопками и номером сообщения — чтобы потом поправить или убрать его (#5537). */
+  async pushTracked(tenantId: string, userId: string, text: string, keyboard: unknown[][]): Promise<{ chatId: string; messageId: string } | null> {
+    if (!this.sender.enabled || !userId || !text.trim()) return null;
+    try {
+      if (!(await this.repo.prefEnabled(tenantId, userId, MIRROR_EVENT_KEY))) return null;
+      const chatId = await this.telegram.chatIdOf(tenantId, userId);
+      if (!chatId) return null;
+      const m = await this.sender.call<{ message_id?: number }>('sendMessage', { chat_id: chatId, text: text.slice(0, 3900), reply_markup: { inline_keyboard: keyboard } });
+      return m?.message_id ? { chatId: String(chatId), messageId: String(m.message_id) } : null;
+    } catch (e) {
+      this.log.warn(`напоминание в Telegram не ушло: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Переписать своё сообщение без кнопок. */
+  async editMessage(chatId: string, messageId: string, text: string): Promise<void> {
+    await this.sender.call('editMessageText', { chat_id: chatId, message_id: Number(messageId), text: text.slice(0, 3900) });
+  }
+
+  /** Убрать своё сообщение (его сменило новое). */
+  async removeMessage(chatId: string, messageId: string): Promise<void> {
+    await this.sender.call('deleteMessage', { chat_id: chatId, message_id: Number(messageId) });
+  }
+
   /**
    * Сообщение с кнопками (#4891, п. 12: план дня «✓ Принять» / «Открыть в Qevo»). Та же
    * настройка дублей в Telegram; в тишине «Завершить день» — молчим.

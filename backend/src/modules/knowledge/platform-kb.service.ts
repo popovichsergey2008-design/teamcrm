@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
+import { runsBackground } from '../../common/process-role';
 import { DbService } from '../../database/db.service';
 import { KnowledgeRepository } from './knowledge.repository';
 import { KnowledgeService } from './knowledge.service';
+import { applyKbFix, KB_FIXES } from './platform-kb-fixes';
 
 /** Приставка регламента в пространстве платформы: по ней поиск отличает общую базу от своих документов. */
 export const KB_PREFIX = 'База знаний QEVO · ';
@@ -32,7 +34,7 @@ export function kbTitle(body: string, fileName: string): string {
  * своему справочнику и по этой базе (anthill how_to).
  */
 @Injectable()
-export class PlatformKbService {
+export class PlatformKbService implements OnApplicationBootstrap {
   private readonly log = new Logger('PlatformKb');
 
   constructor(
@@ -40,6 +42,27 @@ export class PlatformKbService {
     private readonly knowledge: KnowledgeService,
     private readonly kRepo: KnowledgeRepository,
   ) {}
+
+  onApplicationBootstrap(): void {
+    if (runsBackground() && process.env.NODE_ENV !== 'test') void this.applyFixes();
+  }
+
+  /** Правки фактов из platform-kb-fixes: новая версия файла обычным путём — видна в истории, есть откат. */
+  async applyFixes(): Promise<number> {
+    let n = 0;
+    for (const fix of KB_FIXES) {
+      try {
+        const cur = await this.db.one<{ body: string; file_name: string }>(
+          `SELECT body, file_name FROM platform_kb WHERE slug=$1 AND status='active'`, [fix.slug]);
+        const body = cur ? applyKbFix(cur.body, fix) : null;
+        if (!cur || !body) continue;
+        const r = await this.publish({ fileName: cur.file_name, text: body, note: fix.note, by: { pcId: null, name: 'Обновление QEVO' } });
+        this.log.log(`${fix.slug}: версия ${r.version} — ${fix.note}`);
+        n++;
+      } catch (e) { this.log.warn(`правка ${fix.slug}: ${(e as Error).message}`); }
+    }
+    return n;
+  }
 
   /** Пространство платформы (QEVO TEAM) и его владелец — хозяин регламентов. */
   async platform(): Promise<{ tenantId: string; ownerId: string } | null> {

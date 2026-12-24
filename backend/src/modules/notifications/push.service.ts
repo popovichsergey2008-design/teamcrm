@@ -81,6 +81,16 @@ export class PushService {
     }
   }
 
+  /** Человек ответил на напоминание — его записи по этим адресам гаснут на всех устройствах (#5537). */
+  async pathsSeen(tenantId: string, userId: string, paths: string[], eventKeys: string[]): Promise<void> {
+    try {
+      const ids = await this.inbox.markPathsRead(userId, paths, eventKeys);
+      if (ids.length) this.realtime.emitToUsers(tenantId, [userId], 'inbox.read', { ids });
+    } catch (e) {
+      this.log.warn(`ящик: погасить напоминание: ${(e as Error).message}`);
+    }
+  }
+
   /**
    * Сообщение чата → тем, кого нет в сети (ТЗ-9, волна 6).
    *

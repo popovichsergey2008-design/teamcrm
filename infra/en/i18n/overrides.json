@@ -74,5 +74,18 @@
  "₽/час": "$/hour",
  "Поступило, ₽": "Received",
  "Скидка, ₽": "Discount",
- "Сумма до скидки, ₽": "Amount before discount"
+ "Сумма до скидки, ₽": "Amount before discount",
+  "Стикер на {0}": "Sticky note for {0}",
+  "Стикер на сегодня": "Sticky note for today",
+  "Стикер на сегодня ещё не закрыт": "Today's sticky note is still open",
+  "📌 Ещё не закрыто на стикерах: {0}": "📌 Sticky notes still open: {0}",
+  "и ещё {0}": "and {0} more",
+  "✓ Готово": "✓ Done",
+  "✅ Готово": "✅ Done",
+  "Через час": "In an hour",
+  "Открыть в QEVO": "Open in QEVO",
+  "Стикер удалён": "Sticky note deleted",
+  "Стикер перенесён": "Sticky note moved",
+  "Напомню позже": "I'll remind you later",
+  "Этот стикер уже закрыт или удалён": "This sticky note is already done or deleted"
 }

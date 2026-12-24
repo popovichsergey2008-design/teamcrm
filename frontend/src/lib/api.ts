@@ -2007,6 +2007,8 @@ export const api = {
   openDm: (userId: string) => request<{ id: string; kind: string }>('POST', '/chats/dm', { userId }),
   createChatGroup: (title: string, userIds: string[]) => request<any>('POST', '/chats/groups', { title, userIds }),
   openProjectChat: (projectId: string) => request<{ id: string; kind: string }>('POST', `/chats/project/${projectId}`),
+  /** Человек открыл чат: лента и отметка «прочитано». Только этот запрос снимает ручную пометку «непрочитанное» (#5503). */
+  openChatMessages: (chatId: string) => request<any[]>('GET', `/chats/${chatId}/messages?open=1`),
   /** Лента чата: без ключей — хвост, `before` — страница выше, `after` — страница ниже. */
   chatMessages: (chatId: string, before?: string, after?: string) => {
     const q = before ? `?before=${before}` : after ? `?after=${after}` : '';
@@ -2040,7 +2042,7 @@ export const api = {
     return parts.reduce<Promise<any>>((prev, part, i) => prev.then(() => send(part, i === 0)), Promise.resolve(null));
   },
   // #4832: прочитанный чат гасит и свои всплывашки (Toasts слушает SEEN_EVENT)
-  markChatRead: (chatId: string) => request<any>('POST', `/chats/${chatId}/read`).then((r) => (seen({ chatId: String(chatId) }), r)),
+  markChatRead: (chatId: string) => request<any>('POST', `/chats/${chatId}/read?open=1`).then((r) => (seen({ chatId: String(chatId) }), r)),
   /** #5503: чат просто на экране, его не открывали. Помеченный вручную непрочитанным сервер не трогает (read: false). */
   markChatReadAuto: (chatId: string) => request<{ read: boolean }>('POST', `/chats/${chatId}/read?auto=1`)
     .then((r) => { if (r.read) seen({ chatId: String(chatId) }); return r; }),

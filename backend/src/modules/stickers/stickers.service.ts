@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
 import { DEFAULT_COLOR_NAMES, guessColor, isStickerColor, parseWhen, STICKER_COLORS, When, whenLabel, ymd } from './sticker-rules';
+import { StickerReminders } from './sticker-reminders.service';
 import { StickerRow, StickersRepository } from './stickers.repository';
 
 /** Длиннее — ИИ сокращает до заголовка в 1–2 строки, полный текст — внутрь (шаг 1.3). */
@@ -34,7 +35,7 @@ const TIME = /^\d{2}:\d{2}$/;
 export class StickersService {
   private readonly log = new Logger('Stickers');
 
-  constructor(private readonly repo: StickersRepository, private readonly ai: AiService) {}
+  constructor(private readonly repo: StickersRepository, private readonly ai: AiService, private readonly reminders: StickerReminders) {}
 
   /** «Сейчас» в поясе человека: «завтра» и «сегодня» — по его часам, а не по серверу. */
   async localNow(tenantId: string, userId: string): Promise<Date> {
@@ -119,18 +120,23 @@ export class StickersService {
     const time = p.date === null ? null : p.time;
     const row = await this.repo.patch(tenantId, userId, id, { ...p, text: p.text?.trim().slice(0, 500), time });
     if (!row) throw AppException.notFound('Стикер не найден');
+    // #5537: перенёс — прежнее напоминание больше нигде не висит
+    if (p.date !== undefined || time !== undefined) void this.reminders.close(tenantId, userId, [id], 'move');
     return stickerOut(row);
   }
 
   async mark(tenantId: string, userId: string, ids: string[], action: 'done' | 'undone' | 'delete' | 'restore') {
     const clean = ids.filter((x) => /^\d+$/.test(x)).slice(0, 500);
     if (!clean.length) throw AppException.validation('Не выбрано ни одного стикера');
-    return { changed: await this.repo.mark(tenantId, userId, clean, action) };
+    const changed = await this.repo.mark(tenantId, userId, clean, action);
+    if (action === 'done' || action === 'delete') void this.reminders.close(tenantId, userId, clean, action);
+    return { changed };
   }
 
   async snooze(tenantId: string, userId: string, id: string, minutes: number) {
     const m = Math.min(24 * 60, Math.max(5, Math.round(minutes)));
     if (!(await this.repo.snooze(tenantId, userId, id, m))) throw AppException.notFound('Стикер не найден');
+    void this.reminders.close(tenantId, userId, [id], 'snooze');
     return { snoozed: m };
   }
 

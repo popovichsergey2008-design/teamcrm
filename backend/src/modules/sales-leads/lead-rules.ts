@@ -55,10 +55,12 @@ export function leadDeadline(at: Date, tz = LEAD_TZ): Date {
 
 const fmt = (d: Date) => new Intl.DateTimeFormat('ru-RU', { timeZone: LEAD_TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
 
-/** Название карточки: «Имя — Компания», иначе почта или телефон. */
-export function leadTitle(l: Pick<LeadInput, 'name' | 'company' | 'email' | 'phone'>): string {
+/** Название карточки: «Имя — Компания»; без имени — контакт, а с формы сайта — «контакт — форма» (#5444 п. 8a). */
+export function leadTitle(l: Pick<LeadInput, 'name' | 'company' | 'email' | 'phone' | 'telegram' | 'form'>): string {
   const name = (l.name ?? '').trim(); const company = (l.company ?? '').trim();
-  const t = name && company ? `${name} — ${company}` : name || company || (l.email ?? '').trim() || (l.phone ?? '').trim() || 'Новый лид';
+  const tg = (l.telegram ?? '').trim(); const form = (l.form ?? '').trim();
+  const contact = (tg && /^[a-z0-9_]{4,32}$/i.test(tg) ? `@${tg}` : tg) || (l.email ?? '').trim() || (l.phone ?? '').trim();
+  const t = name && company ? `${name} — ${company}` : name || company || [contact, form].filter(Boolean).join(' — ') || 'Новый лид';
   return t.slice(0, 200);
 }
 

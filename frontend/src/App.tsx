@@ -1083,7 +1083,7 @@ export function App() {
         )}
         {route.section === 'radar' && canManage && <Suspense fallback={pageFallback}><PulsePage /></Suspense>}
         {route.section === 'search' && <Suspense fallback={pageFallback}><SearchPage query={route.view ?? ''} /></Suspense>}
-        {route.section === 'stickers' && <Suspense fallback={pageFallback}><StickersPage /></Suspense>}
+        {route.section === 'stickers' && <Suspense fallback={pageFallback}><StickersPage focusIds={route.stickerIds} /></Suspense>}
         {route.section === 'clients' && CLIENTS_ENABLED && (
           <Suspense fallback={pageFallback}><ClientsPage clientId={route.clientId} /></Suspense>
         )}

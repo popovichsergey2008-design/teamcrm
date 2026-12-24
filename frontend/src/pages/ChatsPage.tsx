@@ -79,7 +79,7 @@ import { useEscape } from '../hooks/useEscape';
 import { orderedSel, rangeSel, toggleSel } from '../lib/chat-select';
 import { QUICK_REACTIONS } from '../lib/emoji';
 import { ChannelModal } from '../components/ChannelModal';
-import { stillMentioned } from '../lib/mentions';
+import { callsBot, stillMentioned, withoutBotCall } from '../lib/mentions';
 import { plural, sameGroup, stampLabel } from '../lib/chat-text';
 import { applyOrder, moveItem } from '../lib/menu-order';
 import { firstUnreadId } from '../lib/unread-line';
@@ -184,12 +184,11 @@ const SECTIONS: { key: 'inbox' | 'threads' | 'saved'; title: string; hint: strin
   { key: 'saved', title: 'Сохранённое', hint: 'важное под рукой', icon: 'star' },
 ];
 
+/** Человек уже что-то нажал на этой странице. Нет — чат открыла сама загрузка вкладки (#5503). */
+const personActed = (): boolean => navigator.userActivation?.hasBeenActive ?? true;
+
 /** Реакции: ответить «понял», не засоряя переписку и не будя всех уведомлением. */
 const REACTIONS = QUICK_REACTIONS;
-
-/** «@AI», «@ии», «@ai-помощник» — человек пишет как придётся. */
-// #4676 (14.12): «name@qevo.one» в адресе — не обращение к боту: «@» только в начале слова и не перед «.домен»
-const MENTIONS_AI = /(?<![\wа-яё.@-])@(qevo-бот|qevo бот|qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])(?!\.[a-zа-я])/gi;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' });
@@ -1450,7 +1449,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     api.listScheduled(chatId).then((r) => setScheduled(r.items)).catch(() => setScheduled([]));
   }, []);
 
-  const openChat = useCallback(async (id: string, opts: { keepFeed?: boolean } = {}) => {
+  const openChat = useCallback(async (id: string, opts: { keepFeed?: boolean; auto?: boolean } = {}) => {
     /*
       #4794: «затуп на доли секунды» при переключении чатов — лента каждый раз
       очищалась и ждала сервера. Теперь последняя виденная лента этого чата встаёт
@@ -1478,10 +1477,19 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       #5464: открыл чат — он прочитан сразу. Раньше счётчик и точка «помечен непрочитанным»
       в списке висели пару секунд, пока сервер отвечал лентой и список перезагружался.
     */
-    setChats((prev) => prev.map((c) => (String(c.id) === String(id) && (Number(c.unread) > 0 || c.markedUnread) ? { ...c, unread: 0, markedUnread: false } : c)));
-    markChatReadLocal(String(id));
+    /*
+      #5503: чат открылся сам (вкладку перезагрузили или разбудили) — это не «человек открыл»:
+      помеченный вручную непрочитанным таким и остаётся, остальные читаются как обычно.
+    */
+    const keepMark = !!opts.auto && !!chatsRef.current.find((c) => String(c.id) === String(id))?.markedUnread;
+    if (!keepMark) {
+      setChats((prev) => prev.map((c) => (String(c.id) === String(id) && (Number(c.unread) > 0 || c.markedUnread) ? { ...c, unread: 0, markedUnread: false } : c)));
+      markChatReadLocal(String(id));
+    }
     try {
-      const list = await api.chatMessages(id); // чтение помечается на сервере этим же запросом
+      // чтение помечается на сервере этим же запросом; открылся сам — отметку решает read?auto=1
+      const list = await (opts.auto ? api.chatMessagesPeek(id) : api.openChatMessages(id));
+      if (opts.auto) await api.markChatReadAuto(id).catch(() => undefined);
       // пока шёл ответ, человек ушёл в другой чат — чужая лента ему не нужна
       if (activeIdRef.current !== id) return;
       const j = jumpingTo.current;
@@ -1538,7 +1546,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     if (!initialChatId) return;
     if (String(initialChatId) === 'anthill') { setActiveId(null); setMessages([]); setView('anthill'); return; }
     const cid = String(initialChatId);
-    void openChat(cid, { keepFeed: peekChatJump(cid) || jumpActive(cid) }).then(() => {
+    void openChat(cid, { keepFeed: peekChatJump(cid) || jumpActive(cid), auto: !personActed() }).then(() => {
       // Ветку открываем после чата: её лента живёт внутри него.
       if (initialThreadId) void openThread(String(initialThreadId), String(initialChatId));
     });
@@ -1769,10 +1777,10 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     try {
       // «@AI» — обращение к помощнику, а не к человеку: ответ придёт в этот же чат
       // и его увидят все, кто в разговоре.
-      if (!files.length && MENTIONS_AI.test(text)) {
+      if (!files.length && callsBot(text)) {
         setAiBusy(true);
         // вопрос боту — до 2000 знаков: длиннее — обрезаем, а не отказываем
-        try { await api.askChatAi(activeId, (text.replace(MENTIONS_AI, ' ').trim() || text).slice(0, 2000)); }
+        try { await api.askChatAi(activeId, withoutBotCall(text).slice(0, 2000)); }
         finally { setAiBusy(false); }
         return;
       }

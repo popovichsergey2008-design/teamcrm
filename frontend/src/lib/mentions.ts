@@ -6,6 +6,21 @@
  * после переименования указывала бы в никуда.
  */
 
+/**
+ * Обращение к QEVO-боту: «@QEVO Bot», «@QEVO», «@AI», «@бот» и прежнее «@AnthillBot» — старые
+ * написания обязаны работать. Одно правило на чат и карточку задачи.
+ *
+ * «@» — только в начале слова и не перед «.домен»: «name@qevo.one» — адрес, а не обращение
+ * (#4676, #5564: такое сообщение в задаче уходило боту и в переписке не появлялось).
+ * ГРАБЛИ: `\\b` и `\\w` не видят кириллицу — границу слова проверяем явным классом.
+ */
+const MENTIONS_AI = /(?<![\wа-яё.@-])@(qevo-бот|qevo бот|qevo bot|qevobot|qevo|anthillbot|ai-помощник|ai|ии|бот)(?![\wа-яё-])(?!\.[a-zа-я])/i;
+
+/** Зовут ли в тексте бота. */
+export const callsBot = (text: string): boolean => MENTIONS_AI.test(text);
+/** Текст без самого обращения; остался пустым — исходный. */
+export const withoutBotCall = (text: string): string => text.replace(new RegExp(MENTIONS_AI.source, 'gi'), ' ').trim() || text;
+
 export interface MentionUser {
   id: string;
   fullName: string;

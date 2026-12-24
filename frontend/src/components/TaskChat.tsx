@@ -21,6 +21,7 @@ import { selectionIn } from '../lib/selection';
 import { shrinkImage } from '../lib/image-shrink';
 import { humanSize, isAnonymousClipboardName, isImageName, screenshotName } from '../lib/attachments';
 import { orderMentions } from '../lib/task-mentions';
+import { callsBot, withoutBotCall } from '../lib/mentions';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { sttEmptyText } from '../lib/stt-error';
 import { useHoldToTalk } from '../hooks/useHoldToTalk';
@@ -65,15 +66,6 @@ const REACTIONS = QUICK_REACTIONS;
  */
 const AI_MENTION_ID = 'ai';
 const AI_MENTION_NAME = 'QEVO-бот';
-/**
- * «@QEVO Bot», «@QEVO», «@AI», «@бот» и прежнее «@AnthillBot» — человек пишет как придётся, и старые написания
- * обязаны работать: они уже в чужой переписке и в чужих привычках.
- *
- * ГРАБЛИ: `\\b` и `\\w` не видят кириллицу, из-за чего «@ии» не срабатывало
- * вовсе — границу слова проверяем явным классом.
- */
-const MENTIONS_AI = /@(qevo-бот|qevo бот|qevo bot|qevobot|qevo|anthillbot|ai|ии|ai-помощник|бот)(?![\wа-яё-])/gi;
-
 /** Частые вопросы помощнику — чтобы не формулировать заново то, что спрашивают всегда. */
 const QUICK_ASKS: { label: string; ask: string }[] = [
   { label: 'Объяснить задачу', ask: 'Объясни коротко и простыми словами, что от меня требуется по этой задаче.' },
@@ -660,7 +652,7 @@ export function TaskChat({
     // Помощника зовут упоминанием, как коллегу: «@AI-помощник, что тут по срокам».
     // Ищем в любом месте строки: в живой переписке обращение идёт после слов
     // «Борис, глянь, и @AI тоже».
-    if (!pending.length && MENTIONS_AI.test(text)) return ask(text.replace(MENTIONS_AI, ' ').trim() || text);
+    if (!pending.length && callsBot(text)) return ask(withoutBotCall(text));
     setBusy(true);
     try {
       if (editing) {
