@@ -53,7 +53,7 @@ describe('Kimi как основной ИИ', () => {
     }) as any;
     const p = new RealAiProvider('sk-openai', undefined, 'x', 'kimi-k3', undefined, 'sk-kimi');
     expect(await p.generate('с', 'в')).toBe('gpt');
-    expect(p.lastModel).toBe('gpt-4o-mini');
+    expect(p.lastModel).toBe('gpt-5.6-luna');
   });
 
   it('расход Kimi считается по прайсу', () => {

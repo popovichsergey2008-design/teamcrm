@@ -25,6 +25,8 @@ describe('Стоимость вызова', () => {
     // миллион входных токенов gpt-4o-mini — 0.15 доллара
     expect(estimateCost('gpt-4o-mini', 1_000_000, 0)).toBeCloseTo(0.15, 4);
     expect(estimateCost('gpt-4o-mini', 0, 1_000_000)).toBeCloseTo(0.6, 4);
+    expect(estimateCost('gpt-6-luna', 1_000_000, 1_000_000)).toBeCloseTo(0.6, 4);
+    expect(estimateCost('gpt-5.4-mini', 1_000_000, 1_000_000)).toBeCloseTo(5.25, 4);
     expect(estimateCost('gpt-4o', 100_000, 10_000)).toBeCloseTo(0.35, 4);
   });
 

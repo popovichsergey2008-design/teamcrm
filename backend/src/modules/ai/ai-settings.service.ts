@@ -5,7 +5,7 @@ import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
 import { AiGuardService } from './ai-guard.service';
 import { IntegrationCryptoService } from '../integrations/crypto.service';
-import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
+import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, OPENAI_BACKUP_MODEL, OPENAI_DEFAULT_MODEL, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
 import { limitAlert, TRIAL_DAYS_DEFAULT, TRIAL_TOKENS_DEFAULT, trialVerdict, TrialVerdict } from './ai-trial';
 
 /** Решение «можно ли общим ключом» живёт минуту: считать токены на каждый вызов модели незачем. */
@@ -374,7 +374,7 @@ export class AiSettingsService implements OnModuleInit {
     const openai = openaiKey ? await this.openaiModels(openaiKey) : [];
     const openrouter = openrouterKey ? await this.openrouterFreeModels() : [];
     const all = [...kimi, ...ya, ...openai, ...openrouter];
-    return all.length ? all : ['gpt-4o-mini', 'gpt-4o'];
+    return all.length ? all : [OPENAI_DEFAULT_MODEL, OPENAI_BACKUP_MODEL];
   }
 
   /** Каталог Yandex Cloud по ключу: он стоит в адресах моделей gpt://<каталог>/… */
@@ -423,7 +423,7 @@ export class AiSettingsService implements OnModuleInit {
   }
 
   private async openaiModels(openaiKey: string): Promise<string[]> {
-    const fallback = ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini'];
+    const fallback = [OPENAI_DEFAULT_MODEL, OPENAI_BACKUP_MODEL, 'gpt-5.4-mini'];
     try {
       const res = await fetch('https://api.openai.com/v1/models', {
         headers: { Authorization: `Bearer ${openaiKey}` }, signal: AbortSignal.timeout(15000),

@@ -788,7 +788,7 @@ ${add}`, 'meeting_summary_addendum',
     const hint = await this.speechHint(tenantId);
     const replies: Reply[] = [];
     for (const chunk of chunks) {
-      const segments = await this.ai.transcribeSegments(tenantId, chunk.buffer, chunk.name, chunk.buffer.length / 4000, hint);
+      const segments = await retryOnNetwork(() => this.ai.transcribeSegments(tenantId, chunk.buffer, chunk.name, chunk.buffer.length / 4000, hint));
       replies.push(...shiftSegments(segments, chunk.offsetSec));
     }
     return replies;
@@ -1537,6 +1537,8 @@ const SPEECH_EMPTY = 'В записи не нашлось речи — возм�
 function isNetworkError(e: unknown): boolean {
   const err = e as { message?: string; name?: string; cause?: { code?: string } };
   return err?.message === 'fetch failed' || err?.name === 'TimeoutError'
+    // сервис перегружен или временно упал — кусок записи повторяем, а не теряем встречу
+    || /^Whisper HTTP (408|429|5\d\d)\b/.test(err?.message ?? '')
     || /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|UND_ERR_)/.test(err?.cause?.code ?? '');
 }
 

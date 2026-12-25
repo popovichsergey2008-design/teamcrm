@@ -121,7 +121,7 @@ export function PromptsSection() {
           {vars.length > 0 && <div className="dim" style={{ fontSize: 12 }}>Переменные: {vars.map((v) => `{{${v}}}`).join(', ')}</div>}
 
           <div className="team-rate" style={{ marginTop: 6 }}>
-            <input className="input" placeholder="Модель (опц., напр. gpt-4o-mini)" value={model} onChange={(e) => setModel(e.target.value)} />
+            <input className="input" placeholder="Модель (опц., напр. gpt-6-luna)" value={model} onChange={(e) => setModel(e.target.value)} />
             <input className="input" placeholder="Что изменено (note)" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <button className="ui-btn ui-btn-primary ui-btn-sm" style={{ width: '100%', marginTop: 6 }} disabled={busy} onClick={saveVersion}>

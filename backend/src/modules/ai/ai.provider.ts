@@ -225,6 +225,14 @@ export const KIMI_BASE_URL = 'https://api.moonshot.ai/v1';
 // #4779, п. 6.4: по умолчанию kimi-k2.6 — быстрый и дешёвый (команда из 15 человек — $2–5 в месяц)
 export const KIMI_DEFAULT_MODEL = 'kimi-k2.6';
 
+/*
+  25.12.2026: общая модель OpenAI. gpt-5.4-mini ($0,75/$4,5) за час прогонов съедала счёт, а
+  gpt-4o-mini OpenAI отключает 14.01.2027. gpt-6-luna ($0,1/$0,5) — её официальная замена;
+  запасная — gpt-5.6-luna ($0,2/$1,2). Меняются без выкладки: AI_FAST_OPENAI_MODEL, OPENAI_BACKUP_MODEL.
+*/
+export const OPENAI_DEFAULT_MODEL = 'gpt-6-luna';
+export const OPENAI_BACKUP_MODEL = process.env.OPENAI_BACKUP_MODEL || 'gpt-5.6-luna';
+
 /** #4808: модель с рассуждением (gpt-5.x, gpt-6, o-серия) — свой формат лимита токенов. */
 export function isReasoningModel(model: string): boolean {
   return /^(?:openai\/)?(?:gpt-5|gpt-6|o\d)/i.test(model) && !/chat-latest|search-api/i.test(model);
@@ -688,10 +696,10 @@ export class RealAiProvider implements AiProvider {
     const yandexBackup = this.yandex && !isYandex
       ? { name: `yandex(${YANDEX_FALLBACK_MODEL})`, usedModel: `${YANDEX_PREFIX}${YANDEX_FALLBACK_MODEL}`, run: () => this.yandexChat(YANDEX_FALLBACK_MODEL, system, user, maxTokens, sig) }
       : null;
-    if (this.openaiKey && !isOpenRouter && !isKimiModel(model) && !isYandex) attempts.push({ name: `openai(${model || 'gpt-4o-mini'})`, usedModel: model || 'gpt-4o-mini', run: () => this.chatCompletion(OPENAI_URL, this.openaiKey!, model || 'gpt-4o-mini', system, user, maxTokens, {}, imgs, sig) });
+    if (this.openaiKey && !isOpenRouter && !isKimiModel(model) && !isYandex) attempts.push({ name: `openai(${model || OPENAI_DEFAULT_MODEL})`, usedModel: model || OPENAI_DEFAULT_MODEL, run: () => this.chatCompletion(OPENAI_URL, this.openaiKey!, model || OPENAI_DEFAULT_MODEL, system, user, maxTokens, {}, imgs, sig) });
     // фолбэки на любой доступный ключ: первым — Яндекс, он не зависит от обходного канала
     if (yandexBackup) attempts.push(yandexBackup);
-    if (this.openaiKey) attempts.push({ name: 'openai(fallback)', usedModel: 'gpt-4o-mini', run: () => this.chatCompletion(OPENAI_URL, this.openaiKey!, 'gpt-4o-mini', system, user, maxTokens, {}, imgs, sig) });
+    if (this.openaiKey) attempts.push({ name: 'openai(fallback)', usedModel: OPENAI_BACKUP_MODEL, run: () => this.chatCompletion(OPENAI_URL, this.openaiKey!, OPENAI_BACKUP_MODEL, system, user, maxTokens, {}, imgs, sig) });
     if (this.anthropicKey) attempts.push({ name: 'anthropic(fallback)', usedModel: 'claude-3-5-sonnet-latest', run: () => this.anthropicChat('claude-3-5-sonnet-latest', system, user, maxTokens, imgs, sig) });
     if (this.kimiKey && !kimiFirst) attempts.push({ name: 'kimi(fallback)', usedModel: kimiModel, run: () => this.kimiChat(kimiModel, system, user, maxTokens, imgs, sig) });
     if (this.openrouterKey) attempts.push({ name: 'openrouter(fallback)', usedModel: isOpenRouter ? model : 'meta-llama/llama-3.3-70b-instruct:free', run: () => this.chatCompletion(OR_URL, this.openrouterKey!, isOpenRouter ? model : 'meta-llama/llama-3.3-70b-instruct:free', system, user, maxTokens, ORH, imgs, sig) });
@@ -716,7 +724,7 @@ export class RealAiProvider implements AiProvider {
    *
    * Kimi остаётся первым, если он основной у компании, — но без рассуждения
    * (KIMI_FAST_MODEL, по умолчанию K2.6 с thinking disabled). Через AI_FAST_HEDGE_MS
-   * без ответа параллельно спрашиваем gpt-4o-mini / Haiku: человек ждёт на экране,
+   * без ответа параллельно спрашиваем следующую модель: человек ждёт на экране,
    * а лишний короткий запрос стоит доли цента.
    */
   private async generateFast(system: string, user: string, opts: GenerateOpts): Promise<string> {
@@ -730,10 +738,10 @@ export class RealAiProvider implements AiProvider {
     const others: HedgeRun[] = [];
     /*
       #4808, заказчик: «поменять нейроагента на более высокий». Постановка голосом и текстом,
-      ответы бота — первым gpt-5.4-mini (заметно умнее gpt-4o-mini при той же скорости);
+      ответы бота — первой общая модель OpenAI (с 25.12 — gpt-6-luna, была gpt-5.4-mini);
       ключ его не знает — тут же следующий по списку, человек ничего не замечает.
     */
-    const openaiFast = process.env.AI_FAST_OPENAI_MODEL || 'gpt-5.4-mini';
+    const openaiFast = process.env.AI_FAST_OPENAI_MODEL || OPENAI_DEFAULT_MODEL;
     if (this.openaiKey) others.push({ name: `openai(${openaiFast})`, usedModel: openaiFast, run: (s) => this.chatCompletion(OPENAI_URL, this.openaiKey!, openaiFast, system, user, maxTokens, {}, [], s) });
     if (this.anthropicKey) others.push({ name: 'anthropic(haiku)', usedModel: 'claude-3-5-haiku-latest', run: (s) => this.anthropicChat('claude-3-5-haiku-latest', system, user, maxTokens, [], s) });
     if (this.yandex) others.push({ name: 'yandex(yandexgpt-lite)', usedModel: `${YANDEX_PREFIX}yandexgpt-lite/latest`, run: (s) => this.yandexChat('yandexgpt-lite/latest', system, user, maxTokens, s) });
@@ -741,8 +749,8 @@ export class RealAiProvider implements AiProvider {
     const openaiFirst = !!this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi';
     if (kimi && !openaiFirst && this.kimiFirst(opts.model || this.brainModel || '')) runs.push(kimi, ...others);
     else runs.push(...others, ...(kimi ? [kimi] : []));
-    // старая быстрая модель — последней страховкой
-    if (this.openaiKey && openaiFast !== 'gpt-4o-mini') runs.push({ name: 'openai(gpt-4o-mini)', usedModel: 'gpt-4o-mini', run: (s) => this.chatCompletion(OPENAI_URL, this.openaiKey!, 'gpt-4o-mini', system, user, maxTokens, {}, [], s) });
+    // запасная модель OpenAI — последней страховкой
+    if (this.openaiKey && openaiFast !== OPENAI_BACKUP_MODEL) runs.push({ name: `openai(${OPENAI_BACKUP_MODEL})`, usedModel: OPENAI_BACKUP_MODEL, run: (s) => this.chatCompletion(OPENAI_URL, this.openaiKey!, OPENAI_BACKUP_MODEL, system, user, maxTokens, {}, [], s) });
     // модель с рассуждением отвечает за 1,5–3 с — внахлёст зовём следующую позже
     const r = await hedge(runs, Number(process.env.AI_FAST_HEDGE_MS ?? (openaiFirst && isReasoningModel(openaiFast) ? 2500 : 700)), opts.signal);
     this.lastModel = r.usedModel;
@@ -834,7 +842,7 @@ export class RealAiProvider implements AiProvider {
           модели ещё на 40+ с (74 с вместо 2,5). Теперь страховка: нет первых слов за AI_FAST_HEDGE_MS
           (2,5 с) — параллельно запускаем K2.6; отвечает та, что заговорила первой, вторая отменяется.
         */
-        const openaiFast = process.env.AI_FAST_OPENAI_MODEL || 'gpt-5.4-mini';
+        const openaiFast = process.env.AI_FAST_OPENAI_MODEL || OPENAI_DEFAULT_MODEL;
         const canOpenai = !!this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi';
         const canKimi = !!this.kimiKey && !kimiPaused(this.kimiKey);
         type Lane = { id: string; model: string; ctl: AbortController; run: Promise<string> | null; failed: boolean };
@@ -891,7 +899,7 @@ export class RealAiProvider implements AiProvider {
       } else if (this.kimiFirst(model)) full = await this.kimiStream(this.kimiModelFor(model), system, user, maxTokens, tap);
       else if (isOpenRouter && this.openrouterKey) full = await this.openaiStream('https://openrouter.ai/api/v1/chat/completions', this.openrouterKey, model, system, user, maxTokens, tap, ORH);
       else if (this.anthropicKey && (!model || /^claude/i.test(model))) full = await this.anthropicStream(model || 'claude-3-5-sonnet-latest', system, user, maxTokens, tap);
-      else if (this.openaiKey && !isOpenRouter && !isKimiModel(model)) full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, model || 'gpt-4o-mini', system, user, maxTokens, tap);
+      else if (this.openaiKey && !isOpenRouter && !isKimiModel(model)) full = await this.openaiStream('https://api.openai.com/v1/chat/completions', this.openaiKey, model || OPENAI_DEFAULT_MODEL, system, user, maxTokens, tap);
       else throw new Error('нет бэкенда для стрима');
       if (full && full.trim()) return full;
       throw new Error('пустой поток');

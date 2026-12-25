@@ -118,6 +118,10 @@ export function describeFeature(key: string): FeatureInfo {
  * Бесплатные модели OpenRouter стоят ноль честно, а не по недосмотру.
  */
 const PRICES: { match: RegExp; input: number; output: number }[] = [
+  // developers.openai.com, декабрь 2026
+  { match: /^gpt-6-luna/, input: 0.1, output: 0.5 },
+  { match: /^gpt-5\.6-luna/, input: 0.2, output: 1.2 },
+  { match: /^gpt-5\.4-mini/, input: 0.75, output: 4.5 },
   { match: /^gpt-4o-mini/, input: 0.15, output: 0.6 },
   { match: /^gpt-4o/, input: 2.5, output: 10 },
   { match: /^gpt-4\.1-mini/, input: 0.4, output: 1.6 },

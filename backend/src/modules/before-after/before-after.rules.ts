@@ -545,7 +545,7 @@ export function seesImages(model: string | null | undefined): boolean {
   if (!m || m.startsWith('mock')) return false;
   if (/^kimi-k3/.test(m)) return true;
   if (/^kimi/.test(m)) return false;
-  if (/(^|\/)(gpt-4o|gpt-4\.1|gpt-5|o\d|claude|gemini)/.test(m)) return true;
+  if (/(^|\/)(gpt-4o|gpt-4\.1|gpt-5|gpt-6|o\d|claude|gemini)/.test(m)) return true;
   return /vision|vl\b|-vl-/.test(m);
 }
 

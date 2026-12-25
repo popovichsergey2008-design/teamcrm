@@ -27,7 +27,7 @@ import { TelegramBotWorkService } from './telegram-bot-work.service';
 const TRIAL_DAYS = 14; // #4778: 14 дней сразу, без «+7 за бота»
 /** Сколько ждём модель на демо: дольше человек в чате не ждёт — дальше правила. */
 const MODEL_TIMEOUT_MS = 6000;
-/** Оценка расхода: gpt-4o-mini на одну карточку и быстрая расшифровка за минуту. */
+/** Оценка расхода: gpt-6-luna на одну карточку и быстрая расшифровка за минуту. */
 const COST_CARD = 0.0005;
 const COST_STT_PER_MIN = 0.003;
 

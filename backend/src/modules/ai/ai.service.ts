@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { RedisService } from '../../cache/redis.service';
 import { DbService } from '../../database/db.service';
-import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, RealAiProvider, TranscribeOpts, TranscriptSegment } from './ai.provider';
+import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, OPENAI_DEFAULT_MODEL, RealAiProvider, TranscribeOpts, TranscriptSegment } from './ai.provider';
 import { AiSettingsService } from './ai-settings.service';
 import { PromptsService } from '../prompts/prompts.service';
 import { maskPII } from './pii';
@@ -63,7 +63,7 @@ export class AiService {
       ? new RealAiProvider(s.openaiKey, s.anthropicKey, this.parserModel, s.brainModel, s.openrouterKey, s.kimiKey, s.yandex) : null;
     // ключ демо — наши деньги: под тем же выключателем и бюджетом, что общий ключ
     const demo = this.demoOpenai && (await this.guard.decision().catch(() => null))?.shared !== false
-      ? new RealAiProvider(this.demoOpenai, undefined, 'gpt-4o-mini', 'gpt-4o-mini') : null;
+      ? new RealAiProvider(this.demoOpenai, undefined, OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_MODEL) : null;
     // Whisper — только OpenAI: компания с ключом Anthropic распознаёт речь ключом демо
     const stt = s.openaiKey ? own : demo;
     const llm = own ?? demo;
@@ -77,7 +77,7 @@ export class AiService {
       } : null,
       generate: llm ? async (system, user) => {
         const text = await llm.generate(system, user, { maxTokens: 700 });
-        await this.recordUsage(tenantId, 'onboarding_demo', own ? 'tenant' : 'gpt-4o-mini', 0, 0, false, 0.001).catch(() => undefined);
+        await this.recordUsage(tenantId, 'onboarding_demo', own ? 'tenant' : OPENAI_DEFAULT_MODEL, 0, 0, false, 0.001).catch(() => undefined);
         return text;
       } : null,
     };
@@ -96,7 +96,7 @@ export class AiService {
     model: string | null;
   } {
     const shared = this.guard.peek().shared;
-    const demo = shared && this.demoOpenai ? new RealAiProvider(this.demoOpenai, undefined, 'gpt-4o-mini', 'gpt-4o-mini') : null;
+    const demo = shared && this.demoOpenai ? new RealAiProvider(this.demoOpenai, undefined, OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_MODEL) : null;
     const g = this.settings.globalKeys();
     const global = shared && g.source === 'global'
       ? new RealAiProvider(g.openaiKey, g.anthropicKey, this.parserModel, g.brainModel, g.openrouterKey, g.kimiKey, g.yandex) : null;
@@ -114,7 +114,7 @@ export class AiService {
           } finally { d.cancel(); }
         }
         : null,
-      model: demo ? 'gpt-4o-mini' : global ? (g.kimiKey ? KIMI_DEFAULT_MODEL : 'global') : null,
+      model: demo ? OPENAI_DEFAULT_MODEL : global ? (g.kimiKey ? KIMI_DEFAULT_MODEL : 'global') : null,
     };
   }
 
@@ -176,7 +176,7 @@ export class AiService {
       : new MockAiProvider();
     const embedModel = (s.openaiKey || s.openrouterKey) ? 'text-embedding-3-small' : 'mock-embed';
     const brainModel = s.brainModel
-      ?? (s.kimiKey ? KIMI_DEFAULT_MODEL : s.anthropicKey ? 'claude-3-5-sonnet' : s.openaiKey ? 'gpt-4o-mini' : s.openrouterKey ? 'meta-llama/llama-3.3-70b-instruct:free' : 'mock-llm');
+      ?? (s.kimiKey ? KIMI_DEFAULT_MODEL : s.anthropicKey ? 'claude-3-5-sonnet' : s.openaiKey ? OPENAI_DEFAULT_MODEL : s.openrouterKey ? 'meta-llama/llama-3.3-70b-instruct:free' : 'mock-llm');
     return { provider, embedModel, brainModel, source: s.source };
   }
 
