@@ -52,6 +52,8 @@ export function LoginPage() {
   /** #4675: согласие с Политикой конфиденциальности — только для регистрации. */
   const [agreed, setAgreed] = useState(!RU || (!!pre?.terms && !!pre?.pd));
   const [error, setError] = useState(authNotice);
+  /** #5627: вход не удался из-за почты или пароля — рядом с ошибкой предлагаем сброс. */
+  const [offerReset, setOfferReset] = useState(false);
   const [busy, setBusy] = useState(false);
   /** #4949: адрес, на который ушло письмо подтверждения; пока не подтвердят — внутрь не пускаем. */
   const [verifyFor, setVerifyFor] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function LoginPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError('');
+    setError(''); setOfferReset(false);
     // #5443 п. 5: «…@gmai.com» — сначала спросить «Вы имели в виду …?», письмо иначе уйдёт в никуда
     if (mode === 'register' && !typoAsked) {
       const fix = emailTypo(email);
@@ -96,6 +98,7 @@ export function LoginPage() {
       if (need) { setVerifyFor(need); setVerifyNote(''); setMode('login'); }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Что-то пошло не так');
+      setOfferReset(mode === 'login' && err instanceof ApiError && (err.code === 'UNAUTHORIZED' || err.code === 'RATE_LIMITED'));
     } finally {
       setBusy(false);
     }
@@ -220,7 +223,13 @@ export function LoginPage() {
 
         {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} initial={pre ?? undefined} />}
 
-        <div className="error-text">{error}</div>
+        <div className="error-text" role="alert">{error}</div>
+        {error && offerReset && mode === 'login' && (
+          <div style={{ fontSize: 14, margin: '0 0 12px' }}>
+            Проверьте почту и раскладку клавиатуры. Не помните пароль?{' '}
+            <button type="button" className="link-btn" style={{ minHeight: 32 }} onClick={() => { setMode('forgot'); setError(''); }}><b>Сбросить пароль</b></button>
+          </div>
+        )}
 
         {/* #4778, дословно: как на сайте — 14 дней */}
         {mode === 'register' && <p className="dim" style={{ fontSize: 13, margin: '0 0 8px' }}>14 дней бесплатно</p>}
