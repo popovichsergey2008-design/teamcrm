@@ -1,9 +1,9 @@
 /**
  * Яндекс Метрика в приложении (#5039, ТЗ сайта п. 22).
  *
- * Счётчик 113818325 — тот же, что на qevo.one. Включается ТОЛЬКО при согласии на
- * аналитику: cookie qevo_consent=all на домене .qevo.one (её ставит баннер сайта или наш
- * баннер на экране входа). При qevo_consent=necessary счётчик не загружается вовсе.
+ * Счётчик 113818325 — тот же, что на qevo.one. #5409 (25.12, решение владельца): запускается
+ * сразу, как и на сайте, а на входе — уведомление. Не загружается только при
+ * qevo_consent=necessary: человек сам отключил аналитику в «Изменить настройки cookie» на сайте.
  *
  * #5175: счётчик общий с сайтом и с той же cookie _ym_uid на .qevo.one (cookieDomain не
  * задаём, referer не подменяем), поднимается при загрузке приложения — визит с сайта
@@ -19,13 +19,14 @@
  */
 export const METRIKA_ID = 113818325;
 const CONSENT = 'qevo_consent';
-/** Согласие новой редакции — «Метрика и пиксель VK»; без него пиксель не грузим. */
 const CONSENT_V = 'qevo_consent_v';
+/** «Понятно» нажато здесь или на сайте — cookie общая, второй раз уведомление не показываем. */
+const NOTICE = 'qevo_cookie_notice';
 /** Пиксель VK Рекламы (#5080) и его событие. */
 const VK_PIXEL = '3826972';
 const FRESH = 'qevo.metrika.fresh';
 const SENT = 'qevo.metrika.sent';
-/** #5247: регистрация была, а согласия на Метрику ещё нет — цель уйдёт, когда согласятся. */
+/** #5247: регистрация была, а счётчик не поднялся (адрес с токеном) — цель уйдёт при следующей загрузке. */
 const REG_PENDING = 'qevo.metrika.reg';
 
 type Ym = ((id: number, method: string, ...args: unknown[]) => void) & { a?: unknown[]; l?: number };
@@ -40,15 +41,15 @@ export function consent(): Consent {
   return v === 'all' ? 'all' : v === 'necessary' ? 'necessary' : null;
 }
 
-/** Выбор в баннере: та же cookie, что у сайта, — на весь .qevo.one, на год. */
-export function setConsent(v: 'all' | 'necessary'): void {
-  const host = location.hostname;
-  const domain = /(^|\.)qevo\.one$/.test(host) ? '; Domain=.qevo.one' : '';
-  const tail = `; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}${domain}`;
-  document.cookie = `${CONSENT}=${v}${tail}`;
-  if (v === 'all') document.cookie = `${CONSENT_V}=2${tail}`;
-  if (v === 'all' && ensureMetrika()) flushRegistration();
+/** Та же cookie, что у сайта, — на весь .qevo.one, на год. */
+function writeCookie(name: string, value: string): void {
+  const domain = /(^|\.)qevo\.one$/.test(location.hostname) ? '; Domain=.qevo.one' : '';
+  document.cookie = `${name}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}${domain}`;
 }
+
+/** Показывать ли уведомление о cookie: там, где счётчик работает, и пока не нажали «Понятно». */
+export const noticeNeeded = (): boolean => allowedHost() && consent() !== 'necessary' && !/(?:^|;\s*)qevo_cookie_notice=seen/.test(document.cookie);
+export const noticeSeen = (): void => writeCookie(NOTICE, 'seen');
 
 /** Только боевое приложение: dev, консоли, локальная разработка и APK статистику не портят. */
 const allowedHost = () => typeof location !== 'undefined' && location.hostname === 'app.qevo.one' && location.protocol === 'https:';
@@ -76,10 +77,13 @@ export function metrikaUrl(href: string, withMarks = false): string {
 let loaded = false;
 /** Последний отправленный адрес — он же referer следующего просмотра. */
 let shown = '';
-/** Загрузить счётчик (с согласия) и отправить первый просмотр. */
+/** Загрузить счётчик (если аналитику не отключили) и отправить первый просмотр. */
 export function ensureMetrika(): boolean {
+  const said = consent();
+  if (said === 'necessary') return false;
   if (loaded) return true;
-  if (consent() !== 'all' || !allowedHost() || secretAddress()) return false;
+  if (!allowedHost() || secretAddress()) return false;
+  if (!said) { writeCookie(CONSENT, 'all'); writeCookie(CONSENT_V, '2'); }
   loaded = true;
   const w = window;
   w.ym = w.ym || (function (...args: unknown[]) { (w.ym!.a = w.ym!.a || []).push(args); } as Ym);
@@ -108,19 +112,30 @@ export function startMetrika(): void {
   window.addEventListener('popstate', onMove);
 }
 
-/** Регистрация для VK Рекламы: пиксель грузим только в этот момент и только с согласием на него. */
-export function vkRegistration(): void {
-  if (consent() !== 'all' || !/(?:^|;\s*)qevo_consent_v=2/.test(document.cookie) || !allowedHost()) return;
+let vkLoaded = false;
+/**
+ * Пиксель VK Рекламы: сразу на экранах входа и регистрации. Внутри пространства не грузим —
+ * чужому скрипту там видны адреса и заголовки с названиями задач.
+ */
+export function startVk(): boolean {
+  if (consent() === 'necessary' || !allowedHost() || secretAddress()) return false;
+  if (vkLoaded) return true;
+  vkLoaded = true;
   const q = (window._tmr = window._tmr || []);
   q.push({ id: VK_PIXEL, type: 'pageView', start: Date.now(), url: metrikaUrl(location.href, true) });
-  q.push({ id: VK_PIXEL, type: 'reachGoal', goal: 'registration_complete' });
   const s = document.createElement('script');
   s.async = true;
   s.src = 'https://top-fwz1.mail.ru/js/code.js';
   document.head.appendChild(s);
+  return true;
 }
 
-/** ClientID для офлайн-конверсий (этап 2): только после согласия; нет за 1,5 с — без него. */
+/** Регистрация для VK Рекламы. */
+export function vkRegistration(): void {
+  if (startVk()) window._tmr!.push({ id: VK_PIXEL, type: 'reachGoal', goal: 'registration_complete' });
+}
+
+/** ClientID для офлайн-конверсий (этап 2); нет за 1,5 с или аналитику отключили — без него. */
 export function clientId(): Promise<string | undefined> {
   if (!ensureMetrika() || !window.ym) return Promise.resolve(undefined);
   return new Promise((resolve) => {
@@ -131,7 +146,7 @@ export function clientId(): Promise<string | undefined> {
   });
 }
 
-/** Отправлена ли цель: счётчик мог не подняться (нет согласия, адрес с токеном) — тогда false. */
+/** Отправлена ли цель: счётчик мог не подняться (аналитику отключили, адрес с токеном) — тогда false. */
 export function goal(name: Goal): boolean {
   if (!ensureMetrika() || !window.ym) return false;
   try { window.ym(METRIKA_ID, 'reachGoal', name); return true; } catch { return false; /* статистика не важнее работы */ }
@@ -146,15 +161,15 @@ function mailKey(email: string): string {
 
 /**
  * #5247: цель 697413502 «Приложение: регистрация завершена» (registration_complete) — один раз
- * на аккаунт. Нет согласия на Метрику — запоминаем и отправляем, как только его дадут
- * (баннер внизу страницы); до этого Директ узнает о регистрации из офлайн-конверсий по yclid.
+ * на аккаунт. Счётчик не поднялся — запоминаем и отправляем при следующей загрузке; до этого
+ * Директ узнает о регистрации из офлайн-конверсий по yclid.
  */
 export function registrationGoal(email: string): void {
   try {
     const key = mailKey(email);
     const sent = JSON.parse(localStorage.getItem(SENT) ?? '{}') as Record<string, true>;
     if (sent[key]) return;
-    if (consent() !== 'all' || !goal('registration_complete')) { localStorage.setItem(REG_PENDING, key); return; }
+    if (!goal('registration_complete')) { localStorage.setItem(REG_PENDING, key); return; }
     sent[key] = true;
     localStorage.setItem(SENT, JSON.stringify(sent));
     localStorage.removeItem(REG_PENDING);
@@ -208,7 +223,6 @@ export function funnelGoal(name: Exclude<Goal, 'registration_complete'>, tenantI
     const sent = JSON.parse(localStorage.getItem(SENT) ?? '{}') as Record<string, true>;
     const key = `${tenantId}:${name}`;
     if (sent[key]) return;
-    if (consent() !== 'all') return; // без согласия не шлём и не помечаем — вдруг согласятся позже
     // #5175 (11.12): счётчик не поднялся — цель не помечаем отправленной, иначе она терялась насовсем
     if (!goal(name)) return;
     sent[key] = true;

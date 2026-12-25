@@ -89,7 +89,7 @@ export function LoginPage() {
         : await register({
           email, password, acceptPrivacy: agreed, website, utm: signupUtm(), referrerHost: signupReferrer(), referralCode: signupInviteCode(),
           partnerCode: pickPartner(promo),
-          // #5039 п. 1a: ClientID Метрики — только при согласии (qevo_consent=all), иначе пусто
+          // #5039 п. 1a: ClientID Метрики; аналитику отключили (qevo_consent=necessary) — пусто
           metrikaClientId: await clientId(),
         });
       if (mode === 'register') { registrationGoal(email); vkRegistration(); markFreshEmail(email); }
