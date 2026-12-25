@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { Request } from 'express';
 import { Public } from '../../common/auth/decorators';
@@ -13,6 +13,8 @@ import { PcSupportService } from './pc-support.service';
 import { SharedSecretsService } from '../shared-secrets/shared-secrets.service';
 import { PC_APPS, PC_ROLES, PERIODS, PeriodKey, periodOf, safeTz } from './pc-rules';
 import { AiGuardService } from '../ai/ai-guard.service';
+import { AiSpendService } from '../ai/ai-spend.service';
+import { MONEY_PROVIDERS, MoneyProvider } from '../ai/ai-spend-rules';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { AppErrorsService } from '../app-errors/app-errors.service';
 import { BillingService } from '../billing/billing.service';
@@ -58,6 +60,12 @@ class AiGuardDto {
   @IsBoolean() sharedOff!: boolean;
   @IsOptional() @IsString() @MaxLength(300) sharedReason?: string;
   @IsOptional() @Type(() => Number) @Min(0) @Max(1_000_000) monthlyBudgetUsd?: number | null;
+}
+
+class SpendDto {
+  @IsOptional() @Type(() => Number) @Min(0) @Max(10_000) checksDailyUsd?: number;
+  /** Остаток на счёте поставщика: { openai: 12.5 }; null — убрать. */
+  @IsOptional() @IsObject() balances?: Record<string, number | null>;
 }
 
 class PlanDto {
@@ -147,6 +155,7 @@ export class PcController {
     private readonly secretsSvc: SharedSecretsService,
     private readonly partners: PartnersService,
     private readonly aiSettings: AiSettingsService,
+    private readonly spend: AiSpendService,
   ) {}
 
   @Get('me') @PcNeed('any')
@@ -367,6 +376,26 @@ export class PcController {
     // heldUsd — зарезервировано идущими запросами (§5.5): потолок считает и их
     return { config, decision, sharedSpentUsd, tenants, heldUsd: budget?.heldUsd ?? 0 };
   }
+
+  // #5618: деньги у поставщиков — расход за день, остаток, предупреждения, предел проверок
+  @Get('owner/ai/spend') @PcNeed('owner.view')
+  aiSpend() { return this.spend.view(); }
+
+  @Post('owner/ai/spend') @PcNeed('owner.manage') @PcStepUp() @HttpCode(200)
+  async setAiSpend(@CurrentPc() pc: PcAuth, @Body() dto: SpendDto, @Req() req: Request) {
+    const balances: Partial<Record<MoneyProvider, number | null>> = {};
+    for (const [k, v] of Object.entries(dto.balances ?? {})) {
+      if (!(MONEY_PROVIDERS as readonly string[]).includes(k)) throw AppException.validation(`Поставщика ${k} нет`);
+      if (v !== null && (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1_000_000)) throw AppException.validation('Остаток — число в долларах');
+      balances[k as MoneyProvider] = v;
+    }
+    const cfg = await this.spend.save({ checksDailyUsd: dto.checksDailyUsd, balances });
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'ai.spend', target: null, meta: { checksDailyUsd: dto.checksDailyUsd, balances }, ip: req.ip });
+    return cfg;
+  }
+
+  @Post('owner/ai/spend/test-alert') @PcNeed('owner.manage') @HttpCode(200)
+  testSpendAlert() { return this.spend.testAlert(); }
 
   @Post('owner/ai') @PcNeed('owner.manage') @PcStepUp() @HttpCode(200)
   async setAi(@CurrentPc() pc: PcAuth, @Body() dto: AiGuardDto, @Req() req: Request) {

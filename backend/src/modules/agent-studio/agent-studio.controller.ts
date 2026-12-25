@@ -1,12 +1,21 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import type { Request } from 'express';
+import type { BotTextKind } from '../bot-texts/bot-texts.service';
 import { Public } from '../../common/auth/decorators';
 import { CurrentPc, PcAuth, PcNeed, PcStepUp } from '../pconsole/pc.guard';
 import { AgentStudioGuard } from './agent-studio.guard';
 import { AgentStudioService } from './agent-studio.service';
 
+class TextItemDto {
+  @IsIn(['handbook', 'qa', 'tool', 'setting']) kind!: BotTextKind;
+  @IsString() @MaxLength(120) name!: string;
+  @IsInt() @Min(1) version!: number;
+}
+class TextsActivateDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => TextItemDto) items!: TextItemDto[];
+}
 class TokenDto {
   @IsString() @MinLength(2) @MaxLength(120) name!: string;
   @IsOptional() @IsInt() @Min(1) @Max(365) days?: number;
@@ -115,7 +124,7 @@ export class AgentStudioController {
   rollback(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Req() req: Request) { return this.studio.rollback(pc, key, req.ip); }
 
   @Post('sandbox/ask') @HttpCode(200)
-  ask(@CurrentPc() pc: PcAuth, @Body() dto: AskDto) { return this.studio.sandboxAsk(pc, dto); }
+  ask(@CurrentPc() pc: PcAuth, @Body() dto: AskDto) { return this.studio.check(() => this.studio.sandboxAsk(pc, dto)); }
 
   @Get('traces') traces(
     @Query('limit') limit?: string, @Query('source') source?: string, @Query('action') action?: string, @Query('user') user?: string,
@@ -128,15 +137,15 @@ export class AgentStudioController {
 
   // ── #5176: фоновый помощник ──
   @Post('sandbox/loops') @HttpCode(200)
-  loopsSandbox(@CurrentPc() pc: PcAuth, @Body() dto: LoopsSandboxDto) { return this.studio.loopsSandbox(pc, dto); }
+  loopsSandbox(@CurrentPc() pc: PcAuth, @Body() dto: LoopsSandboxDto) { return this.studio.check(() => this.studio.loopsSandbox(pc, dto)); }
   @Get('loops') loops() { return this.studio.loops(); }
   // ── #5304: договорённости из созвона ──
   @Post('sandbox/meeting') @HttpCode(200)
-  meetingSandbox(@Body() dto: MeetingSandboxDto) { return this.studio.meetingSandbox(dto); }
+  meetingSandbox(@Body() dto: MeetingSandboxDto) { return this.studio.check(() => this.studio.meetingSandbox(dto)); }
   // ── #5309 ──
   @Get('ai-places') aiPlaces() { return this.studio.aiPlaces(); }
   @Post('sandbox/run') @HttpCode(200)
-  sandboxRun(@Body() dto: SandboxRunDto) { return this.studio.sandboxRun(dto); }
+  sandboxRun(@Body() dto: SandboxRunDto) { return this.studio.check(() => this.studio.sandboxRun(dto)); }
   @Get('tasks/:id') task(@Param('id') id: string) { return this.studio.sandboxTask(id); }
   @Get('chats') chats() { return this.studio.sandboxChats(); }
   @Get('chats/:id/messages') chatMessages(@Param('id') id: string, @Query('limit') limit?: string) { return this.studio.sandboxChatMessages(id, Number(limit) || 100); }
@@ -168,7 +177,7 @@ export class AgentStudioController {
   @Post('evals') @HttpCode(200)
   evalCreate(@CurrentPc() pc: PcAuth, @Body() dto: EvalDto) { return this.studio.evalCreate(pc, dto); }
   @Post('evals/:id/run') @HttpCode(200)
-  evalRun(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: EvalRunDto) { return this.studio.evalRun(pc, id, dto); }
+  evalRun(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: EvalRunDto) { return this.studio.check(() => this.studio.evalRun(pc, id, dto)); }
   @Get('settings/:key/versions') settingVersions(@Param('key') key: string) { return this.studio.textVersions('setting', key); }
   @Put('settings/:key')
   settingDraft(@CurrentPc() pc: PcAuth, @Param('key') key: string, @Body() dto: SettingDraftDto, @Req() req: Request) { return this.studio.settingDraft(pc, key, dto, req.ip); }
@@ -192,6 +201,10 @@ export class AgentStudioController {
   kbRollback(@CurrentPc() pc: PcAuth, @Param('slug') slug: string, @Body() dto: KbVersionDto, @Req() req: Request) { return this.studio.kbRollback(pc, slug, dto.version, req.ip); }
   @Delete('kb/:slug') @PcStepUp()
   kbRemove(@CurrentPc() pc: PcAuth, @Param('slug') slug: string, @Req() req: Request) { return this.studio.kbRemove(pc, slug, req.ip); }
+  // ── #5619: справка, ответы, инструменты и настройки списком; включить несколько — человек, одним кодом ──
+  @Get('texts') textList() { return this.studio.textList(); }
+  @Post('texts/activate') @PcStepUp() @HttpCode(200)
+  textActivateMany(@CurrentPc() pc: PcAuth, @Body() dto: TextsActivateDto, @Req() req: Request) { return this.studio.textActivateMany(pc, dto.items, req.ip); }
   @Get('handbook') handbook() { return this.studio.handbook(); }
   @Get('handbook/:name') handbookFile(@Param('name') name: string) { return this.studio.handbookFile(name); }
   @Get('qa') qa(@Query('q') q?: string) { return this.studio.qa(String(q ?? '')); }

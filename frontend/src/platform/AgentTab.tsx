@@ -1,3 +1,4 @@
+import TextsPane from './TextsPane';
 import { useCallback, useEffect, useState } from 'react';
 import { fmtDate, fmtNum, pc, PcError } from './api';
 
@@ -6,9 +7,9 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
  * Промпты здесь глобальные (для всех компаний); проверка — в песочнице (пространство
  * платформы); включить для всех и откатить — только человек, с кодом из приложения.
  */
-type Pane = 'overview' | 'kb' | 'catcher' | 'hub' | 'prompts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
+type Pane = 'overview' | 'kb' | 'catcher' | 'hub' | 'prompts' | 'texts' | 'sandbox' | 'log' | 'loops' | 'keys' | 'help';
 const PANES: [Pane, string][] = [
-  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['catcher', 'Ловец: качество'], ['hub', 'Обход Инфоцентра'], ['prompts', 'Промпты'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Справка'],
+  ['overview', 'Обзор'], ['kb', 'База знаний для всех'], ['catcher', 'Ловец: качество'], ['hub', 'Обход Инфоцентра'], ['prompts', 'Промпты'], ['texts', 'Справка и ответы'], ['sandbox', 'Песочница'], ['log', 'Журнал'], ['loops', 'Фоновый помощник'], ['keys', 'Ключи для Claude'], ['help', 'Описание для Claude'],
 ];
 
 interface PromptRow { key: string; title: string; description: string | null; activeVersion: number | null; updatedAt: string | null; isBot: boolean; overrides: number; sandboxVersion: number | null }
@@ -34,6 +35,7 @@ export default function AgentTab() {
       {pane === 'catcher' && <CatcherPane />}
       {pane === 'hub' && <HubRunsPane />}
       {pane === 'prompts' && <PromptsPane onTry={(key, body) => { setSandboxSeed({ key, body }); setPane('sandbox'); }} />}
+      {pane === 'texts' && <TextsPane />}
       {pane === 'sandbox' && <SandboxPane seed={sandboxSeed} />}
       {pane === 'log' && <LogPane />}
       {pane === 'loops' && <LoopsPane />}
@@ -750,7 +752,7 @@ function HelpPane() {
   return (
     <>
       <div className="pc-card"><pre className="pc-answer">{docs || 'Загрузка…'}</pre></div>
-      <h3 className="pc-h-flat pc-gap">Инструменты бота ({tools.length}) — описания читает модель; правятся в коде</h3>
+      <h3 className="pc-h-flat pc-gap">Инструменты бота ({tools.length}) — описания читает модель; версии — на вкладке «Справка и ответы»</h3>
       <div className="pc-table-wrap">
         <table className="pc-table">
           <thead><tr><th>Инструмент</th><th>Вид</th><th>Описание для модели</th></tr></thead>

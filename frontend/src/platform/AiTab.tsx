@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { fmtNum, pc, PcError } from './api';
+import SpendPane from './SpendPane';
 
 interface Guard { allOff: boolean; allReason: string | null; sharedOff: boolean; sharedReason: string | null; monthlyBudgetUsd: number | null }
 interface AiView {
@@ -56,6 +57,8 @@ export default function AiTab({ canManage }: { canManage: boolean }) {
         <div className="pc-kpi"><div className="pc-kpi-label">Остаток бюджета</div><div className="pc-kpi-value">{left == null ? 'без потолка' : usd(left)}</div>
           {left != null && <div className="pc-kpi-delta dim">резерв идущих запросов: {usd(v.heldUsd ?? 0)} — запрос, который не влезает, не уходит к модели</div>}</div>
       </div>
+
+      <SpendPane canManage={canManage} />
 
       <form className="pc-card pc-form pc-gap" onSubmit={save}>
         <h3 className="pc-h-flat">Бюджет и выключатели</h3>

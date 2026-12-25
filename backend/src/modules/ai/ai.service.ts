@@ -1,14 +1,16 @@
 import { sharedSecret } from '../shared-secrets/secrets-registry';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { isPromptEcho, stripHallucinationEdges } from './stt-hallucinations';
 import { AiGuardService } from './ai-guard.service';
+import { AiSpendService } from './ai-spend.service';
+import { inCheck } from './check-context';
 import { AiGateway, AiPriority } from './ai-gateway';
 import { deadlineSignal, rejectAfter } from './hedge';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { RedisService } from '../../cache/redis.service';
 import { DbService } from '../../database/db.service';
-import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, OPENAI_DEFAULT_MODEL, RealAiProvider, TranscribeOpts, TranscriptSegment } from './ai.provider';
+import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, OPENAI_DEFAULT_MODEL, RealAiProvider, RealUsage, TranscribeOpts, TranscriptSegment } from './ai.provider';
 import { AiSettingsService } from './ai-settings.service';
 import { PromptsService } from '../prompts/prompts.service';
 import { maskPII } from './pii';
@@ -45,6 +47,7 @@ export class AiService {
     private readonly prompts: PromptsService,
     private readonly gateway: AiGateway,
     private readonly guard: AiGuardService,
+    @Optional() private readonly spend?: AiSpendService,
   ) {
     this.parserModel = config.get<string>('AI_PARSER_MODEL') ?? 'claude-haiku-4-5';
   }
@@ -170,6 +173,8 @@ export class AiService {
 
   /** Провайдер для конкретного арендатора (BYOK: ключ арендатора > глобальный .env). */
   private async providerFor(tenantId: string) {
+    // #5618: дневной предел проверок «Обучения агента» — останавливает только их, людей не касается
+    if (inCheck()) await this.spend?.assertChecks();
     const s = await this.settings.resolve(tenantId);
     const provider: AiProvider = (s.openaiKey || s.anthropicKey || s.openrouterKey || s.kimiKey || s.yandex)
       ? new RealAiProvider(s.openaiKey, s.anthropicKey, this.parserModel, s.brainModel, s.openrouterKey, s.kimiKey, s.yandex)
@@ -335,7 +340,7 @@ export class AiService {
     // неправду — «работает gpt-5», хотя отвечала совсем другая.
     await this.recordUsage(
       tenantId, feature, provider.lastModel || model,
-      inTok, estimateTokens(text), false, 0, opts?.promptVersionId ?? null,
+      inTok, estimateTokens(text), false, 0, opts?.promptVersionId ?? null, provider.lastUsage,
     );
     /*
       degraded — ключи есть, но ни один бэкенд не ответил (кончились деньги, сбой API),
@@ -366,7 +371,7 @@ export class AiService {
     }, (t, prov) => estimateCost(prov.lastModel || model, inTok, estimateTokens(t)));
     await this.recordUsage(
       tenantId, feature, provider.lastModel || model,
-      estimateTokens(system + masked), estimateTokens(text), false, 0, opts?.promptVersionId ?? null,
+      estimateTokens(system + masked), estimateTokens(text), false, 0, opts?.promptVersionId ?? null, provider.lastUsage,
     );
     return text;
   }
@@ -546,14 +551,14 @@ export class AiService {
   /** Durable запись расхода ИИ (для метеринга/биллинга/наблюдаемости). promptVersionId — привязка к версии (PromptOps). */
   async recordUsage(
     tenantId: string, feature: string, model: string, inputTokens: number, outputTokens: number, cacheHit: boolean,
-    cost = 0, promptVersionId: string | null = null,
+    cost = 0, promptVersionId: string | null = null, real?: RealUsage | null,
   ): Promise<void> {
     // категория расхода (ТЗ-33, §22): речь, голос и векторы считаются отдельно от CRM-ИИ
     const category = /whisper|stt/i.test(model) ? 'STT' : /^tts/i.test(model) ? 'TTS' : feature === 'embedding' || /embedding/i.test(model) ? 'EMBEDDINGS' : 'AI_INTERNAL';
     await this.db.query(
-      `INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cache_hit, cost_estimate, prompt_version_id, usage_category)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [tenantId, feature, model, inputTokens, outputTokens, cacheHit, cost, promptVersionId, category],
+      `INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cache_hit, cost_estimate, prompt_version_id, usage_category, purpose, real_input_tokens, real_output_tokens)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [tenantId, feature, model, inputTokens, outputTokens, cacheHit, cost, promptVersionId, category, inCheck() ? 'check' : null, real?.in ?? null, real?.out ?? null],
     ).catch((e) => this.logger.warn(`ai_usage write failed: ${(e as Error).message}`));
   }
 

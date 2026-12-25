@@ -92,6 +92,27 @@ export class BotTextsService {
     return { kind, name, from: was, to: version };
   }
 
+  /** #5619: несколько текстов одним разом — либо включились все, либо ни один. */
+  async activateMany(items: { kind: BotTextKind; name: string; version: number }[]) {
+    const out: { kind: BotTextKind; name: string; from: number | null; to: number }[] = [];
+    await this.db.withTransaction(async (c) => {
+      for (const { kind, name, version } of items) {
+        const was = (await c.query<{ version: number }>(`UPDATE bot_texts SET status='old' WHERE kind=$1 AND name=$2 AND status='active' RETURNING version`, [kind, name])).rows[0]?.version ?? null;
+        const on = await c.query(`UPDATE bot_texts SET status='active' WHERE kind=$1 AND name=$2 AND version=$3`, [kind, name, version]);
+        if (!on.rowCount) throw AppException.notFound(`Версии ${version} у «${name}» нет — ничего не включено`);
+        out.push({ kind, name, from: was, to: version });
+      }
+    });
+    this.cache = null;
+    return out;
+  }
+
+  /** #5619: последняя версия каждого текста — для списка в консоли. */
+  latest() {
+    return this.db.many<BotTextRow>(
+      `SELECT DISTINCT ON (kind, name) id::text, kind, name, version, body, status, note, created_by, created_at FROM bot_texts ORDER BY kind, name, version DESC`);
+  }
+
   /** Откат: на предыдущую рабочую версию; её нет — снова текст из кода. */
   async rollback(kind: BotTextKind, name: string) {
     const cur = await this.db.one<{ version: number }>(`SELECT version FROM bot_texts WHERE kind=$1 AND name=$2 AND status='active'`, [kind, name]);

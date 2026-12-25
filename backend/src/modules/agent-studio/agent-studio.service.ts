@@ -17,6 +17,8 @@ import { AgentStudioRepository } from './agent-studio.repository';
 import { AgentLoopsService } from '../agent-loops/agent-loops.service';
 import { MeetingsService } from '../meetings/meetings.service';
 import { AiService } from '../ai/ai.service';
+import { AiSpendService } from '../ai/ai-spend.service';
+import { asCheck } from '../ai/check-context';
 import { maskSecrets } from '../../common/secrets';
 import { AI_PLACES, usedIn } from './ai-places';
 import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
@@ -53,7 +55,14 @@ export class AgentStudioService implements OnApplicationBootstrap {
     private readonly ai: AiService,
     private readonly texts: BotTextsService,
     private readonly handbookSvc: HandbookService,
+    private readonly spend: AiSpendService,
   ) {}
+
+  /** #5618: проверка — под дневным пределом и отдельной строкой в расходе. */
+  async check<T>(run: () => Promise<T>): Promise<T> {
+    await this.spend.assertChecks();
+    return asCheck(run);
+  }
 
   onApplicationBootstrap(): void {
     if (runsBackground() && process.env.NODE_ENV !== 'test') void this.noteCodeTexts();
@@ -465,6 +474,7 @@ export class AgentStudioService implements OnApplicationBootstrap {
     }
     const results: { title: string; pass: boolean; reasons: string[]; ms?: number }[] = [];
     for (const [i, c] of e.cases.entries()) {
+      await this.spend.assertChecks(); // предел посреди набора — стоп, неполный прогон в историю не идёт
       try {
         const r = await this.sandboxRun({ key: e.key, input: c.input, ...(override ? { overrides: { [e.key]: override } } : {}) }) as { raw?: string; json?: unknown; tasks?: unknown[]; ms?: number };
         const chk = checkCase(r, c.expected);
@@ -583,6 +593,43 @@ export class AgentStudioService implements OnApplicationBootstrap {
     await this.audit(pc, `agent.${kind}.rollback`, n, r, ip);
     if (kind === 'handbook') void this.resyncHandbook();
     return r;
+  }
+  /** #5619: всё, что можно включить для всех: разделы справки — целиком, ответы, инструменты и настройки — где есть правки. */
+  async textList() {
+    const [names, latest] = await Promise.all([
+      Promise.all((['handbook', 'qa', 'tool', 'setting'] as BotTextKind[]).map(async (kind) => (await this.texts.names(kind)).map((n) => ({ kind, ...n })))).then((x) => x.flat()),
+      this.texts.latest(),
+    ]);
+    const files = new Map(this.handbook().map((f) => [f.file, f.title]));
+    const questions = new Map(QA_BASE.map((q) => [q.id as string, q.question as string]));
+    const titleOf = (kind: BotTextKind, name: string, body?: Record<string, unknown>): string => {
+      if (kind === 'handbook') return String(body?.markdown ?? '').match(/^#\s+(.+)$/m)?.[1]?.trim() ?? files.get(name) ?? name;
+      if (kind === 'qa') return String(body?.question ?? questions.get(name) ?? name);
+      return kind === 'setting' ? SETTINGS.find((s) => s.key === name)?.title ?? name : name;
+    };
+    const items = names.map((n) => {
+      const l = latest.find((x) => x.kind === n.kind && x.name === n.name);
+      return {
+        kind: n.kind, name: n.name, title: titleOf(n.kind, n.name, l?.body), versions: n.versions, active: n.active, sandbox: n.sandbox,
+        latest: l ? { version: l.version, status: l.status, note: l.note, by: l.created_by, at: l.created_at } : null,
+        // что предложить включить: проверенное в песочнице, иначе — последний черновик
+        ready: n.sandbox ?? (l?.status === 'draft' ? l.version : null),
+      };
+    });
+    const have = new Set(items.filter((i) => i.kind === 'handbook').map((i) => i.name));
+    for (const [file, title] of files) {
+      if (!have.has(file)) items.push({ kind: 'handbook', name: file, title, versions: 0, active: null, sandbox: null, latest: null, ready: null });
+    }
+    return items.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** #5619: несколько текстов — одним кодом. Версии сверяются до включения. */
+  async textActivateMany(pc: PcAuth, list: { kind: BotTextKind; name: string; version: number }[], ip?: string | null) {
+    const items = list.map((i) => ({ kind: i.kind, name: this.textName(i.kind, i.name), version: i.version }));
+    if (new Set(items.map((i) => `${i.kind}:${i.name}`)).size !== items.length) throw AppException.validation('Один текст отмечен дважды');
+    const done = await this.texts.activateMany(items);
+    for (const r of done) await this.audit(pc, `agent.${r.kind}.activate`, r.name, { ...r, batch: done.length }, ip);
+    if (done.some((r) => r.kind === 'handbook')) void this.resyncHandbook();
+    return { activated: done };
   }
   /** Справку в базах знаний пространств — переложить сразу, не ждать плановой сверки (6 ч). */
   private async resyncHandbook() {

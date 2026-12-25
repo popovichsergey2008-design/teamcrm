@@ -1,3 +1,4 @@
+import { noteMoneyError, providerOfUrl } from './money-errors';
 import { dropHallucinations } from './stt-hallucinations';
 import { hedge, HedgeRun } from './hedge';
 import { createHash } from 'crypto';
@@ -44,10 +45,14 @@ export interface TranscriptSegment {
   text: string;
 }
 
+export interface RealUsage { in: number; out: number }
+
 export interface AiProvider {
   name: string;
   /** Какая модель ответила на самом деле — заполняется после generate. */
   lastModel?: string;
+  /** #5618: токены по счёту поставщика (usage в ответах) — для учёта денег. */
+  lastUsage?: RealUsage;
   transcribe(audioRefOrText: string): Promise<string>;
   /** Транскрипция загруженного аудио-буфера (веб-запись голоса) → текст. '' если реальный Whisper недоступен. */
   transcribeAudio(audio: Buffer, filename: string, hint?: string, opts?: TranscribeOpts): Promise<string>;
@@ -265,6 +270,7 @@ export function noteKimiResult(key: string | null | undefined, error: string | n
   const k = kimiKeyOf(key);
   if (!k) return;
   if (error === null) { if (kimiPausedUntil.delete(k)) providerLog.log('Kimi снова отвечает — пауза снята'); return; }
+  noteMoneyError('kimi', key, error);
   if (isKimiAccountError(error) && !kimiPausedUntil.has(k)) {
     kimiPausedUntil.set(k, now + KIMI_PAUSE_MS);
     providerLog.warn(`Kimi на паузе ${KIMI_PAUSE_MS / 60_000} мин: ${error.slice(0, 160)} — работает запасная модель, потом проверю снова`);
@@ -389,6 +395,14 @@ export class RealAiProvider implements AiProvider {
     return isKimiModel(model) || isKimiModel(this.brainModel) || !model;
   }
 
+  lastUsage?: RealUsage;
+  /** Запасной путь и ускоритель шлют несколько запросов — платим за каждый, поэтому складываем. */
+  private noteUsage(u: any): void {
+    const i = Number(u?.prompt_tokens ?? u?.input_tokens); const o = Number(u?.completion_tokens ?? u?.output_tokens ?? 0);
+    if (!Number.isFinite(i) || i <= 0) return;
+    this.lastUsage = { in: (this.lastUsage?.in ?? 0) + i, out: (this.lastUsage?.out ?? 0) + (Number.isFinite(o) ? o : 0) };
+  }
+
   private kimiBody(model: string, system: string, content: unknown, maxTokens: number, stream = false) {
     const x = kimiExtras(model);
     return JSON.stringify({
@@ -425,6 +439,7 @@ export class RealAiProvider implements AiProvider {
     }
     if (!res.ok) { noteKimiResult(this.kimiKey, `HTTP ${res.status}`); throw new Error(`HTTP ${res.status}`); }
     noteKimiResult(this.kimiKey, null);
+    this.noteUsage(json?.usage);
     // рассуждение приходит отдельно (reasoning_content) — в ответ идёт только content
     return json?.choices?.[0]?.message?.content ?? '';
   }
@@ -444,7 +459,7 @@ export class RealAiProvider implements AiProvider {
     }
     noteKimiResult(this.kimiKey, null);
     let full = '';
-    await this.readSSE(res, (o) => { const d = o?.choices?.[0]?.delta?.content; if (d) { full += d; onDelta(d); } });
+    await this.readSSE(res, (o) => { this.noteUsage(o?.usage ?? o?.choices?.[0]?.usage); const d = o?.choices?.[0]?.delta?.content; if (d) { full += d; onDelta(d); } });
     return full;
   }
 
@@ -477,8 +492,13 @@ export class RealAiProvider implements AiProvider {
       ...(signal ? { signal } : {}),
     });
     const json: any = await res.json().catch(() => ({}));
-    if (json?.error) throw new Error(typeof json.error === 'string' ? json.error : (json.error.message || JSON.stringify(json.error)));
+    if (json?.error) {
+      const msg = typeof json.error === 'string' ? json.error : (json.error.message || JSON.stringify(json.error));
+      noteMoneyError(providerOfUrl(url), key, `HTTP ${res.status}: ${json.error?.code ?? ''} ${msg}`);
+      throw new Error(msg);
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    this.noteUsage(json?.usage);
     return json?.choices?.[0]?.message?.content ?? '';
   }
 
@@ -503,8 +523,12 @@ export class RealAiProvider implements AiProvider {
       ...(signal ? { signal } : {}),
     });
     const json: any = await res.json().catch(() => ({}));
-    if (json?.error) throw new Error(json.error?.message || JSON.stringify(json.error));
+    if (json?.error) {
+      noteMoneyError('anthropic', this.anthropicKey, String(json.error?.message ?? ''));
+      throw new Error(json.error?.message || JSON.stringify(json.error));
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    this.noteUsage(json?.usage);
     return json?.content?.[0]?.text ?? '';
   }
 
@@ -607,6 +631,7 @@ export class RealAiProvider implements AiProvider {
         29.11.2026: на счёте OpenAI кончились деньги — голос не распознавался нигде, а человек
         видел «ошибку сервера». Счёт пустой — говорим прямо; второй модели не мучаем.
       */
+      noteMoneyError('openai', this.openaiKey, `HTTP ${res.status}: ${body}`);
       if (res.status === 429 && /no credits|insufficient_quota|billing|exceeded your current quota/i.test(body)) {
         throw new AppException('UNPROCESSABLE', 'Распознавание речи временно недоступно: закончился баланс сервиса распознавания. Напишите текстом — мы уже знаем и пополняем.', { reason: 'stt_no_credits' });
       }
@@ -788,13 +813,15 @@ export class RealAiProvider implements AiProvider {
       // #5222: модели с рассуждением (gpt-5.x) не принимают max_tokens — как в chatCompletion
       body: JSON.stringify({
         model, stream: true,
+        // #5618: без этого OpenAI не присылает в потоке, сколько токенов посчитал
+        ...(url.startsWith('https://api.openai.com/') ? { stream_options: { include_usage: true } } : {}),
         ...(isReasoningModel(model) ? { max_completion_tokens: Math.max(maxTokens * 4, 2000), reasoning_effort: 'low' } : { max_tokens: maxTokens }),
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     let full = '';
-    await this.readSSE(res, (o) => { const d = o?.choices?.[0]?.delta?.content; if (d) { full += d; onDelta(d); } });
+    await this.readSSE(res, (o) => { this.noteUsage(o?.usage ?? o?.choices?.[0]?.usage); const d = o?.choices?.[0]?.delta?.content; if (d) { full += d; onDelta(d); } });
     return full;
   }
 
@@ -941,6 +968,7 @@ export class RealAiProvider implements AiProvider {
       body: JSON.stringify({ model, input }),
     });
     const json: any = await res.json();
+    if (json?.error) noteMoneyError(providerOfUrl(url), key, `HTTP ${res.status}: ${json.error?.code ?? ''} ${json.error?.message ?? ''}`);
     const vec = json?.data?.[0]?.embedding;
     return Array.isArray(vec) && vec.length === EMBED_DIM ? vec : null;
   }
