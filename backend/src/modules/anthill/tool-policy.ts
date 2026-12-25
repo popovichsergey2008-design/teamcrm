@@ -206,6 +206,8 @@ export function decide(tool: string, params: Params, autonomy: Autonomy, showFir
   const pol = policyOf(tool);
   if (pol.group === 'read') return 'auto';
   const mode = autonomy[pol.group];
+  // #5610: напоминание, которое будет приходить снова и снова, — сначала карточкой с повтором
+  if (mode === 'auto' && tool === 'create_reminder' && params.repeat) return 'confirm';
   if (mode === 'auto' && (showFirst || affectsOthers(tool, params) || pol.risk === 'destructive' || pol.alwaysConfirm)) return 'confirm';
   return mode;
 }
@@ -217,4 +219,15 @@ export function decide(tool: string, params: Params, autonomy: Autonomy, showFir
 export function wantsPreview(text: string): boolean {
   const t = String(text ?? '').toLowerCase().replace(/ё/g, 'е');
   return /(сначала|прежде|перед этим|для начала)\s+(покажи|показать|покажите)|покажи(те)?,?\s+(что|как)\s+(сделаешь|будет|получится|изменишь)|только покажи|покажи карточку|не (делай|выполняй|включай|создавай|меняй)[^.!?]*(пока|сразу|без)|без (моего )?подтверждени|спроси (меня )?(сначала|перед)|^сделай (это )?за меня/.test(t);
+}
+
+/**
+ * #5610: «Как не забывать про поставку?», «Что новенькому подготовить?» — просят объяснить, а не
+ * сделать. Планировщик ставил на это напоминание. Прямая просьба («напомни», «создай») — сильнее.
+ */
+export function asksHow(text: string): boolean {
+  const t = ` ${String(text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z0-9]+/g, ' ').trim()} `;
+  if (/ (?:напомни|напоминай|поставь|создай|сделай|запиши|запланируй|добавь|отправь|напиши|назначь|перенеси|заведи|скажи|передай|включи|собери|пришли|присылай|подготовь|забронируй|отмени|удали|закрой)(?:те)? /.test(t)) return false;
+  if (/^ (?:а |и |ну |подскажи |подскажите |расскажи |расскажите |объясни )*как (?!насчет |бы )/.test(t)) return true;
+  return / (?:что|чего) (?:[а-яa-z0-9]+ ){0,6}(?:подготовить|приготовить|предусмотреть) /.test(t);
 }

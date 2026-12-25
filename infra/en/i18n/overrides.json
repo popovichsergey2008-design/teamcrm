@@ -413,5 +413,17 @@
  "На сегодня задач нет": "No tasks for today",
  "Задачи без спринта": "Tasks without a sprint",
  ". Обновление приложения её не заменит.": ". An app update won't replace it.",
- "Для всех включал человек:": "Activated for everyone by:"
+ "Для всех включал человек:": "Activated for everyone by:",
+ "поиск и чтение сайтов, расход — в «Лимитах ИИ»; выключите, чтобы бот отвечал только по данным QEVO": "search and read websites, usage is in \"AI limits\"; turn off so the bot answers from QEVO data only",
+ "нужен интернет": "needs internet",
+ "Для этой просьбы боту нужен интернет — его включает владелец в настройках QEVO-бота.": "The bot needs internet for this request: the owner turns it on in QEVO bot settings.",
+ "раз в две недели {0}": "every two weeks {0}",
+ "раз в две недели {0} {1}": "every two weeks {0} {1}",
+ "по понедельникам": "on Mondays",
+ "по вторникам": "on Tuesdays",
+ "по средам": "on Wednesdays",
+ "по четвергам": "on Thursdays",
+ "по пятницам": "on Fridays",
+ "по субботам": "on Saturdays",
+ "по воскресеньям": "on Sundays"
 }

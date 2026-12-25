@@ -10,7 +10,7 @@
  * классами, как в разборе диктовки (см. nl).
  */
 
-export type ScheduleKind = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type ScheduleKind = 'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly';
 
 export interface Schedule {
   kind: ScheduleKind;
@@ -20,6 +20,8 @@ export interface Schedule {
   weekday?: number;
   /** Для monthly: число месяца, 1–28 (29–31 есть не в каждом месяце). */
   day?: number;
+  /** Для biweekly: местная дата первого раза, YYYY-MM-DD — от неё идёт шаг в 14 дней. */
+  from?: string;
 }
 
 const WEEKDAYS: { re: RegExp; n: number }[] = [
@@ -71,7 +73,21 @@ export function parseSchedule(raw: string, fallbackTime = '09:00'): Schedule | n
   const text = String(raw ?? '').toLowerCase().replace(/\u00a0/g, ' ');
   const repeats = /(кажд|ежедневн|еженедельн|ежемесячн|по будням|по рабочим|каждую|каждое|каждый|раз в)/i.test(text);
   if (!repeats) return null;
-  const time = findTime(text) ?? fallbackTime;
+  /*
+    #5610: «каждые две недели» превращалось в «каждый день». Сами слова о шаге из фразы убираем:
+    «раз в 2 недели» — это не «в 2 часа». Шаг, который не умеем (каждые 3 дня, раз в квартал), —
+    null: лучше переспросить, чем молча поставить ежедневно.
+  */
+  const two = /(?:кажд[а-я]+|раз в)\s+(?:2|две|вторую)(?:-?(?:х|е|ю))?\s+недел[а-я]*/i;
+  const biweekly = two.test(text);
+  const rest = text.replace(two, ' ');
+  if (!biweekly && /(?:кажд[а-я]+|раз в)\s+(?:\d+|дв[ае]|три|четыре|пять|шесть|семь|десять|полтора|пол)[\s-]*(?:час|мин|дн|ден|сут|недел|месяц)/i.test(text)) return null;
+  if (/(?:кажд[а-я]+|раз в)\s+(?:час|минут|квартал|полгода|полугоди|год)/i.test(text)) return null;
+  const time = findTime(rest) ?? fallbackTime;
+  if (biweekly) {
+    const w = WEEKDAYS.find((x) => x.re.test(rest));
+    return { kind: 'biweekly', time, ...(w ? { weekday: w.n } : {}) };
+  }
 
   if (/(по будням|будн|рабоч[а-я]+ (день|дня|дни|дней))/i.test(text)) return { kind: 'weekdays', time };
 
@@ -92,11 +108,14 @@ export function parseSchedule(raw: string, fallbackTime = '09:00'): Schedule | n
   return { kind: 'daily', time };
 }
 
+const ON_WEEKDAY = ['', 'по понедельникам', 'по вторникам', 'по средам', 'по четвергам', 'по пятницам', 'по субботам', 'по воскресеньям'];
+
 /** Подпись для человека: «каждый понедельник в 9:00». */
 export function scheduleLabel(s: Schedule): string {
   const at = `в ${s.time.replace(/^0/, '')}`;
   if (s.kind === 'daily') return `каждый день ${at}`;
   if (s.kind === 'weekdays') return `по будням ${at}`;
+  if (s.kind === 'biweekly') return s.weekday ? `раз в две недели ${ON_WEEKDAY[s.weekday]} ${at}` : `раз в две недели ${at}`;
   if (s.kind === 'monthly') return `${s.day ?? 1} числа каждого месяца ${at}`;
   return `${EVERY_WEEKDAY[s.weekday ?? 1]} ${at}`;
 }
@@ -136,6 +155,20 @@ function toUtc(y: number, m: number, d: number, time: string, tz: string): Date 
 
 const DAY_MS = 86_400_000;
 
+const isoDay = (at: Date, tz: string): string => {
+  const { y, m, d } = localDate(at, tz);
+  return `${y}-${pad(m)}-${pad(d)}`;
+};
+
+/**
+ * Точка отсчёта для «раз в две недели»: без неё не понять, какая неделя «та самая».
+ * `first` — первый раз, если человек его назвал; иначе ближайший подходящий день.
+ */
+export function anchored(s: Schedule, now: Date, tz: string | null, first?: Date | null): Schedule {
+  if (s.kind !== 'biweekly' || (s.from && !first)) return s;
+  return { ...s, from: isoDay(first ?? nextRun(s, now, tz), tz || 'Europe/Moscow') };
+}
+
 /**
  * Когда запускать в следующий раз — строго ПОСЛЕ `after`.
  *
@@ -150,6 +183,9 @@ export function nextRun(s: Schedule, after: Date, tz: string | null): Date {
     const fits = s.kind === 'daily'
       || (s.kind === 'weekdays' && dow <= 5)
       || (s.kind === 'weekly' && dow === (s.weekday ?? 1))
+      || (s.kind === 'biweekly' && (s.from
+        ? (Date.UTC(y, m - 1, d) - Date.parse(`${s.from}T00:00:00Z`)) % (14 * DAY_MS) === 0
+        : dow === (s.weekday ?? 1)))
       || (s.kind === 'monthly' && d === (s.day ?? 1));
     if (!fits) continue;
     const at = toUtc(y, m, d, s.time, zone);

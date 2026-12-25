@@ -6,6 +6,11 @@
  */
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/**
+ * #5606: официальная почта QEVO — не чьи-то личные данные: её бот называет клиенту целиком.
+ * Список точный, а не «всё на домене»: на @qevo.one есть и ящики сотрудников.
+ */
+const PUBLIC_EMAILS = new Set(['info@qevo.one']);
 // "пароль: X" / "password is X" / "pin 1234"
 // без \b: в JS \b опирается на ASCII \w и не работает с кириллицей ("пароль")
 // #5341 п. 5: только целое слово (не «pin» в «Helping», «opinion») и только со значением:
@@ -48,7 +53,8 @@ export function maskPII(input: string): MaskResult {
     secret++;
     return '[SECRET]';
   });
-  text = text.replace(EMAIL, () => {
+  text = text.replace(EMAIL, (m) => {
+    if (PUBLIC_EMAILS.has(m.toLowerCase().replace(/\.+$/, ''))) return m;
     email++;
     return '[EMAIL]';
   });

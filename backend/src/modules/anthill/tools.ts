@@ -16,7 +16,7 @@ import { hubNewsText } from './commands/hub-news';
 import { parsePeriod, reportText, taskLink } from './commands/work-report';
 import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
-import { nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
+import { anchored, nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
 import { csvNote, isReport, reportsText, sheetCsvUrl, summarize } from './staff-reports';
 import { FilesService } from '../files/files.service';
 import { ForecastService } from '../forecast/forecast.service';
@@ -823,7 +823,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (Number.isNaN(when.getTime()) && repeat) when = nextRun(repeat, ctx.now, ctx.timezone ?? null);
         if (Number.isNaN(when.getTime())) throw new Error('Не понял, когда напомнить — назовите день и время');
         if (when.getTime() < ctx.now.getTime() + 30_000) throw new Error('Это время уже прошло — назовите будущее');
-        const params = { text, when: when.toISOString(), tz: tzOf(ctx), ...(repeat ? { repeat } : {}) };
+        const params = { text, when: when.toISOString(), tz: tzOf(ctx), ...(repeat ? { repeat: anchored(repeat, ctx.now, ctx.timezone ?? null, when) } : {}) };
         return { text: reminderCard(text, when, repeat ? scheduleLabel(repeat) : null, tzOf(ctx)), params };
       },
       fields: [
@@ -837,8 +837,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const when = patch.when !== undefined ? atLocal(patch.when, tzOf(ctx)) : new Date(String(p.when));
         if (Number.isNaN(when.getTime())) throw new Error('Укажите день и время');
         if (when.getTime() < ctx.now.getTime() + 30_000) throw new Error('Это время уже прошло — выберите будущее');
-        const repeat = (p.repeat ?? null) as any;
-        return { text: reminderCard(text, when, repeat ? scheduleLabel(repeat) : null, tzOf(ctx)), params: { ...p, text, when: when.toISOString() } };
+        // перенесли первый раз — «раз в две недели» считаем от новой даты
+        const repeat = p.repeat ? anchored(p.repeat as any, ctx.now, ctx.timezone ?? null, when) : null;
+        return { text: reminderCard(text, when, repeat ? scheduleLabel(repeat) : null, tzOf(ctx)), params: { ...p, text, when: when.toISOString(), ...(repeat ? { repeat } : {}) } };
       },
       async execute(ctx, p) {
         const when = new Date(String(p.when));
@@ -864,7 +865,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       params: { title: 'короткое название', instruction: 'что делать при каждом запуске', schedule: 'фраза о повторении: каждый понедельник в 9:00' },
       async preview(ctx, p) {
         const phrase = str(p.schedule, 200);
-        const sched = parseSchedule(phrase || str(p.instruction, 2000));
+        const parsed = parseSchedule(phrase || str(p.instruction, 2000));
+        const sched = parsed && anchored(parsed, ctx.now, ctx.timezone ?? null);
         if (!sched) throw new Error('Не понял расписание — скажите, например, «каждый понедельник в 9:00»');
         const instruction = str(p.instruction, 2000);
         if (instruction.length < 5) throw new Error('Не понял, что делать при каждом запуске');
@@ -886,7 +888,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         schedule: p.schedule ? scheduleLabel(p.schedule as any) : '',
       }),
       async edit(ctx, p, patch) {
-        const sched = patch.schedule !== undefined ? parseSchedule(patch.schedule) : (p.schedule as any);
+        const parsed = patch.schedule !== undefined ? parseSchedule(patch.schedule) : (p.schedule as any);
+        const sched = parsed && anchored(parsed, ctx.now, ctx.timezone ?? null);
         if (!sched) throw new Error('Не понял расписание — скажите, например, «каждую пятницу в 17:00»');
         const title = str(patch.title ?? p.title, 160);
         const instruction = str(patch.instruction ?? p.instruction, 2000);

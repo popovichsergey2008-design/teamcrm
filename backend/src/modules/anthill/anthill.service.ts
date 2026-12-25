@@ -31,7 +31,7 @@ import { SecurityService } from '../security/security.service';
 import { can, PermissionMap } from '../security/permissions';
 import { TaskActivityRepository } from '../tasks/task-activity.repository';
 import { AgentSettings } from './anthill-admin.service';
-import { decide, maxRisk, permissionFor, policyOf, TOOL_POLICY, wantsPreview } from './tool-policy';
+import { decide, maxRisk, permissionFor, policyOf, TOOL_POLICY, asksHow, wantsPreview } from './tool-policy';
 import { BriefService } from './brief.service';
 import { MailboxService } from '../mailbox/mailbox.service';
 import { PulseService } from '../radar/pulse.service';
@@ -39,7 +39,7 @@ import { FocusSessionService } from '../focus/focus-session.service';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { whereText, type WhereNow } from './where-now';
 import { PlatformKbService } from '../knowledge/platform-kb.service';
-import { nextRun, parseSchedule, runLabel, Schedule, scheduleLabel } from './schedule-ru';
+import { anchored, nextRun, parseSchedule, runLabel, Schedule, scheduleLabel } from './schedule-ru';
 import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
 import { xlsxFrom } from './xlsx';
 import { detectKind, extractText } from '../knowledge/file-text';
@@ -418,6 +418,8 @@ export class AnthillService {
         : { calls: [{ tool: fast.tool, params: fast.params }], actions: [] as { tool: string; params: Record<string, unknown> }[], skill: null as string | null })
       // #5223: выбрать инструменты — быстрая модель (глубокий анализ — основная): этот шаг шёл 8–12 с
       : await this.plan(tenantId, text, deep ? history : history.slice(-3), pageText, skill ? [] : available, allowed, tctx.timezone ?? null, promptOverrides, !deep && !forcedSkillId);
+    // #5610: вопрос «как…» — объяснить по справочнику, а не ставить напоминание
+    if (!fastDef && plan.actions.length && asksHow(text)) plan.actions = [];
     trace.planMs = Date.now() - t0;
     if (aborted()) return;
     trace.plan = {
@@ -825,15 +827,17 @@ export class AnthillService {
     if (mine.length >= limits.maxScheduled) {
       throw AppException.conflict(`Больше ${limits.maxScheduled} регулярных задач заводить нельзя — удалите ненужные или попросите поднять лимит.`);
     }
-    const schedule = parseSchedule(i.phrase || i.instruction);
-    if (!schedule) throw AppException.validation('Не понял расписание — скажите, например, «каждый понедельник в 9:00»');
+    const parsed = parseSchedule(i.phrase || i.instruction);
+    if (!parsed) throw AppException.validation('Не понял расписание — скажите, например, «каждый понедельник в 9:00»');
+    const tz = await this.repo.userTz(tenantId, user.userId);
+    const schedule = anchored(parsed, new Date(), tz);
     const row = await this.repo.createSchedule({
       tenantId, userId: user.userId,
       title: i.title.slice(0, 160), instruction: i.instruction.slice(0, 2000),
       schedule: schedule as unknown as Record<string, unknown>,
-      nextRunAt: nextRun(schedule, new Date(), await this.repo.userTz(tenantId, user.userId)),
+      nextRunAt: nextRun(schedule, new Date(), tz),
     });
-    return scheduleView(row, await this.repo.userTz(tenantId, user.userId));
+    return scheduleView(row, tz);
   }
 
   async patchSchedule(tenantId: string, userId: string, id: string, p: {
@@ -845,6 +849,7 @@ export class AnthillService {
     if (p.phrase) {
       schedule = parseSchedule(p.phrase);
       if (!schedule) throw AppException.validation('Не понял расписание — скажите, например, «каждую пятницу в 17:00»');
+      schedule = anchored(schedule, new Date(), await this.repo.userTz(tenantId, userId));
     }
     // Сняли с паузы или сменили расписание — следующий запуск считаем заново:
     // иначе задача просыпается в момент, о котором человек уже передумал.
