@@ -2362,7 +2362,7 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 .toasts.toasts-tab { right: 0; bottom: auto; top: 62%; }
 /* #5425 пп. 4–5, 8: на телефоне пропущенные — только на колокольчике (там тот же счётчик), без плавающей «18 ×» и стопки поверх экрана */
 @media (max-width: 720px) { .toasts.toasts-tab { display: none; } }
-.toasts-tab .toast.toast-missed { border-radius: 999px 0 0 999px; }
+.toasts-tab .toast.toast-missed { border-radius: 999px 0 0 999px; touch-action: none; }
 .toast-missed-n { font-size: var(--fs-sm); font-weight: 600; }
 /* ноутбуки: карточки уже и ниже, чтобы закрывать меньше рабочей области */
 @media (min-width: 721px) and (max-width: 1440px), (min-width: 721px) and (max-height: 820px) {

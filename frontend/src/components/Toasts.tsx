@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { KeyboardEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { notifyChatsChanged, SEEN_EVENT, SeenDetail, TOAST_EVENT, ToastPayload } from '../lib/notifications';
 import { api } from '../lib/api';
@@ -39,11 +39,19 @@ function isTyping(el: Element | null): boolean {
   отправки в чате. Нажатие открывает список.
 */
 /*
-  #5025: значок «Пропущенные уведомления» больше не перетаскивается — о перетаскивании никто
-  не знал, значок случайно уезжал и «терялся». Он всегда на своём месте; сохранённое
-  раньше место стираем, чтобы у всех он вернулся на место.
+  #5025: значок «Пропущенные уведомления» свободно по экрану не перетаскивается — он случайно
+  уезжал и «терялся». Сохранённое раньше место стираем.
+  #5089: но вдоль правого края его можно сдвинуть вверх или вниз на 3 см — если закрыл кнопку
+  или текст. Дальше не уходит, поэтому не потеряется.
 */
 try { localStorage.removeItem('qevo.toasts.shift'); } catch { /* нет хранилища — нечего стирать */ }
+
+/** 3 см: в CSS сантиметр — 37,8 точки. */
+const SHIFT_MAX = 113;
+const SHIFT_KEY = 'qevo.toasts.tabY';
+const clampShift = (v: number) => Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(v) || 0));
+const loadShift = () => { try { return clampShift(Number(localStorage.getItem(SHIFT_KEY))); } catch { return 0; } };
+const saveShift = (v: number) => { try { localStorage.setItem(SHIFT_KEY, String(v)); } catch { /* останется до перезагрузки */ } };
 
 export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, onOpenSupport, onOpenInbox }: {
   onOpenChat: (chatId?: string, threadId?: string) => void;
@@ -65,6 +73,35 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
     return () => window.removeEventListener('storage', onStorage);
   }, []);
   const [missedOpen, setMissedOpen] = useState(false);
+  const [shift, setShift] = useState(loadShift);
+  /** Откуда потянули; moved — уже сдвинули, и отпускание не должно открыть список. */
+  const drag = useRef<{ y: number; from: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const dragStart = (e: PointerEvent<HTMLButtonElement>) => {
+    dragged.current = false;
+    // крестик внутри значка живёт сам по себе: захват увёл бы у него щелчок
+    if (e.button !== 0 || (e.target as Element).closest('.toast-close')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { y: e.clientY, from: shift, moved: false };
+  };
+  const dragMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    // дрогнула рука при щелчке — не сдвиг
+    if (!d.moved && Math.abs(e.clientY - d.y) < 5) return;
+    d.moved = true;
+    setShift(clampShift(d.from + e.clientY - d.y));
+  };
+  const dragEnd = () => {
+    if (drag.current?.moved) { dragged.current = true; saveShift(shift); }
+    drag.current = null;
+  };
+  const shiftByKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const next = clampShift(shift + (e.key === 'ArrowUp' ? -20 : 20));
+    setShift(next); saveShift(next);
+  };
   /*
     #4830: пока человек пишет сообщение или комментарий, всплывашки уходят с глаз —
     они стояли поверх поля ввода (особенно на ноутбуке). Ничего не теряется: погасшее
@@ -249,13 +286,16 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
   );
 
   if (!items.length && !missed.length) return null;
+  /** Свёрнутый значок у правого края: только его и можно двигать. */
+  const tab = !items.length && !missedOpen;
   const shownCards = [...(missedOpen ? missed : []), ...items].filter((t) => t.kind !== 'saved');
   return (
     <div
       // #5025 (30.11): один свёрнутый «язычок» — не в правом нижнем углу (там кнопка «Отправить» в чатах), а у правой кромки выше
-      className={`toasts${typing && !missedOpen ? ' toasts-typing' : ''}${!items.length && !missedOpen && missed.length ? ' toasts-tab' : ''}`}
+      className={`toasts${typing && !missedOpen ? ' toasts-typing' : ''}${tab && missed.length ? ' toasts-tab' : ''}`}
       aria-hidden={typing && !missedOpen ? true : undefined}
       style={{
+        ...(tab && shift ? { marginTop: shift } : {}),
         ...(missedOpen ? { maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' } : {}),
       }}
     >
@@ -277,10 +317,11 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
         // #4830: свёрнутые «Пропущенные» — маленький значок с числом, а не карточка во всю ширину над полем ввода
         <button
           className={`toast${missedOpen ? '' : ' toast-missed'}`}
-          onClick={() => setMissedOpen((v) => !v)}
+          onClick={() => { if (dragged.current) { dragged.current = false; return; } setMissedOpen((v) => !v); }}
+          {...(tab ? { onPointerDown: dragStart, onPointerMove: dragMove, onPointerUp: dragEnd, onPointerCancel: dragEnd, onKeyDown: shiftByKey } : {})}
           aria-expanded={missedOpen}
           aria-label={`Пропущенные уведомления: ${missed.length}`}
-          title={missedOpen ? 'Свернуть' : 'Пропущенные уведомления — показать, что пришло, пока вас не было'}
+          title={missedOpen ? 'Свернуть' : 'Пропущенные уведомления — показать, что пришло, пока вас не было. Мешает — потяните вверх или вниз'}
         >
           <Icon name="bell" size={16} />
           {missedOpen ? (

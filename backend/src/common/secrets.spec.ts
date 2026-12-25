@@ -209,3 +209,15 @@ describe('#5285: ссылка на Google-таблицу — не секрет',
   });
 });
 
+describe('#5625: ссылка рядом со словом о доступе — не пароль', () => {
+  const link = 'https://app.qevo.one/projects/113/task/5624';
+  it.each([
+    `и вот еще задача \n[(3) #5624 Как пополнят бюджет (напишу в задаче) надо будет купить ссылки гогетлинкс на других акках · QEVO](${link})\n\nпо ней надо будет закупить ссылки`,
+    `доступ ${link}`, `аккаунт: ${link}`, `креды тут ${link}`, `учётка http://site.ru/x`,
+  ])('%s', (t) => { expect(maskSecrets(t)).toBe(t); });
+  it('пароль рядом со ссылкой прячется по-прежнему', () => {
+    expect(maskSecrets('доступ: admin:Pa55word!x')).not.toContain('Pa55word!x');
+    expect(maskSecrets('https://admin:Pa55word!x@site.ru/')).not.toContain('Pa55word!x');
+    expect(maskSecrets(`${link}\nadmin\nqwertyuiop`)).not.toContain('qwertyuiop');
+  });
+});

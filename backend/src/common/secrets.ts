@@ -149,7 +149,12 @@ export function detectSecrets(text: string | null | undefined): SecretSpan[] {
   const s = String(text ?? '');
   if (s.length < 6) return [];
   const out: SecretSpan[] = [];
-  const add = (start: number, end: number, kind: SecretKind) => { if (end > start) out.push({ start, end, kind }); };
+  /*
+    #5625: «доступ https://…», «на акке · QEVO](https://…)» — двоеточие после https здесь часть адреса,
+    а не граница между логином и паролем. Раньше прятали всё после «https:».
+  */
+  const cutsUrl = (at: number) => s.startsWith('//', at) && /https?:$/i.test(s.slice(Math.max(0, at - 6), at));
+  const add = (start: number, end: number, kind: SecretKind) => { if (end > start && !cutsUrl(start)) out.push({ start, end, kind }); };
 
   // 1. Закрытый ключ целиком — от BEGIN до END.
   for (const m of s.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g)) {

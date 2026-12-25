@@ -165,6 +165,8 @@ export class AgentLoopsService implements OnModuleInit {
   }
 
   private async onChanged(c: TaskChanged): Promise<void> {
+    // название уточнил сам ИИ (#5623), а не человек, — обсуждать нечего
+    if (!c.actorId && c.fields?.length === 1 && c.fields[0] === 'title') return;
     if ((await this.modeOf(c.tenantId)).mode === 'off') return;
     await this.run({
       tenantId: c.tenantId, ref: `tc:${c.taskId}:${Date.now()}`, type: 'изменение задачи', text: c.summary, authorId: c.actorId,

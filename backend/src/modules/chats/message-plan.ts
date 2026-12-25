@@ -181,6 +181,8 @@ export function planMessage(text: string, ctx: PlanContext): PlanItem[] {
     // куски вместе с тем, чем они были разделены: продолжение склеиваем как было
     const tokens = line.split(/(\s*[,;]\s*(?:(?:и|а также|а ещё|а еще|а)\s+)?|\s+(?:и|а также)\s+|[.!?]\s+)/i);
     let first = true;
+    // #5623: строка началась не с дела («и сми и дороже») — её куски к прошлому делу не клеим: выходила бессмыслица
+    let loose = false;
     for (let i = 0; i < tokens.length; i += 2) {
       const sep = i ? tokens[i - 1] : '';
       const whole = tokens[i].trim().replace(LEAD, '').replace(PLEASE, '');
@@ -218,10 +220,12 @@ export function planMessage(text: string, ctx: PlanContext): PlanItem[] {
       if (!a && ((first && listed) || (who && i > 0 && tokens.length === 3)) && INF.test(whole)) a = { text: whole, self: false };
       if (!a) {
         // «пусть Глеб обновит прайс» — разбирает прежний путь; здесь это продолжение прошлого дела
-        if (raw.length && !first) { const last = raw[raw.length - 1]; last.text += `${sep || ' '}${whole}`; last.quote += `${sep || ' '}${tokens[i].trim()}`; }
+        if (first) loose = true;
+        if (raw.length && !first && !loose) { const last = raw[raw.length - 1]; last.text += `${sep || ' '}${whole}`; last.quote += `${sep || ' '}${tokens[i].trim()}`; }
         first = false;
         continue;
       }
+      loose = false;
       raw.push({ text: a.text, quote: tokens[i].trim(), who: a.self ? { id: ctx.authorId, hint: null } : owner, self: a.self, due: null });
       first = false;
     }

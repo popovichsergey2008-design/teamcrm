@@ -499,5 +499,6 @@
  "Поставщика {0} нет": "There is no provider {0}",
  "Остаток — число в долларах": "The balance must be a number in dollars",
  "об этом уже сказано, ничего не изменилось": "already mentioned, nothing has changed",
- "изменилось только описание": "only the description changed"
+ "изменилось только описание": "only the description changed",
+ "Пропущенные уведомления — показать, что пришло, пока вас не было. Мешает — потяните вверх или вниз": "Missed notifications — see what came in while you were away. In the way? Drag it up or down"
 }

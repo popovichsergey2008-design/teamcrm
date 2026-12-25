@@ -1,3 +1,4 @@
+import { imperativeInfinitive } from '../../common/text/imperative';
 import { pickDeadline } from '../nl/task-draft';
 
 /**
@@ -70,30 +71,9 @@ export function matchPart(title: string, index: number, parts: string[], sameCou
 /** «2026-12-25» → «25.12» — срок поручения строкой. */
 export const shortDay = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('.');
 
-/** Частые глаголы, у которых правило ниже ошибается. */
-const IRREGULAR: Record<string, string> = {
-  пришли: 'прислать', пошли: 'послать', вышли: 'выслать', найди: 'найти', зайди: 'зайти', приди: 'прийти', сходи: 'сходить',
-  возьми: 'взять', дай: 'дать', отдай: 'отдать', создай: 'создать', передай: 'передать', посмотри: 'посмотреть', глянь: 'глянуть',
-  проверь: 'проверить', напомни: 'напомнить', позвони: 'позвонить', звони: 'звонить', пиши: 'писать', жди: 'ждать', подожди: 'подождать',
-  скинь: 'скинуть', кинь: 'кинуть', верни: 'вернуть', начни: 'начать', сними: 'снять', прими: 'принять', займись: 'заняться',
-};
-/** «обнови» → «обновить», «напиши» → «написать», «сделайте» → «сделать»: задача называется действием. */
+/** «обнови» → «обновить», «смотри» → «смотреть»: задача называется действием. Не вышло — слово как есть. */
 export function toInfinitive(word: string): string {
-  const w = word.toLowerCase();
-  const base = w.endsWith('йте') || w.endsWith('ите') || w.endsWith('ьте') ? w.slice(0, -2) : w;
-  const refl = /(?:ся|сь)$/.test(base) ? 'ся' : '';
-  const core = refl ? base.slice(0, -2) : base;
-  if (IRREGULAR[core]) return IRREGULAR[core] + (refl && !IRREGULAR[core].endsWith('ся') ? 'ся' : '');
-  let inf: string;
-  if (/уй$/.test(core)) inf = core.replace(/уй$/, 'овать');
-  else if (/[ая]й$/.test(core)) inf = core.replace(/й$/, 'ть');
-  else if (/ей$/.test(core)) inf = core.replace(/й$/, 'ть');
-  else if (/ши$/.test(core)) inf = core.replace(/ши$/, 'сать');
-  else if (/жи$/.test(core)) inf = core.replace(/жи$/, 'зать');
-  else if (/ь$/.test(core)) inf = core.replace(/ь$/, 'ить');
-  else if (/и$/.test(core)) inf = core.replace(/и$/, 'ить');
-  else return word;
-  return inf + refl;
+  return imperativeInfinitive(word) ?? word;
 }
 
 /** Название поручения: глагол — в начальную форму, с заглавной, без точки в конце. */

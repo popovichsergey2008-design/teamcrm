@@ -327,6 +327,19 @@ export class NlService {
    * работавшие только по нему, теряли сказанное — задачи уходили не в тот проект.
    * Поэтому: сначала ищем в самом поручении (своё сильнее общего), потом во всей фразе.
    */
+  /**
+   * #5623: задачу создали, не дождавшись модели, — в названии осталась фраза по правилам. Ответ пришёл:
+   * ставим нормальное название, если человек его с тех пор не менял. Автор правки — не человек (null).
+   */
+  async retitle(tenantId: string, taskId: string, from: string, to: string): Promise<boolean> {
+    const title = String(to ?? '').trim().slice(0, 255);
+    if (title.length < 4 || title === from) return false;
+    const t = await this.db.one<{ title: string }>(`SELECT title FROM tasks WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL`, [tenantId, taskId]);
+    if (!t || t.title !== from) return false;
+    await this.tasks.update(tenantId, taskId, { title }, null);
+    return true;
+  }
+
   async parse(
     tenantId: string, userId: string, text: string,
     currentProjectId?: string | null, whole?: string | null,

@@ -633,6 +633,12 @@ export class ChatTaskDraftService {
       void both.then(async ([parsedRes, many]) => {
         try {
           const cur = await this.repo.byId(tenantId, String(draft.id));
+          // #5623: «Создать» нажали раньше ответа — название по правилам заменяем уже в задаче, если его не правили
+          if (cur?.status === 'created' && cur.task_id && !several && parsedRes.ok && cur.title === first.patch.title) {
+            const b = await build(parsedRes, []);
+            await this.nl.retitle(tenantId, String(cur.task_id), String(cur.title), String(b.patch.title ?? ''));
+            return;
+          }
           if (!cur || !['ready', 'needs_clarification'].includes(cur.status)) return;
           const b = await build(parsedRes, many as any[]);
           // #5506: дополняем только то, чего человек не успел поменять; число поручений после показа не меняется
