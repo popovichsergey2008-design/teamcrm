@@ -18,8 +18,8 @@ import { ProactiveScheduler } from '../proactive/proactive.scheduler';
 import { RealtimeService } from '../realtime/realtime.service';
 import { onTaskChanged, onTaskComment, onTaskCreated, TaskChanged, TaskComment } from '../tasks/task-hooks';
 import {
-  bothTimes, COALESCE_MS, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, dmReminderText, effectiveMode, enforceButtons, estimateTokens, EventType,
-  isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu,
+  alreadySaid, bothTimes, COALESCE_MS, dailyRef, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, dmReminderText, effectiveMode, enforceButtons, estimateTokens, EventType,
+  isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu, SAID_DAYS,
   waitsForAnswer, WorkHours,
 } from './agent-loops-rules';
 import { genitive } from '../../common/text/ru-names';
@@ -231,6 +231,16 @@ export class AgentLoopsService implements OnModuleInit {
       await this.repo.insertRun({
         tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
         authorId: ev.authorId, action: 'none', whySilent: 'свежий вопрос или упоминание — ждём ответа час', delivered: 'none', mode, ms: 0, reason: 'wait_hour',
+      });
+      return;
+    }
+
+    // #5618: та же просрочка или приёмка, о которой уже сказано, — без модели
+    const daily = ev.source === 'timer' ? dailyRef(ev.ref) : null;
+    if (daily && alreadySaid(await this.repo.saidRuns(ev.tenantId, daily, SAID_DAYS), ev.text.slice(0, 2000), mode)) {
+      await this.repo.insertRun({
+        tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
+        authorId: ev.authorId, action: 'none', whySilent: 'об этом уже сказано, ничего не изменилось', delivered: 'none', mode, ms: 0, reason: 'already_said',
       });
       return;
     }

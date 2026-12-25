@@ -76,6 +76,8 @@ const STICKER_RE = /^\s*\[(стикер|sticker|реакция|reaction|gif)\b/i
  * времени. Фильтр отсекает только очевидный мусор; сомневается — зовёт модель.
  */
 export function prefilter(text: string, type: EventType): { skip: boolean; reason?: string } {
+  // #5618: правка одного описания ни разу не дала человеку сообщения — модель не зовём
+  if (type === 'изменение задачи' && String(text ?? '').trim() === 'описание изменено') return { skip: true, reason: 'изменилось только описание' };
   if (type === 'итог встречи' || type === 'изменение задачи') return { skip: false };
   const t = String(text ?? '').trim();
   if (!t) return { skip: true, reason: 'пусто' };
@@ -84,6 +86,25 @@ export function prefilter(text: string, type: EventType): { skip: boolean; reaso
   const words = t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (words.length < 3 && !t.includes('?') && !TIME_RE.test(t)) return { skip: true, reason: 'короткое без вопроса и времени' };
   return { skip: false };
+}
+
+/**
+ * #5618: таймер каждое утро поднимает те же просроченные и ждущие приёмки задачи, и модель
+ * отвечает то же самое — пятая часть расхода. Если об этой задаче по этому поводу уже сказано
+ * (или человек закрыл тему) и в событии ничего не изменилось (срок, исполнитель, время сдачи —
+ * всё это в его тексте), три дня модель не зовём; потом спросим снова.
+ */
+export const SAID_DAYS = 3;
+export interface SaidRun { text: string | null; delivered: string; reason: string | null }
+/** «overdue:5174:2026-12-25» → «overdue:5174:»; у других событий повторов по дням не бывает. */
+export function dailyRef(ref: string): string | null {
+  return /^(?:overdue|review):\d+:/.exec(ref)?.[0] ?? null;
+}
+export function alreadySaid(runs: SaidRun[], text: string, mode: string): boolean {
+  return runs.some((r) => r.text === text && (
+    ['sent', 'queued', 'digest'].includes(r.delivered) || r.reason === 'duplicate_loop' || r.reason === 'loop_closed'
+    // «тень» человек не видел: засчитываем, только пока помощник и сейчас в тени
+    || (r.delivered === 'shadow' && mode === 'shadow')));
 }
 
 /** Склейка (ТЗ п. 9): реплики одного автора в одном месте с паузой меньше 60 с — одно событие. */
@@ -382,6 +403,7 @@ export const SKIP_REASONS = {
   wait_hour: 'свежий вопрос или упоминание — ждём час',
   dm_private: 'личный чат детектору не отдаётся',
   multiple: 'модель вернула несколько ответов — взят первый',
+  already_said: 'об этом уже сказано, ничего не изменилось',
 } as const;
 export type SkipReason = keyof typeof SKIP_REASONS;
 

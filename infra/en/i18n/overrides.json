@@ -497,5 +497,7 @@
  "<p>{0}</p><p><a href=\"{1}\">Расход и остаток — в консоли, вкладка «ИИ»</a></p>": "<p>{0}</p><p><a href=\"{1}\">Spending and balance are in the console, “AI” tab</a></p>",
  "Версии {0} у «{1}» нет — ничего не включено": "“{1}” has no version {0} — nothing was turned on",
  "Поставщика {0} нет": "There is no provider {0}",
- "Остаток — число в долларах": "The balance must be a number in dollars"
+ "Остаток — число в долларах": "The balance must be a number in dollars",
+ "об этом уже сказано, ничего не изменилось": "already mentioned, nothing has changed",
+ "изменилось только описание": "only the description changed"
 }

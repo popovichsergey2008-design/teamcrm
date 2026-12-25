@@ -169,6 +169,13 @@ export class AgentLoopsRepository {
       [id, delivered, error ?? null, reason ?? null],
     );
   }
+  /** #5618: что было по той же задаче и поводу за последние дни; строки без вызова модели не считаем. */
+  saidRuns(tenantId: string, refPrefix: string, days: number): Promise<{ text: string | null; delivered: string; reason: string | null }[]> {
+    return this.db.many(
+      `SELECT event_text AS text, delivered, reason FROM agent_loop_runs
+        WHERE tenant_id = $1 AND source = 'timer' AND created_at > now() - make_interval(days => $3::int) AND starts_with(event_ref, $2::text) AND tokens_in > 0`,
+      [tenantId, refPrefix, days]);
+  }
   async processed(tenantId: string, ref: string): Promise<boolean> {
     const r = await this.db.one<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM agent_loop_runs WHERE tenant_id = $1 AND event_ref = $2) AS ok`, [tenantId, ref]);
     return !!r?.ok;
