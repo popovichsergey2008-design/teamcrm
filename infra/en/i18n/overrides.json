@@ -505,5 +505,9 @@
  "Мы используем cookie, Яндекс Метрику и пиксель VK, чтобы понимать, как работает сайт и реклама. Подробнее — в": "We use cookies to understand how the site works. More in the",
  "Политике cookie": "Cookie Policy",
  "Проверьте почту и раскладку клавиатуры. Не помните пароль?": "Check your email and keyboard layout. Don't remember your password?",
- "Сбросить пароль": "Reset password"
+ "Сбросить пароль": "Reset password",
+ "Уберите палец — запись удалится": "Lift your finger to discard the recording",
+ "Говорите, я записываю": "Speak, I'm recording",
+ "Закончили — уберите палец: предложу сделать задачу, стикер или ответить на вопрос. Чтобы отменить, проведите пальцем вверх.": "When you're done, lift your finger: I'll offer to create a task or a sticky note, or answer your question. To cancel, swipe up.",
+ "Чтобы отметить несколько стикеров, задержите палец на одном, потом нажмите на остальные": "To select several notes, press and hold one, then tap the others"
 }

@@ -196,7 +196,7 @@ export function StickersPage({ focusIds }: { focusIds?: string }) {
         <button className="st-link stk-arch" onClick={() => setArchive('done')}>Сделано за 30 дней</button>
         <button className="st-link stk-arch" onClick={() => setArchive('trash')}>Корзина</button>
         {/* #5434 п. 15: на телефоне — подсказка для пальца, без клавиш и мыши */}
-        <span className="dim">{isTouch() ? 'Нажмите и держите стикер, чтобы выбрать несколько' : 'Shift+клик — выбрать несколько · перетащите стикер на другой день · Alt+N — новый стикер с любого экрана'}</span>
+        <span className="dim">{isTouch() ? 'Чтобы отметить несколько стикеров, задержите палец на одном, потом нажмите на остальные' : 'Shift+клик — выбрать несколько · перетащите стикер на другой день · Alt+N — новый стикер с любого экрана'}</span>
       </div>
       {archive && <Archive kind={archive} onClose={() => { setArchive(null); void load(); }} />}
       {toTask && <StickerToTask sticker={toTask} onClose={() => setToTask(null)} onDone={() => { setToTask(null); void load(); }} />}
@@ -268,7 +268,7 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
   const overdue = !!s.date && s.date < today;
   return (
     <div className={`st-note st-${s.color}${leaving ? ' is-done' : ''}${selected.has(s.id) ? ' is-sel' : ''}${target?.has(s.id) ? ' is-target' : ''}${compact ? ' is-compact' : ''}`}
-      style={{ ['--st-tilt' as string]: tilt(s.id) }} draggable={!editing}
+      style={{ ['--st-tilt' as string]: tilt(s.id) }} draggable={!editing && !isTouch()}
       onDragStart={(e) => { e.dataTransfer.setData('text/sticker', s.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={(e) => { if (e.shiftKey) { e.preventDefault(); onSelect(s); } }}
       onDoubleClick={() => { setDraft(s.text); setEditing(true); }}>
@@ -446,19 +446,39 @@ function MobileRibbon({ cols, today, card, onOverdue }: { cols: Col[]; today: st
   );
 }
 
-/** Смахнуть вправо — «Готово», влево — полоска «Завтра · Пн · Через неделю · 📅». */
+/**
+ * Смахнуть вправо — «Готово», влево — полоска «Завтра · Пн · Через неделю · 📅».
+ * #5637: задержать палец — отметить стикер; пока есть отмеченные, обычное нажатие отмечает и остальные.
+ */
 function SwipeNote({ s, card, showDate }: { s: Sticker; card: CardProps; showDate?: boolean }) {
   const [dx, setDx] = useState(0);
   const [strip, setStrip] = useState(false);
   const start = useRef<{ x: number; y: number } | null>(null);
   const today = card.today;
+  const hold = useRef(0);
+  const held = useRef(false);
+  const drop = () => window.clearTimeout(hold.current);
+  useEffect(() => drop, []);
   return (
     <div className="stk-swipe">
       <div className={`stk-swipe-bg ${dx > 0 ? 'is-done' : 'is-move'}`}>{dx > 0 ? 'Готово' : 'Перенести'}</div>
       <div style={{ transform: `translateX(${dx}px)` }}
-        onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
-        onTouchMove={(e) => { const st = start.current; if (!st) return; const x = e.touches[0].clientX - st.x; if (Math.abs(x) > Math.abs(e.touches[0].clientY - st.y)) setDx(Math.max(-140, Math.min(140, x))); }}
-        onTouchEnd={() => { if (dx > 90) card.onDone(s); else if (dx < -90) setStrip(true); setDx(0); start.current = null; }}>
+        onTouchStart={(e) => {
+          start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          held.current = false; drop();
+          if (e.touches.length > 1 || (e.target as HTMLElement).closest('button, a, input, textarea, label')) return;
+          hold.current = window.setTimeout(() => { held.current = true; start.current = null; setDx(0); try { navigator.vibrate?.(15); } catch { /* без вибрации */ } card.onSelect(s); }, 450);
+        }}
+        onTouchCancel={() => { drop(); setDx(0); start.current = null; }}
+        onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('input, textarea')) e.preventDefault(); }}
+        onDoubleClickCapture={(e) => { if (card.selected.size) e.stopPropagation(); }} // в режиме выбора два нажатия — не правка
+        onClickCapture={(e) => {
+          // палец отпустили после удержания — это не нажатие; дальше нажатие по листку отмечает его
+          if (held.current) { held.current = false; e.preventDefault(); e.stopPropagation(); return; }
+          if (card.selected.size && !(e.target as HTMLElement).closest('button, a, input, textarea, label')) { e.stopPropagation(); card.onSelect(s); }
+        }}
+        onTouchMove={(e) => { const st = start.current; if (!st) return; const x = e.touches[0].clientX - st.x; if (Math.hypot(x, e.touches[0].clientY - st.y) > 8) drop(); if (Math.abs(x) > Math.abs(e.touches[0].clientY - st.y)) setDx(Math.max(-140, Math.min(140, x))); }}
+        onTouchEnd={() => { drop(); if (dx > 90) card.onDone(s); else if (dx < -90) setStrip(true); setDx(0); start.current = null; }}>
         <StickerNote s={s} showDate={showDate} {...card} />
       </div>
       {strip && (

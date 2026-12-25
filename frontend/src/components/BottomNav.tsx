@@ -186,8 +186,8 @@ function BotButton({ active }: { active: boolean }) {
       </button>
       {(holding || (voice.recording && !compose)) && (
         <div style={HOLD} role="status">
-          <b>{cancel ? 'Отпустите — отменю' : 'Слушаю…'}</b>
-          <div className="dim">Отпустите — спрошу, что сделать · смахните вверх — отменить</div>
+          <b>{cancel ? 'Уберите палец — запись удалится' : 'Говорите, я записываю'}</b>
+          {!cancel && <div className="dim">Закончили — уберите палец: предложу сделать задачу, стикер или ответить на вопрос. Чтобы отменить, проведите пальцем вверх.</div>}
         </div>
       )}
       {voice.transcribing && <div style={HOLD} role="status">Распознаю…</div>}
@@ -231,7 +231,7 @@ function BotButton({ active }: { active: boolean }) {
       )}
       {compose && voice.recording && (
         <div style={HOLD} role="status">
-          <b>Слушаю…</b>
+          <b>Говорите, я записываю</b>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => voice.stop()}>Готово</button>
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => { cancelled.current = true; voice.cancel(); window.setTimeout(() => { cancelled.current = false; }, 0); }}>Отмена</button>
