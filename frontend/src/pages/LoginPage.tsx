@@ -7,7 +7,7 @@ import { SocialButtons } from '../components/SocialButtons';
 import { lazyComponent } from '../lib/lazy';
 import { PasswordInput } from '../components/auth/PasswordInput';
 import { signupInviteCode, signupMode, signupReferralCode, signupReferrer, signupUtm } from '../lib/signup-intent';
-import { clientId, markFreshEmail, registrationGoal, vkRegistration } from '../lib/metrika';
+import { clientId, markFreshEmail, registrationGoal, vkRegistration } from '../lib/metrika-signup';
 import { dropPreRegister, takePreRegister } from '../lib/pre-register';
 import { ConsentBanner } from '../components/auth/ConsentBanner';
 import { EN_LEGAL, isRuBuild } from '../lib/region';

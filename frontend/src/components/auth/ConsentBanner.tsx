@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { noticeNeeded, noticeSeen, startVk } from '../../lib/metrika';
+import { noticeNeeded, noticeSeen, startVk } from '../../lib/metrika-signup';
 import { isRuBuild } from '../../lib/region';
 
 /*
