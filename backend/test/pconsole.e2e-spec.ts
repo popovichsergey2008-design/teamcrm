@@ -111,6 +111,29 @@ describe('Консоли платформы (e2e)', () => {
     expect(audit.some((a) => a.action === 'staff.update')).toBe(true);
   });
 
+  it('#5671: новые 14 дней — владелец даёт, в приложении новая дата, в журнале запись; разработчику нельзя', async () => {
+    const reg = (await http.post('/api/auth/register')
+      .send({ acceptPrivacy: true, tenantName: `TR ${uniq()}`, email: `tr_${uniq()}@t.test`, password: 'Test-pass-2026', fullName: 'Владелец' }).expect(201)).body.data;
+    const id = JSON.parse(Buffer.from(reg.accessToken.split('.')[1], 'base64url').toString()).tenantId as string;
+    await db.query(`UPDATE tenants SET created_at = now() - interval '40 days', trial_ends_at = now() - interval '20 days' WHERE id = $1`, [id]);
+    const d = await signIn(await staff(['developer']), 'developer');
+    await http.post(`/api/pc/owner/tenants/${id}/trial`).set(H(d.accessToken)).expect(403);
+
+    const o = await signIn(await staff(['owner']), 'owner');
+    const r = (await http.post(`/api/pc/owner/tenants/${id}/trial`).set(H(o.accessToken)).expect(200)).body.data;
+    expect(Math.round((Date.parse(r.trialEndsAt) - Date.now()) / 86_400_000)).toBe(14);
+    const seen = (await http.get('/api/billing').set(H(reg.accessToken)).expect(200)).body.data;
+    expect(seen.status).toBe('TRIAL');
+    expect(new Date(seen.until).toISOString()).toBe(new Date(r.trialEndsAt).toISOString());
+    const row = ((await http.get('/api/pc/owner/tenants').set(H(o.accessToken)).expect(200)).body.data as { id: string; trial_ends_at: string }[]).find((t) => t.id === String(id))!;
+    expect(new Date(row.trial_ends_at).toISOString()).toBe(new Date(r.trialEndsAt).toISOString());
+    const audit = (await http.get('/api/pc/owner/audit').set(H(o.accessToken)).expect(200)).body.data as { action: string; target: string }[];
+    expect(audit.some((a) => a.action === 'tenant.trial' && a.target === String(id))).toBe(true);
+
+    await db.query(`UPDATE tenant_subscriptions SET current_period_end = now() + interval '20 days' WHERE tenant_id = $1`, [id]);
+    await http.post(`/api/pc/owner/tenants/${id}/trial`).set(H(o.accessToken)).expect(409);
+  });
+
   it('ошибки сайта: принимаются без входа, очищаются, группируются, разбираются разработчиком', async () => {
     const tag = uniq();
     const body = { source: 'web', kind: 'TypeError', message: `boom ${tag} у boris@mail.ru в задаче 4705`, stack: ['TypeError', '    at f (https://app.qevo.one/assets/A-1234abcd.js:1:2)'].join(String.fromCharCode(10)), route: '/projects/7?x=1', version: 'v1', clientId: 'c1' };

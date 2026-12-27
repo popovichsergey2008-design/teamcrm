@@ -3,7 +3,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@ne
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
 import { serverIsEn } from '../../common/time/human';
-import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS, USD_PRICE } from './billing-rules';
+import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS, USD_PRICE, trialGrantBlock, trialGrantEnd } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
 import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
 import { emitLeadPaid } from '../sales-leads/lead-hooks';
@@ -516,6 +516,20 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   }) {
     await this.repo.upsertPlan(p);
     return this.repo.plans(false);
+  }
+
+  /** #5671: владелец платформы даёт компании новые 14 дней. Письма о конце считаются от новой даты сами. */
+  async grantTrial(tenantId: string): Promise<{ from: Date; to: Date }> {
+    const row = await this.repo.sub(tenantId);
+    if (!row) throw AppException.notFound('Компания не найдена');
+    const now = new Date();
+    const block = trialGrantBlock(row, now, row.is_platform);
+    if (block) throw AppException.conflict(block);
+    const from = row.trial_ends_at ? new Date(row.trial_ends_at) : new Date(new Date(row.tenant_created_at).getTime() + TRIAL_DAYS * 86_400_000);
+    const to = trialGrantEnd(from, now);
+    await this.repo.setTrialEnd(tenantId, to);
+    this.forget(tenantId);
+    return { from, to };
   }
 
   async setByVendor(tenantId: string, p: { complimentary?: boolean; periodEnd?: Date | null; planCode?: string | null; trialEndsAt?: Date | null }) {

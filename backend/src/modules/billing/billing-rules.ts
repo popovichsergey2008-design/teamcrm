@@ -58,6 +58,23 @@ function afterEnd(end: Date, now: Date): Effective {
   return { status: 'READ_ONLY', until: null, writable: false, complimentary: false };
 }
 
+/** #5671: можно ли дать компании новый пробный период — и если нет, почему (словами для консоли). */
+export function trialGrantBlock(row: SubRow | null, now: Date, isPlatform = false): string | null {
+  if (isPlatform) return 'Площадке QEVO пробный период не нужен';
+  if (row?.complimentary) return 'У компании бесплатный доступ без срока';
+  const paidEnd = row?.current_period_end ? new Date(row.current_period_end) : null;
+  // оплаченный период важнее пробного: дата пробного у такой компании ни на что бы не влияла
+  if (paidEnd && paidEnd > now) return 'У компании идёт оплаченный период';
+  if (paidEnd) return 'Компания уже платила: пробный период ей не поможет, продлите оплаченный';
+  return null;
+}
+
+/** Новый конец пробного: дней от сегодня, но не раньше уже действующей даты. */
+export function trialGrantEnd(current: Date | null, now: Date, days = TRIAL_DAYS): Date {
+  const end = new Date(now.getTime() + days * DAY);
+  return current && current > end ? new Date(current) : end;
+}
+
 /** Новый конец оплаченного периода: продление от конца текущего, если он ещё не прошёл. */
 export function extendPeriod(currentEnd: Date | null, now: Date, months = PERIOD_MONTHS): Date {
   const from = currentEnd && currentEnd > now ? new Date(currentEnd) : new Date(now);

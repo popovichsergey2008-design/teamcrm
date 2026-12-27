@@ -172,6 +172,15 @@ export class BillingRepository {
     );
   }
 
+  /** #5671: новый конец пробного; статус тоже — у закончивших он уже «только чтение». */
+  async setTrialEnd(tenantId: string, endsAt: Date): Promise<void> {
+    await this.db.query(
+      `INSERT INTO tenant_subscriptions (tenant_id, trial_ends_at, status) VALUES ($1, $2::timestamptz, 'TRIAL')
+       ON CONFLICT (tenant_id) DO UPDATE SET trial_ends_at = $2::timestamptz, status = 'TRIAL', updated_at = now()`,
+      [tenantId, endsAt],
+    );
+  }
+
   async createPayment(p: {
     tenantId: string; planCode: string; amountRub: string; kind: 'checkout' | 'autopay'; createdBy: string | null;
     periodMonths?: number; planVersion?: number | null; seats?: number | null;

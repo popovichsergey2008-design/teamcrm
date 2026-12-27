@@ -1,4 +1,4 @@
-import { allowedWhenReadOnly, amountValue, effective, extendPeriod, moveFor, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, SubRow } from './billing-rules';
+import { allowedWhenReadOnly, amountValue, effective, extendPeriod, moveFor, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, SubRow, trialGrantBlock, trialGrantEnd } from './billing-rules';
 
 const day = 86_400_000;
 const now = new Date('2026-10-30T12:00:00Z');
@@ -100,5 +100,25 @@ describe('срок оплаты в месяцах (19.11.2026)', () => {
   });
   it('подпись срока склоняется', () => {
     expect([1, 2, 5, 11, 12].map(periodLabel)).toEqual(['1 месяц', '2 месяца', '5 месяцев', '11 месяцев', '1 год']);
+  });
+});
+
+describe('#5671: новые 14 дней пробного', () => {
+  it('закончившийся — 14 дней от сегодня, компания снова на пробном', () => {
+    const to = trialGrantEnd(ago(5), now);
+    expect(to).toEqual(later(14));
+    expect(effective(row({ trial_ends_at: to }), ago(40), now)).toMatchObject({ status: 'TRIAL', until: to, writable: true });
+  });
+  it('идущий — тоже 14 дней от сегодня, но дату назад не двигаем', () => {
+    expect(trialGrantEnd(later(3), now)).toEqual(later(14));
+    expect(trialGrantEnd(later(30), now)).toEqual(later(30));
+  });
+  it('платившим, бесплатным и площадке — отказ с причиной', () => {
+    expect(trialGrantBlock(null, now)).toBeNull();
+    expect(trialGrantBlock(row({ trial_ends_at: ago(9) }), now)).toBeNull();
+    expect(trialGrantBlock(row({ current_period_end: later(9) }), now)).toContain('оплаченный');
+    expect(trialGrantBlock(row({ current_period_end: ago(9) }), now)).toContain('платила');
+    expect(trialGrantBlock(row({ complimentary: true }), now)).toContain('бесплатный');
+    expect(trialGrantBlock(null, now, true)).toContain('Площадке');
   });
 });

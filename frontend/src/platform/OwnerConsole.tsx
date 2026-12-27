@@ -30,6 +30,8 @@ interface Tenant {
   partner_code: string | null; signup: Signup | null;
   /** #5478: свой лимит токенов ИИ в месяц (null — общий) и расход месяца без фонового помощника. */
   ai_token_limit: number | null; ai_used: number;
+  /** #5671: конец пробного и оплаченного периода. */
+  trial_ends_at: string; current_period_end: string | null;
 }
 /** #5483: уведомление «лимит ИИ заканчивается» — кому ушло. */
 interface LimitAlert {
@@ -294,7 +296,6 @@ function Bars({ points }: { points: { bucket: string; users: number; companies: 
 }
 
 // ── Компании ──
-const SUB_LABEL: Record<string, string> = { TRIAL: 'пробный', ACTIVE: 'оплачен', GRACE: 'льготные дни', READ_ONLY: 'только чтение', PAST_DUE: 'просрочен' };
 
 const SIGNUP_FIELDS = ['signup_utm_source', 'signup_utm_medium', 'signup_utm_campaign', 'signup_utm_content', 'signup_utm_term', 'signup_yclid', 'signup_qv_go', 'signup_referrer_host'];
 
@@ -317,6 +318,16 @@ function SignupSource({ t }: { t: Tenant }) {
   );
 }
 
+const dayRu = (d: string | Date) => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** #5671: что с подпиской и до какого числа. Дата важнее статуса: статус обновляется с задержкой. */
+function Subscription({ t }: { t: Tenant }) {
+  if (t.is_platform || t.complimentary) return <>бесплатно</>;
+  const paid = t.current_period_end;
+  if (paid) return <>{new Date(paid) > new Date() ? 'оплачен до' : 'оплата закончилась'} {dayRu(paid)}{t.plan_code ? ` · ${t.plan_code}` : ''}</>;
+  return <>{new Date(t.trial_ends_at) > new Date() ? 'пробный до' : 'пробный закончился'} {dayRu(t.trial_ends_at)}</>;
+}
+
 function TenantsTab({ canManage }: { canManage: boolean }) {
   const { data, err, reload } = useLoad(() => pc<Tenant[]>('GET', '/pc/owner/tenants'), []);
   const [showTest, setShowTest] = useState(false);
@@ -337,6 +348,14 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
     const tokens = v ? Math.round(Number(v) * 1_000_000) : null;
     if (tokens !== null && !(tokens >= 100_000)) { alert('Число от 0,1 млн'); return; }
     try { await pc('POST', `/pc/owner/tenants/${t.id}/ai-limit`, { tokens }); reload(); reloadDef(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
+  };
+  // #5671: новый пробный период — с подтверждением, дата видна сразу
+  const [granting, setGranting] = useState<string | null>(null);
+  const grantTrial = async (t: Tenant) => {
+    const later = new Date(t.trial_ends_at) > new Date() ? `Сейчас пробный период до ${dayRu(t.trial_ends_at)}.` : `Пробный период закончился ${dayRu(t.trial_ends_at)}.`;
+    if (!window.confirm(`Дать компании «${t.name}» новые 14 дней?\n\n${later}\nСтанет до ${dayRu(new Date(Date.now() + 14 * 86_400_000))}.`)) return;
+    setGranting(t.id);
+    try { await pc('POST', `/pc/owner/tenants/${t.id}/trial`); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); } finally { setGranting(null); }
   };
   return (
     <section>
@@ -375,7 +394,8 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
                 <td>{fmtDate(t.created_at)}</td>
                 <td>{t.people}</td>
                 <td>{fmtDate(t.last_active)}</td>
-                <td>{t.complimentary ? 'бесплатно' : t.sub_status ? `${SUB_LABEL[t.sub_status] ?? t.sub_status}${t.plan_code ? ` · ${t.plan_code}` : ''}` : 'пробный (по дате)'}</td>
+                <td><Subscription t={t} />{canManage && !t.is_platform && !t.complimentary && !t.current_period_end && (
+                  <> <button type="button" className="pc-btn pc-btn-ghost" disabled={granting === t.id} onClick={() => void grantTrial(t)}>Дать 14 дней</button></>)}</td>
                 <td>{t.is_platform ? <span className="dim">{mln(t.ai_used)} · без лимита</span> : (
                   <button type="button" className="pc-btn pc-btn-ghost" disabled={!canManage} onClick={() => void setLimit(t)} title="Изменить лимит ИИ"
                     style={def && t.ai_used >= (t.ai_token_limit ?? def.tokens) ? { color: 'var(--bad)' } : undefined}>
@@ -477,7 +497,7 @@ function NoticeTab({ canManage }: { canManage: boolean }) {
 // ── Журнал ──
 const ACTION_LABEL: Record<string, string> = {
   login: 'вход', 'login.fail': 'неудачный вход', 'mfa.enable': 'включил код 2FA', 'staff.register': 'заявка на доступ',
-  'staff.bootstrap_owner': 'первый владелец', 'staff.update': 'изменил сотрудника', 'tenant.test': 'отметка «тестовая»',
+  'staff.bootstrap_owner': 'первый владелец', 'staff.update': 'изменил сотрудника', 'tenant.test': 'отметка «тестовая»', 'tenant.trial': 'дал 14 дней пробного',
   'notice.set': 'объявление', 'notice.clear': 'снял объявление', 'ai.guard': 'выключатели и бюджет ИИ', 'error.status': 'статус ошибки', 'plan.save': 'тариф',
 };
 
@@ -493,7 +513,7 @@ function AuditTab() {
             {(data ?? []).map((r) => (
               <tr key={r.id}>
                 <td>{fmtDate(r.at)}</td><td>{r.who ?? '—'}</td><td>{r.app ?? '—'}</td>
-                <td>{ACTION_LABEL[r.action] ?? r.action}</td><td>{r.target ?? ''}</td><td className="dim">{r.ip ?? ''}</td>
+                <td>{ACTION_LABEL[r.action] ?? r.action}</td><td>{r.target ?? ''}{r.action === 'tenant.trial' && r.meta?.to ? ` · до ${dayRu(String(r.meta.to))}` : ''}</td><td className="dim">{r.ip ?? ''}</td>
               </tr>
             ))}
           </tbody>

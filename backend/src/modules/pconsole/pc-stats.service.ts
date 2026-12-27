@@ -273,7 +273,7 @@ export class PcStatsService {
       id: string; name: string; created_at: Date; is_test: boolean; is_platform: boolean; people: number;
       last_active: Date | null; plan_code: string | null; sub_status: string | null; complimentary: boolean | null;
       partner_code: string | null; signup: Record<string, unknown> | null;
-      ai_token_limit: number | null; ai_used: number;
+      ai_token_limit: number | null; ai_used: number; trial_ends_at: Date; current_period_end: Date | null;
     }>(
       `SELECT t.id::text, t.name, t.created_at, t.is_test, t.is_platform,
               t.ai_token_limit::float8 AS ai_token_limit,
@@ -283,7 +283,8 @@ export class PcStatsService {
                   AND u.created_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow') AS ai_used,
               (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.is_active)::int AS people,
               (SELECT max(u.last_seen_at) FROM users u WHERE u.tenant_id=t.id) AS last_active,
-              s.plan_code, s.status AS sub_status, s.complimentary,
+              s.plan_code, s.status AS sub_status, s.complimentary, s.current_period_end,
+              COALESCE(s.trial_ends_at, t.trial_ends_at, t.created_at + interval '14 days') AS trial_ends_at,
               t.signup_ref AS partner_code, src.signup
          FROM tenants t LEFT JOIN tenant_subscriptions s ON s.tenant_id=t.id
          -- #5175: источник регистрации — метки последнего и первого касания; без IP, почты и cookie
