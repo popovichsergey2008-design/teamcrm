@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/http/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/http/response.interceptor';
 import { RedisIoAdapter } from '../src/common/auth/redis-io.adapter';
+import { DbService } from '../src/database/db.service';
 
 /** enh-07 PromptOps (P1): версионирование промптов — создание/активация/откат, изоляция, метеринг по версии. */
 describe('PromptOps (e2e)', () => {
@@ -16,10 +17,17 @@ describe('PromptOps (e2e)', () => {
   const H = (t: string) => ({ Authorization: `Bearer ${t}` });
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const register = async () => {
+  let db: DbService;
+  /** #5666: наши инструкции видит только площадка QEVO; platform=true — как у неё. */
+  const register = async (platform = false) => {
     const r = (await http.post('/api/auth/register')
       .send({ acceptPrivacy: true, tenantName: `PO-${uniq()}`, email: `po_${uniq()}@t.test`, password: 'Test-pass-2026', fullName: 'Овнер' })
       .expect(201)).body.data;
+    if (platform) {
+      // площадка в базе одна (uniq_tenant_platform)
+      await db.query(`UPDATE tenants SET is_platform = FALSE WHERE is_platform`);
+      await db.query(`UPDATE tenants SET is_platform = TRUE WHERE id = (SELECT tenant_id FROM users WHERE id = $1)`, [JSON.parse(Buffer.from(r.accessToken.split('.')[1], 'base64url').toString()).sub]);
+    }
     return r.accessToken as string;
   };
 
@@ -32,12 +40,33 @@ describe('PromptOps (e2e)', () => {
     app.useGlobalInterceptors(new ResponseInterceptor());
     app.useWebSocketAdapter(new RedisIoAdapter(app));
     await app.listen(0, '0.0.0.0');
+    db = app.get(DbService);
     http = request(`http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`);
   });
-  afterAll(async () => app?.close());
+  afterAll(async () => {
+    await db?.query(`UPDATE tenants SET is_platform = FALSE WHERE is_platform`);
+    await app?.close();
+  });
+
+  it('#5666: клиент не видит инструкций QEVO — ни списка, ни текста, ни через свою копию', async () => {
+    const tok = await register();
+    expect((await http.get('/api/prompts').set(H(tok)).expect(200)).body.data).toEqual([]);
+    await http.get('/api/prompts/agent.loops/versions').set(H(tok)).expect(404);
+    await http.get('/api/prompts/brain.system/versions').set(H(tok)).expect(404);
+    await http.get('/api/prompts/brain.system/metrics').set(H(tok)).expect(404);
+    await http.post('/api/prompts/brain.system/optimize').set(H(tok)).expect(404);
+
+    await http.post('/api/prompts/brain.system/versions').set(H(tok)).send({ body: 'Моя инструкция' }).expect(201);
+    expect((await http.get('/api/prompts').set(H(tok)).expect(200)).body.data.map((t: any) => t.key)).toEqual(['brain.system']);
+    const v = (await http.get('/api/prompts/brain.system/versions').set(H(tok)).expect(200)).body.data.versions;
+    expect(v.find((x: any) => x.version === 1).body).toBe('');
+    expect(v.find((x: any) => x.version === 2).body).toBe('Моя инструкция');
+    // действует версия 1 — снимок нашей: «Улучшить» вернул бы её текст
+    await http.post('/api/prompts/brain.system/optimize').set(H(tok)).expect(400);
+  });
 
   it('список промптов содержит системные дефолты (не кастомизированы)', async () => {
-    const tok = await register();
+    const tok = await register(true);
     const list = (await http.get('/api/prompts').set(H(tok)).expect(200)).body.data;
     const keys = list.map((t: any) => t.key);
     expect(keys).toContain('brain.system');
@@ -49,7 +78,7 @@ describe('PromptOps (e2e)', () => {
   });
 
   it('создать версию (клон-он-райт) → активировать → откат меняют активную версию без релиза', async () => {
-    const tok = await register();
+    const tok = await register(true);
 
     // изначально глобальные версии: v1 (устарела) и v2 (действует, 0201)
     let v = (await http.get('/api/prompts/brain.system/versions').set(H(tok)).expect(200)).body.data;
@@ -84,7 +113,7 @@ describe('PromptOps (e2e)', () => {
     const a = await register();
     await http.post('/api/prompts/brain.system/versions').set(H(a)).send({ body: 'секретный промпт A' }).expect(201);
 
-    const b = await register();
+    const b = await register(true);
     const vb = (await http.get('/api/prompts/brain.system/versions').set(H(b)).expect(200)).body.data;
     expect(vb.customized).toBe(false);
     expect(vb.versions.length).toBe(2);
@@ -174,7 +203,7 @@ describe('PromptOps (e2e)', () => {
   });
 
   it('P4: авто-оптимизация возвращает текущий промпт+метрики и метерит мета-промпт (деградирует без LLM)', async () => {
-    const tok = await register();
+    const tok = await register(true);
     const r = (await http.post('/api/prompts/brain.system/optimize').set(H(tok)).expect(201)).body.data;
     expect(r.currentVersion).toBe(2);
     expect(typeof r.current).toBe('string');

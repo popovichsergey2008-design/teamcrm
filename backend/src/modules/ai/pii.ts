@@ -16,7 +16,20 @@ const PUBLIC_EMAILS = new Set(['info@qevo.one']);
 // #5341 п. 5: только целое слово (не «pin» в «Helping», «opinion») и только со значением:
 // после подписи «:», «=», «—», «is», «это» — или само значение с цифрой («pin 1234»). Раньше
 // справка EN теряла слова: «log in with your email and password» → «… and [SECRET]».
-const SECRET = /(?<![\p{L}\d])(парол[а-яё]*|password|passwd|pwd|пин[\s-]?код|pin)(?![\p{L}])(?:\s*(?:[:=]|—|-(?=\s)|\bis\b|это)\s*\S+|\s+(?=\S*\d)\S{4,})/giu;
+const SECRET = /(?<![\p{L}\d])(парол[а-яё]*|password|passwd|pwd|пин[\s-]?код|pin)(?![\p{L}])(?:\s*(?:[:=]|—|-(?=\s)|\bis\b|это)\s*(\S+)|\s+(?=\S*\d)\S{4,})/giu;
+/**
+ * #5666: слова, которыми о пароле рассказывают, а не называют его: «An app password is not your
+ * regular email password», «Forgot password: where to click». Список закрытый: незнакомое слово
+ * после подписи по-прежнему прячем — пароль бывает и обычным словом.
+ */
+const PROSE = new Set((
+  'a an the not no never now also only still too your my our their his her its this that same different separate required needed optional missing '
+  + 'wrong incorrect invalid correct expired empty weak strong safe stored sent saved hidden shown changed reset set where how what when why who if and or '
+  + 'to for from in on at by with it you we they enter use see click open create check choose ask '
+  + 'не нет уже ещё еще только тоже ваш ваша мой наш этот тот такой другой отдельный обязателен обязательно нужен нужно можно нельзя неверный неправильный '
+  + 'истёк истек устарел пустой хранится где как что когда почему кто если и или а но для от в на из по с у к вы он она мы они введите откройте нажмите проверьте'
+).split(' '));
+const isProse = (v: string | undefined): boolean => !!v && PROSE.has(v.replace(/^[«"“(]+|[.,;:!?)»"”]+$/gu, '').toLowerCase());
 // длинные числовые последовательности (телефоны/карты/счета) с любыми разделителями;
 // решение PHONE vs NUMBER принимается по числу цифр в функции-заменителе
 const NUMRUN = /\+?\d[\d\s\-()]{7,}\d/g;
@@ -49,7 +62,8 @@ export function maskPII(input: string): MaskResult {
   let number = 0;
   let text = input;
 
-  text = text.replace(SECRET, () => {
+  text = text.replace(SECRET, (m: string, _label: string, value: string | undefined) => {
+    if (isProse(value)) return m;
     secret++;
     return '[SECRET]';
   });

@@ -6,6 +6,7 @@ import { createHash } from 'crypto';
 import { extractText, MAX_FILE_BYTES } from './file-text';
 import { extractGoogleLinks, fetchGoogleDocText } from '../gdocs/gdocs.util';
 import { fetchDocLinkText, isDocLink } from './doc-link';
+import { runsBackground } from '../../common/process-role';
 import { DbService } from '../../database/db.service';
 import { RabbitMQService, Q_EMBEDDINGS } from '../../messaging/rabbitmq.service';
 import { AiService } from '../ai/ai.service';
@@ -51,6 +52,15 @@ export class KnowledgeService implements OnModuleInit {
   async onModuleInit() {
     // воркер очереди эмбеддингов
     await this.mq.consume(Q_EMBEDDINGS, (msg: IndexMsg) => this.indexSource(msg), 4);
+    if (runsBackground()) void this.remask().catch((e) => this.log.warn(`переиндексация после правки маски: ${(e as Error).message}`));
+  }
+
+  /** #5666: источники с испорченными словами помечены миграцией 0325; после индексации метка исчезает сама. */
+  private async remask(): Promise<void> {
+    const rows = await this.db.many<{ tenant_id: string; source_type: SourceType; source_id: string }>(
+      `SELECT DISTINCT tenant_id::text, source_type, source_id::text FROM knowledge_chunks WHERE content_hash = 'remask'`);
+    for (const r of rows) await this.enqueue(r.tenant_id, r.source_type, r.source_id);
+    if (rows.length) this.log.log(`переиндексация после правки маски: ${rows.length}`);
   }
 
   enqueue(tenantId: string, sourceType: SourceType, sourceId: string) {

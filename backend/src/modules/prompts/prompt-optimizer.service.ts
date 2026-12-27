@@ -33,9 +33,10 @@ export class PromptOptimizerService {
   ) {}
 
   async optimize(tenantId: string, key: string, days: number) {
-    const tpl = await this.repo.effectiveTemplate(tenantId, key);
-    if (!tpl) throw AppException.notFound('Промпт не найден');
+    const tpl = await this.prompts.visibleTemplate(tenantId, key);
     const active = await this.repo.activeVersion(tpl.id);
+    // #5666: ответ содержит текст инструкции — нашу клиенту не показываем
+    if (active && active.created_by === null && !(await this.repo.isPlatform(tenantId))) throw AppException.validation('Улучшить можно только свою инструкцию');
     if (!active) throw AppException.validation('Нет активной версии для оптимизации');
 
     const rows = await this.repo.metricsByVersion(tpl.id, days, tenantId);

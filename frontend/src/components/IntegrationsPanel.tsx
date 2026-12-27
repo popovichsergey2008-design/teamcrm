@@ -26,6 +26,9 @@ export function IntegrationsPanel({ onClose }: { onClose: () => void }) {
   const [conns, setConns] = useState<any[]>([]);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ webhookUrl: '', label: '' });
+  // #5666: вкладка — только у тех, кому есть что показать: свои инструкции (у площадки QEVO — все)
+  const [hasPrompts, setHasPrompts] = useState(false);
+  useEffect(() => { api.prompts().then((l) => setHasPrompts(l.length > 0)).catch(() => undefined); }, []);
   const [openCid, setOpenCid] = useState<string | null>(null);
 
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
@@ -63,7 +66,7 @@ export function IntegrationsPanel({ onClose }: { onClose: () => void }) {
           {!IS_EN && <button className={`tab ${tab === 'bitrix' ? 'active' : ''}`} onClick={() => setTab('bitrix')}>Битрикс24</button>}
           {!IS_EN && <button className={`tab ${tab === 'yougile' ? 'active' : ''}`} onClick={() => setTab('yougile')}>YouGile</button>}
           <button className={`tab ${tab === 'ai' ? 'active' : ''}`} onClick={() => setTab('ai')}>ИИ (ключи и модель)</button>
-          <button className={`tab ${tab === 'prompts' ? 'active' : ''}`} onClick={() => setTab('prompts')}>Промпты</button>
+          {hasPrompts && <button className={`tab ${tab === 'prompts' ? 'active' : ''}`} onClick={() => setTab('prompts')}>Промпты</button>}
         </div>
         {msg && <div className="dim">{msg}</div>}
 

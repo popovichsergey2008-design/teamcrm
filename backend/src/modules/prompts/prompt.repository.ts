@@ -42,6 +42,10 @@ export class PromptRepository {
     );
   }
 
+  async isPlatform(tenantId: string): Promise<boolean> {
+    return !!(await this.db.one(`SELECT 1 FROM tenants WHERE id=$1 AND is_platform`, [tenantId]));
+  }
+
   /** Глобальный системный дефолт по ключу. */
   findGlobalTemplate(key: string) {
     return this.db.one<PromptTemplateRow>(

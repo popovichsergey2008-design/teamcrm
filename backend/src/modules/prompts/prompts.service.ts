@@ -173,12 +173,30 @@ export class PromptsService {
 
   // ── Управление (owner/manager) ──
 
+  /**
+   * #5666: инструкции QEVO видит только площадка QEVO. Клиенту — лишь то, что он написал сам: ключи
+   * со своей копией, а в них текст версий, созданных человеком. Версия 1 — снимок нашей инструкции:
+   * вернуться к ней можно, прочитать нельзя.
+   */
+  private async viewFor(tenantId: string): Promise<(v: PromptVersionRow) => ReturnType<typeof view>> {
+    if (await this.repo.isPlatform(tenantId)) return view;
+    return (v) => (v.created_by === null ? { ...view(v), body: '', variables: [], params: {}, model: null, note: 'Стандартная инструкция QEVO' } : view(v));
+  }
+
+  /** Шаблон, который этой компании можно показать; чужой (наш) — как будто его нет. */
+  async visibleTemplate(tenantId: string, key: string): Promise<PromptTemplateRow> {
+    const tpl = await this.repo.effectiveTemplate(tenantId, key);
+    if (!tpl || (tpl.tenant_id === null && !(await this.repo.isPlatform(tenantId)))) throw AppException.notFound('Промпт не найден');
+    return tpl;
+  }
+
   /** Список фич-шаблонов с действующей активной версией и признаком кастомизации. */
   async listTemplates(tenantId: string) {
-    const keys = await this.repo.listGlobalKeys();
+    const [keys, platform] = await Promise.all([this.repo.listGlobalKeys(), this.repo.isPlatform(tenantId)]);
     const out = [];
     for (const g of keys) {
       const override = await this.repo.findTenantTemplate(tenantId, g.key);
+      if (!override && !platform) continue;
       const tpl = override ?? g;
       const active = await this.repo.activeVersion(tpl.id);
       out.push({
@@ -196,10 +214,9 @@ export class PromptsService {
 
   /** Действующий шаблон арендатора + все его версии (override, иначе глобальный). */
   async versions(tenantId: string, key: string) {
-    const tpl = await this.repo.effectiveTemplate(tenantId, key);
-    if (!tpl) throw AppException.notFound('Промпт не найден');
-    const versions = await this.repo.listVersions(tpl.id);
-    return { key, title: tpl.title, customized: tpl.tenant_id !== null, versions: versions.map(view) };
+    const tpl = await this.visibleTemplate(tenantId, key);
+    const [versions, show] = await Promise.all([this.repo.listVersions(tpl.id), this.viewFor(tenantId)]);
+    return { key, title: tpl.title, customized: tpl.tenant_id !== null, versions: versions.map(show) };
   }
 
   /**
@@ -263,8 +280,7 @@ export class PromptsService {
   }
 
   async metrics(tenantId: string, key: string, days: number) {
-    const tpl = await this.repo.effectiveTemplate(tenantId, key);
-    if (!tpl) throw AppException.notFound('Промпт не найден');
+    const tpl = await this.visibleTemplate(tenantId, key);
     const rows = await this.repo.metricsByVersion(tpl.id, days, tenantId);
     // приблизительная стоимость (cost-aware): токены × усреднённая цена мелкой модели
     const byVersion = rows.map((r) => ({ ...r, costUsd: estCostUsd(r.input_tokens ?? 0, r.output_tokens ?? 0) }));
