@@ -41,7 +41,10 @@ cp -f "$I18N"/handbook/*.md backend/handbook/ 2>/dev/null || true
 sed -i 's/«/“/g; s/»/”/g; s/№ \?/#/g; s/app\.qevo\.one/web.qevo.app/g' backend/handbook/*.md 2>/dev/null || true
 
 say "сборка образов"
-docker compose build --pull en-api en-web
+# по очереди: две сборки TypeScript разом рядом с базой и живым API — 27.12 сервер перестал
+# отвечать прямо во время такой сборки, и сайт лёг вместе с выкладкой
+nice -n 10 docker compose build --pull en-api
+nice -n 10 docker compose build --pull en-web
 say "запуск"
 # порты звонков 40000–40040 лежат в диапазоне исходящих соединений системы: один из них может быть
 # занят на секунду, и API не стартует, а его контейнер остаётся без сети (23.12). Пробуем заново
