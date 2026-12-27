@@ -200,7 +200,7 @@ export class PcController {
   async grantTrial(@CurrentPc() pc: PcAuth, @Param('id', ParseIntPipe) id: number, @Req() req: Request) {
     const r = await this.billing.grantTrial(String(id));
     await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'tenant.trial', target: String(id), meta: r, ip: req.ip });
-    return { ok: true, trialEndsAt: r.to };
+    return { trialEndsAt: r.to };
   }
 
   @Get('owner/ai-limit') @PcNeed('owner.view')
