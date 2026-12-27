@@ -1,4 +1,4 @@
-package team.anthill.app;
+package one.qevo.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -375,7 +375,7 @@ public class AnthillNativePlugin extends Plugin {
     private File download(String url, String expected, String version) throws Exception {
         File dir = new File(getContext().getExternalFilesDir(null), "updates");
         if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("некуда сохранить обновление");
-        File out = new File(dir, "anthill-" + version.replaceAll("[^0-9A-Za-z.]", "") + ".apk");
+        File out = new File(dir, "qevo-" + version.replaceAll("[^0-9A-Za-z.]", "") + ".apk");
 
         // Этот выпуск уже скачан и сходится с суммой — отдаём его установщику сразу.
         // Повторное «Установить» после потерянного окна установки (Android сначала спросил

@@ -353,6 +353,7 @@ async function warmUp(): Promise<void> {
     kind: 'capacitor',
     os: d?.platform === 'ios' ? 'ios' : d?.platform === 'android' ? 'android' : 'other',
     nativeVersion: a ? `${a.version} (${a.build})` : null,
+    appId: a?.id ?? null,
     bundleVersion: BUNDLE_VERSION,
     model: d ? `${d.manufacturer ? `${d.manufacturer} ` : ''}${d.model} · ${d.operatingSystem} ${d.osVersion}` : null,
   };

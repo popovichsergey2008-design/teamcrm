@@ -9,7 +9,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * обновляются `npx cap sync` после каждой сборки бандла.
  */
 const config: CapacitorConfig = {
-  appId: 'team.anthill.app',
+  appId: 'one.qevo.app',
   appName: 'QEVO',
   webDir: 'dist-capacitor',
   android: { path: 'native/android' },
@@ -26,7 +26,7 @@ const config: CapacitorConfig = {
       браузер (Custom Tabs / Safari), чтобы чужой сайт не открывался внутри приложения
       с нашим мостом в ОС.
     */
-    allowNavigation: ['qevo.one', '*.qevo.one', 'anthill.team', '*.anthill.team'],
+    allowNavigation: ['qevo.one', '*.qevo.one'],
   },
   plugins: {
     SplashScreen: { launchAutoHide: true, launchShowDuration: 600, backgroundColor: '#f5f1ea' },

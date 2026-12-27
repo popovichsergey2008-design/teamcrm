@@ -1,4 +1,4 @@
-package team.anthill.app;
+package one.qevo.app;
 
 import android.app.Activity;
 import android.content.Context;
@@ -273,7 +273,7 @@ final class BundleUpdater {
             Uri u = Uri.parse(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
             return "https".equals(u.getScheme()) && u.getUserInfo() == null
-                && (host.equals("qevo.one") || host.endsWith(".qevo.one") || host.equals("anthill.team") || host.endsWith(".anthill.team"));
+                && (host.equals("qevo.one") || host.endsWith(".qevo.one"));
         } catch (Exception e) {
             return false;
         }

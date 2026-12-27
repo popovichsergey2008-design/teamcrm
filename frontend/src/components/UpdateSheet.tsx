@@ -4,6 +4,7 @@ import { Logo } from './Logo';
 import { Icon } from './Icon';
 import { humanSize } from '../lib/attachments';
 import { platform } from '../platform';
+import { isFormerApp } from '../lib/mobile-config';
 import type { MobileConfig } from '../lib/mobile-config';
 
 /**
@@ -30,6 +31,8 @@ export function UpdateSheet({ release, required, onClose }: {
   const [self, setSelf] = useState<boolean | null>(null);
   const [state, setState] = useState<'ask' | 'loading' | 'installing' | 'permission' | 'failed'>('ask');
   const [share, setShare] = useState(0);
+  /** Прежнее приложение: новое ставится рядом, а не поверх (#5667). */
+  const former = isFormerApp(platform.info().appId);
   /** Человек ушёл в системную настройку разрешения — по возвращении продолжаем сами. */
   const awaitingPermission = useRef(false);
   /** Установщик уже открывали: кнопка зовёт его снова, а не «Обновить» с нуля. */
@@ -107,6 +110,14 @@ export function UpdateSheet({ release, required, onClose }: {
         </div>
       </div>
 
+      {former && (
+        <ol className="getapp-steps">
+          <li>Установите новое приложение QEVO: оно появится рядом с этим.</li>
+          <li>Откройте его, войдите той же почтой и паролем и разрешите уведомления. Чаты и задачи будут на месте.</li>
+          <li>Удалите это приложение, иначе уведомления будут приходить дважды.</li>
+        </ol>
+      )}
+
       {release.notes && <p className="update-notes">{release.notes}</p>}
 
       {state === 'loading' && (
@@ -118,7 +129,9 @@ export function UpdateSheet({ release, required, onClose }: {
 
       {state === 'installing' && (
         <div className="dim">
-          Файл проверен, открылось окно установки. Нажмите в нём «Обновить» — данные и вход сохранятся.
+          {former
+            ? 'Файл проверен, открылось окно установки. Нажмите в нём «Установить», затем откройте новое приложение и войдите.'
+            : 'Файл проверен, открылось окно установки. Нажмите в нём «Обновить» — данные и вход сохранятся.'}
         </div>
       )}
       {state === 'ask' && opened && (
@@ -151,7 +164,7 @@ export function UpdateSheet({ release, required, onClose }: {
         ) : (
           /* Кнопка не замирает никогда: если окно установки потерялось, её нажимают снова. */
           <button className="ui-btn ui-btn-primary ui-btn-md" onClick={() => void download()} disabled={state === 'loading'}>
-            {state === 'installing' ? 'Открыть установку ещё раз' : opened ? 'Установить' : 'Обновить'}
+            {state === 'installing' ? 'Открыть установку ещё раз' : opened || former ? 'Установить' : 'Обновить'}
           </button>
         )}
         {!required && state !== 'loading' && (
@@ -176,7 +189,7 @@ export function UpdateSheet({ release, required, onClose }: {
   }
 
   return (
-    <BottomSheet title="Доступно обновление" onClose={state === 'loading' ? () => undefined : onClose}>
+    <BottomSheet title={former ? 'Новое приложение QEVO' : 'Доступно обновление'} onClose={state === 'loading' ? () => undefined : onClose}>
       {body}
     </BottomSheet>
   );

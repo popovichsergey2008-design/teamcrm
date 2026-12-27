@@ -1173,7 +1173,10 @@ test('блокировка приложения: политика читаетс
 });
 
 test('конфиг оболочки: сравнение версий, вердикт об обновлении, политика организации не мягче своей', async () => {
-  const { compareVersions, updateVerdict, effectiveLockPolicy } = await load('lib/mobile-config.ts');
+  const { compareVersions, updateVerdict, effectiveLockPolicy, isFormerApp } = await load('lib/mobile-config.ts');
+  assert.equal(isFormerApp('team.anthill.app'), true); // #5667: прежнее имя пакета
+  assert.equal(isFormerApp('one.qevo.app'), false);
+  assert.equal(isFormerApp(null), false);
   assert.ok(compareVersions('1.2.0', '1.10.0') < 0);   // по числам, а не по строкам
   assert.equal(compareVersions('1.0 (3)', '1.0'), 3);  // сборка в скобках — тоже число
   assert.equal(compareVersions('', '1.0') < 0, true);

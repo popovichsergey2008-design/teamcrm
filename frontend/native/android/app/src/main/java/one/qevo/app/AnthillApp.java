@@ -1,4 +1,4 @@
-package team.anthill.app;
+package one.qevo.app;
 
 import android.app.Application;
 import android.os.Build;

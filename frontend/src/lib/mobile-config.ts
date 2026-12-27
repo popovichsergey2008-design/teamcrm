@@ -43,6 +43,14 @@ export function compareVersions(a: string | null | undefined, b: string | null |
   return 0;
 }
 
+/**
+ * Прежнее приложение (#5667): имя пакета сменилось на one.qevo.app, и для Android это другое
+ * приложение. Новое встаёт рядом, вход и настройки в него не переходят.
+ */
+export function isFormerApp(appId: string | null | undefined): boolean {
+  return appId === 'team.anthill.app';
+}
+
 /** Что делать с версией оболочки: молчать, предложить обновиться или не пускать без обновления. */
 export function updateVerdict(native: string | null, release: MobileConfig['android']): 'none' | 'available' | 'required' {
   if (!release || !native) return 'none';

@@ -2,7 +2,7 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["TEAMID.team.anthill.app"],
+        "appIDs": ["TEAMID.one.qevo.app"],
         "components": [
           { "/": "/projects/*", "comment": "доска и задача" },
           { "/": "/chat/*", "comment": "чаты, ветки, миты" },
@@ -14,5 +14,5 @@
       }
     ]
   },
-  "webcredentials": { "apps": ["TEAMID.team.anthill.app"] }
+  "webcredentials": { "apps": ["TEAMID.one.qevo.app"] }
 }
