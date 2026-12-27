@@ -1,9 +1,13 @@
-import { KeyboardEvent, PointerEvent, useEffect, useRef, useState } from 'react';
+import { KeyboardEvent, lazy, PointerEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { notifyChatsChanged, SEEN_EVENT, SeenDetail, TOAST_EVENT, ToastPayload } from '../lib/notifications';
 import { api } from '../lib/api';
 import { subscribeChats } from '../lib/chats-feed';
 import { loadMissed, missedKey, saveMissed, toastKey } from '../lib/missed-store';
+
+/** Ответить на напоминание прямо во всплывашке (#5661) — своим куском. */
+const ReminderActions = lazy(() => import('./stickers/ReminderActions'));
+const isReminder = (t: ToastPayload) => /^\/stickers\/|\/reminder-/.test(t.inboxPath ?? '');
 
 interface Toast extends ToastPayload { id: number; /** Когда ушла в «Пропущенные». */ at?: number }
 // #4710: на секунду дольше — заказчик не успевал прочитать
@@ -182,7 +186,7 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
         || (!!d.threadId && t.threadId === d.threadId)
         || (!!task && !!t.inboxPath && (t.inboxPath + '/').startsWith(task + '/'))
         // прочитано во «Входящих» — здесь, в другой вкладке или на телефоне
-        || (t.section === 'inbox' && (!!d.inboxAll || (!!t.inboxId && ids.has(t.inboxId)) || (!!d.inboxPath && t.inboxPath === d.inboxPath)));
+        || (t.section === 'inbox' && (!!d.inboxAll || (!!t.inboxId && ids.has(t.inboxId)) || (!!d.inboxPath && t.inboxPath?.split('?')[0] === d.inboxPath)));
       setItems((prev) => prev.filter((t) => !hit(t) || (clearTimeout(timers.current.get(t.id)), false)));
       setMissed((prev) => prev.filter((t) => !hit(t)));
     };
@@ -197,6 +201,15 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
     });
     return () => { window.removeEventListener(SEEN_EVENT, onSeen); unsub(); };
   }, []);
+
+  // страницу закрыли или обновили, а напоминание ещё ждало ответа — в «Пропущенные» (#5661)
+  useEffect(() => {
+    const keep = items.filter((t) => t.sticky);
+    if (!keep.length) return;
+    const onHide = () => saveMissed([...keep, ...missed]);
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [items, missed]);
 
   // «через N мин» в напоминании о встрече — раз в 20 секунд, пока такое видно
   const [, retick] = useState(0);
@@ -261,6 +274,7 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
       <span className="toast-text">
         <span className="toast-title">{t.title}</span>
         <span className="toast-body">{t.live ? t.live() : t.body}</span>
+        {isReminder(t) && <Suspense fallback={null}><ReminderActions path={t.inboxPath!} onAnswered={() => drop(t.id)} onOpen={() => open(t)} /></Suspense>}
       </span>
       {t.chatId && (!t.section || t.section === 'chat') && (
         <span
@@ -278,7 +292,8 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
         role="button"
         aria-label="Скрыть"
         title="Скрыть"
-        onClick={(e) => { e.stopPropagation(); drop(t.id); }}
+        // закрыл не глядя то, что ждало ответа, — остаётся в «Пропущенных»
+        onClick={(e) => { e.stopPropagation(); if (live && t.sticky) expire(t); else drop(t.id); }}
       >
         <Icon name="close" size={13} />
       </span>

@@ -13,6 +13,7 @@ import {
   addDays, dayLabel, dayMonth, nextWeekday, openQuickSticker, parseYmd, STICKER_COLORS, stickersApi, stickersChanged, STICKERS_CHANGED,
   weekdayShort, ymd, type Sticker, type StickerBoard, type StickerColor,
 } from '../../lib/stickers-api';
+import { LEADS_ALL, RemindPick } from '../../components/stickers/RemindPick';
 import { StickerToTask } from './StickerToTask';
 import '../../components/stickers/stickers.css';
 import './stickers-page.css';
@@ -97,6 +98,12 @@ export function StickersPage({ focusIds }: { focusIds?: string }) {
     void act(() => stickersApi.mark(ids, 'delete'), `Удалено: ${ids.length}`, () => stickersApi.mark(ids, 'restore'));
     setSelected(new Set());
   }, [act]);
+  /** #5661: дата, время и за сколько напомнить — одним сохранением. */
+  const retime = useCallback((s: Sticker, p: { date: string; time: string | null; remind: number[] }) => {
+    const moved = p.date !== s.date || p.time !== s.time;
+    void act(() => stickersApi.update(s.id, moved ? p : { remind: p.remind }), 'Время и напоминания сохранены',
+      () => stickersApi.update(s.id, moved ? { date: s.date, time: s.time, remind: s.remind } : { remind: s.remind }));
+  }, [act]);
   const recolor = (s: Sticker, color: StickerColor) => void stickersApi.update(s.id, { color }).then(load);
   const retext = (s: Sticker, text: string) => void stickersApi.update(s.id, { text }).then(load).catch((e) => setErr(e instanceof ApiError ? e.message : 'Не сохранилось'));
 
@@ -124,7 +131,7 @@ export function StickersPage({ focusIds }: { focusIds?: string }) {
     return out;
   }, [items, today]);
 
-  const cardProps = { today, target, onDone: (s: Sticker) => done([s.id]), onRemove: (s: Sticker) => remove([s.id]), onMove: move, onRecolor: recolor,
+  const cardProps = { today, target, onDone: (s: Sticker) => done([s.id]), onRemove: (s: Sticker) => remove([s.id]), onMove: move, onWhen: retime, onRecolor: recolor,
     onText: retext, onTask: setToTask, selected, onSelect: (s: Sticker) => setSelected((v) => { const n = new Set(v); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; }) };
 
   return (
@@ -212,7 +219,7 @@ export function StickersPage({ focusIds }: { focusIds?: string }) {
 
 type CardProps = {
   today: string; selected: Set<string>; target?: Set<string>; onDone: (s: Sticker) => void; onRemove: (s: Sticker) => void;
-  onMove: (s: Sticker, date: string | null, time?: string | null) => void; onRecolor: (s: Sticker, c: StickerColor) => void;
+  onMove: (s: Sticker, date: string | null, time?: string | null) => void; onWhen: (s: Sticker, p: { date: string; time: string | null; remind: number[] }) => void; onRecolor: (s: Sticker, c: StickerColor) => void;
   onText: (s: Sticker, t: string) => void; onTask: (s: Sticker) => void; onSelect: (s: Sticker) => void;
 };
 
@@ -233,7 +240,7 @@ function DropCol({ col, today, onDrop, findSticker, children }: {
 }
 
 /** Листок: ✓ готово, ⏭ перенос, 🗑 удалить, «…» — цвет, правка, задача. */
-export function StickerNote({ s, showDate, today, selected, target, onDone, onRemove, onMove, onRecolor, onText, onTask, onSelect, compact }: CardProps & { s: Sticker; showDate?: boolean; compact?: boolean }) {
+export function StickerNote({ s, showDate, today, selected, target, onDone, onRemove, onMove, onWhen, onRecolor, onText, onTask, onSelect, compact }: CardProps & { s: Sticker; showDate?: boolean; compact?: boolean }) {
   const [menu, setMenuState] = useState<'move' | 'more' | null>(null);
   /** #5032: меню — порталом в body по координатам кнопки: листки повёрнуты (transform), и меню
    *  уходило под соседние стикеры и обрезалось прокруткой доски. */
@@ -250,6 +257,7 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
   const [draft, setDraft] = useState(s.text);
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [when, setWhen] = useState(false);
   const pickRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     if (!menu) return;
@@ -268,10 +276,10 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
   const overdue = !!s.date && s.date < today;
   return (
     <div className={`st-note st-${s.color}${leaving ? ' is-done' : ''}${selected.has(s.id) ? ' is-sel' : ''}${target?.has(s.id) ? ' is-target' : ''}${compact ? ' is-compact' : ''}`}
-      style={{ ['--st-tilt' as string]: tilt(s.id) }} draggable={!editing && !isTouch()}
+      style={{ ['--st-tilt' as string]: tilt(s.id) }} draggable={!editing && !when && !isTouch()}
       onDragStart={(e) => { e.dataTransfer.setData('text/sticker', s.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={(e) => { if (e.shiftKey) { e.preventDefault(); onSelect(s); } }}
-      onDoubleClick={() => { setDraft(s.text); setEditing(true); }}>
+      onDoubleClick={() => { if (when) return; setDraft(s.text); setEditing(true); }}>
       {editing ? (
         <textarea className="st-edit" value={draft} autoFocus rows={3} onChange={(e) => setDraft(e.target.value)}
           onBlur={() => { setEditing(false); if (draft.trim() && draft.trim() !== s.text) onText(s, draft.trim()); }}
@@ -281,7 +289,7 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
       <div className="st-note-meta">
         {(overdue || s.reminded) && <span className="stk-red-dot" title={s.reminded ? 'Напомнил — ещё не закрыт' : 'Просрочено'} />}
         {showDate && s.date && <span>{dayLabel(s.date)}</span>}
-        {s.time && <span>{s.time}</span>}
+        {s.time && <button className="st-link" title="Изменить время и напоминания" onClick={() => setWhen(true)}>{s.time}</button>}
         {s.body && <button className="st-link" onClick={() => setOpen((v) => !v)}>{open ? 'свернуть' : 'развернуть'}</button>}
         {/* #5228, Б7: стикер из обещания в чате — сразу на исходное сообщение, подсвеченным */}
         {s.sourceRef?.chatId && <button className="st-link" onClick={() => (s.sourceRef!.messageId
@@ -304,6 +312,7 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
           <button className="st-link" onClick={() => onMove(s, addDays(today, 1))}>завтра</button>
         </div>
       )}
+      {when && <WhenEdit s={s} today={today} onCancel={() => setWhen(false)} onSave={(p) => { setWhen(false); onWhen(s, p); }} />}
       {menu === 'move' && portal(
         <div className="stk-menu" role="menu" style={menuStyle}>
           <button onClick={() => later(today, nowHm(60))}>Через час <span className="dim">{nowHm(60)}</span></button>
@@ -323,11 +332,31 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
             {STICKER_COLORS.map((c) => <button key={c} className={`qs-dot st-${c}${s.color === c ? ' is-on' : ''}`} aria-label={`Цвет ${c}`} onClick={() => { setMenu(null); onRecolor(s, c); }} />)}
           </div>
           <button onClick={() => { setMenu(null); setDraft(s.text); setEditing(true); }}><Icon name="edit" size={13} /> Изменить текст</button>
+          <button onClick={() => { setMenu(null); setWhen(true); }}><Icon name="clock" size={13} /> Время и напоминания</button>
           <button onClick={() => { setMenu(null); onTask(s); }}><Icon name="check-circle" size={13} /> Сделать задачей</button>
           {/* #5032: событие в календарь — всегда; нет времени у стикера — время выберут в окне */}
           <button onClick={() => { setMenu(null); onTask({ ...s, source: 'calendar' }); }}><Icon name="calendar" size={13} /> Перенести событие в календарь</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Время готового стикера и за сколько напомнить (#5661) — тем же выбором, что в новом. */
+function WhenEdit({ s, today, onSave, onCancel }: {
+  s: Sticker; today: string; onSave: (p: { date: string; time: string | null; remind: number[] }) => void; onCancel: () => void;
+}) {
+  const [date, setDate] = useState(s.date ?? today);
+  const [time, setTime] = useState(s.time);
+  const [remind, setRemind] = useState(s.remind ?? LEADS_ALL);
+  return (
+    <div className="st-when" onTouchStart={(e) => e.stopPropagation()}>
+      <label className="qs-timepick"><span>День</span><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="День стикера" /></label>
+      <RemindPick time={time} onTime={setTime} remind={remind} onRemind={setRemind} />
+      <div className="qs-row">
+        <button type="button" className="qs-chip is-on" onClick={() => onSave({ date, time, remind })}>Сохранить</button>
+        <button type="button" className="qs-chip" onClick={onCancel}>Отмена</button>
+      </div>
     </div>
   );
 }

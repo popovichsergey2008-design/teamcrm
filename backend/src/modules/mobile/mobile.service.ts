@@ -88,6 +88,8 @@ export class MobileService {
       unreadItems: unreadItems.map((r) => ({ path: r.path, title: r.title, body: r.body })),
       items: rows.map((r) => ({
         id: String(r.id), eventKey: r.event_key, title: r.title, body: r.body, path: r.path,
+        // чат — сразу на этом сообщении (#5661)
+        open: r.path && r.details?.messageId ? `${r.path}?m=${r.details.messageId}` : r.path,
         createdAt: r.created_at, readAt: r.read_at,
       })),
       cursor: rows.length ? String(rows[rows.length - 1].id) : after,

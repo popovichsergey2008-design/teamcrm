@@ -110,6 +110,13 @@ describe('QEVO Bot (e2e)', () => {
     expect(list).toHaveLength(1);
     expect(list[0].text).toBe('позвонить подрядчику');
 
+    // #5661: ссылка из уведомления открывает именно это напоминание; отложить и ответить можно сразу
+    const one = `/api/anthill/reminders/${list[0].id}`;
+    expect((await http$.get(one).set(O).expect(200)).body.data.text).toBe('позвонить подрядчику');
+    await http$.post(`${one}/snooze`).set(O).send({ minutes: 15 }).expect(200);
+    expect((await http$.get(one).set(O).expect(200)).body.data.snoozedUntil).toBeTruthy();
+    await http$.get('/api/anthill/reminders/999999999').set(O).expect(404);
+
     // второй раз не выполнить; откат убирает напоминание
     await http$.post(`/api/anthill/actions/${action.id}/confirm`).set(O).expect(409);
     await http$.post(`/api/anthill/actions/${action.id}/undo`).set(O).expect(201);

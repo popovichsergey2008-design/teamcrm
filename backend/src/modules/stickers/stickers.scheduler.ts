@@ -12,7 +12,7 @@ const NOON_HOUR = 12;
 
 /**
  * Стикер сам напоминает (#4997, пункт 6).
- * 6.1 — у стикера есть время: одно уведомление в срок (ящик, телефон, Telegram), повторно — нет;
+ * 6.1 — у стикера есть время: за 30, 15, 5 минут и в срок (#5661; что лишнее, человек отключает);
  *       не отреагировал — стикер остаётся в «Сегодня» с красной точкой.
  * 6.2 — стикеры без времени: в 9:00 и в 12:00 (#5537) по часам человека одним уведомлением на все.
  */
@@ -51,22 +51,43 @@ export class StickersScheduler implements OnModuleInit, OnModuleDestroy {
     } finally { this.busy = false; }
   }
 
-  /** Срок наступил (или кончилось «Через 15 мин») — забираем строку и шлём один раз. */
+  /**
+   * Напоминания стикеров со временем (#5661): за 30, 15, 5 минут и в срок — что выбрал человек;
+   * плюс отложенные. Берём ближайший к сроку из наступивших моментов — после простоя придёт одно
+   * сообщение, а не три. Момент, прошедший до того, как стикер поставили, не считается.
+   * Отложил до срока — в сам срок всё равно напомним.
+   */
   private async timed(): Promise<void> {
-    const due = await this.db.many<{ id: string; tenant_id: string; user_id: string; text: string; due_time: string }>(
-      `UPDATE stickers s SET reminded_at = now(), snooze_until = NULL
-         FROM users u
-        WHERE u.id = s.user_id AND u.is_active AND s.deleted_at IS NULL AND s.done_at IS NULL
-          AND (
-            (s.due_time IS NOT NULL AND s.reminded_at IS NULL AND s.snooze_until IS NULL
-              AND ((s.due_date + s.due_time) AT TIME ZONE COALESCE(NULLIF(u.timezone, ''), 'Europe/Moscow')) <= now()
-              AND ((s.due_date + s.due_time) AT TIME ZONE COALESCE(NULLIF(u.timezone, ''), 'Europe/Moscow')) > now() - interval '6 hours')
-            OR s.snooze_until <= now()
-          )
-       RETURNING s.id::text, s.tenant_id::text, s.user_id::text, s.text, to_char(s.due_time, 'HH24:MI') AS due_time`);
+    const due = await this.db.many<{ id: string; tenant_id: string; user_id: string; text: string; due_time: string | null; left_min: number }>(
+      `WITH cand AS (
+         SELECT s.id, s.snooze_until <= now() AS woke, w.at, l.lead
+           FROM stickers s
+           JOIN users u ON u.id = s.user_id AND u.is_active
+           CROSS JOIN LATERAL (SELECT (s.due_date + s.due_time) AT TIME ZONE COALESCE(NULLIF(u.timezone, ''), 'Europe/Moscow') AS at) w
+           LEFT JOIN LATERAL (
+             SELECT min(x) AS lead FROM unnest(s.remind_before) x
+              WHERE s.reminded_at IS NULL AND x < COALESCE(s.last_lead, 100000)
+                AND w.at - make_interval(mins => x) <= now() AND w.at > now() - interval '6 hours'
+                AND (x = 0 OR (w.at > now() AND s.snooze_until IS NULL AND w.at - make_interval(mins => x) >= date_trunc('minute', s.dated_at)))
+           ) l ON TRUE
+          WHERE s.deleted_at IS NULL AND s.done_at IS NULL
+            AND (s.snooze_until <= now()
+                 OR (s.due_time IS NOT NULL AND s.reminded_at IS NULL AND s.due_date BETWEEN current_date - 2 AND current_date + 2))
+       )
+       UPDATE stickers s
+          SET last_lead = COALESCE(c.lead, s.last_lead),
+              reminded_at = CASE WHEN c.at > now() THEN s.reminded_at ELSE now() END,
+              snooze_until = CASE WHEN c.woke THEN NULL ELSE s.snooze_until END
+         FROM cand c
+        WHERE s.id = c.id AND (c.lead IS NOT NULL OR c.woke)
+       RETURNING s.id::text, s.tenant_id::text, s.user_id::text, s.text, to_char(s.due_time, 'HH24:MI') AS due_time,
+                 GREATEST(0, ceil(extract(epoch FROM c.at - now()) / 60))::int AS left_min`);
     // не по очереди: медленный ответ Telegram одному не задерживает напоминание другому
-    await Promise.all(due.map((s) => this.reminders.send({ tenantId: s.tenant_id, userId: s.user_id, kind: 'time', items: [s], time: s.due_time })
-      .catch((e) => this.log.warn(`стикер #${s.id}: ${(e as Error).message}`))));
+    await Promise.all(due.map((s) => this.reminders.send({
+      tenantId: s.tenant_id, userId: s.user_id, kind: 'time', items: [s], time: s.due_time,
+      // отложил до завтрашнего срока — «через 900 минут» никому не нужно
+      left: s.left_min && s.left_min <= 60 ? s.left_min : 0,
+    }).catch((e) => this.log.warn(`стикер #${s.id}: ${(e as Error).message}`))));
   }
 
   /**

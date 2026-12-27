@@ -20,7 +20,7 @@ import { MY_SCOPE, toScope } from './lib/task-registry-view';
 import { ChatsPage } from './pages/chats-lazy';
 import { preloadWhenIdle } from './lib/lazy';
 import { IncomingCallBanner, IncomingCallDialog, useIncomingCalls } from './components/IncomingCall';
-import { GuestHostCallCard, useGuestHostCalls } from './components/GuestHostCall';
+import { useGuestHostCalls } from './components/GuestHostCall';
 import { useCalendarReminders } from './hooks/useCalendarReminders';
 import { useChatNotifications } from './hooks/useChatNotifications';
 import { useFeedMentions } from './hooks/useFeedMentions';
@@ -47,7 +47,7 @@ import { isNativeShell, platform } from './platform';
 import { useAppLock } from './hooks/useAppLock';
 import { useDeviceRegistration } from './hooks/useDeviceRegistration';
 import { useMobileConfig } from './hooks/useMobileConfig';
-import { openInboxItem, useMobileInbox } from './hooks/useMobileInbox';
+import { openInboxItem, openPath, useMobileInbox } from './hooks/useMobileInbox';
 import { useNotificationCenter } from './hooks/useNotificationCenter';
 import { NotificationBell } from './components/NotificationBell';
 import { OPEN_CENTER_EVENT } from './lib/notification-center';
@@ -58,7 +58,6 @@ import { useOfflineQueue } from './hooks/useOfflineQueue';
 import { useDeltaSync } from './hooks/useDeltaSync';
 import { OfflineBar } from './components/OfflineBar';
 import { useConsoleAlerts } from './hooks/useConsoleAlerts';
-import { ChatOverlay } from './components/chatbar/ChatOverlay';
 import { useSeedStickyChecks } from './lib/sticky-checks';
 import { setEffectsPrefs } from './lib/feedback';
 import { seedTour, useTourWanted, useWelcome } from './lib/tour';
@@ -143,6 +142,8 @@ const FollowupPopup = lazy(() => import('./components/followup/FollowupPopup'));
 // экран блокировки — только у включивших код в приложении (бюджет первого экрана)
 // фокус-сессия (стук, конец таймера) — сразу после первого экрана; до этого слушать нечего (бюджет)
 const FocusSessionHost = lazyComponent(() => import('./components/FocusSessionHost').then((m) => m.FocusSessionHost));
+const GuestHostCallCard = lazyComponent(() => import('./components/GuestHostCallCard').then((m) => m.GuestHostCallCard));
+const ChatOverlay = lazyComponent(() => import('./components/chatbar/ChatOverlay').then((m) => m.ChatOverlay));
 const LockScreen = lazyComponent(() => import('./components/LockScreen').then((m) => m.LockScreen));
 const ProfilePanel = lazyComponent(() => import('./components/ProfilePanel').then((m) => m.ProfilePanel));
 const NlCommandModal = lazyComponent(() => import('./components/NlCommandModal').then((m) => m.NlCommandModal));
@@ -237,12 +238,13 @@ function hiddenBottom(): number {
 function useDeepLinks(signedIn: boolean): void {
   const pending = useRef<string | null>(null);
   const go = (path: string) => {
-    navigate(parsePath(path));
+    openPath(path);
     // Push от службы заботы ведёт в /support/<обращение>: раздел плюс сама панель разговора.
     if (/^\/support\/\d+/.test(path)) openSupport();
   };
   useEffect(() => platform.deepLinks.onOpen((path) => {
-    if (signedIn) go(path); else pending.current = path;
+    // подтверждение почты и приглашение вход не ждут
+    if (signedIn || path[1] === '?') go(path); else pending.current = path;
   }), [signedIn]);
   useEffect(() => {
     if (signedIn && pending.current) { go(pending.current); pending.current = null; }
@@ -798,7 +800,7 @@ export function App() {
   }, [user, needNames]);
   useEffect(() => { if (mailTask && !nl) setMailTask(false); }, [mailTask, nl]);
   // чаты своим куском — подтягиваем в простое, чтобы открывались сразу
-  useEffect(() => { if (user) preloadWhenIdle(ChatsPage); }, [user]);
+  useEffect(() => { if (user) preloadWhenIdle(ChatsPage, ChatOverlay); }, [user]);
   /*
     #5023: один раз на устройстве предлагаем уведомления о личных сообщениях — окном «Да / Нет»
     (непрошеный системный запрос браузеры глушат). Ответ запоминается; поменять — Профиль → Уведомления.

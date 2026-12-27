@@ -29,6 +29,7 @@ import { RadarModule } from '../radar/radar.module';
 import { BotDelivery } from './bot-delivery.service';
 import { BriefRepository } from './brief.repository';
 import { BriefService } from './brief.service';
+import { BotRemindersModule } from '../bot-reminders/bot-reminders.module';
 import { StickersModule } from '../stickers/stickers.module';
 import { BillingModule } from '../billing/billing.module';
 import { AccountModule } from '../account/account.module';
@@ -51,6 +52,8 @@ import { BotPromptsService } from './bot-prompts.service';
     FilesModule, TaskCardModule, ForecastModule, CalendarModule,
     // #4997: стикеры — «напомни…», «идея…» бот приклеивает стикером
     StickersModule,
+    // #5661: напоминания бота — общие с Telegram ответы «Готово», «Отложить», «Больше не напоминать»
+    BotRemindersModule,
     // #5406: отчёт «Время» для вопросов о потраченных часах
     TimeTrackingModule,
     // #5079: «спланируй спринт» и «добавь в спринт»

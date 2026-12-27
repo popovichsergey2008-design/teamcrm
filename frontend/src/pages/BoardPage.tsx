@@ -23,7 +23,7 @@ import { BoardBar } from '../components/board/BoardBar';
 import { ViewsMenu } from '../components/board/ViewsMenu';
 import { DropdownMenu, MenuItem, MenuSeparator } from '../components/ui/dropdown-menu';
 import { flowApi } from '../lib/flow-api';
-import { showToast } from '../lib/notifications';
+import { showToast, toastSaved } from '../lib/notifications';
 import { useIsPhone } from '../hooks/useMediaQuery';
 import { ImportedFeedPanel } from '../components/ImportedFeedPanel';
 import { EmptyState } from '../components/EmptyState';
@@ -739,6 +739,19 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
   // задача из давно завершённых: пока едет вся доска, карточку держит доска из одной задачи
   const boardNow = board && String(board.project.id) === String(selected) ? board : null;
   const cardBoard = boardNow && !(early && openTaskId && !boardNow.columns.some((c) => c.tasks.some((t) => String(t.id) === String(openTaskId)))) ? boardNow : early;
+  // #5661: пришли по уведомлению, а задачи уже нет — говорим об этом, а не молча показываем доску
+  const cardMissing = !!openTaskId && !!boardNow && !boardNow.columns.some((c) => c.tasks.some((t) => t.id === openTaskId)) && !early;
+  useEffect(() => {
+    if (!cardMissing) return;
+    const t = window.setTimeout(() => {
+      api.taskBrief(String(openTaskId)).catch((e) => {
+        if (!(e instanceof ApiError) || e.code !== 'NOT_FOUND') return;
+        toastSaved('Задача удалена', `#${openTaskId}`);
+        setOpenTaskId(null);
+      });
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [cardMissing, openTaskId]);
   const openTask = cardBoard?.columns.flatMap((c) => c.tasks).find((t) => t.id === openTaskId) ?? null;
   const filterOpts = toFilter(query, uid);
   /**

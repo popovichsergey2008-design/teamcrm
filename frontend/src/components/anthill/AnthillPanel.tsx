@@ -258,6 +258,8 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     открытый разговор (или самый свежий), а «Новый разговор» начинает чистый.
   */
   useEffect(() => {
+    // #5661: пришли из напоминания бота — открываем именно его, во вкладке «По расписанию»
+    if (session?.startsWith('reminder-')) { setTab('pilots'); setHistoryOpen(false); setBooting(false); return; }
     if (session) { void openSession(session); return; }
     let alive = true;
     api.anthillSessions().then((list) => {
@@ -781,7 +783,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
       )}
       {tab === 'pilots' && (
         <Suspense fallback={<div className="anthill-pane dim">Загружаю…</div>}>
-          <BotPilots onExample={(t) => { setTab('chat'); void send(t); }} onOpenSession={(id) => { setTab('chat'); void openSession(id); }} />
+          <BotPilots reminderId={session?.startsWith('reminder-') ? session.slice(9) : null} onExample={(t) => { setTab('chat'); void send(t); }} onOpenSession={(id) => { setTab('chat'); void openSession(id); }} />
         </Suspense>
       )}
 

@@ -30,6 +30,7 @@ import { stripSelf } from '../nl/self-assign';
 import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 
 import { runsBackground } from '../../common/process-role';
+import { BotReminders } from '../bot-reminders/bot-reminders.service';
 import { StickersService } from '../stickers/stickers.service';
 import { looksLikeSticker } from '../stickers/sticker-rules';
 const TICK_MS = 60_000;
@@ -69,6 +70,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     private readonly stickers: StickersService,
     private readonly drafts: TelegramBotDraftService,
     private readonly quick: TelegramBotQuickService,
+    private readonly reminders: BotReminders,
   ) {
     this.base = (config.get<string>('APP_BASE_URL') || 'https://app.qevo.one').replace(/\/+$/, '');
   }
@@ -178,7 +180,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
 
   /** Кнопки рабочего бота. false — не наша кнопка. */
   async onButton(tgId: string, chatId: string, action: string, arg: string, cbMessageId: number | null): Promise<boolean> {
-    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh', 'td', 'qs', 'qe', 'qm', 'qd'].includes(action)) return false;
+    if (!['tq', 'dq', 'ux', 'ap', 'rw', 'sx', 'sd', 'sh', 'rd', 'rh', 'rx', 'td', 'qs', 'qe', 'qm', 'qd'].includes(action)) return false;
     const actor = await this.telegram.resolveActor(tgId);
     if (!actor) { await this.say(chatId, { text: T.NO_SPACE }); return true; }
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
@@ -199,6 +201,10 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
         .then((ok) => (ok ? undefined : this.say(chatId, { text: 'Этого стикера уже нет.' }))).then(() => true);
       case 'sh': return this.stickers.snooze(own.tenantId, own.userId, id, 60).then(() => true).catch(() => false)
         .then((ok) => (ok ? undefined : this.say(chatId, { text: 'Этот стикер уже закрыт.' }))).then(() => true);
+      // #5661: ответ на напоминание бота — само сообщение переписывает BotReminders
+      case 'rd': case 'rh': case 'rx': return (action === 'rd' ? this.reminders.done(own.tenantId, own.userId, id)
+        : action === 'rh' ? this.reminders.snooze(own.tenantId, own.userId, id, 60) : this.reminders.stop(own.tenantId, own.userId, id))
+        .then(() => true, () => this.say(chatId, { text: 'Этого напоминания уже нет.' }).then(() => true));
       case 'sx': return this.stickers.mark(own.tenantId, own.userId, [id], 'delete')
         .then(() => this.say(chatId, { text: 'Стикер убран.' })).catch(() => this.say(chatId, { text: 'Этого стикера уже нет.' })).then(() => true);
     }

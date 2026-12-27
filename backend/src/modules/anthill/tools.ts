@@ -16,7 +16,7 @@ import { hubNewsText } from './commands/hub-news';
 import { parsePeriod, reportText, taskLink } from './commands/work-report';
 import type { NextButton } from './next-steps';
 import { ClientsService } from '../clients/clients.service';
-import { anchored, nextRun, parseSchedule, runLabel, scheduleLabel, tzLabel } from './schedule-ru';
+import { anchored, nextRun, parseSchedule, runLabel, Schedule, scheduleLabel, tzLabel } from './schedule-ru';
 import { csvNote, isReport, reportsText, sheetCsvUrl, summarize } from './staff-reports';
 import { FilesService } from '../files/files.service';
 import { ForecastService } from '../forecast/forecast.service';
@@ -40,6 +40,7 @@ import { classify, digestText, unansweredText } from './chat-digest-rules';
 import { BUFFER_MIN, conflicts, dayRu, findSlots, freeWindows, slotRu, timeRu } from './slot-rules';
 import { taskStage } from './commands/task-stage';
 import { whenHuman, serverIsEn } from '../../common/time/human';
+import { BotReminders } from '../bot-reminders/bot-reminders.service';
 import { StickersService } from '../stickers/stickers.service';
 import { stripCommand } from '../stickers/sticker-rules';
 import { asksCompanyDocs, HELP_PREFIXES, helpQueries, mergeHits } from '../knowledge/help-search';
@@ -151,6 +152,8 @@ export interface ToolDeps {
   plan: AiPlanService;
   /** #4997: стикеры-напоминалки — «напомни…», «мысль…», «идея…» приклеиваются стикером. */
   stickers: StickersService;
+  /** #5661: точно такое же напоминание второй раз не заводим. */
+  reminders: Pick<BotReminders, 'twin'>;
   /** #5079, п. 2.2: «Спланируй спринт 48 под цель…» — состав спринта; добавление — с подтверждением. */
   sprints?: SprintsService;
   sprintsAi?: SprintsAiService;
@@ -167,7 +170,7 @@ const dateRu = (d: Date | string | null | undefined, ctx?: ToolContext) => whenH
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function buildTools(deps: ToolDeps): ToolDef[] {
-  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers, sprints, sprintsAi, platformKb } = deps;
+  const { repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan, stickers, reminders, sprints, sprintsAi, platformKb } = deps;
   /** Спринт по названию проекта (или первый доступный) — для «спланируй спринт». */
   const sprintOf = async (ctx: ToolContext, projectHint: string) => {
     if (!sprints) throw new Error('Спринты недоступны');
@@ -823,6 +826,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         if (Number.isNaN(when.getTime()) && repeat) when = nextRun(repeat, ctx.now, ctx.timezone ?? null);
         if (Number.isNaN(when.getTime())) throw new Error('Не понял, когда напомнить — назовите день и время');
         if (when.getTime() < ctx.now.getTime() + 30_000) throw new Error('Это время уже прошло — назовите будущее');
+        const twin = await reminders.twin(ctx.tenantId, ctx.user.userId, { text, repeat: repeat ? anchored(repeat, ctx.now, ctx.timezone ?? null, when) : null, dueAt: when });
+        if (twin) throw new Error(twin);
         const params = { text, when: when.toISOString(), tz: tzOf(ctx), ...(repeat ? { repeat: anchored(repeat, ctx.now, ctx.timezone ?? null, when) } : {}) };
         return { text: reminderCard(text, when, repeat ? scheduleLabel(repeat) : null, tzOf(ctx)), params };
       },
@@ -844,6 +849,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       async execute(ctx, p) {
         const when = new Date(String(p.when));
         const repeat = (p.repeat && typeof p.repeat === 'object') ? p.repeat as Record<string, unknown> : null;
+        // карточку подтвердили дважды или такое же завели, пока она ждала
+        const twin = await reminders.twin(ctx.tenantId, ctx.user.userId, { text: str(p.text, 500), repeat: repeat as unknown as Schedule | null, dueAt: when });
+        if (twin) return { text: twin, output: {}, sources: [] };
         const row = await repo.createReminder({ tenantId: ctx.tenantId, userId: ctx.user.userId, text: str(p.text, 500), dueAt: when, repeat });
         const label = repeat ? ` и дальше ${scheduleLabel(repeat as any).toLowerCase()}` : '';
         return {

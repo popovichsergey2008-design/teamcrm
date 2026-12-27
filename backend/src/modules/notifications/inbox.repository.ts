@@ -13,6 +13,7 @@ export interface InboxRow {
   path: string | null;
   created_at: Date;
   read_at: Date | null;
+  details?: Record<string, unknown> | null;
 }
 
 /** Ящик уведомлений: строка на событие одному человеку, номер строки — курсор клиента. */

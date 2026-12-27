@@ -18,6 +18,8 @@ class CreateDto {
   /** Откуда стикер: сообщение чата (chatId, messageId) — ссылка «открыть сообщение». */
   @IsOptional() @IsObject() sourceRef?: Record<string, unknown>;
   /** Дня нет ни в тексте, ни в запросе: «Без даты» (по умолчанию) или «Сегодня» — голосом с кнопки бота. */
+  /** За сколько минут напомнить: 30, 15, 5, 0 — в срок; пусто — не напоминать (#5661). */
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsNumber({}, { each: true }) remind?: number[];
   @IsOptional() @IsIn(['today', 'none']) fallback?: 'today' | 'none';
 }
 class UpdateDto {
@@ -29,6 +31,7 @@ class UpdateDto {
   /** «Сделать задачей» / «В календарь» (пункт 7): ссылка на созданное. */
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() taskId?: string | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() eventId?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsNumber({}, { each: true }) remind?: number[];
 }
 class MarkDto {
   @IsArray() @ArrayMaxSize(500) @IsString({ each: true }) ids!: string[];

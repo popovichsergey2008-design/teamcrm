@@ -15,6 +15,8 @@ export interface ChatPushInput {
   authorId: string;
   authorName: string | null;
   text: string;
+  /** Нажатие открывает чат на этом сообщении (#5661). */
+  messageId?: string | null;
   /** Все получатели сообщения (без автора отфильтруем сами). */
   recipients: string[];
   /** Кого упомянули: им шлём и при режиме «только упоминания». */
@@ -120,6 +122,7 @@ export class PushService {
         const item = await this.inbox.record({
           tenantId: m.tenantId, userId, mailId: null, eventKey: mentioned.has(userId) ? 'chat.mention' : 'chat.message',
           title: where, body: PushService.previewOf(m.text), path,
+          details: m.messageId ? { messageId: String(m.messageId) } : null,
         });
         if (!item || !this.fcm.enabled) continue;
         // #4902, п. 1: «Только важное» — в группах push лишь при упоминании; личные — всегда
@@ -142,7 +145,8 @@ export class PushService {
         const body = privacy === 'full' ? item.body : privacy === 'sender_only' ? 'Новое сообщение' : 'Есть новое';
         for (const t of targets) {
           const outcome = await this.fcm.send(t.push_token, {
-            title, body, badge, data: { path, inboxId: String(item.id), eventKey: item.event_key, chatId: m.chatId },
+            title, body, badge, // path — ключ записи в шторке, open — куда ведёт нажатие
+            data: { path, open: m.messageId ? `${path}?m=${m.messageId}` : path, inboxId: String(item.id), eventKey: item.event_key, chatId: m.chatId },
           });
           if (outcome === 'invalid_token') await this.inbox.dropPushToken(t.id);
         }

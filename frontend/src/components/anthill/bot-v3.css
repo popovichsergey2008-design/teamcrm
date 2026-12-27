@@ -108,6 +108,7 @@ button.bv-pilot-text:hover b { color: var(--accent); }
 .bv-switch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .bv-switch, .bv-switch i { transition: none; } }
 .bv-pilot-mine .bv-form { flex-basis: 100%; }
+.bv-pilot.is-here { margin: 0 -8px; padding: 12px 8px; border-radius: 8px; background: var(--accent-soft, var(--bg-elev-2, var(--bg-elev))); }
 .bv-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
 .bv-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
 .bv-form-acts { display: flex; flex-wrap: wrap; gap: 8px; }

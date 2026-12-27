@@ -44,6 +44,7 @@ import { capButtons, answerRows, NextButton, nextSteps } from './next-steps';
 import { xlsxFrom } from './xlsx';
 import { detectKind, extractText } from '../knowledge/file-text';
 import { decodeUploadName } from '../files/files.validation';
+import { BotReminders } from '../bot-reminders/bot-reminders.service';
 import { StickersService } from '../stickers/stickers.service';
 import { DecisionQueueService } from '../decision-queue/decision-queue.service';
 import { PresenceService } from '../presence/presence.service';
@@ -143,6 +144,7 @@ export class AnthillService {
     files: FilesService, taskcard: TaskCardService, forecast: ForecastService, calendar: CalendarService,
     knowledge: KnowledgeService, clients: ClientsService, briefs: BriefService, mail: MailboxService, pulse: PulseService, feed: FeedService, workload: WorkloadGuardService, proactive: ProactiveService,
     stickers: StickersService,
+    reminders: BotReminders,
     private readonly nav: NavService,
     private readonly botPrompts: BotPromptsService,
     decisions: DecisionQueueService,
@@ -166,7 +168,7 @@ export class AnthillService {
     @Optional() commitments?: CommitmentsService,
   ) {
     this.tools = [
-      ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, sprints, sprintsAi, platformKb, timeTracking }),
+      ...buildTools({ repo, admin, calendar, tasks, chats, search, nl, ask, files, taskcard, forecast, knowledge, clients, briefs, mail, pulse, feed, workload, proactive, plan: aiPlan, stickers, reminders, sprints, sprintsAi, platformKb, timeTracking }),
       // #5118 волна 1, п. 2: разделы без своих инструментов — «Входящие», тариф, рефералка, запись, приглашение;
       // волна 2: п. 3 кнопки в ответе, п. 4 подсказки агента, п. 6 «Мой день»
       ...buildExtraTools({ db, decisions, proactive, calendar, billing, account, invites, booking, guests, focus, presence, knowledge, search, focusSessions, pulse, aiSettings }),
@@ -790,21 +792,6 @@ export class AnthillService {
   /** Пояс человека — для сводок секретаря «по его часам». */
   userTz(tenantId: string, userId: string) {
     return this.repo.userTz(tenantId, userId);
-  }
-
-  // ── напоминания (ТЗ-18, этап 4) ──
-  async reminders(tenantId: string, userId: string) {
-    const rows = await this.repo.reminders(tenantId, userId);
-    return rows.map((r) => ({
-      id: String(r.id), text: r.text, dueAt: r.due_at,
-      repeat: r.repeat ? scheduleLabel(r.repeat as unknown as Schedule) : null,
-      sent: Number(r.sent_count),
-    }));
-  }
-
-  async cancelReminder(tenantId: string, userId: string, id: string) {
-    if (!(await this.repo.cancelReminder(tenantId, userId, id))) throw AppException.notFound('Напоминание не найдено');
-    return { cancelled: true };
   }
 
   // ── регулярные задачи (разд. 15) ──

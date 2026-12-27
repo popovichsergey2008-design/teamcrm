@@ -7,7 +7,9 @@ import { ReviewQueue } from '../components/review/ReviewQueue';
 import { api, ApiError } from '../lib/api';
 import { flowApi, type QueueItem } from '../lib/flow-api';
 import { INBOX_CHANGED, inboxApi, snoozeTime, type InboxCounters, type InboxItem, type InboxKind, type InboxTab } from '../lib/inbox-api';
-import { navigate, parsePath } from '../lib/router';
+import { navigate } from '../lib/router';
+import { openPath } from '../hooks/useMobileInbox';
+import { answerReminder, reminderOf, type ReminderDo } from '../lib/reminder-answers';
 import { getSocket } from '../lib/socket';
 import { diag } from '../lib/diag';
 import { toastSaved } from '../lib/notifications';
@@ -177,7 +179,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
     if (!it.path) return;
     // «/secretary/ID» — предложение ИИ: App сам откроет панель агента с ним
     if (it.path.startsWith('/secretary')) navigate(it.path);
-    else navigate(parsePath(it.path));
+    else openPath(it.details?.messageId ? `${it.path}?m=${String(it.details.messageId)}` : it.path);
   };
   const openTask = (t: { id: string; project_id: string }) => navigate({ section: 'projects', projectId: String(t.project_id), taskId: String(t.id) });
 
@@ -243,6 +245,14 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
       return [b('Остановить таймер', () => void api.stopTimer(taskId)
         .then(() => { toastSaved('Таймер остановлен', ''); void act(it.ids, 'done'); })
         .catch((e) => toastSaved('Не получилось', e instanceof ApiError ? e.message : 'Таймер уже остановлен')), true), b('Открыть задачу', () => open(it))];
+    }
+    // #5661: на напоминание отвечают прямо здесь
+    const rem = reminderOf(it.path);
+    if (rem) {
+      const say = (how: ReminderDo) => () => void answerReminder(rem, how, 60).then((t) => { toastSaved(t); void act(it.ids, 'done'); })
+        .catch((e) => toastSaved('Не получилось', e instanceof ApiError ? e.message : ''));
+      return [b('Готово', say('done'), true), b('Отложить на час', say('snooze')), b(rem.kind === 'bot' ? 'Изменить' : 'Открыть', () => open(it)),
+        ...(rem.kind === 'bot' ? [b('Больше не напоминать', say('stop'))] : [])];
     }
     // #5518 п. 18: стендап и спринт — не задача, «Принять в работу» им не подходит
     if (it.eventKey === 'sprint') return [b(/standup=1/.test(it.path ?? '') ? 'Проверить' : 'Открыть', () => open(it), true)];

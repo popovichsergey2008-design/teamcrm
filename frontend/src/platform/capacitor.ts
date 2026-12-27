@@ -45,6 +45,18 @@ let deviceInfo: PlatformInfo | null = null;
 */
 let pushToken: Promise<string | null> | null = null;
 const deepLinkHandlers = new Set<(path: string) => void>();
+/*
+  #5661: приложение было закрыто — нажатие приходит раньше, чем экран успел подписаться.
+  Раньше адрес в этот момент терялся и открывалась главная; теперь ждёт первого слушателя.
+*/
+let waitingLink: string | null = null;
+function openLink(path: string): void {
+  if (!path) return;
+  if (deepLinkHandlers.size) for (const h of deepLinkHandlers) h(path);
+  else waitingLink = path;
+}
+/** Ссылка запуска одна на жизнь процесса: после перезагрузки на новый бандл к ней не возвращаемся. */
+const LAUNCH_KEY = 'qevo.launch-url';
 
 /*
   Уведомления самого приложения (волна 12).
@@ -75,7 +87,8 @@ async function prepareLocalNotifications(): Promise<void> {
       const h = clickHandlers.get(e.notification.id);
       clickHandlers.delete(e.notification.id);
       if (h) h();
-      else if (e.notification.id === CALL_NOTIFICATION_ID) for (const d of deepLinkHandlers) d('/chat');
+      else if (e.notification.id === CALL_NOTIFICATION_ID) openLink('/chat');
+      else openLink(String((e.notification.extra as { path?: string } | undefined)?.path ?? ''));
     });
   } catch { /* старый WebView или iOS без разрешения */ }
 }
@@ -294,8 +307,7 @@ async function pruneShade(keep: { path: string | null; title: string; body: stri
 }
 
 void PushNotifications.addListener('pushNotificationActionPerformed', (e) => {
-  const path = String(e.notification.data?.path ?? '');
-  if (path) for (const h of deepLinkHandlers) h(path);
+  openLink(String(e.notification.data?.open || e.notification.data?.path || ''));
 }).catch(() => undefined);
 void PushNotifications.addListener('pushNotificationReceived', () => {
   window.dispatchEvent(new Event('teamcrm:push-foreground'));
@@ -366,7 +378,7 @@ export const capacitorBridge: PlatformBridge = {
       if (onClick) clickHandlers.set(id, onClick);
       localKeys.set(id, key ?? null);
       void LocalNotifications.schedule({
-        notifications: [{ id, title, body, channelId: 'anthill', smallIcon: 'ic_stat_notify' }],
+        notifications: [{ id, title, body, channelId: 'anthill', smallIcon: 'ic_stat_notify', extra: { path: key ?? '' } }],
       }).catch(() => undefined);
     },
     prune: pruneShade,
@@ -441,8 +453,14 @@ export const capacitorBridge: PlatformBridge = {
         try { const u = new URL(url); return `${u.pathname}${u.search}`; } catch { return null; }
       };
       const sub = CapApp.addListener('appUrlOpen', (e) => { const p = toPath(e.url); if (p) handler(p); });
-      void CapApp.getLaunchUrl().then((l) => { const p = l?.url ? toPath(l.url) : null; if (p) handler(p); });
+      void CapApp.getLaunchUrl().then((l) => {
+        const p = l?.url ? toPath(l.url) : null;
+        if (!p || sessionStorage.getItem(LAUNCH_KEY) === l!.url) return;
+        sessionStorage.setItem(LAUNCH_KEY, l!.url);
+        openLink(p);
+      });
       deepLinkHandlers.add(handler); // нажатие на push ведёт туда же
+      if (waitingLink) { const p = waitingLink; waitingLink = null; queueMicrotask(() => openLink(p)); }
       return () => { void sub.then((h) => h.remove()); deepLinkHandlers.delete(handler); };
     },
   },

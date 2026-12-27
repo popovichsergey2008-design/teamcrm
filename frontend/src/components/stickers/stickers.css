@@ -95,3 +95,16 @@
 .std-dots { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 4px; border: 0; background: transparent; cursor: pointer; vertical-align: middle; }
 .std-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--st-bg); border: 1px solid rgba(0, 0, 0, .2); }
 .std-dots span { font-size: 10px; color: var(--text-mut); }
+
+/* #5661: время стикера и за сколько напомнить; кнопки ответа в напоминании */
+.qs-remind { display: flex; flex-direction: column; gap: 6px; }
+.qs-timepick { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.qs-timepick input { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(31, 36, 48, .3); background: rgba(255, 255, 255, .5); color: var(--st-ink); font: inherit; font-size: 14px; color-scheme: light; }
+.qs-lbl { font-size: 13px; color: var(--st-ink-dim); }
+.st-when { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.st-when .qs-chip { height: 28px; padding: 0 9px; font-size: 12px; }
+.rem-acts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.rem-act { padding: 4px 0; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.rem-act:hover { text-decoration: underline; }
+.rem-act:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (max-width: 720px) { .rem-act { padding: 12px 0; } }

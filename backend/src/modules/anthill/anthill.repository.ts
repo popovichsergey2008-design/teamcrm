@@ -242,12 +242,6 @@ export class AnthillRepository {
     ) as Promise<ReminderRow>;
   }
 
-  reminders(tenantId: string, userId: string): Promise<ReminderRow[]> {
-    return this.db.many<ReminderRow>(
-      `SELECT * FROM ai_reminders WHERE tenant_id=$1 AND user_id=$2 AND status='active' ORDER BY due_at LIMIT 200`, [tenantId, userId],
-    );
-  }
-
   async cancelReminder(tenantId: string, userId: string, id: string): Promise<boolean> {
     const r = await this.db.query(
       `UPDATE ai_reminders SET status='cancelled' WHERE tenant_id=$1 AND user_id=$2 AND id=$3 AND status='active'`, [tenantId, userId, id],
@@ -265,14 +259,15 @@ export class AnthillRepository {
     return this.db.many<ReminderRow & { timezone: string | null }>(
       `WITH due AS (
          SELECT id FROM ai_reminders
-          WHERE status='active' AND due_at <= now()
+          WHERE (status='active' AND due_at <= now()) OR (status <> 'cancelled' AND snooze_until <= now())
           ORDER BY due_at LIMIT $1
           FOR UPDATE SKIP LOCKED
        )
        UPDATE ai_reminders r
           SET status = CASE WHEN r.repeat IS NULL THEN 'done' ELSE 'active' END,
               -- повторяющемуся — временно отодвигаем на сутки, точный срок поставит rescheduleReminder
-              due_at = CASE WHEN r.repeat IS NULL THEN r.due_at ELSE now() + interval '1 day' END,
+              due_at = CASE WHEN r.repeat IS NULL OR r.due_at > now() THEN r.due_at ELSE now() + interval '1 day' END,
+              snooze_until = CASE WHEN r.snooze_until <= now() THEN NULL ELSE r.snooze_until END,
               sent_count = r.sent_count + 1, last_sent_at = now()
          FROM due
         WHERE r.id = due.id

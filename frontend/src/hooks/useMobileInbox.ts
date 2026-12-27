@@ -41,8 +41,8 @@ export function useMobileInbox(signedIn: boolean): void {
         const fresh = cursor ? r.items.filter((it) => !quietFor({ personal: isPersonalEvent(it.eventKey) })) : [];
         for (const it of fresh.slice(-3)) {
           // приложение свёрнуто — всплывашку никто не увидит: в центр уведомлений ОС (волна 12)
-          if (document.hidden) showNotification(it.title, it.body, () => openInboxItem(it.id, it.path ?? undefined), { key: it.path ?? undefined, personal: isPersonalEvent(it.eventKey) });
-          else showToast({ title: it.title, body: it.body, section: 'inbox', inboxPath: it.path ?? undefined, inboxId: it.id, personal: isPersonalEvent(it.eventKey) });
+          if (document.hidden) showNotification(it.title, it.body, () => openInboxItem(it.id, it.open ?? it.path ?? undefined), { key: it.path ?? undefined, personal: isPersonalEvent(it.eventKey) });
+          else showToast({ title: it.title, body: it.body, section: 'inbox', inboxPath: it.open ?? it.path ?? undefined, inboxId: it.id, personal: isPersonalEvent(it.eventKey) });
         }
         if (fresh.length) playMessageChime();
       } catch { /* нет сети — догоним в следующий раз */ }
@@ -77,5 +77,10 @@ export function useMobileInbox(signedIn: boolean): void {
  */
 export function openInboxItem(id: string | undefined, path: string | undefined): void {
   if (id) void api.notificationsRead([id]).then((r) => setCenterUnread(r.unread)).catch(() => undefined);
-  if (path) navigate(parsePath(path));
+  if (path) openPath(path);
+}
+
+/** Открыть адрес из уведомления или ссылки: `?m=` — сообщение, `?event=` — встреча (#5661), остальное — раздел. */
+export function openPath(path: string): void {
+  if (/^\/(?!\/)/.test(path)) navigate(path.includes('?') ? path : parsePath(path));
 }

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { AiService } from '../ai/ai.service';
 import { DEFAULT_COLOR_NAMES, guessColor, isStickerColor, parseWhen, STICKER_COLORS, When, whenLabel, ymd } from './sticker-rules';
+import { cleanLeads, REMIND_LEADS } from './sticker-reminder-rules';
 import { StickerReminders } from './sticker-reminders.service';
 import { StickerRow, StickersRepository } from './stickers.repository';
 
@@ -14,6 +15,8 @@ export interface StickerOut {
   taskId: string | null; eventId: string | null; position: number; createdAt: string;
   /** Напоминание ушло, а стикер не закрыт — красная точка (шаг 6.1). */
   reminded: boolean;
+  /** За сколько минут напомнить; 0 — в срок (#5661). */
+  remind: number[];
 }
 
 export const stickerOut = (r: StickerRow): StickerOut => ({
@@ -21,6 +24,7 @@ export const stickerOut = (r: StickerRow): StickerOut => ({
   sourceRef: r.source_ref, doneAt: r.done_at ? new Date(r.done_at).toISOString() : null,
   deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null, taskId: r.task_id, eventId: r.event_id,
   position: Number(r.position), createdAt: new Date(r.created_at).toISOString(),
+  remind: r.remind_before ?? REMIND_LEADS,
   reminded: !!r.reminded_at && !r.snooze_until && !r.done_at,
 });
 
@@ -55,10 +59,10 @@ export class StickersService {
   }
 
   /** Предпросмотр «📅 пт, 20 ноября · 15:00» пока человек печатает (шаг 1.2). */
-  async parse(tenantId: string, userId: string, text: string): Promise<When & { label: string; color: string }> {
-    const now = await this.localNow(tenantId, userId);
+  async parse(tenantId: string, userId: string, text: string): Promise<When & { label: string; color: string; remind: number[] }> {
+    const [now, remind] = await Promise.all([this.localNow(tenantId, userId), this.repo.remindPref(userId)]);
     const w = parseWhen(text, now);
-    return { ...w, label: whenLabel(w, now), color: guessColor(text) };
+    return { ...w, label: whenLabel(w, now), color: guessColor(text), remind: remind ?? REMIND_LEADS };
   }
 
   /**
@@ -67,7 +71,7 @@ export class StickersService {
    */
   async create(tenantId: string, userId: string, p: {
     text: string; date?: string | null; time?: string | null; color?: string | null; source?: string;
-    sourceRef?: Record<string, unknown> | null; fallbackDate?: 'today' | 'none';
+    sourceRef?: Record<string, unknown> | null; fallbackDate?: 'today' | 'none'; remind?: number[];
   }): Promise<StickerOut> {
     let text = p.text.trim().replace(/\s+\n/g, '\n');
     if (!text) throw AppException.validation('Напишите, что не забыть');
@@ -89,7 +93,10 @@ export class StickersService {
     const row = await this.repo.create({
       tenantId, userId, text: text.slice(0, 500), body, date: date ?? null, time: time ?? null, color,
       source: p.source ?? 'manual', sourceRef: p.sourceRef ?? null,
+      remind: p.remind ? cleanLeads(p.remind) : undefined,
     });
+    // выбор запоминаем: следующие стикеры — и из бота, и из Telegram — напоминают так же
+    if (p.remind && time) await this.repo.setRemindPref(tenantId, userId, cleanLeads(p.remind));
     return stickerOut(row);
   }
 
@@ -108,7 +115,7 @@ export class StickersService {
 
   async update(tenantId: string, userId: string, id: string, p: {
     text?: string; date?: string | null; time?: string | null; color?: string; position?: number;
-    taskId?: string | null; eventId?: string | null;
+    taskId?: string | null; eventId?: string | null; remind?: number[];
   }): Promise<StickerOut> {
     if (p.taskId && !/^\d+$/.test(p.taskId)) throw AppException.validation('Нет такой задачи');
     if (p.eventId && !/^\d+$/.test(p.eventId)) throw AppException.validation('Нет такого события');
@@ -118,7 +125,7 @@ export class StickersService {
     if (p.text !== undefined && !p.text.trim()) throw AppException.validation('Стикер не может быть пустым');
     // без даты времени не бывает: «Без даты» убирает и время
     const time = p.date === null ? null : p.time;
-    const row = await this.repo.patch(tenantId, userId, id, { ...p, text: p.text?.trim().slice(0, 500), time });
+    const row = await this.repo.patch(tenantId, userId, id, { ...p, text: p.text?.trim().slice(0, 500), time, remind: p.remind ? cleanLeads(p.remind) : undefined });
     if (!row) throw AppException.notFound('Стикер не найден');
     // #5537: перенёс — прежнее напоминание больше нигде не висит
     if (p.date !== undefined || time !== undefined) void this.reminders.close(tenantId, userId, [id], 'move');

@@ -14,6 +14,7 @@ import { TelegramBotRepository } from './telegram-bot.repository';
 import { TelegramBotService } from './telegram-bot.service';
 import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
 import { TelegramBotWorkService } from './telegram-bot-work.service';
+import { BotRemindersModule } from '../bot-reminders/bot-reminders.module';
 import { StickersModule } from '../stickers/stickers.module';
 import { CacheModule } from '../../cache/cache.module';
 import { CalendarModule } from '../calendar/calendar.module';
@@ -31,6 +32,8 @@ import { TelegramPollingService } from './telegram-polling.service';
   imports: [TelegramModule, StandupModule, AuthModule, UsersModule, ProjectsModule, TasksModule, InvitesModule, LeadsModule, NlModule, NotificationsModule,
     // #4997: «напомни…», «идея…» в Telegram — стикер на доску
     StickersModule,
+    // #5661: ответы на напоминания бота
+    BotRemindersModule,
     // #5574: срок уже созданной задачи меняется тем же путём, что в карточке
     ForecastModule,
     // #5600: событие в календаре и сообщение коллеге из Telegram

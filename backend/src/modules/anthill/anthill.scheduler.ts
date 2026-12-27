@@ -6,6 +6,7 @@ import { AnthillRepository } from './anthill.repository';
 import { BotDelivery } from './bot-delivery.service';
 import { BotStartService } from './bot-start.service';
 import { BriefService } from './brief.service';
+import { BotReminders } from '../bot-reminders/bot-reminders.service';
 import { nextRun, Schedule } from './schedule-ru';
 
 import { runsBackground } from '../../common/process-role';
@@ -43,6 +44,7 @@ export class AnthillScheduler implements OnModuleInit, OnModuleDestroy {
     private readonly delivery: BotDelivery,
     private readonly briefs: BriefService,
     private readonly botStart: BotStartService,
+    private readonly botReminders: BotReminders,
   ) {}
 
   onModuleInit(): void {
@@ -125,9 +127,7 @@ export class AnthillScheduler implements OnModuleInit, OnModuleDestroy {
   private async reminders(): Promise<void> {
     const due = await this.repo.claimDueReminders();
     for (const r of due) {
-      await this.delivery.send(String(r.tenant_id), String(r.user_id), {
-        eventKey: 'anthill.reminder', title: '⏰ Напоминание', body: r.text,
-      }).catch((e) => this.log.warn(`напоминание #${r.id}: ${(e as Error).message}`));
+      await this.botReminders.send(String(r.tenant_id), String(r.user_id), String(r.id)).catch((e) => this.log.warn(`напоминание #${r.id}: ${(e as Error).message}`));
       if (r.repeat) {
         const next = nextRun(r.repeat as unknown as Schedule, new Date(), r.timezone);
         await this.repo.rescheduleReminder(String(r.id), next);

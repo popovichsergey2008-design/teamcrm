@@ -394,8 +394,17 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
   }, [prefs]);
   // ссылка из уведомления «/calendar?event=…» открывает встречу
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('event');
-    if (id) calApi.event(id).then((e) => setEditing(e as Partial<CalEvent>)).catch(() => undefined);
+    const byAddress = () => {
+      const id = window.location.pathname.startsWith('/calendar') ? new URLSearchParams(window.location.search).get('event') : null;
+      if (!id) return;
+      // открыли — из адреса убираем, иначе встреча открывалась бы снова в каждом разделе
+      window.history.replaceState(window.history.state, '', '/calendar');
+      calApi.event(id).then((e) => setEditing(e as Partial<CalEvent>))
+        .catch((e) => toastSaved('Встреча не открылась', e instanceof ApiError && e.code === 'NOT_FOUND' ? 'Её удалили или отменили' : ''));
+    };
+    byAddress();
+    window.addEventListener('teamcrm:navigate', byAddress);
+    return () => window.removeEventListener('teamcrm:navigate', byAddress);
   }, []);
   // «Нужно ещё время» после фокуса (#4787, п. 13) — сразу к подбору времени для задачи
   useEffect(() => {

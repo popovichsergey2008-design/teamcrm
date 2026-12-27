@@ -97,7 +97,7 @@ import { DeepFocusGuard } from '../components/DeepFocusGuard';
 import { useTitleHint } from '../lib/page-title';
 import { splitMessage } from '../lib/split-message';
 import { openQuickSticker } from '../lib/stickers-api';
-import { CHAT_JUMP_EVENT, peekChatJump, takeChatJump, type ChatJump } from '../lib/chat-jump';
+import { CHAT_JUMP_EVENT, openChatMessage, peekChatJump, takeChatJump, type ChatJump } from '../lib/chat-jump';
 
 /** Сколько после перехода к сообщению поздний хвост переписки не заменяет ленту (#5177). */
 const JUMP_GUARD_MS = 8000;
@@ -1541,6 +1541,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     };
   }, [activeId, reload, loadInbox]);
 
+  /** Приложению уже сказали, какой чат открыт. */
+  const toldActive = useRef(false);
   // пришли из уведомления — открываем названный чат, а не последний.
   // `anthill` — не чат в базе, а ИИ-помощник: у него свой экран (ТЗ-6).
   useEffect(() => {
@@ -1557,9 +1559,17 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   useEffect(() => {
     // Открыт QEVO Bot — адрес /chat/anthill: по нему вкладка «Секретарь» знает, что она
     // активна, и ссылку на бота можно переслать (ТЗ-18).
-    onActiveChat?.(view === 'anthill' ? 'anthill' : activeId);
-    return () => onActiveChat?.(null); // ушли из раздела — уведомления снова нужны
+    const now = view === 'anthill' ? 'anthill' : activeId;
+    /*
+      #5661: названный в адресе чат ещё открывается — «ничего не открыто» пока не говорим: адрес
+      сбрасывался на /chat, и номер напоминания, ветки или сообщения терялся.
+    */
+    if (!now && !toldActive.current && initialChatId) return;
+    toldActive.current = true;
+    onActiveChat?.(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, view, onActiveChat]);
+  useEffect(() => () => onActiveChat?.(null), [onActiveChat]); // ушли из раздела — уведомления снова нужны
 
   /**
    * Скриншот из буфера — как в мессенджерах: Ctrl+V, и картинка в переписке.
@@ -2083,6 +2093,21 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** #5661: адрес с номером сообщения (`/chat/5?m=77`) — из уведомления, Telegram, ссылки: встаём на него. */
+  useEffect(() => {
+    const byAddress = () => {
+      const m = new URLSearchParams(window.location.search).get('m');
+      const at = /^\/chat\/(\d+)(?:\/thread\/(\d+))?/.exec(window.location.pathname);
+      if (!m || !at || !/^\d+$/.test(m)) return;
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      openChatMessage(at[1], m, at[2] ?? null);
+    };
+    byAddress();
+    window.addEventListener('teamcrm:navigate', byAddress);
+    window.addEventListener('popstate', byAddress);
+    return () => { window.removeEventListener('teamcrm:navigate', byAddress); window.removeEventListener('popstate', byAddress); };
+  }, []);
+
   /** Карточка задачи или проекта под окном — в ленту одним нажатием. */
   const shareContext = async (kind: 'task' | 'project', id: string) => {
     if (!activeId) return;
@@ -2128,7 +2153,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
       // Прокрутка и подсветка — общим путём: он дожидается отрисовки и глушит подгрузку краёв.
       scrollToMessage(hit.messageId);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Не удалось открыть сообщение');
+      setErr(e instanceof ApiError && e.code === 'NOT_FOUND' ? 'Это сообщение удалено' : e instanceof ApiError ? e.message : 'Не удалось открыть сообщение');
     } finally {
       setNavBusy((n) => n - 1);
     }

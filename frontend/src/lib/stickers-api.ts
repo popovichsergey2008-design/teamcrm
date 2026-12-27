@@ -11,6 +11,8 @@ export interface Sticker {
   position: number; createdAt: string;
   /** Напоминание ушло, а стикер не закрыт — красная точка (шаг 6.1). */
   reminded?: boolean;
+  /** За сколько минут напомнить; 0 — в срок (#5661). */
+  remind?: number[];
 }
 export interface StickerBoard { items: Sticker[]; today: string; colors: { key: StickerColor; name: string }[] }
 
@@ -18,10 +20,10 @@ export const stickersApi = {
   board: () => request<StickerBoard>('GET', '/stickers'),
   archive: (kind: 'done' | 'trash') => request<Sticker[]>('GET', `/stickers/archive?kind=${kind}`),
   day: (date?: string) => request<{ date: string; items: Sticker[]; overdue: Sticker[] }>('GET', `/stickers/day${date ? `?date=${date}` : ''}`),
-  parse: (text: string) => request<{ date: string | null; time: string | null; label: string; color: StickerColor }>('POST', '/stickers/parse', { text }),
-  create: (p: { text: string; date?: string | null; time?: string | null; color?: StickerColor; source?: string; sourceRef?: Record<string, unknown>; fallback?: 'today' | 'none' }) =>
+  parse: (text: string) => request<{ date: string | null; time: string | null; label: string; color: StickerColor; remind?: number[] }>('POST', '/stickers/parse', { text }),
+  create: (p: { text: string; date?: string | null; time?: string | null; color?: StickerColor; source?: string; sourceRef?: Record<string, unknown>; fallback?: 'today' | 'none'; remind?: number[] }) =>
     request<Sticker>('POST', '/stickers', p),
-  update: (id: string, p: { text?: string; date?: string | null; time?: string | null; color?: StickerColor; position?: number; taskId?: string | null; eventId?: string | null }) =>
+  update: (id: string, p: { text?: string; date?: string | null; time?: string | null; color?: StickerColor; position?: number; taskId?: string | null; eventId?: string | null; remind?: number[] }) =>
     request<Sticker>('PATCH', `/stickers/${id}`, p),
   mark: (ids: string[], action: 'done' | 'undone' | 'delete' | 'restore') =>
     request<{ changed: number }>('POST', '/stickers/mark', { ids, action }),

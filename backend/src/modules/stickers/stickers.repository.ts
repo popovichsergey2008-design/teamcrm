@@ -5,13 +5,14 @@ export interface StickerRow {
   id: string; tenant_id: string; user_id: string; text: string; body: string | null;
   due_date: string | null; due_time: string | null; color: string; position: number;
   source: string; source_ref: Record<string, unknown> | null;
+  remind_before: number[];
   done_at: Date | null; deleted_at: Date | null; reminded_at: Date | null; snooze_until: Date | null;
   task_id: string | null; event_id: string | null; created_at: Date; updated_at: Date;
 }
 
 const COLS = `id::text, tenant_id::text, user_id::text, text, body, to_char(due_date, 'YYYY-MM-DD') AS due_date,
   to_char(due_time, 'HH24:MI') AS due_time, color, position, source, source_ref, done_at, deleted_at, reminded_at,
-  snooze_until, task_id::text, event_id::text, created_at, updated_at`;
+  remind_before, snooze_until, task_id::text, event_id::text, created_at, updated_at`;
 
 /** Стикеры (#4997): все запросы — только свои (tenant + user), чужих стикеров не видно никому. */
 @Injectable()
@@ -42,13 +43,16 @@ export class StickersRepository {
   async create(p: {
     tenantId: string; userId: string; text: string; body: string | null; date: string | null; time: string | null;
     color: string; source: string; sourceRef: Record<string, unknown> | null;
+    /** не выбрано — как в прошлый раз, а если ни разу не выбирал — 30, 15, 5 минут и в срок */
+    remind?: number[];
   }): Promise<StickerRow> {
     const row = await this.db.one<StickerRow>(
-      `INSERT INTO stickers (tenant_id, user_id, text, body, due_date, due_time, color, source, source_ref, position)
+      `INSERT INTO stickers (tenant_id, user_id, text, body, due_date, due_time, color, source, source_ref, remind_before, position)
        VALUES ($1, $2, $3, $4, $5::date, $6::time, $7, $8, $9::jsonb,
+               COALESCE($10::int[], (SELECT remind_before FROM sticker_prefs WHERE user_id=$2), '{30,15,5,0}'),
                COALESCE((SELECT max(position) + 1 FROM stickers WHERE tenant_id=$1 AND user_id=$2), 0))
        RETURNING ${COLS}`,
-      [p.tenantId, p.userId, p.text, p.body, p.date, p.time, p.color, p.source, p.sourceRef ? JSON.stringify(p.sourceRef) : null],
+      [p.tenantId, p.userId, p.text, p.body, p.date, p.time, p.color, p.source, p.sourceRef ? JSON.stringify(p.sourceRef) : null, p.remind ?? null],
     );
     return row!;
   }
@@ -56,7 +60,7 @@ export class StickersRepository {
   /** Правка: только переданные поля. Перенос даты/времени сбрасывает «напомнил» — напомнит заново. */
   async patch(tenantId: string, userId: string, id: string, p: {
     text?: string; body?: string | null; date?: string | null; time?: string | null; color?: string; position?: number;
-    taskId?: string | null; eventId?: string | null;
+    taskId?: string | null; eventId?: string | null; remind?: number[];
   }): Promise<StickerRow | null> {
     const sets: string[] = []; const vals: unknown[] = [tenantId, userId, id];
     const add = (sql: string, v: unknown) => { vals.push(v); sets.push(sql.replace('?', `$${vals.length}`)); };
@@ -68,7 +72,10 @@ export class StickersRepository {
     if (p.position !== undefined) add('position = ?', p.position);
     if (p.taskId !== undefined) add('task_id = ?::bigint', p.taskId);
     if (p.eventId !== undefined) add('event_id = ?::bigint', p.eventId);
-    if (p.date !== undefined || p.time !== undefined) sets.push('reminded_at = NULL, snooze_until = NULL, dated_at = now()');
+    if (p.remind !== undefined) add('remind_before = ?::int[]', p.remind);
+    // сменил, за сколько напомнить, — уже прошедшие моменты не догоняем
+    if (p.remind !== undefined && p.date === undefined && p.time === undefined) sets.push('dated_at = now()');
+    if (p.date !== undefined || p.time !== undefined) sets.push('reminded_at = NULL, last_lead = NULL, snooze_until = NULL, dated_at = now()');
     if (!sets.length) return this.get(tenantId, userId, id);
     return this.db.one<StickerRow>(
       `UPDATE stickers SET ${sets.join(', ')}, updated_at = now() WHERE tenant_id=$1 AND user_id=$2 AND id=$3 RETURNING ${COLS}`, vals);
@@ -95,7 +102,7 @@ export class StickersRepository {
   /** «Всё просроченное → на сегодня». */
   async overdueToToday(tenantId: string, userId: string, today: string): Promise<number> {
     const r = await this.db.query(
-      `UPDATE stickers SET due_date = $3::date, reminded_at = NULL, dated_at = now(), updated_at = now()
+      `UPDATE stickers SET due_date = $3::date, reminded_at = NULL, last_lead = NULL, dated_at = now(), updated_at = now()
         WHERE tenant_id=$1 AND user_id=$2 AND deleted_at IS NULL AND done_at IS NULL AND due_date < $3::date`,
       [tenantId, userId, today]);
     return r.rowCount ?? 0;
@@ -111,6 +118,17 @@ export class StickersRepository {
       `INSERT INTO sticker_prefs (user_id, tenant_id, color_names) VALUES ($1, $2, $3::jsonb)
        ON CONFLICT (user_id) DO UPDATE SET color_names = EXCLUDED.color_names, updated_at = now()`,
       [userId, tenantId, JSON.stringify(names)]);
+  }
+
+  async remindPref(userId: string): Promise<number[] | null> {
+    const r = await this.db.one<{ remind_before: number[] | null }>(`SELECT remind_before FROM sticker_prefs WHERE user_id=$1`, [userId]);
+    return r?.remind_before ?? null;
+  }
+
+  async setRemindPref(tenantId: string, userId: string, leads: number[]): Promise<void> {
+    await this.db.query(
+      `INSERT INTO sticker_prefs (user_id, tenant_id, remind_before) VALUES ($1, $2, $3::int[])
+       ON CONFLICT (user_id) DO UPDATE SET remind_before = EXCLUDED.remind_before, updated_at = now()`, [userId, tenantId, leads]);
   }
 
   timezone(tenantId: string, userId: string): Promise<{ timezone: string | null } | null> {

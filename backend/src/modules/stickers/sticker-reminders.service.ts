@@ -16,8 +16,8 @@ export class StickerReminders {
 
   constructor(private readonly db: DbService, private readonly push: PushService, private readonly telegram: TelegramMirror) {}
 
-  async send(p: { tenantId: string; userId: string; kind: ReminderKind; items: { id: string; text: string }[]; time?: string | null }): Promise<void> {
-    const { title, body } = reminderText(p.kind, p.items, p.time);
+  async send(p: { tenantId: string; userId: string; kind: ReminderKind; items: { id: string; text: string }[]; time?: string | null; left?: number }): Promise<void> {
+    const { title, body } = reminderText(p.kind, p.items, p.time, p.left);
     const path = stickerPath(p.items.map((s) => s.id));
     // прежнее напоминание о тех же стикерах (утреннее к полудню, отложенное) больше не нужно
     await this.close(p.tenantId, p.userId, p.items.map((s) => s.id), null, p.kind === 'time' ? 'one' : 'any');

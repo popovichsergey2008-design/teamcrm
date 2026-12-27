@@ -48,7 +48,9 @@ export const tokens = {
 
 /** Запись ящика уведомлений (ТЗ-9). */
 export interface InboxItem {
-  id: string; eventKey: string; title: string; body: string; path: string | null; createdAt: string; readAt: string | null;
+  id: string; eventKey: string; title: string; body: string; path: string | null;
+  /** Куда ведёт нажатие: чат — сразу на сообщении (#5661). */
+  open?: string | null; createdAt: string; readAt: string | null;
 }
 /** Вид записи центра уведомлений (#4655) — для фильтра и значка. */
 export type NotificationCategory = 'task' | 'comment' | 'mention' | 'chat' | 'meet' | 'other';
@@ -1580,8 +1582,6 @@ export const api = {
   secretaryPrefs: () => request<SecretaryPrefs>('GET', '/anthill/secretary/prefs'),
   saveSecretaryPrefs: (p: Partial<SecretaryPrefs>) => request<SecretaryPrefs>('PATCH', '/anthill/secretary/prefs', p),
   secretaryBrief: (kind: 'morning' | 'evening') => request<{ text: string }>('GET', `/anthill/secretary/brief/${kind}`),
-  anthillReminders: () => request<AnthillReminder[]>('GET', '/anthill/reminders'),
-  anthillCancelReminder: (id: string) => request<{ cancelled: boolean }>('DELETE', `/anthill/reminders/${id}`),
   anthillConfirmRun: (runId: string) => request<{ status: string; text: string; results: { id: string; step: number; status: 'done' | 'failed'; text: string }[] }>('POST', `/anthill/runs/${runId}/confirm`, {}),
   anthillRejectRun: (runId: string) => request<{ status: string }>('POST', `/anthill/runs/${runId}/reject`, {}),
   /** Журнал действий: по нему видно и то, что ещё ждёт подтверждения (разд. 36). */
@@ -3526,7 +3526,6 @@ export interface PulseRebalance {
   fromPoints?: number; fromNorm?: number;
 }
 /** Напоминание бота (ТЗ-18): разовое или с повтором. */
-export interface AnthillReminder { id: string; text: string; dueAt: string; repeat: string | null; sent: number }
 export type AnthillGroup = 'self' | 'tasks' | 'messages' | 'calendar' | 'documents' | 'mail';
 export type AnthillMode = 'off' | 'suggest' | 'confirm' | 'auto';
 export interface AnthillUsage {

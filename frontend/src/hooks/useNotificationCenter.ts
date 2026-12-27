@@ -26,7 +26,9 @@ const OWN_CHIME = new Set(['task.created', 'task.assignee']);
 /** Пачка событий (утренний обход сроков, комментарий + упоминание) звенит один раз. */
 const CHIME_GAP_MS = 2_000;
 /** Всплывашки, которые висят до прочтения. */
-const STICKY_EVENTS = new Set(['task.auto_confirm', 'calendar.invite']);
+const STICKY_EVENTS = /^(task\.auto_confirm|calendar\.invite)/;
+/** #5661: напоминание висит, пока не ответят, — на компьютере; на телефоне оно закрыло бы экран. */
+const REMINDERS = /^(sticker\.|anthill\.reminder)/;
 
 export function useNotificationCenter(signedIn: boolean): void {
   useEffect(() => {
@@ -54,14 +56,14 @@ export function useNotificationCenter(signedIn: boolean): void {
       const key = p.eventKey ?? '';
       const personal = isPersonalEvent(key);
       if (quietFor({ personal }) || !inboxToastAllowed(key)) return;
-      if (document.hidden) showNotification(p.title, p.body ?? '', () => openInboxItem(p.id, p.path), { key: p.path, personal, web: key.startsWith('sticker.'), tag: p.path });
+      if (document.hidden) showNotification(p.title, p.body ?? '', () => openInboxItem(p.id, p.path), { key: p.path, personal, web: REMINDERS.test(key), tag: p.path });
       /*
         #4974: всплывашка — ВСЕГДА, и в фоновой вкладке. Раньше в фоне был только системный
         показ (без разрешения браузера его нет), а звук — был: «пилик», заходишь — пусто.
         Не гаснут сами, пока не прочитают: «Задача поставлена от вас» ждёт «Ок/Править» (#4742),
         приглашение на встречу — в том числе поставленную агентом из переписки (#4749).
       */
-      showToast({ title: p.title, body: p.body ?? '', section: 'inbox', inboxId: p.id, inboxPath: p.path, personal, sticky: STICKY_EVENTS.has(p.eventKey ?? '') });
+      showToast({ title: p.title, body: p.body ?? '', section: 'inbox', inboxId: p.id, inboxPath: p.path, personal, sticky: STICKY_EVENTS.test(key) || (REMINDERS.test(key) && window.innerWidth > 720) });
       const now = Date.now();
       if (!OWN_CHIME.has(p.eventKey ?? '') && now - lastChime > CHIME_GAP_MS) {
         lastChime = now;

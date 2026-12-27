@@ -6,10 +6,11 @@ import { Icon } from '../Icon';
 import { RichText } from '../RichText';
 import { Dialog, confirmAction } from '../ui/dialog';
 import { api, ApiError, request } from '../../lib/api';
-import type { AnthillReminder, AnthillSchedule, SecretaryPrefs } from '../../lib/api';
+import type { AnthillSchedule, SecretaryPrefs } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
 import { botApi } from './bot-api';
+import { BotRemindersCard } from './BotRemindersCard';
 import './bot-v3.css';
 
 /**
@@ -50,10 +51,9 @@ const phraseOf = (k: Kind, v: string) => (k === 'week'
 const hhmm = (v: string) => (v.length === 4 ? `0${v}` : v);
 const short = (v: string | null | undefined) => (v ? v.replace(/^0(\d):/, '$1:') : null);
 
-export default function BotPilots({ onExample, onOpenSession }: { onExample: (prompt: string) => void; onOpenSession: (id: string) => void }) {
+export default function BotPilots({ onExample, onOpenSession, reminderId }: { onExample: (prompt: string) => void; onOpenSession: (id: string) => void; reminderId?: string | null }) {
   const [prefs, setPrefs] = useState<SecretaryPrefs | null>(null);
   const [rows, setRows] = useState<AnthillSchedule[]>([]);
-  const [reminders, setReminders] = useState<AnthillReminder[]>([]);
   const [week, setWeek] = useState<{ text: string; minutes: number; method: { key: string; minutes: number; what: string }[] } | null>(null);
   /** #5118 п. 4: журнал агента переехал сюда — что он сделал за 7 дней */
   const [agentWeek, setAgentWeek] = useState<{ tasks: number; meetingTasks: number; protocols: number; offered: number; done: number; dismissed: number; last: { title: string; action: string | null; at: string }[] } | null>(null);
@@ -67,7 +67,6 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
   const load = useCallback(() => {
     void api.secretaryPrefs().then(setPrefs).catch(() => undefined);
     void api.anthillSchedules().then(setRows).catch(() => undefined);
-    void api.anthillReminders().then(setReminders).catch(() => undefined);
     void request<NonNullable<typeof week>>('GET', '/anthill/week').then(setWeek).catch(() => undefined);
     void request<NonNullable<typeof agentWeek>>('GET', '/anthill/agent-week').then(setAgentWeek).catch(() => undefined);
   }, []);
@@ -214,20 +213,7 @@ export default function BotPilots({ onExample, onOpenSession }: { onExample: (pr
         ))}
       </section>
 
-      {reminders.length > 0 && (
-        <section className="bv-card">
-          <div className="bv-card-h"><b>Напоминания</b></div>
-          {reminders.map((r) => (
-            <div key={r.id} className="bv-pilot">
-              <div className="bv-pilot-text bv-pilot-static">
-                <b>{r.text}</b>
-                <span>{new Date(r.dueAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}{r.repeat ? ` · ${r.repeat.toLowerCase()}` : ''}</span>
-              </div>
-              <button type="button" className="msg-icon" title="Отменить напоминание" aria-label="Отменить напоминание" onClick={() => void api.anthillCancelReminder(r.id).then(load).catch(fail)}><Icon name="close" size={13} /></button>
-            </div>
-          ))}
-        </section>
-      )}
+      <BotRemindersCard focusId={reminderId} />
 
       {prefs && (
         <details className="bv-delivery">

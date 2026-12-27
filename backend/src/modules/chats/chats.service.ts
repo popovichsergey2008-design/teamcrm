@@ -404,7 +404,7 @@ export class ChatsService {
     void this.repo.notifyModes(chatId).then((modes) => this.push.chatMessage({
       tenantId, chatId, chatKind: chat.kind, chatTitle: chat.title,
       authorId: user.userId, authorName: message.author_name ?? null, text: safeText,
-      recipients: to, mentioned, modes, threadRootId: rootId,
+      recipients: to, mentioned, modes, threadRootId: rootId, messageId: String(message.id),
     })).catch(() => undefined);
     /*
       Личное сообщение и упоминание — ещё и в Telegram (просьба заказчика).
@@ -420,7 +420,7 @@ export class ChatsService {
       if (chat.kind !== 'dm' && !isMention) continue;
       void this.mirror.chatMessage({
         tenantId, userId: String(rid), authorName: message.author_name ?? null,
-        chatTitle: chat.kind === 'dm' ? null : chat.title, text: safeText, mention: isMention, path: tgPath,
+        chatTitle: chat.kind === 'dm' ? null : chat.title, text: safeText, mention: isMention, path: `${tgPath}?m=${message.id}`,
       }).catch(() => undefined);
     }
     // В журнал — только факт и адресаты: по нему видно, ушло ли сообщение и кому,
@@ -845,7 +845,7 @@ export class ChatsService {
     void this.push.chatMessage({
       tenantId, chatId: toChatId, chatKind: target.kind, chatTitle: target.title,
       authorId: user.userId, authorName: null, text: maskSecrets(String(src.body ?? 'вложение')),
-      recipients: to, mentioned: [], modes: await this.repo.notifyModes(toChatId), threadRootId: null,
+      recipients: to, mentioned: [], modes: await this.repo.notifyModes(toChatId), threadRootId: null, messageId: String(message.id),
     }).catch(() => undefined);
     return message;
   }
