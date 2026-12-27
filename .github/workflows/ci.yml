@@ -246,7 +246,9 @@ jobs:
   deploy-en:
     name: Deploy EN → web.qevo.app
     needs: [deploy]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # [skip en] в сообщении коммита — не собирать на 109.199.99.13: через него идут каналы к ИИ и Telegram,
+    # и 27.12 он завис во время сборки, оставив app.qevo.one без ИИ на четыре часа
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip en]')
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-en

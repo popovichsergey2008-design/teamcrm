@@ -3,19 +3,25 @@ import { AppException } from '../../common/http/app-exception';
 import { runsBackground } from '../../common/process-role';
 import { DbService } from '../../database/db.service';
 import {
-  daysLeft, lowMove, MoneyProvider, MONEY_PROVIDERS, normalizeSpend, PROVIDER_TITLE, providerOfModel, Purpose, purposeOf, PURPOSES, rowUsd, SpendConfig,
+  daysLeft, lowMove, MoneyProvider, MONEY_PROVIDERS, normalizeSpend, PROVIDER_TITLE, providerOfModel, Purpose, purposeOf, PURPOSES, rowUsd, SeenBalance, SpendConfig, unknownTooLong,
 } from './ai-spend-rules';
 import { KIMI_BASE_URL } from './ai.provider';
 import { AiSettingsService } from './ai-settings.service';
 import { onMoneyError } from './money-errors';
 
 const KEY = 'ai_spend';
+const SEEN_KEY = 'ai_balance_kimi';
 const TICK_MS = 10 * 60_000;
 const MSK = 'Europe/Moscow';
 /** Наш счёт: пространство платформы и компании без своих ключей. Чужой ключ — чужие деньги. */
 const OURS = `(t.is_platform OR s.tenant_id IS NULL OR (s.openai_key_enc IS NULL AND s.anthropic_key_enc IS NULL
   AND s.openrouter_key_enc IS NULL AND s.kimi_key_enc IS NULL AND s.yandex_key_enc IS NULL))`;
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+
+type AlertKind = 'low' | 'empty' | 'unknown';
+/** usd — что показываем; leftUsd — на что опираемся в расчёте (у старой суммы вычтен расход с того времени). */
+interface Balance { usd: number; leftUsd: number; source: 'provider' | 'manual'; at: string; stale: boolean }
+const mskTime = (iso: string) => new Date(iso).toLocaleString('ru-RU', { timeZone: MSK, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 interface UsageRow { day: string; model: string; feature: string; purpose: string | null; input: string; output: string; stored: number; calls: number }
 
@@ -122,25 +128,52 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
     if (!key) return null;
     try {
       const res = await fetch(`${KIMI_BASE_URL}/users/me/balance`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = (await res.json()) as { data?: { available_balance?: unknown } };
       const n = j?.data?.available_balance;
-      return typeof n === 'number' && Number.isFinite(n) ? n : null;
-    } catch { return null; }
+      if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error('в ответе нет суммы');
+      return n;
+    } catch (e) {
+      const cause = (e as { cause?: { code?: string } }).cause?.code;
+      this.log.warn(`остаток Kimi не узнали: ${cause ?? (e as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
+   * #5672: последний известный остаток переживает обрыв связи и перезапуск.
+   * Ответил — запоминаем сумму и время; нет — сумма остаётся, отмечается начало сбоя.
+   */
+  private async kimiSeen(key: string | undefined): Promise<SeenBalance | null> {
+    if (!key) return null;
+    const usd = await this.kimiBalance(key);
+    const now = new Date().toISOString();
+    const value: SeenBalance = usd === null ? { failSince: now } : { usd: r4(usd), at: now };
+    const row = await this.db.one<{ value: SeenBalance }>(
+      `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+       ON CONFLICT (key) DO UPDATE SET value = ${usd === null ? 'EXCLUDED.value || platform_settings.value' : 'EXCLUDED.value'}, updated_at = now()
+       RETURNING value`, [SEEN_KEY, JSON.stringify(value)]);
+    return row?.value ?? value;
   }
 
   /** Остаток: у Kimi — от поставщика; у остальных — введённый владельцем минус расход с того времени. */
-  private async balances(cfg: SpendConfig, keys: Record<MoneyProvider, string[]>) {
-    const out: Partial<Record<MoneyProvider, { usd: number; source: 'provider' | 'manual'; at: string }>> = {};
-    const kimi = await this.kimiBalance(keys.kimi[0]);
-    if (kimi !== null) out.kimi = { usd: r4(kimi), source: 'provider', at: new Date().toISOString() };
+  private async balances(cfg: SpendConfig, seen: SeenBalance | null) {
+    const out: Partial<Record<MoneyProvider, Balance>> = {};
+    if (seen?.usd !== undefined && seen.at) {
+      const stale = !!seen.failSince;
+      const leftUsd = stale ? r4(seen.usd - await this.spentSince('kimi', seen.at)) : seen.usd;
+      out.kimi = { usd: seen.usd, leftUsd, source: 'provider', at: seen.at, stale };
+    }
     for (const p of MONEY_PROVIDERS) {
       const b = cfg.balances[p];
       if (out[p] || !b) continue;
-      const spent = (await this.rows('$1::timestamptz', [b.at])).filter((r) => providerOfModel(r.model) === p).reduce((s, r) => s + this.usd(r), 0);
-      out[p] = { usd: r4(b.usd - spent), source: 'manual', at: b.at };
+      const usd = r4(b.usd - await this.spentSince(p, b.at));
+      out[p] = { usd, leftUsd: usd, source: 'manual', at: b.at, stale: false };
     }
     return out;
+  }
+  private async spentSince(p: MoneyProvider, at: string): Promise<number> {
+    return (await this.rows('$1::timestamptz', [at])).filter((r) => providerOfModel(r.model) === p).reduce((s, r) => s + this.usd(r), 0);
   }
 
   async view() {
@@ -149,7 +182,8 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
       this.db.many<{ provider: string; kind: string; created_at: Date; closed_at: Date | null; recipients: unknown }>(
         `SELECT provider, kind, created_at, closed_at, recipients FROM ai_money_alerts ORDER BY created_at DESC LIMIT 20`),
     ]);
-    const balance = await this.balances(cfg, keys);
+    const seen = await this.kimiSeen(keys.kimi[0]);
+    const balance = await this.balances(cfg, seen);
     const days = new Map<string, Map<MoneyProvider, { usd: number; calls: number; tokens: number; by: Record<Purpose, number> }>>();
     for (const r of rows) {
       const p = providerOfModel(r.model);
@@ -166,7 +200,11 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
       providers: MONEY_PROVIDERS.filter((p) => keys[p].length || perDay.has(p)).map((p) => {
         const b = balance[p] ?? null;
         const d = perDay.get(p) ?? 0;
-        return { id: p, title: PROVIDER_TITLE[p], balance: b, perDayUsd: r4(d), daysLeft: b ? daysLeft(b.usd, d) : null, priced: p !== 'yandex' };
+        return {
+          id: p, title: PROVIDER_TITLE[p], balance: b, perDayUsd: r4(d), daysLeft: b ? daysLeft(b.leftUsd, d) : null, priced: p !== 'yandex',
+          /** остаток сообщает сам поставщик — вписывать его руками не нужно */
+          auto: p === 'kimi',
+        };
       }),
       days: [...days.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([day, m]) => ({
         day, providers: [...m.entries()].map(([p, c]) => ({
@@ -182,30 +220,36 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
 
   async tick(): Promise<void> {
     const [cfg, perDay, keys] = await Promise.all([this.config(), this.perDay(), this.ourKeys()]);
-    const balance = await this.balances(cfg, keys);
+    const seen = await this.kimiSeen(keys.kimi[0]);
+    const balance = await this.balances(cfg, seen);
     const open = await this.db.many<{ id: string; provider: MoneyProvider; kind: string; created_at: Date }>(
       `SELECT id::text, provider, kind, created_at FROM ai_money_alerts WHERE closed_at IS NULL`);
     const close = (id: string) => this.db.query(`UPDATE ai_money_alerts SET closed_at=now() WHERE id=$1`, [id]);
+    const unknown = open.find((a) => a.provider === 'kimi' && a.kind === 'unknown');
+    if (unknown && !seen?.failSince) await close(unknown.id);
+    else if (!unknown && unknownTooLong(seen)) await this.alert('kimi', 'unknown', { leftUsd: seen?.usd, at: seen?.at });
     for (const p of MONEY_PROVIDERS) {
       const b = balance[p];
+      const live = b?.source === 'provider' && !b.stale;
       const empty = open.find((a) => a.provider === p && a.kind === 'empty');
-      if (b?.source === 'provider' && b.usd <= 0) {
+      if (b && live && b.usd <= 0) {
         if (!empty) await this.alert(p, 'empty', { leftUsd: b.usd });
         continue;
       }
       if (empty) {
         // пополнили: остаток от поставщика больше нуля или модель снова отвечает
-        const back = b?.source === 'provider' ? b.usd > 0 : await this.answeredSince(p, empty.created_at);
+        const back = b && live ? b.usd > 0 : await this.answeredSince(p, empty.created_at);
         if (!back) continue;
         await close(empty.id);
       }
       if (!b) continue;
       const low = open.find((a) => a.provider === p && a.kind === 'low');
       const perDayUsd = perDay.get(p) ?? 0;
-      const days = daysLeft(b.usd, perDayUsd);
+      const days = daysLeft(b.leftUsd, perDayUsd);
       const move = lowMove(days, !!low);
-      if (move === 'open') await this.alert(p, 'low', { leftUsd: b.usd, perDayUsd, days });
-      else if (move === 'close' && low) await close(low.id);
+      if (move === 'open') await this.alert(p, 'low', { leftUsd: Math.max(0, b.leftUsd), perDayUsd, days, ...(b.stale ? { at: b.at } : {}) });
+      // снимаем только по свежему остатку: во время сбоя расход падает, и запас кажется больше
+      else if (move === 'close' && low && !b.stale) await close(low.id);
     }
   }
 
@@ -225,7 +269,7 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
     await this.alert(p, 'empty', { message: msg.replace(/sk-[\w-]+|org-[\w-]+/g, '…').slice(0, 200) });
   }
 
-  private async alert(p: MoneyProvider, kind: 'low' | 'empty', d: { leftUsd?: number; perDayUsd?: number; days?: number | null; message?: string }): Promise<void> {
+  private async alert(p: MoneyProvider, kind: AlertKind, d: { leftUsd?: number; perDayUsd?: number; days?: number | null; message?: string; at?: string }): Promise<void> {
     const row = await this.db.one<{ id: string }>(
       `INSERT INTO ai_money_alerts (provider, kind, details)
        SELECT $1::varchar, $2::varchar, $3::jsonb
@@ -233,10 +277,13 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
        ON CONFLICT (provider, kind) WHERE closed_at IS NULL DO NOTHING RETURNING id::text`, [p, kind, JSON.stringify(d)]);
     if (!row) return;
     const name = PROVIDER_TITLE[p];
-    const subject = kind === 'empty' ? `QEVO: на счёте ${name} кончились деньги` : `QEVO: денег на счёте ${name} — примерно на ${Math.max(1, Math.round(d.days ?? 0))} дн.`;
-    const text = kind === 'empty'
+    const subject = kind === 'unknown' ? `QEVO: не удаётся узнать остаток на счёте ${name}`
+      : kind === 'empty' ? `QEVO: на счёте ${name} кончились деньги` : `QEVO: денег на счёте ${name} — примерно на ${Math.max(1, Math.round(d.days ?? 0))} дн.`;
+    const text = kind === 'unknown'
+      ? `Больше часа не получается узнать остаток на счёте ${name}.${d.at ? ` Последний известный — $${(d.leftUsd ?? 0).toFixed(2)}, ${mskTime(d.at)} по Москве.` : ''} Проверьте счёт в кабинете ${name}: возможно, нет связи с поставщиком, и ИИ тоже не отвечает.`
+      : kind === 'empty'
       ? `На счёте ${name} кончились деньги. Запросы идут к запасной модели, если она есть; иначе люди видят «ИИ сейчас недоступен». Пополните счёт ${name}.`
-      : `На счёте ${name} осталось около $${(d.leftUsd ?? 0).toFixed(2)}, в день уходит около $${(d.perDayUsd ?? 0).toFixed(2)}. Пополните счёт, чтобы ИИ не остановился.`;
+      : `На счёте ${name} осталось около $${(d.leftUsd ?? 0).toFixed(2)}, в день уходит около $${(d.perDayUsd ?? 0).toFixed(2)}. Пополните счёт, чтобы ИИ не остановился.${d.at ? ` Свежий остаток узнать не удалось: это расчёт от суммы на ${mskTime(d.at)} по Москве.` : ''}`;
     const to = await this.mailOwners(subject, text, `ai_money:${row.id}`);
     await this.db.query(`UPDATE ai_money_alerts SET recipients=$2::jsonb WHERE id=$1`, [row.id, JSON.stringify(to)]);
     this.log.warn(`${subject} — предупреждено владельцев: ${to.length}`);

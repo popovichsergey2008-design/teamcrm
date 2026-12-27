@@ -3,16 +3,17 @@ import { fmtDate, fmtNum, pc, PcError } from './api';
 
 type Purpose = 'bot' | 'loops' | 'meetings' | 'checks' | 'other';
 interface Provider {
-  id: string; title: string; perDayUsd: number; daysLeft: number | null; priced: boolean;
-  balance: { usd: number; source: 'provider' | 'manual'; at: string } | null;
+  id: string; title: string; perDayUsd: number; daysLeft: number | null; priced: boolean; auto: boolean;
+  balance: { usd: number; source: 'provider' | 'manual'; at: string; stale: boolean } | null;
 }
 interface View {
   checks: { limitUsd: number; spentUsd: number };
   providers: Provider[];
   days: { day: string; providers: { id: string; title: string; usd: number; calls: number; tokens: number; by: Record<Purpose, number> }[] }[];
-  alerts: { title: string; kind: 'low' | 'empty'; created_at: string; closed_at: string | null; recipients: string[] }[];
+  alerts: { title: string; kind: 'low' | 'empty' | 'unknown'; created_at: string; closed_at: string | null; recipients: string[] }[];
 }
 const COLS: [Purpose, string][] = [['bot', 'Ответы бота'], ['loops', 'Фоновый помощник'], ['meetings', 'Созвоны'], ['checks', 'Проверки'], ['other', 'Остальное']];
+const ALERT = { low: 'Осталось меньше чем на два дня', empty: 'Деньги кончились', unknown: 'Не удаётся узнать остаток' };
 const usd = (v: number) => (v > 0 && v < 0.01 ? '< $0.01' : `$${v.toFixed(2)}`);
 const dayRu = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 const errText = (e: unknown, fallback: string) => (e instanceof PcError ? e.message : fallback);
@@ -65,13 +66,14 @@ export default function SpendPane({ canManage }: { canManage: boolean }) {
             <div key={p.id} className="pc-kpi">
               <div className="pc-kpi-label">{p.title}</div>
               <div className={`pc-kpi-value ${bad || (p.daysLeft !== null && p.daysLeft < 2) ? 'pc-down' : ''}`}>
-                {bad ? 'деньги кончились' : p.balance ? usd(p.balance.usd) : 'остаток не указан'}
+                {bad ? 'деньги кончились' : p.balance ? usd(p.balance.usd) : p.auto ? 'остаток не получен' : 'остаток не указан'}
               </div>
               <div className="pc-kpi-delta dim">
                 {p.priced ? `в день около ${usd(p.perDayUsd)}` : 'цены в прайсе нет — считаем только токены'}
                 {!bad && p.daysLeft !== null && ` · хватит на ${p.daysLeft < 1 ? 'неполный день' : `${Math.floor(p.daysLeft)} дн.`}`}
               </div>
-              {p.balance && <div className="pc-kpi-delta dim">{p.balance.source === 'provider' ? 'остаток от поставщика' : `по расчёту от ${fmtDate(p.balance.at)}`}</div>}
+              {p.balance && <div className="pc-kpi-delta dim">{p.balance.stale ? `обновить не удалось, последняя сумма от ${fmtDate(p.balance.at)}`
+                : p.balance.source === 'provider' ? `остаток от поставщика, ${fmtDate(p.balance.at)}` : `по расчёту от ${fmtDate(p.balance.at)}`}</div>}
             </div>
           );
         })}
@@ -107,12 +109,12 @@ export default function SpendPane({ canManage }: { canManage: boolean }) {
             <input type="number" min={0} step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} />
           </label>
           <p className="dim pc-hint">Дошли до предела — останавливаются только проверки в «Обучении агента». У людей бот работает.</p>
-          {v.providers.filter((p) => p.priced && p.balance?.source !== 'provider').map((p) => (
+          {v.providers.filter((p) => p.priced && !p.auto).map((p) => (
             <label key={p.id}>{`Остаток на счёте ${p.title} сейчас, USD`}
               <input type="number" step="0.01" value={left[p.id] ?? ''} placeholder={p.balance ? p.balance.usd.toFixed(2) : ''} onChange={(e) => setLeft({ ...left, [p.id]: e.target.value })} />
             </label>
           ))}
-          <p className="dim pc-hint">Kimi сообщает остаток сам. OpenAI — нет: после каждого пополнения впишите сумму из кабинета, дальше она уменьшается по расходу. Без неё придёт только второе предупреждение — когда деньги закончились.</p>
+          <p className="dim pc-hint">Kimi сообщает остаток сам; если связь пропала, видна последняя сумма, а через час владельцам придёт предупреждение. OpenAI — нет: после каждого пополнения впишите сумму из кабинета, дальше она уменьшается по расходу. Без неё придёт только второе предупреждение — когда деньги закончились.</p>
           <div className="pc-row pc-wrap">
             <button className="pc-btn" disabled={busy}>Сохранить</button>
             <button type="button" className="pc-btn pc-btn-ghost" disabled={busy} onClick={test}>Отправить проверочное предупреждение</button>
@@ -129,7 +131,7 @@ export default function SpendPane({ canManage }: { canManage: boolean }) {
             <thead><tr><th>Когда</th><th>Поставщик</th><th>Что</th><th>Кому</th><th>Снято</th></tr></thead>
             <tbody>
               {v.alerts.map((a) => (
-                <tr key={`${a.title}${a.kind}${a.created_at}`}><td>{fmtDate(a.created_at)}</td><td>{a.title}</td><td>{a.kind === 'empty' ? 'Деньги кончились' : 'Осталось меньше чем на два дня'}</td><td>{a.recipients.join(', ') || '—'}</td><td>{fmtDate(a.closed_at)}</td></tr>
+                <tr key={`${a.title}${a.kind}${a.created_at}`}><td>{fmtDate(a.created_at)}</td><td>{a.title}</td><td>{ALERT[a.kind]}</td><td>{a.recipients.join(', ') || '—'}</td><td>{fmtDate(a.closed_at)}</td></tr>
               ))}
             </tbody>
           </table>

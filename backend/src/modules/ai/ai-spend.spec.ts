@@ -1,6 +1,6 @@
 import { AiSpendService } from './ai-spend.service';
 import { asCheck, inCheck } from './check-context';
-import { daysLeft, isMoneyError, lowMove, normalizeSpend, providerOfModel, purposeOf, rowUsd } from './ai-spend-rules';
+import { daysLeft, isMoneyError, lowMove, normalizeSpend, providerOfModel, purposeOf, rowUsd, unknownTooLong } from './ai-spend-rules';
 import { noteMoneyError, onMoneyError } from './money-errors';
 import { AiService } from './ai.service';
 
@@ -67,5 +67,75 @@ describe('#5618, п. 3: предел останавливает только п�
     await expect(svc.embedModelFor('1')).resolves.toBe('mock-embed');
     await expect(asCheck(() => svc.embedModelFor('1'))).rejects.toThrow(/предел проверок/i);
     expect(inCheck()).toBe(false);
+  });
+});
+
+describe('#5672: остаток Kimi переживает сбой связи', () => {
+  const KEY = 'ai_balance_kimi';
+  const make = (perDayTokens = 0) => {
+    const saved: { value: Record<string, unknown> | null } = { value: null };
+    const alerts: { kind: string; details: Record<string, unknown>; open: boolean }[] = [];
+    const db = {
+      one: async (sql: string, p: unknown[] = []) => {
+        if (sql.includes('INSERT INTO platform_settings') && p[0] === KEY) {
+          const v = JSON.parse(p[1] as string);
+          saved.value = sql.includes('EXCLUDED.value ||') ? { ...v, ...(saved.value ?? {}) } : v;
+          return { value: saved.value };
+        }
+        if (sql.includes('INSERT INTO ai_money_alerts')) { alerts.push({ kind: p[1] as string, details: JSON.parse(p[2] as string), open: true }); return { id: String(alerts.length) }; }
+        return null;
+      },
+      many: async (sql: string) => {
+        if (sql.includes('FROM ai_money_alerts')) return alerts.map((a, i) => ({ id: String(i + 1), provider: 'kimi', kind: a.kind, created_at: new Date() })).filter((_, i) => alerts[i].open);
+        if (sql.includes('FROM ai_usage')) return perDayTokens ? [{ day: '', model: 'kimi-k3.1-pro', feature: 'x', purpose: null, input: String(perDayTokens), output: '0', stored: 0, calls: 1 }] : [];
+        return [];
+      },
+      query: async (sql: string, p: unknown[]) => { if (sql.includes('closed_at=now()')) alerts[Number(p[0]) - 1].open = false; },
+    };
+    const svc = new AiSpendService(db as never, { resolve: async () => null, globalKeys: () => ({ kimiKey: 'k' }) } as never);
+    return { svc, saved, alerts };
+  };
+  const real = global.fetch;
+  const answers = (usd: number) => { global.fetch = (async () => ({ ok: true, json: async () => ({ data: { available_balance: usd } }) })) as never; };
+  const down = () => { global.fetch = (async () => { throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }) as never; };
+  afterEach(() => { global.fetch = real; });
+  const kimi = async (s: AiSpendService) => (await s.view()).providers.find((p) => p.id === 'kimi');
+
+  it('связь пропала — видна последняя сумма и её время; вернулась — свежая', async () => {
+    const { svc } = make();
+    answers(10.89);
+    const first = await kimi(svc);
+    expect(first?.balance).toMatchObject({ usd: 10.89, source: 'provider', stale: false });
+    down();
+    expect((await kimi(svc))?.balance).toMatchObject({ usd: 10.89, stale: true, at: first?.balance?.at });
+    answers(9.5);
+    expect((await kimi(svc))?.balance).toMatchObject({ usd: 9.5, stale: false });
+  });
+  it('час без остатка — одно предупреждение, вернулась связь — снято', async () => {
+    const { svc, saved, alerts } = make();
+    answers(10.89); await svc.tick();
+    down(); await svc.tick();
+    expect(alerts).toHaveLength(0);
+    saved.value = { ...saved.value, failSince: new Date(Date.now() - 61 * 60_000).toISOString() };
+    await svc.tick(); await svc.tick();
+    expect(alerts.map((a) => [a.kind, a.details.leftUsd])).toEqual([['unknown', 10.89]]);
+    answers(10); await svc.tick();
+    expect(alerts[0].open).toBe(false);
+  });
+  it('«меньше двух дней» приходит и по свежему остатку, и во время сбоя — по расчёту', async () => {
+    const fresh = make(3_000_000); // 6 $ за трое суток — 2 $ в день
+    answers(3); await fresh.svc.tick();
+    expect(fresh.alerts.map((a) => a.kind)).toEqual(['low']);
+    const lost = make(3_000_000);
+    answers(9); await lost.svc.tick();
+    expect(lost.alerts).toHaveLength(0);
+    down(); await lost.svc.tick();
+    expect(lost.alerts).toMatchObject([{ kind: 'low', details: { leftUsd: 3 } }]);
+  });
+  it('порог — час от начала сбоя', () => {
+    const t = Date.parse('2026-12-27T10:00:00Z');
+    expect(unknownTooLong({ failSince: '2026-12-27T09:01:00Z' }, t)).toBe(false);
+    expect(unknownTooLong({ failSince: '2026-12-27T09:00:00Z' }, t)).toBe(true);
+    expect(unknownTooLong({ usd: 1, at: '2026-12-27T01:00:00Z' }, t)).toBe(false);
   });
 });

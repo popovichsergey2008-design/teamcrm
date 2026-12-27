@@ -52,6 +52,14 @@ export function lowMove(days: number | null, open: boolean): 'open' | 'close' | 
   return days === null || days > LOW_CLEAR_DAYS ? 'close' : 'keep';
 }
 
+/** #5672: сколько можно не знать остаток, прежде чем сказать об этом владельцам. */
+export const UNKNOWN_AFTER_MS = 60 * 60_000;
+
+/** Последний ответ поставщика об остатке; failSince — с какого времени узнать не получается. */
+export interface SeenBalance { usd?: number; at?: string; failSince?: string }
+export const unknownTooLong = (s: SeenBalance | null, now = Date.now()): boolean =>
+  !!s?.failSince && now - Date.parse(s.failSince) >= UNKNOWN_AFTER_MS;
+
 export interface SpendConfig {
   checksDailyUsd: number;
   /** Остаток, который владелец ввёл сам (поставщик его не отдаёт), и когда. */
