@@ -1,7 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { runsBackground } from '../../common/process-role';
-import { serverIsEn } from '../../common/time/human';
 import { AccountSecurityService } from './account-security.service';
 import { NOT_TEST } from './welcome-letters.scheduler';
 
@@ -44,13 +43,6 @@ export const STUCK_SPACE_SQL = `SELECT a.id::text, a.email, t.id::text AS tenant
     AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'stuck-space:' || a.id::text)
   ORDER BY a.id LIMIT 50`;
 
-/** Зарубежная версия: прежнее напоминание через 15 минут (#5325). */
-const EN_VERIFY_SQL = `SELECT a.id::text FROM accounts a
-  WHERE a.email_verified_at IS NULL
-    AND a.created_at < now() - interval '15 minutes' AND a.created_at > now() - interval '24 hours'
-    AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'auth.verify-remind:' || a.id::text)
-  ORDER BY a.id LIMIT 50`;
-
 /**
  * #5530 (прежде #5325): застрял на регистрации — через 5 минут одно письмо от Евгении с вопросом,
  * что было непонятно. Сделал шаг сам — письма нет. Днём и ночью, каждое письмо один раз.
@@ -80,14 +72,11 @@ export class VerifyReminderScheduler implements OnModuleInit, OnModuleDestroy {
       if (res.sent) sent += 1;
     };
     try {
-      const en = serverIsEn();
-      for (const r of await this.db.many<{ id: string }>(en ? EN_VERIFY_SQL : STUCK_VERIFY_SQL)) {
+      for (const r of await this.db.many<{ id: string }>(STUCK_VERIFY_SQL)) {
         await send(r.id, () => this.security.sendVerifyReminder(r.id));
       }
-      if (!en) {
-        for (const r of await this.db.many<{ id: string; email: string; tenant_id: string }>(STUCK_SPACE_SQL)) {
-          await send(r.id, () => this.security.sendSpaceReminder(r.id, r.tenant_id, r.email));
-        }
+      for (const r of await this.db.many<{ id: string; email: string; tenant_id: string }>(STUCK_SPACE_SQL)) {
+        await send(r.id, () => this.security.sendSpaceReminder(r.id, r.tenant_id, r.email));
       }
     } catch (e) {
       this.log.warn(`проход не удался: ${(e as Error).message}`);

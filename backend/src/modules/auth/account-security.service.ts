@@ -14,8 +14,9 @@ import { UsersRepository } from '../users/users.repository';
 import { AccountsRepository } from './accounts.repository';
 import { AuthSecurityRepository } from './auth-security.repository';
 import { AuthThrottleService, RULES } from './auth-throttle.service';
-import { verifyEmailLetter, verifyReminderLetter } from './auth-letters';
+import { verifyEmailLetter } from './auth-letters';
 import { CARE_FROM_NAME, careReplyTo } from './care-letters';
+import { EN_FROM_NAME, enConfirm, enSpace } from './letters-en';
 import { stuckSpaceLetter, stuckVerifyLetter } from './stuck-letters';
 
 const VERIFY_TTL_MS = 48 * 60 * 60 * 1000;
@@ -102,15 +103,15 @@ export class AccountSecurityService {
     if (!tenantId) return { sent: false };
     const token = randomBytes(24).toString('hex');
     const id = await this.repo.createVerification(accountId, acc.email, this.sha256(token), new Date(Date.now() + VERIFY_TTL_MS));
-    const letter = verifyEmailLetter(acc.full_name, `${this.base()}/?verify=${token}`);
-    await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, eventKey: 'auth.verify-email', dedupKey: `auth.verify:${id}` });
+    const url = `${this.base()}/?verify=${token}`;
+    const letter = serverIsEn() ? { ...enConfirm(acc.full_name, acc.email, url), fromName: EN_FROM_NAME } : verifyEmailLetter(acc.full_name, url);
+    await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, replyTo: careReplyTo(), eventKey: 'auth.verify-email', dedupKey: `auth.verify:${id}` });
     return { sent: true };
   }
 
   /**
-   * #5325, #5530: одно письмо «Остался один шаг», если почта не подтверждена. На app.qevo.one —
-   * от Евгении через 5 минут, в зарубежной версии — прежнее напоминание через 15 (тексты Евгении
-   * русские). Ключ письма — по аккаунту: второй раз очередь его не примет.
+   * #5325, #5530: одно письмо «Остался один шаг», если почта не подтверждена, — от Евгении через
+   * 5 минут; в зарубежной версии — английский текст (#5670). Ключ письма — по аккаунту: второй раз очередь его не примет.
    */
   async sendVerifyReminder(accountId: string): Promise<{ sent: boolean }> {
     const acc = await this.repo.account(accountId);
@@ -121,18 +122,20 @@ export class AccountSecurityService {
     await this.repo.createVerification(accountId, acc.email, this.sha256(token), new Date(Date.now() + VERIFY_TTL_MS));
     const url = `${this.base()}/?verify=${token}`;
     const letter = serverIsEn()
-      ? verifyReminderLetter(acc.full_name, url)
-      : { ...stuckVerifyLetter(url), fromName: CARE_FROM_NAME, replyTo: careReplyTo() };
-    await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, eventKey: 'auth.verify-remind', dedupKey: `auth.verify-remind:${accountId}` });
+      ? { ...enConfirm(acc.full_name, acc.email, url), fromName: EN_FROM_NAME }
+      : { ...stuckVerifyLetter(url), fromName: CARE_FROM_NAME };
+    await this.repo.enqueueMail({ tenantId, to: acc.email, ...letter, replyTo: careReplyTo(), eventKey: 'auth.verify-remind', dedupKey: `auth.verify-remind:${accountId}` });
     return { sent: true };
   }
 
   /** #5530, письмо 2: вошёл, но не назвал себя и пространство. Один раз (ключ — по аккаунту). */
   async sendSpaceReminder(accountId: string, tenantId: string, email: string): Promise<{ sent: boolean }> {
     if (isServiceEmail(email)) return { sent: false };
+    const en = serverIsEn();
+    const letter = en ? enSpace((await this.repo.account(accountId))?.full_name, email) : stuckSpaceLetter();
     await this.repo.enqueueMail({
-      tenantId, to: email, ...stuckSpaceLetter(this.base()), eventKey: 'stuck.space', dedupKey: `stuck-space:${accountId}`,
-      fromName: CARE_FROM_NAME, replyTo: careReplyTo(),
+      tenantId, to: email, ...letter, eventKey: 'stuck.space', dedupKey: `stuck-space:${accountId}`,
+      fromName: en ? EN_FROM_NAME : CARE_FROM_NAME, replyTo: careReplyTo(),
     });
     return { sent: true };
   }

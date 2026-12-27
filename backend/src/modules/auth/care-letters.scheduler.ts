@@ -4,6 +4,8 @@ import { runsBackground } from '../../common/process-role';
 import { isServiceEmail } from '../../common/mail/service-email';
 import { AuthSecurityRepository } from './auth-security.repository';
 import { CARE_FROM_NAME, careLetter, careReplyTo, CareStep, nextCareLetter } from './care-letters';
+import { serverIsEn } from '../../common/time/human';
+import { EN_FROM_NAME, enCare } from './letters-en';
 import { NOT_TEST } from './welcome-letters.scheduler';
 
 const TICK_MS = 60_000;
@@ -12,7 +14,7 @@ const TICK_MS = 60_000;
  * #5497: письма А, Б и В — само приложение, круглые сутки. Правила — nextCareLetter.
  * Каждое письмо — один раз (ключ в очереди по аккаунту). Отметка «Ответил» / «Не писать» в
  * консоли владельца («Путь регистраций») или просьба боту «не пишите» останавливают все три.
- * Выключить — CARE_LETTERS=off. В зарубежной версии не работает: тексты русские.
+ * Выключить — CARE_LETTERS=off. В зарубежной версии — английские тексты (#5670).
  */
 @Injectable()
 export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
@@ -23,7 +25,7 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly db: DbService, private readonly repo: AuthSecurityRepository) {}
 
   onModuleInit(): void {
-    if (!runsBackground() || process.env.CARE_LETTERS === 'off' || process.env.APP_LOCALE === 'en' || process.env.NODE_ENV === 'test') return;
+    if (!runsBackground() || process.env.CARE_LETTERS === 'off' || process.env.NODE_ENV === 'test') return;
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref?.();
   }
@@ -34,6 +36,7 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
     if (this.busy) return 0;
     this.busy = true;
     let sent = 0;
+    const en = serverIsEn();
     try {
       // первый вход замечаем в ту же минуту: дальше last_seen_at уходит вперёд
       await this.db.query(
@@ -70,8 +73,8 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
         }, now);
         if (!step) continue;
         await this.repo.enqueueMail({
-          tenantId: r.tenant_id, to: r.email, ...careLetter(step, r.name), eventKey: `care.${step}`, dedupKey: `care-${step}:${r.id}`,
-          fromName: CARE_FROM_NAME, replyTo: careReplyTo(),
+          tenantId: r.tenant_id, to: r.email, ...(en ? enCare(step, r.name) : careLetter(step, r.name)), eventKey: `care.${step}`, dedupKey: `care-${step}:${r.id}`,
+          fromName: en ? EN_FROM_NAME : CARE_FROM_NAME, replyTo: careReplyTo(),
         });
         sent++;
       }

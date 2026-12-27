@@ -788,6 +788,15 @@ export function App() {
   const showTg = tgDue && tgReady;
   // вошли по кнопке сайта /login или /register — дальше «Фокус дня»
   useEffect(() => { if (user && isAuthPath()) navigate('/focus', { replace: true }); }, [user]);
+  // #5670: кнопка письма «Создать первую задачу» — /projects?new=task; приветствие подождёт закрытия формы
+  const [mailTask, setMailTask] = useState(false);
+  useEffect(() => {
+    if (!user || needNames || params.get('new') !== 'task') return;
+    window.history.replaceState(null, '', window.location.pathname);
+    setMailTask(true); setNl({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- адрес читаем при входе, а не на каждый рендер
+  }, [user, needNames]);
+  useEffect(() => { if (mailTask && !nl) setMailTask(false); }, [mailTask, nl]);
   // чаты своим куском — подтягиваем в простое, чтобы открывались сразу
   useEffect(() => { if (user) preloadWhenIdle(ChatsPage); }, [user]);
   /*
@@ -1263,7 +1272,7 @@ export function App() {
       {/* пока кусок первого запуска грузится, обучение ждёт (data-tour-hold) */}
       {needNames && <Suspense fallback={null}><SetupNames onDone={() => setNamesLater(true)} /></Suspense>}
       {showTg && tgPrefs && <Suspense fallback={null}><TgOffer prefs={tgPrefs} onClose={() => setTgClosed(true)} /></Suspense>}
-      {welcome > 0 && !needNames && !showTg && <Suspense fallback={<i data-tour-hold hidden />}><WelcomeHost key={welcome} resume={welcome < 2} /></Suspense>}
+      {welcome > 0 && !needNames && !showTg && !mailTask && <Suspense fallback={<i data-tour-hold hidden />}><WelcomeHost key={welcome} resume={welcome < 2} /></Suspense>}
       {/* ТЗ 10.11: «Порекомендовали бы QEVO коллеге?» — не поверх знакомства с продуктом */}
       {welcome === 0 && !needNames && !showTg && user && <Suspense fallback={null}><NpsPrompt /></Suspense>}
       {followupId && <Suspense fallback={null}><FollowupPopup key={followupId} id={followupId} onClose={() => setFollowupId('')} /></Suspense>}

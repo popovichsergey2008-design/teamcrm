@@ -3,6 +3,8 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@ne
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/http/app-exception';
 import { serverIsEn } from '../../common/time/human';
+import { enUnpaid } from '../auth/letters-en';
+import { trialLettersOn } from '../auth/trial-letters';
 import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS, USD_PRICE, trialGrantBlock, trialGrantEnd } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
 import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
@@ -405,7 +407,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       }
       // ключ периода: новый оплаченный период — уведомления о нём заново
       const periodKey = new Date(row.current_period_end ?? row.trial_ends_at ?? row.tenant_created_at).toISOString().slice(0, 10);
-      const due = noticeDue(eff, row.notified ?? {}, now, periodKey, !serverIsEn() && process.env.TRIAL_LETTERS !== 'off');
+      const due = noticeDue(eff, row.notified ?? {}, now, periodKey, trialLettersOn());
       if (due) {
         await this.notify(row.tenant_id, due.split(':')[0], eff.until, due);
         await this.repo.markNotified(row.tenant_id, due);
@@ -464,7 +466,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
   /** Письмо (и копия в центр/Telegram) всем владельцам компании. */
   private async notify(tenantId: string, kind: string, until: Date | null, dedup: string): Promise<void> {
-    const letter = billingLetter(kind, until, `${this.base()}/settings/billing`);
+    // #5670: «Your Qevo plan hasn't been paid for yet» — до «только чтения», остальные виды переводит сборка
+    const letter = serverIsEn() && kind === 'grace' && until ? enUnpaid(null, until) : billingLetter(kind, until, `${this.base()}/settings/billing`);
     if (!letter) return;
     for (const o of await this.repo.owners(tenantId)) {
       await this.repo.enqueueMail({

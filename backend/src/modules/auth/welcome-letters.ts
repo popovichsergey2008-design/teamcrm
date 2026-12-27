@@ -4,11 +4,10 @@
  * письмо 2 «Спасибо, что выбрали Qevo» (#5462) через сутки — тем, кто вошёл и что-то сделал.
  */
 import type { AuthLetter } from './auth-letters';
+import { letterUrl, plainLetter } from './letter-kit';
 
 /** Имя отправителя (адрес — общий ящик отправки, ответы — в ящик Евгении, если он задан). */
 export const WELCOME_FROM_NAME = 'Евгения Попкова, Qevo';
-
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Только имя: «Сергей Попович» → «Сергей»; служебные и пустые имена — без обращения. */
 export function firstName(full: string | null | undefined, email?: string | null): string {
@@ -24,19 +23,12 @@ const B = 'И ещё: если чего-то не хватает или хоче
 const TG = 'Подключите Telegram, и сюда будут приходить задачи, напоминания и подготовка к встречам: https://app.qevo.one/profile';
 const SIGN = 'Евгения, команда Qevo';
 
-export function plainLetter(subject: string, paragraphs: string[]): AuthLetter {
-  const html = `<!doctype html><html lang="ru"><body style="margin:0;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2430">`
-    + paragraphs.map((p) => `<p style="margin:0 0 14px">${esc(p)}</p>`).join('')
-    + `</body></html>`;
-  return { subject, text: paragraphs.join('\n\n'), html };
-}
-
 /** Письмо 1. Тема: «Добро пожаловать в Qevo». */
 export function welcomeLetter(name: string | null | undefined, email?: string | null): AuthLetter {
   const n = firstName(name, email);
   return plainLetter('Добро пожаловать в Qevo', [
     `${n ? `Здравствуйте, ${n}!` : 'Здравствуйте!'} Меня зовут Евгения, я из команды Qevo. Спасибо, что зарегистрировались, рады видеть вас.`,
-    A, TG, B, SIGN,
+    A, TG, B, { label: 'Создать первую задачу', url: letterUrl('newTask') }, SIGN,
   ]);
 }
 
@@ -62,6 +54,6 @@ export function thanksLetter(name: string | null | undefined, facts: DoneFacts, 
   return plainLetter('Спасибо, что выбрали Qevo', [
     `${n ? `Здравствуйте, ${n}!` : 'Здравствуйте!'} Меня зовут Евгения, я из команды Qevo. Вижу, вы уже ${doneText(facts)}. Спасибо, что выбрали нас!`,
     'Если появятся вопросы или пожелания, которые сделают вашу работу в Qevo лучше, просто ответьте на это письмо. Или давайте созвонимся: ответьте, и подберём удобное время, а вы расскажете, что нам исправить и улучшить, чтобы вам было удобно, комфортно и эффективно работать в нашем приложении.',
-    SIGN,
+    { label: 'Открыть мои проекты', url: letterUrl('projects') }, SIGN,
   ]);
 }

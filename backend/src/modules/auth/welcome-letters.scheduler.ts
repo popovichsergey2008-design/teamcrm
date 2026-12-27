@@ -3,6 +3,9 @@ import { DbService } from '../../database/db.service';
 import { runsBackground } from '../../common/process-role';
 import { isServiceEmail } from '../../common/mail/service-email';
 import { AuthSecurityRepository } from './auth-security.repository';
+import { serverIsEn } from '../../common/time/human';
+import { careReplyTo } from './care-letters';
+import { EN_FROM_NAME, enThanks, enWelcome } from './letters-en';
 import { thanksLetter, welcomeLetter, WELCOME_FROM_NAME } from './welcome-letters';
 
 const TICK_MS = 60_000;
@@ -25,8 +28,8 @@ export const NOT_TEST = `NOT COALESCE(t.is_test, FALSE)
  * Каждое письмо человеку — один раз (ключ письма в очереди по аккаунту). Напоминание «Остался
  * один шаг» (#5325) — отдельное, его не трогаем.
  *
- * Отправитель — «Евгения Попкова, Qevo»; ответы — в ящик WELCOME_REPLY_TO, когда он есть
- * (#5436, ящик на домене qevo.one), до тех пор — на общий адрес отправки.
+ * Отправитель — «Евгения Попкова, Qevo»; ответы — туда же, куда на все письма
+ * клиентам (careReplyTo, #5670).
  */
 @Injectable()
 export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
@@ -44,15 +47,11 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); }
 
-  private replyTo(): string | null {
-    const v = String(process.env.WELCOME_REPLY_TO ?? '').trim();
-    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : null;
-  }
-
   async tick(): Promise<number> {
     if (this.busy) return 0;
     this.busy = true;
     let sent = 0;
+    const en = serverIsEn();
     try {
       // Письмо 1: регистрации за последние полчаса без приветствия (тик — раз в минуту; старых не догоняем)
       const first = await this.db.many<{ id: string; email: string; full_name: string | null; tenant_id: string }>(
@@ -66,8 +65,8 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
           ORDER BY a.id LIMIT 50`);
       for (const r of first) {
         if (isServiceEmail(r.email)) continue;
-        const l = welcomeLetter(r.full_name, r.email);
-        await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.1', dedupKey: `welcome-1:${r.id}`, fromName: WELCOME_FROM_NAME, replyTo: this.replyTo() });
+        const l = (en ? enWelcome : welcomeLetter)(r.full_name, r.email);
+        await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.1', dedupKey: `welcome-1:${r.id}`, fromName: en ? EN_FROM_NAME : WELCOME_FROM_NAME, replyTo: careReplyTo() });
         sent++;
       }
       // Письмо 2 (#5462): через сутки — вошёл после подтверждения почты и уже что-то сделал
@@ -92,8 +91,8 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
          ORDER BY id LIMIT 50`);
       for (const r of second) {
         if (isServiceEmail(r.email)) continue;
-        const l = thanksLetter(r.full_name, { workspace: r.named && r.workspace !== 'Моё пространство' ? r.workspace : null, firstTask: r.first_task, invited: r.invited }, r.email);
-        await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.2', dedupKey: `welcome-2:${r.id}`, fromName: WELCOME_FROM_NAME, replyTo: this.replyTo() });
+        const l = (en ? enThanks : thanksLetter)(r.full_name, { workspace: r.named && r.workspace !== 'Моё пространство' ? r.workspace : null, firstTask: r.first_task, invited: r.invited }, r.email);
+        await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.2', dedupKey: `welcome-2:${r.id}`, fromName: en ? EN_FROM_NAME : WELCOME_FROM_NAME, replyTo: careReplyTo() });
         sent++;
       }
     } catch (e) {

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { careReplyTo } from '../auth/care-letters';
 import { DbService } from '../../database/db.service';
 import { PriceMove, SubRow } from './billing-rules';
 
@@ -454,9 +455,9 @@ export class BillingRepository {
 
   async enqueueMail(i: { tenantId: string; userId: string; to: string; subject: string; text: string; html: string; eventKey: string; dedupKey: string }) {
     await this.db.query(
-      `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (dedup_key) DO NOTHING`,
-      [i.tenantId, i.userId, i.to, i.subject.slice(0, 255), i.text, i.html, i.eventKey, i.dedupKey.slice(0, 160)],
+      `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key, reply_to)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (dedup_key) DO NOTHING`,
+      [i.tenantId, i.userId, i.to, i.subject.slice(0, 255), i.text, i.html, i.eventKey, i.dedupKey.slice(0, 160), careReplyTo()],
     );
   }
 }
