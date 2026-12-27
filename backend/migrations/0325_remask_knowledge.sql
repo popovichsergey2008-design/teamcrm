@@ -1,5 +1,8 @@
--- #5666: старое правило маскировки портило обычные слова («free-ship[SECRET] code»). Источники таких
--- фрагментов переиндексируются один раз: отпечаток сбрасываем, KnowledgeService поставит их в очередь
--- при старте и запишет настоящий. Настоящие пароли при этом снова скроются.
-UPDATE knowledge_chunks SET content_hash = 'remask' WHERE content LIKE '%[SECRET]%';
-CREATE INDEX IF NOT EXISTS idx_knowledge_remask ON knowledge_chunks (tenant_id, source_type, source_id) WHERE content_hash = 'remask';
+-- Разовые фоновые работы: сделано — строка есть. Тяжёлую правку данных в миграцию не кладём:
+-- её ждёт запуск сервера, а knowledge_chunks с векторным индексом переписывается минутами.
+-- Первая работа — 'knowledge.remask' (#5666): старое правило маскировки портило обычные слова
+-- («free-ship[SECRET] code»), KnowledgeService один раз переиндексирует такие источники.
+CREATE TABLE IF NOT EXISTS one_time_jobs (
+  name    VARCHAR(64) PRIMARY KEY,
+  done_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

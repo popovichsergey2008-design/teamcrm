@@ -9,6 +9,8 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { Pool } from 'pg';
 
+/** Очередь на миграции: любое постоянное число, общее для всех контейнеров. */
+const LOCK_KEY = 5_666_027;
 const MIGRATIONS_DIR = join(__dirname, '..', '..', 'migrations');
 
 async function main() {
@@ -16,7 +18,14 @@ async function main() {
   if (!url) throw new Error('DATABASE_URL is required');
 
   const pool = new Pool({ connectionString: url });
+  /*
+    При выкладке стартуют сразу четыре контейнера API, и каждый зовёт этот файл. Без
+    очереди они выполняли одну миграцию одновременно и блокировали друг друга (27.12,
+    deadlock на 0325). Теперь применяет первый, остальные ждут и видят «уже применено».
+  */
+  const gate = await pool.connect();
   try {
+    await gate.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version    VARCHAR(64) PRIMARY KEY,
@@ -75,6 +84,7 @@ async function main() {
     }
     console.log(`done: ${count} migration(s) applied, ${files.length} total.`);
   } finally {
+    gate.release(true); // соединение закрываем — вместе с ним уходит и очередь
     await pool.end();
   }
 }

@@ -18,7 +18,11 @@ import { Anchor, clock, ftsQuery, groupLines, hubSectionLabel, Line, memoryLink,
 import { MemoryFilters, SearchHit } from './knowledge.repository';
 
 export type SourceType = MemoryType;
-interface IndexMsg { tenantId: string; sourceType: SourceType; sourceId: string; }
+interface IndexMsg {
+  tenantId: string; sourceType: SourceType; sourceId: string;
+  /** переписать, даже если текст не менялся: сменилось правило маскировки */
+  force?: boolean;
+}
 
 /** Текст источника и где он живёт. `parts` — уже нарезанный по репликам/сообщениям, с якорями. */
 interface Loaded {
@@ -36,6 +40,8 @@ interface Loaded {
 
 const CHUNK = 1200;
 const OVERLAP = 150;
+/** Прежняя версия сервера после выкладки доживает до получаса. */
+const REMASK_DELAY_MS = 40 * 60_000;
 
 @Injectable()
 export class KnowledgeService implements OnModuleInit {
@@ -52,15 +58,28 @@ export class KnowledgeService implements OnModuleInit {
   async onModuleInit() {
     // воркер очереди эмбеддингов
     await this.mq.consume(Q_EMBEDDINGS, (msg: IndexMsg) => this.indexSource(msg), 4);
-    if (runsBackground()) void this.remask().catch((e) => this.log.warn(`переиндексация после правки маски: ${(e as Error).message}`));
+    if (runsBackground() && process.env.NODE_ENV !== 'test') {
+      setTimeout(() => void this.remask().catch((e) => this.log.warn(`переиндексация после правки маски: ${(e as Error).message}`)), REMASK_DELAY_MS).unref();
+    }
   }
 
-  /** #5666: источники с испорченными словами помечены миграцией 0325; после индексации метка исчезает сама. */
+  /**
+   * #5666: источники со словами, испорченными прежней маской, переиндексируются один раз.
+   * Не сразу после запуска: прежняя версия сервера ещё дорабатывает и разобрала бы очередь
+   * со старым правилом. Не вышло — пометка снимается, повторим при следующем запуске.
+   */
   private async remask(): Promise<void> {
-    const rows = await this.db.many<{ tenant_id: string; source_type: SourceType; source_id: string }>(
-      `SELECT DISTINCT tenant_id::text, source_type, source_id::text FROM knowledge_chunks WHERE content_hash = 'remask'`);
-    for (const r of rows) await this.enqueue(r.tenant_id, r.source_type, r.source_id);
-    if (rows.length) this.log.log(`переиндексация после правки маски: ${rows.length}`);
+    const mine = await this.db.one(`INSERT INTO one_time_jobs (name) VALUES ('knowledge.remask') ON CONFLICT DO NOTHING RETURNING name`);
+    if (!mine) return;
+    try {
+      const rows = await this.db.many<{ tenant_id: string; source_type: SourceType; source_id: string }>(
+        `SELECT DISTINCT tenant_id::text, source_type, source_id::text FROM knowledge_chunks WHERE content LIKE '%[SECRET]%'`);
+      for (const r of rows) await this.mq.publish(Q_EMBEDDINGS, { tenantId: r.tenant_id, sourceType: r.source_type, sourceId: r.source_id, force: true });
+      this.log.log(`переиндексация после правки маски: ${rows.length}`);
+    } catch (e) {
+      await this.db.query(`DELETE FROM one_time_jobs WHERE name = 'knowledge.remask'`);
+      throw e;
+    }
   }
 
   enqueue(tenantId: string, sourceType: SourceType, sourceId: string) {
@@ -435,7 +454,7 @@ ${extracted.text}`,
     const whole = parts.map((p) => p.text).join('\n');
     // в хеш — и место в доступе: перенесли задачу в закрытый проект — фрагменты переписать
     const hash = createHash('sha256').update(`${src.accessScope ?? ''}|${src.chatId ?? ''}|${src.staffOnly ? 1 : 0}|${whole}`).digest('hex').slice(0, 40);
-    if ((await this.repo.sourceHash(msg.tenantId, msg.sourceType, msg.sourceId)) === hash) return; // не изменилось
+    if (!msg.force && (await this.repo.sourceHash(msg.tenantId, msg.sourceType, msg.sourceId)) === hash) return; // не изменилось
 
     const chunks: { content: string; embedding: number[]; anchor: Anchor | null; sourceAt: Date | string | null; authorId: string | null }[] = [];
     for (const part of parts) {
