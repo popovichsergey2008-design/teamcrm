@@ -168,3 +168,32 @@ export function readiness(t: { description?: string | null; points?: number | nu
   if (!t.description || t.description.trim().length < 10) return 'need_description';
   return 'ready';
 }
+
+/** Значимые слова вывода: без «в следующем спринте», «в спринте 52», «Ретро …:» и окончаний. */
+function conclusionWords(text: string): Set<string> {
+  const words = text.toLowerCase().replace(/ё/g, 'е').match(/[\p{L}\d]+/gu) ?? [];
+  const out = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (/^(спринт|следующ|текущ|sprint|next|current)/.test(w)) { if (/^\d+$/.test(words[i + 1] ?? '')) i++; continue; }
+    if (w.length < 3 && !/^\d+$/.test(w)) continue;
+    if (/^(the|and|для|что|это|как|при|или|его|все)$/.test(w)) continue;
+    out.add(w.slice(0, 5));
+  }
+  return out;
+}
+
+/** #5660 п. 1: один и тот же вывод другими словами — «в следующем спринте проверить…» и «в спринте 52 проверить…». */
+export function sameConclusion(a: string, b: string): boolean {
+  const x = conclusionWords(a); const y = conclusionWords(b);
+  if (!x.size || !y.size) return a.trim() === b.trim();
+  const common = [...x].filter((w) => y.has(w)).length;
+  return common / (x.size + y.size - common) >= 0.7;
+}
+
+/** Первый спринт — с этой недели; она уже прошла (включают в выходные) — со следующей (#5660 п. 5). */
+export function firstSprint(today: Day, startDow: number, weeks: 1 | 2): { starts: Day; ends: Day } {
+  const from = addDays(today, -((dow(today) - startDow + 7) % 7));
+  const now = sprintRange({ from, startDow, weeks });
+  return now.ends >= today ? now : sprintRange({ from: addDays(now.ends, 1), startDow, weeks });
+}

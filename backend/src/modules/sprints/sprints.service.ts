@@ -7,8 +7,8 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { onTaskCreated } from '../tasks/task-hooks';
 import { stageSql } from '../tasks/responsibility';
 import {
-  addDays, average, burndown, Day, daysLeft, forecastLeft, isoWeek, loadTone, overlaps, plural, readiness,
-  sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed,
+  addDays, average, burndown, Day, daysLeft, firstSprint, forecastLeft, isoWeek, loadTone, overlaps, plural, readiness,
+  sameConclusion, sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed,
 } from './sprint-rules';
 
 export interface Viewer { tenantId: string; userId: string; role: string }
@@ -331,9 +331,9 @@ export class SprintsService implements OnModuleInit {
       range = { starts: dto.startsOn, ends: dto.endsOn };
     } else {
       // первый спринт — с этой недели (п. 0: «Включить и создать Спринт 48»), дальше — после предыдущего
-      let from = dto.from ?? (last ? addDays(day(last.ends_on), 1) : today());
-      if (!last && !dto.from) { const t = today(); from = addDays(t, -((((new Date(`${t}T12:00:00Z`).getUTCDay() + 6) % 7) + 1) - space.start_dow + 7) % 7); }
-      range = sprintRange({ from, startDow: space.start_dow, weeks: space.duration_weeks === 2 ? 2 : 1 });
+      const weeks = space.duration_weeks === 2 ? 2 : 1;
+      const from = dto.from ?? (last ? addDays(day(last.ends_on), 1) : null);
+      range = from ? sprintRange({ from, startDow: space.start_dow, weeks }) : firstSprint(today(), space.start_dow, weeks);
     }
     const near = await this.db.many<{ starts_on: string; ends_on: string; name: string }>(
       `SELECT starts_on::text, ends_on::text, name FROM sprints WHERE space_id = $1 AND starts_on <= $3::date AND ends_on >= $2::date`, [space.id, range.starts, range.ends]);
@@ -399,7 +399,7 @@ export class SprintsService implements OnModuleInit {
   private taskSelect(where: string) {
     return `SELECT t.id::text, t.title, t.project_id::text, p.name AS project_name, t.assignee_id::text, u.full_name AS assignee_name,
                    t.deadline_at, t.priority, t.closed_at, t.column_id::text, bc.name AS column_name, ${stageSql('t')} AS stage,
-                   t.story_points, t.backlog_rank, t.sprint_id::text, t.description, t.created_at, t.position,
+                   EXISTS (SELECT 1 FROM sprints rs WHERE rs.retro_task_id = t.id) AS retro, t.story_points, t.backlog_rank, t.sprint_id::text, t.description, t.created_at, t.position,
                    (SELECT max(tr.changed_at) FROM task_status_transitions tr WHERE tr.task_id = t.id) AS stage_at
               FROM tasks t JOIN projects p ON p.id = t.project_id LEFT JOIN users u ON u.id = t.assignee_id
               LEFT JOIN board_columns bc ON bc.id = t.column_id
@@ -411,7 +411,9 @@ export class SprintsService implements OnModuleInit {
       id: r.id, title: r.title, projectId: r.project_id, projectName: r.project_name, assigneeId: r.assignee_id, assigneeName: r.assignee_name,
       deadlineAt: r.deadline_at, priority: r.priority, done: !!r.closed_at, columnId: r.column_id, columnName: r.column_name, stage: r.stage,
       points: r.story_points != null ? Number(r.story_points) : null, rank: r.backlog_rank != null ? Number(r.backlog_rank) : null,
-      sprintId: r.sprint_id, readiness: space.scrum ? readiness({ description: r.description, points: r.story_points }, space.estimate_mode) : null,
+      sprintId: r.sprint_id,
+      /** задача из вывода прошлого спринта: оценку у неё не просим (#5660 п. 9) */
+      retro: !!r.retro, readiness: space.scrum && !r.retro ? readiness({ description: r.description, points: r.story_points }, space.estimate_mode) : null,
       waitingSince: r.stage === 'testing' || r.stage === 'review' || r.stage === 'approval' ? (r.stage_at ?? null) : null,
     };
   }
@@ -546,14 +548,14 @@ export class SprintsService implements OnModuleInit {
       space = await this.space(v, opts.spaceId);
     }
     const pids = await this.projectIdsOf(space);
-    const rows = await this.db.many<{ id: string; project_id: string; sprint_id: string | null; story_points: number | null; title: string; other_space: string | null }>(
-      `SELECT t.id::text, t.project_id::text, t.sprint_id::text, t.story_points, t.title,
+    const rows = await this.db.many<{ id: string; project_id: string; sprint_id: string | null; story_points: number | null; title: string; other_space: string | null; retro: boolean }>(
+      `SELECT t.id::text, t.project_id::text, t.sprint_id::text, t.story_points, t.title, EXISTS (SELECT 1 FROM sprints rs WHERE rs.retro_task_id = t.id) AS retro,
               (SELECT s.space_id::text FROM sprints s WHERE s.id = t.sprint_id AND s.status <> 'closed') AS other_space
          FROM tasks t WHERE t.tenant_id = $1 AND t.id = ANY($2::bigint[]) AND t.deleted_at IS NULL`, [v.tenantId, ids]);
     const foreign = rows.filter((r) => !pids.includes(r.project_id));
     if (foreign.length) throw AppException.validation(`Задача «${foreign[0].title}» не из этого проекта`);
     if (sprintId && space.scrum && space.estimate_mode !== 'none') {
-      const noEst = rows.filter((r) => r.story_points == null || r.story_points <= 0);
+      const noEst = rows.filter((r) => !r.retro && (r.story_points == null || r.story_points <= 0));
       if (noEst.length) throw AppException.validation(`Задачи без оценки в спринт не добавляются: «${noEst[0].title}» — поставьте оценку в карточке`);
     }
     if (sprintId && !opts.force) {
@@ -712,14 +714,16 @@ export class SprintsService implements OnModuleInit {
     const d = sprint.status === 'closed' ? null : await this.detail(v, id);
     const over = (d?.load ?? []).filter((l) => l.tone === 'over');
     // #5197 п. 5: системная задача «Ретро Спринт N» — не работа без исполнителя
-    const noOne = (d?.tasks ?? []).filter((x) => !x.done && !x.assigneeId && !isRetroTask(x.title)).length;
+    const noOne = (d?.tasks ?? []).filter((x) => !x.done && !x.assigneeId && !x.retro).length;
     // #5197 п. 10: риск объёма — по числу задач и в режиме «очки» (темп команды — в задачах)
-    const work = (d?.tasks ?? []).filter((x) => !isRetroTask(x.title)).length;
-    const tooMuch = d && work > Math.ceil(d.teamTempo * 1.2) ? work : 0;
+    const all = d?.tasks.length ?? 0;
+    const conclusions = (d?.tasks ?? []).filter((x) => x.retro).length;
+    // #5660 п. 4: называем то же число, что на доске и в окне завершения, и говорим, что в нём выводы
+    const tooMuch = d && all - conclusions > Math.ceil(d.teamTempo * 1.2) ? all : 0;
     const risks = [
       over.length ? `Перегруз: ${over.map((l) => `${l.name} (+${l.over})`).join(', ')} — часть задач лучше передать или перенести.` : null,
       noOne ? `Без исполнителя: ${noOne} ${plural(noOne, 'задача', 'задачи', 'задач')} — такие обычно остаются в спринте.` : null,
-      tooMuch ? `В спринте ${tooMuch} ${plural(tooMuch, 'задача', 'задачи', 'задач')} при темпе команды ${d!.teamTempo} в неделю — риск не успеть.` : null,
+      tooMuch ? `В спринте ${tooMuch} ${plural(tooMuch, 'задача', 'задачи', 'задач')}${conclusions ? ` (из них выводы прошлых спринтов: ${conclusions})` : ''} при темпе команды ${d!.teamTempo} в неделю — риск не успеть.` : null,
       // #5197 п. 5: дни простоя считаются как на доске спринта — полные сутки с последнего перехода
       stuck && stuck.days >= 2 ? `«${stuck.title}»${stuck.name ? ` у ${stuck.name}` : ''} ждёт ${stuck.days} ${plural(stuck.days, 'день', 'дня', 'дней')} без движения.` : null,
     ].filter(Boolean) as string[];
@@ -761,6 +765,7 @@ export class SprintsService implements OnModuleInit {
   async close(v: Viewer, id: string, dto: { moves?: { taskId: string; to: 'next' | 'backlog' }[]; defaultTo?: 'next' | 'backlog'; retro?: { helped?: string; hindered?: string; change?: string }; startNext?: boolean }, createTask?: (projectId: string, title: string, sprintId: string) => Promise<string | null>) {
     const { sprint, space } = await this.sprint(v, id);
     if (sprint.status === 'closed') throw AppException.conflict('Спринт уже завершён');
+    if (sprint.starts_on > today()) throw AppException.conflict('Спринт ещё не начался — завершить его можно после старта');
     const d = await this.detail(v, id);
     const chart = await this.chart(v, id, space.scrum ? 'points' : 'tasks');
     let next: SprintRow | null = null;
@@ -794,7 +799,14 @@ export class SprintsService implements OnModuleInit {
       [sprint.id, retro ? JSON.stringify(retro) : null, JSON.stringify(summary)]);
     // «Что меняем» → задача нового спринта
     if (next && retro?.change?.trim() && createTask && space.kind === 'project') {
-      await createTask(String(space.project_id), `Ретро ${sprint.name}: ${retro.change.trim()}`.slice(0, 250), next.id).catch(() => null);
+      // #5660 п. 1: такой вывод уже лежит незакрытой задачей — вторую не заводим
+      const open = await this.db.many<{ id: string; title: string }>(
+        `SELECT DISTINCT t.id::text, t.title FROM sprints s JOIN tasks t ON t.id = s.retro_task_id
+          WHERE s.space_id = $1 AND t.closed_at IS NULL AND t.deleted_at IS NULL`, [space.id]);
+      const change = retro.change.trim();
+      const same = open.find((t) => sameConclusion(t.title.replace(/^[^:]{1,140}:\s*/, ''), change));
+      const taskId = same?.id ?? await createTask(String(space.project_id), `Вывод «${sprint.name}»: ${change}`.slice(0, 250), next.id).catch(() => null);
+      if (taskId) await this.db.query(`UPDATE sprints SET retro_task_id = $2 WHERE id = $1`, [sprint.id, taskId]);
     }
     if (next && next.status === 'planned' && next.starts_on <= today()) await this.start(next.id);
     this.realtime?.emitToTenant(v.tenantId, 'sprint.changed', { sprintId: sprint.id });
@@ -852,9 +864,4 @@ export class SprintsService implements OnModuleInit {
       sprints: rows.length,
     };
   }
-}
-
-/** «Ретро Спринт 49: …» — системная задача из ретро, не рабочая (#5197 п. 5, 6). */
-export function isRetroTask(title: string | null | undefined): boolean {
-  return /^Ретро\s+Спринт/i.test(String(title ?? ''));
 }

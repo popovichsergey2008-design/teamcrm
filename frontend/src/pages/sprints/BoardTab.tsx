@@ -78,10 +78,10 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
           ) : (
             <div className="spr-goal-t">
               {d.sprint.goal || 'Цель не задана'}
-              {d.sprint.status !== 'closed' && d.canManage && (
+              {d.sprint.status !== 'closed' && d.canManage && (d.sprint.goal || d.keyResults.length > 0) && (
                 <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 6 }} aria-label="Изменить цель и ключевые результаты"
                   onClick={() => setGoalEdit({ goal: d.sprint.goal ?? '', krs: d.keyResults.length ? d.keyResults.map((k) => ({ id: k.id, title: k.title, done: k.done, ownerId: k.ownerId })) : [{ title: '' }] })}>
-                  {d.sprint.goal ? 'Изменить' : 'Задать цель'}
+                  Изменить
                 </button>
               )}
             </div>
@@ -95,7 +95,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
           )}
         </div>
         <div>
-          <div className="dim">Сделано {d.progress.done} из {d.progress.total}{byPoints ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')}` : ''}</div>
+          <div className="dim">Сделано {d.progress.done} из {d.progress.total}{byPoints ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')} · всего ${d.tasks.length} ${plural(d.tasks.length, 'задача', 'задачи', 'задач')}` : ''}</div>
           <div className="spr-bar spr-tone-ok"><span style={{ width: `${pct}%` }} /></div>
           <div className="dim" style={{ fontSize: 13 }}>{range} · {sprintWhen(d)}</div>
         </div>
@@ -103,7 +103,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
           {d.space.scrum && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={standupOpen} onClick={() => onStandup(!standupOpen)}>Стендап</button>}
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={chartOpen} onClick={() => onChart(!chartOpen)}>{chartOpen ? 'Доска' : 'График'}</button>
           {/* #5433 п. 11: необратимое — вторичной кнопкой; подтверждение — в окне завершения */}
-          {d.sprint.status !== 'closed' && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Завершить спринт</button>}
+          {d.sprint.status !== 'closed' && d.sprint.started && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Завершить спринт</button>}
         </div>
       </section>
       {team && projects.length > 1 && !chartOpen && (
@@ -124,7 +124,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
               {c.tasks.map((t) => (
                 <div key={t.id} className="spr-tcard" draggable={!team} onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setOver(null); }}>
                   <div className="spr-tcard-t">
-                    <span className="spr-num">{d.space.scrum ? (t.points ?? '?') : d.sprint.number}</span>
+                    <span className="spr-num">{d.space.scrum ? (t.points ?? (t.retro ? '–' : '?')) : d.sprint.number}</span>
                     <button type="button" onClick={() => onOpenTask(t.projectId, t.id)}>{t.title}</button>
                   </div>
                   <div className="spr-tcard-m">
@@ -191,6 +191,8 @@ export function ChartView({ d }: { d: SprintDetail }) {
             <span className="dim" style={{ fontWeight: 400 }}>серым: идеальный темп · синим: факт</span>
           </span>
         </div>
+        {/* #5660 п. 4: то же число, что на доске и в окне завершения */}
+        <p className="dim" style={{ margin: '0 0 8px' }}>В спринте {d.tasks.length} {plural(d.tasks.length, 'задача', 'задачи', 'задач')}{c.unit === 'tasks' && c.added > 0 ? `: ${c.planned} к старту и ${c.added} добавлено позже` : ''}</p>
         {svg}
         {c.hint && <p className="dim" style={{ margin: '8px 0 0' }}>{c.hint}</p>}
       </section>

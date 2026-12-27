@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ApiError } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
+import { toastSaved } from '../../lib/notifications';
 import { navigate } from '../../lib/router';
 import { useAuth } from '../../state/auth';
-import { dowShort, dueShort, Space, SprintDetail, sprintsApi, sprintWhen } from './sprints-api';
+import { dowShort, dueShort, Space, SprintDetail, SprintShort, sprintsApi, sprintWhen } from './sprints-api';
+import { EnableSprints } from './EnableSprints';
+import { NewSprintDialog } from './SprintDialogs';
+import { GoalFirst } from './SprintHelp';
 import './sprints.css';
 
 const KEY = 'qevo.sprints.mobile';
@@ -19,28 +23,41 @@ export function SprintsMobile() {
   const [spaceId, setSpaceId] = useState(() => { try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; } });
   const [d, setD] = useState<SprintDetail | null>(null);
   const [err, setErr] = useState('');
+  const [enableable, setEnableable] = useState<{ id: string; name: string }[]>([]);
+  const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
+  const [sprints, setSprints] = useState<SprintShort[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    void api.listUsers().then((us: { id: string | number; fullName?: string; full_name?: string; isActive?: boolean }[]) => setUsers(us.filter((u) => u.isActive !== false).map((u) => ({ id: String(u.id), name: u.fullName ?? u.full_name ?? '' })))).catch(() => undefined);
+  }, []);
   useEffect(() => {
     void sprintsApi.spaces('full').then((r) => {
-      setSpaces(r.spaces);
+      setSpaces(r.spaces); setEnableable(r.enableable);
       if (!r.spaces.some((s) => s.id === spaceId) && r.spaces[0]) setSpaceId(r.spaces[0].id);
     }).catch((e) => { setErr(e instanceof ApiError ? e.message : 'Не загрузилось'); setSpaces([]); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tick]);
   useEffect(() => {
     if (!spaceId) return;
     try { localStorage.setItem(KEY, spaceId); } catch { /* только до перезагрузки */ }
-    setD(null);
-    void sprintsApi.list(spaceId).then((r) => (r.currentId ? sprintsApi.detail(r.currentId) : null)).then((x) => setD(x)).catch((e) => setErr(e instanceof ApiError ? e.message : ''));
-  }, [spaceId]);
+    // тот же проект — обновляем на месте, другой — сначала пусто
+    setD((x) => (x?.space.id === spaceId ? x : null));
+    // текущего нет (только что создали следующий) — показываем ближайший
+    void sprintsApi.list(spaceId).then((r) => { setSprints(r.sprints); const id = r.currentId ?? r.nextId; return id ? sprintsApi.detail(id) : null; }).then((x) => setD(x)).catch((e) => setErr(e instanceof ApiError ? e.message : ''));
+  }, [spaceId, tick]);
   if (!spaces) return <div className="dim" style={{ padding: 16 }}>Загрузка…</div>;
   if (!spaces.length) {
     return (
-      <div className="spr-card" style={{ margin: 12 }}>
-        <b>Спринты ещё не включены</b>
-        <p className="dim">Спринты включаются на компьютере: «Задачи, проекты и спринты» → «Спринты».</p>
+      <div style={{ padding: '4px 12px 16px' }}>
+        {err && <div className="error-text">{err}</div>}
+        {enableable.length
+          ? <EnableSprints projects={enableable} users={users} me={user?.id ? String(user.id) : undefined} full onEnabled={(sid) => { setSpaceId(sid); setTick((n) => n + 1); }} />
+          : <div className="spr-card dim">Спринты включает руководитель или ответственный за проект.</div>}
       </div>
     );
   }
+  const space = spaces.find((x) => x.id === spaceId);
   const mine = (d?.tasks ?? []).filter((t) => String(t.assigneeId) === String(user?.id));
   const pct = d && d.progress.total ? Math.round((d.progress.done / d.progress.total) * 100) : 0;
   return (
@@ -48,7 +65,16 @@ export function SprintsMobile() {
       <select className="input" value={spaceId} onChange={(e) => setSpaceId(e.target.value)} aria-label="Проект" style={{ alignSelf: 'flex-start', border: 0, background: 'none', color: 'var(--text-mut)', paddingLeft: 0 }}>
         {spaces.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
       </select>
+      <div className="spr-inline">
+        <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => setAdding(true)}>Новый спринт</button>
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => navigate({ section: 'projects', view: 'sprints' })}>Планирование и доска</button>
+      </div>
       {err && <div className="error-text">{err}</div>}
+      {adding && space && (
+        <NewSprintDialog space={space} lastEnd={sprints[0]?.endsOn ?? null} count={sprints.length} users={users} onClose={() => setAdding(false)}
+          onCreated={() => { setAdding(false); toastSaved('Спринт создан'); setTick((n) => n + 1); }} />
+      )}
+      {d && <GoalFirst key={d.sprint.id} d={d} onSaved={() => setTick((n) => n + 1)} />}
       {!d ? <div className="dim">Текущего спринта нет.</div> : (<>
         <section className="spr-card">
           <div className="dim">{d.sprint.name} · {sprintWhen(d)}</div>

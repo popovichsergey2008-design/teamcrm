@@ -166,7 +166,7 @@ export class SprintsAiService {
         WHERE s.sprint_id = $1 AND s.status = 'sent' AND COALESCE(s.blockers, '') <> '' LIMIT 30`, [sprintId]).catch(() => []);
     const sources = await this.decisions(v.tenantId, pids, d.sprint.startsOn);
     // 01.12 (п. 12): системные задачи спринта («Ретро …», «Снять препятствие: …») без исполнителя — не проблема команды
-    const system = (t: { title: string }) => /^(Ретро |Снять препятствие: )/.test(t.title);
+    const system = (t: { title: string; retro: boolean }) => t.retro || /^Снять препятствие: /.test(t.title);
     const facts = {
       sprint: d.sprint.name, goal: d.sprint.goal, total: d.tasks.length, withoutAssignee: d.tasks.filter((t) => !t.assigneeId && !system(t)).length, done: d.tasks.filter((t) => t.done).map((t) => t.title).slice(0, 30),
       notDone: d.tasks.filter((t) => !t.done).map((t) => `${t.title} (${t.assigneeName ?? 'без исполнителя'}, ${t.columnName ?? ''})`).slice(0, 20),

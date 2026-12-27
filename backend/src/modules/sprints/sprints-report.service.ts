@@ -82,7 +82,7 @@ export class SprintsReportService {
     const { sprint, space } = await this.sprints.sprint(v, sprintId);
     const s = (sprint.summary ?? {}) as Record<string, number>;
     const next = await this.db.one<{ name: string }>(`SELECT name FROM sprints WHERE space_id = $1 AND starts_on > $2::date ORDER BY starts_on LIMIT 1`, [space.id, sprint.ends_on]);
-    const body = [`Сделано ${s.done ?? 0} из ${s.total ?? 0}`, s.movedNext ? `${s.movedNext} ${plural(s.movedNext, 'перенесена', 'перенесены', 'перенесено')}${next ? ` в ${next.name}` : ''}` : null, sprint.retro ? 'ретро готово' : null].filter(Boolean).join(' · ');
+    const body = [`Сделано ${s.done ?? 0} из ${s.total ?? 0}`, s.movedNext ? `${s.movedNext} ${plural(s.movedNext, 'перенесена', 'перенесены', 'перенесено')}${next ? ` в ${next.name}` : ''}` : null, sprint.retro ? 'выводы готовы' : null].filter(Boolean).join(' · ');
     for (const u of await this.people(space, sprintId)) {
       await this.notify(v.tenantId, sprintId, u, 'closed', {
         title: `Итоги ${sprint.name.replace(/^Спринт/, 'Спринта')}`, body, path: sprintPath(sprintId, 'results', space.scrum || space.kind === 'team'),
@@ -124,14 +124,14 @@ h2 { font-size: 13pt; margin: 18px 0 8px; } .bars { display: flex; align-items: 
 <div class="cover"><div class="brand">QEVO · ${esc(company)}</div><h1>Итоги спринтов${space.scrum ? ' · Scrum' : ''}</h1><div class="p">${esc(title)}${last ? ` · ${esc(last.name)}` : ''}</div></div>
 <div class="kpis">
 ${last ? kpi(`${last.done} из ${last.total}`, `${last.name}${last.total ? ` · ${Math.round((last.done / last.total) * 100)}%` : ''}`) : kpi('—', 'спринтов ещё не было')}
-${kpi(r.avg != null ? String(r.avg).replace('.', ',') : '—', `средний ${unit === 'points' ? 'velocity' : 'темп'} за 5 спринтов`)}
+${kpi(r.avg != null ? String(r.avg).replace('.', ',') : '—', `${unit === 'points' ? 'средняя скорость команды (очки)' : 'средний темп'} за 5 спринтов`)}
 ${unit === 'points' ? kpi(`${r.goals.reached} из ${r.goals.total}`, 'целей спринта достигнуто') : kpi(r.onTime ? `${r.onTime.ok} из ${r.onTime.all}` : '—', 'в срок')}
 ${unit === 'points' ? kpi(String(last?.impediments ?? 0), `препятствий со стендапов${last && last.impediments && last.impediments === last.impedimentsResolved ? ', все сняты' : ''}`) : kpi(r.avgWaitDays != null ? `${String(r.avgWaitDays).replace('.', ',')} дня` : '—', 'среднее ожидание проверки')}
 </div>
 <h2>Сделано / запланировано по спринтам${unit === 'points' ? ', очки' : ''}</h2>
 <div class="bars">${bars || '<span class="dim">Завершённых спринтов пока нет.</span>'}</div>
 ${r.advice ? `<p class="dim">Совет QEVO: ${esc(r.advice)}</p>` : ''}
-${last?.retro ? `<h2>Ретро ${esc(last.name)}</h2><div class="box"><b>Что помогло:</b> ${esc(last.retro.helped)}<br><b>Что мешало:</b> ${esc(last.retro.hindered)}<br><b>Что меняем:</b> ${esc(last.retro.change)}</div>` : ''}
+${last?.retro ? `<h2>Выводы ${esc(last.name)}</h2><div class="box"><b>Что помогло:</b> ${esc(last.retro.helped)}<br><b>Что мешало:</b> ${esc(last.retro.hindered)}<br><b>Что меняем:</b> ${esc(last.retro.change)}</div>` : ''}
 ${last?.reviewNotes ? `<h2>Обзор спринта</h2><div class="box" style="white-space:pre-line">${esc(last.reviewNotes)}</div>` : ''}
 </body></html>`;
     const buffer = await this.pdfRenderer.render(html, `${company} · Итоги спринтов · ${title}`);
@@ -148,7 +148,7 @@ ${last?.reviewNotes ? `<h2>Обзор спринта</h2><div class="box" style=
     const body = [
       `📊 Итоги спринтов · ${title}`,
       last ? `${last.name}: сделано ${last.done} из ${last.total} ${u}.` : 'Завершённых спринтов пока нет.',
-      r.avg != null ? `Средний ${unit === 'points' ? 'velocity' : 'темп'} за 5 спринтов: ${String(r.avg).replace('.', ',')}.` : null,
+      r.avg != null ? `${unit === 'points' ? 'Средняя скорость команды (очки)' : 'Средний темп'} за 5 спринтов: ${String(r.avg).replace('.', ',')}.` : null,
       last?.retro?.change ? `Что меняем: ${last.retro.change}` : null,
       r.advice ? `Совет QEVO: ${r.advice}` : null,
       `Отчёт: ${this.base()}${sprintPath(sprintId, 'results', space.scrum)}`,

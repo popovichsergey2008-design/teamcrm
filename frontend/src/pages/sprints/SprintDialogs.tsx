@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { confirmAction, Dialog } from '../../components/ui/dialog';
 import { Select } from '../../components/ui/select';
-import { en, IS_EN } from '../../lib/locale';
+import { IS_EN } from '../../lib/locale';
+import { NamePick, Term } from './SprintHelp';
 import { longRange, Retro, Space, SprintDetail, sprintNameFrom, sprintsApi } from './sprints-api';
 
 type User = { id: string; name: string };
@@ -107,8 +108,8 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
         <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Отмена</button>
         {onDisable && <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" style={{ marginLeft: 'auto' }} onClick={onDisable}>Выключить спринты</button>}</>}>
       <div className="spr-form">
-        <label>Режим Scrum</label>
-        <label className="spr-inline"><input type="checkbox" checked={s.scrum} onChange={(e) => toggleScrum(e.target.checked)} /> <b>{s.scrum ? 'включён' : 'выключен'}</b> <span className="dim">в задаче появятся поля «Спринт» и «Оценка»; роли, стендап и обзор</span></label>
+        <label><Term k="scrum">Режим Scrum</Term></label>
+        <label className="spr-inline"><input type="checkbox" checked={s.scrum} onChange={(e) => toggleScrum(e.target.checked)} /> <b>{s.scrum ? 'включён' : 'выключен'}</b> <span className="dim">для команд, которые оценивают задачи и сверяются каждый день</span></label>
         {space.kind === 'team' && (<>
           <label>Название команды</label>
           <input className="input" value={s.title} onChange={(e) => set({ title: e.target.value })} />
@@ -129,29 +130,29 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
           <input className="input" value={curName} maxLength={120} onChange={(e) => setCurName(e.target.value)} />
         </>)}
         <label>Название следующих спринтов</label>
-        <input className="input" value={s.nameTemplate} onChange={(e) => set({ nameTemplate: e.target.value })} title={en('{номер недели} — неделя года, {n} — номер спринта по порядку, {даты} — даты спринта', '{n} — sprint number, {dates} — sprint dates, {week} — week of the year')} />
+        <div className="spr-inline"><NamePick value={s.nameTemplate} onChange={(v) => set({ nameTemplate: v })} /></div>
         <label>Следующий спринт</label>
         <label className="spr-inline"><input type="checkbox" checked={s.autoCreate} onChange={(e) => set({ autoCreate: e.target.checked })} /> создавать автоматически</label>
         <label>Незавершённые задачи</label>
         <div className="spr-seg" role="group">
-          {(['next', 'backlog', 'ask'] as const).map((k) => <button key={k} type="button" aria-pressed={s.carryOver === k} onClick={() => set({ carryOver: k })}>{{ next: 'В следующий спринт', backlog: 'В бэклог', ask: 'Спрашивать' }[k]}</button>)}
+          {(['next', 'backlog', 'ask'] as const).map((k) => <button key={k} type="button" aria-pressed={s.carryOver === k} onClick={() => set({ carryOver: k })}>{{ next: 'В следующий спринт', backlog: s.scrum ? 'В бэклог' : 'Убрать из спринта', ask: 'Спрашивать' }[k]}</button>)}
         </div>
         <label>{s.scrum ? 'Планирование (скрам-мастер)' : 'Планирование'}</label>
         <Select ariaLabel="Ответственный за планирование" value={s.plannerUserId ?? ''} onValueChange={(v) => set({ plannerUserId: v || null })} options={userOpts} />
         {s.scrum && (<>
-          <label>Оценка задач</label>
+          <label><Term k="points">Оценка задач</Term></label>
           <div className="spr-seg" role="group">
-            {(['points', 'hours', 'none'] as const).map((k) => <button key={k} type="button" aria-pressed={s.estimateMode === k} onClick={() => set({ estimateMode: k })}>{{ points: 'Story points', hours: 'Часы', none: 'Без оценки' }[k]}</button>)}
+            {(['points', 'hours', 'none'] as const).map((k) => <button key={k} type="button" aria-pressed={s.estimateMode === k} onClick={() => set({ estimateMode: k })}>{{ points: 'Очки', hours: 'Часы', none: 'Без оценки' }[k]}</button>)}
           </div>
           {s.estimateMode === 'points' && (<>
             <label>Шкала</label>
             <input className="input" value={s.scale.join(' · ')} onChange={(e) => set({ scale: e.target.value.split(/[^\d]+/).map(Number).filter((n) => n > 0) })} style={{ maxWidth: 220 }} />
           </>)}
-          <label>Владелец продукта</label>
+          <label><Term k="owner">Владелец продукта</Term></label>
           <div className="spr-inline"><Select ariaLabel="Владелец продукта" value={s.productOwnerId ?? ''} onValueChange={(v) => set({ productOwnerId: v || null })} options={userOpts} /><span className="dim">ведёт порядок бэклога</span></div>
-          <label>Скрам-мастер</label>
+          <label><Term k="master">Скрам-мастер</Term></label>
           <div className="spr-inline"><Select ariaLabel="Скрам-мастер" value={s.scrumMasterId ?? ''} onValueChange={(v) => set({ scrumMasterId: v || null })} options={userOpts} /><span className="dim">видит препятствия со стендапа</span></div>
-          <label>Ежедневный стендап</label>
+          <label><Term k="standup">Ежедневный стендап</Term></label>
           <div className="spr-inline">
             <input type="checkbox" checked={s.standupEnabled} onChange={(e) => set({ standupEnabled: e.target.checked })} aria-label="Стендап включён" />
             <input className="input" type="time" value={s.standupTime} onChange={(e) => set({ standupTime: e.target.value })} style={{ width: 110 }} />
@@ -160,16 +161,16 @@ export function SettingsDialog({ space, users, projects, onClose, onSaved, onDis
             ))}</span>
             <div className="spr-seg" role="group"><button type="button" aria-pressed={s.standupChannel === 'chat'} onClick={() => set({ standupChannel: 'chat' })}>Чат проекта</button>{!IS_EN && <button type="button" aria-pressed={s.standupChannel === 'telegram'} onClick={() => set({ standupChannel: 'telegram' })}>Telegram</button>}</div>
           </div>
-          <label>Обзор спринта</label>
+          <label><Term k="review">Обзор спринта</Term></label>
           <div className="spr-inline"><input type="checkbox" checked={s.reviewEnabled} onChange={(e) => set({ reviewEnabled: e.target.checked })} aria-label="Обзор" /> в последний день, <input className="input" type="time" value={s.reviewTime} onChange={(e) => set({ reviewTime: e.target.value })} style={{ width: 110 }} /></div>
-          <label>Ретро</label>
+          <label><Term k="retro">Ретро</Term></label>
           <div className="spr-inline"><input type="checkbox" checked={s.retroEnabled} onChange={(e) => set({ retroEnabled: e.target.checked })} aria-label="Ретро" /> после обзора, <input className="input" type="time" value={s.retroTime} onChange={(e) => set({ retroTime: e.target.value })} style={{ width: 110 }} /></div>
         </>)}
         {/* п. 10: встречи можно создать и позже, не только в окне после включения */}
         <label>Встречи спринта</label>
         <div className="spr-inline">
           <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void sprintsApi.meetings(space.id).then((r) => setErr(r.created.length ? `Созданы в Календаре: ${r.created.join(', ')}` : 'Встречи уже есть в Календаре')).catch((e) => setErr(e instanceof ApiError ? e.message : 'Встречи не создались'))}>Создать в Календаре</button>
-          <span className="dim">«Планирование спринта» в день старта и «Обзор и ретро» в последний день — для всей команды</span>
+          <span className="dim">в день старта — «Планирование спринта», в последний день — «Обзор и ретро»: показать сделанное и решить, что менять</span>
         </div>
       </div>
       {err && <div className="error-text" style={{ marginTop: 10 }}>{err}</div>}
@@ -204,6 +205,9 @@ export function CloseDialog({ detail, onClose, onClosed }: { detail: SprintDetai
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось завершить'); } finally { setBusy(false); }
   };
   const nextNum = p?.nextName ?? 'следующий спринт';
+  // слова Scrum — только в режиме Scrum (#5660 п. 7)
+  const out = detail.space.scrum ? 'бэклог' : 'без спринта';
+  const conclusions = p ? p.unfinished.filter((t) => t.retro).length : 0;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Завершить ${detail.sprint.name}`} size="lg"
       footer={<><button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy || !p} onClick={() => void go()}>{`Завершить и начать ${nextNum}`}</button>
@@ -212,7 +216,7 @@ export function CloseDialog({ detail, onClose, onClosed }: { detail: SprintDetai
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="spr-grid4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
             <div className="spr-kpi"><b>{p.done}</b><span>сделано из {p.total}</span></div>
-            <div className="spr-kpi"><b>{p.notDone}</b><span>не сделано</span></div>
+            <div className="spr-kpi"><b>{p.notDone}</b><span>не сделано{conclusions ? `, из них выводы прошлых спринтов: ${conclusions}` : ''}</span></div>
             <div className={`spr-kpi${p.keyResults.total && p.keyResults.done === p.keyResults.total ? ' good' : ''}`}><b>{p.keyResults.done} из {p.keyResults.total}</b><span>ключевых результатов</span></div>
           </div>
           {p.unfinished.length > 0 && (<>
@@ -222,26 +226,26 @@ export function CloseDialog({ detail, onClose, onClosed }: { detail: SprintDetai
                 <label key={t.id} className={`spr-row${sel[t.id] ? ' is-sel' : ''}`} style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={!!sel[t.id]} onChange={(e) => setSel((x) => ({ ...x, [t.id]: e.target.checked }))} />
                   <span className="spr-row-t">{t.title}{t.assigneeName ? ` · ${t.assigneeName}` : ''}</span>
-                  <span className="spr-row-m">→ {sel[t.id] ? (to === 'next' ? nextNum : 'бэклог') : (to === 'next' ? 'бэклог' : nextNum)}</span>
+                  <span className="spr-row-m">→ {sel[t.id] ? (to === 'next' ? nextNum : out) : (to === 'next' ? out : nextNum)}</span>
                 </label>
               ))}
             </div>
             <div className="spr-inline"><span className="dim">Куда перенести отмеченные:</span>
-              <div className="spr-seg" role="group"><button type="button" aria-pressed={to === 'next'} onClick={() => setTo('next')}>В {nextNum}</button><button type="button" aria-pressed={to === 'backlog'} onClick={() => setTo('backlog')}>В бэклог</button></div>
+              <div className="spr-seg" role="group"><button type="button" aria-pressed={to === 'next'} onClick={() => setTo('next')}>В {nextNum}</button><button type="button" aria-pressed={to === 'backlog'} onClick={() => setTo('backlog')}>{detail.space.scrum ? 'В бэклог' : 'Убрать из спринта'}</button></div>
             </div>
           </>)}
           {/* 01.12 (п. 14): черновик идёт до минуты — индикатор виден, писать своё можно сразу */}
           <div className="dim spr-inline">
-            {retroAi === 'loading' ? <><span className="spinner spr-spin" aria-hidden="true" /><span role="status">QEVO-бот готовит черновик ретро по задачам, чатам и созвонам недели — обычно до минуты. Можно писать своё, не дожидаясь.</span></>
-              : retroAi === 'fail' ? 'Черновик ретро не получился — напишите своими словами.'
-                : 'Ретро — черновик QEVO-бота по чатам и созвонам недели, можно править.'}
+            {retroAi === 'loading' ? <><span className="spinner spr-spin" aria-hidden="true" /><span role="status">QEVO-бот готовит выводы по задачам, чатам и созвонам спринта — обычно до минуты. Можно писать свои, не дожидаясь.</span></>
+              : retroAi === 'fail' ? 'Выводы не получились — напишите своими словами.'
+                : 'Выводы спринта — черновик QEVO-бота по чатам и созвонам, можно править.'}
           </div>
           <div className="spr-retro" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label><b>Что помогло:</b><textarea className="input" value={retro.helped ?? ''} onChange={(e) => setRetro((r) => ({ ...r, helped: e.target.value }))} /></label>
             <label><b>Что мешало:</b><textarea className="input" value={retro.hindered ?? ''} onChange={(e) => setRetro((r) => ({ ...r, hindered: e.target.value }))} /></label>
             <label><b>Что меняем:</b><textarea className="input" value={retro.change ?? ''} onChange={(e) => setRetro((r) => ({ ...r, change: e.target.value }))} /></label>
           </div>
-          {retro.change?.trim() && <div className="spr-note">«Что меняем» станет задачей в {nextNum}</div>}
+          {retro.change?.trim() && <div className="spr-note">«Что меняем» станет задачей в {nextNum}. Если такая уже есть и не закрыта, второй не будет.</div>}
           {err && <div className="error-text">{err}</div>}
         </div>
       )}

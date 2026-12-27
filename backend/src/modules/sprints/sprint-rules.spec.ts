@@ -1,6 +1,5 @@
 import { startDueText } from './sprints.scheduler';
-import { isRetroTask } from './sprints.service';
-import { burndown, daysLeft, dow, forecastLeft, isoWeek, loadTone, overlaps, readiness, sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed } from './sprint-rules';
+import { burndown, daysLeft, dow, firstSprint, forecastLeft, isoWeek, loadTone, overlaps, readiness, sameConclusion, sizeAdvice, sprintDays, sprintName, sprintRange, tempoFromClosed } from './sprint-rules';
 
 describe('#5079 спринты: правила', () => {
   it('номер недели и имя по шаблону', () => {
@@ -68,10 +67,6 @@ describe('#5197: уведомление о старте и подсказка п
     expect(startDueText('2026-12-10T13:42:00Z', 'Europe/Moscow', NOW)).toMatch(/^ до чт, 10 дек\.$/);
     expect(startDueText(null, 'Europe/Moscow', NOW)).toBe('');
   });
-  it('«Ретро Спринт 49: …» — системная задача', () => {
-    expect(isRetroTask('Ретро Спринт 49: меньше задач')).toBe(true);
-    expect(isRetroTask('ТЕСТ 03 Написать текст')).toBe(false);
-  });
 });
 
 describe('#5267: советы и ретро не противоречат цифрам', () => {
@@ -79,5 +74,23 @@ describe('#5267: советы и ретро не противоречат циф
     const a = sizeAdvice([0, 0, 0], 'очков');
     expect(a).toContain('Данных пока мало');
     expect(a).not.toMatch(/на 0/);
+  });
+});
+
+describe('#5660: повтор вывода и первый спринт', () => {
+  const A = 'В следующем спринте проверить метатеги лендинга и зафиксировать результат в ТЕСТ 04.';
+  it('тот же вывод другими словами — повтор', () => {
+    expect(sameConclusion(A, 'В спринте 52 проверить метатеги лендинга и зафиксировать результат в ТЕСТ 04.')).toBe(true);
+    expect(sameConclusion('In the next sprint, check landing page meta tags', 'In sprint 52 check landing page meta tags')).toBe(true);
+  });
+  it('другой вывод — не повтор', () => {
+    expect(sameConclusion(A, 'На планировании спринта 50 разобрать пять оставшихся задач: назначить каждой исполнителя.')).toBe(false);
+    expect(sameConclusion(A, 'Проверить метатеги блога')).toBe(false);
+  });
+  it('в выходные первый спринт — следующая неделя, в рабочие дни — текущая', () => {
+    expect(firstSprint('2026-12-26', 1, 1)).toEqual({ starts: '2026-12-28', ends: '2027-01-01' });
+    expect(isoWeek(firstSprint('2026-12-26', 1, 1).starts)).toBe(53);
+    expect(firstSprint('2026-12-23', 1, 1)).toEqual({ starts: '2026-12-21', ends: '2026-12-25' });
+    expect(firstSprint('2026-12-27', 3, 1)).toEqual({ starts: '2026-12-23', ends: '2026-12-29' });
   });
 });

@@ -15,6 +15,8 @@ export interface SprintTask {
   deadlineAt: string | null; priority: string | null; done: boolean; columnId: string | null; columnName: string | null; stage: string | null;
   points: number | null; rank: number | null; sprintId: string | null; readiness: 'ready' | 'need_estimate' | 'need_description' | null;
   waitingSince: string | null;
+  /** задача из вывода прошлого спринта: оценку у неё не просим (#5660) */
+  retro?: boolean;
 }
 export interface SprintDetail {
   space: Space;
@@ -123,6 +125,24 @@ export function sprintLabel(s: { name: string; startsOn: string; endsOn: string 
 export function longRange(startsOn: string, endsOn: string): string {
   const f = (s: string) => d(s).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
   return `${f(startsOn)} · ${f(endsOn)}`;
+}
+/** «28 декабря – 1 января», «7–11 декабря» — даты спринта словами (#5660 п. 5). */
+export function rangeWords(startsOn: string, endsOn: string): string {
+  const f = (s: string, o: Intl.DateTimeFormatOptions) => d(s).toLocaleDateString(UI_LOCALE, { timeZone: 'UTC', ...o });
+  const full: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
+  if (startsOn.slice(0, 7) !== endsOn.slice(0, 7)) return `${f(startsOn, full)} – ${f(endsOn, full)}`;
+  return IS_EN ? `${f(startsOn, full)}–${f(endsOn, { day: 'numeric' })}` : `${f(startsOn, { day: 'numeric' })}–${f(endsOn, full)}`;
+}
+/** Даты и номер недели первого спринта — как посчитает сервер (firstSprint в sprint-rules.ts). */
+export function firstSprint(startDow: number, weeks: 1 | 2): { start: string; end: string; week: number } {
+  const w = wall(new Date());
+  const today = Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), 12);
+  const DAY = 86_400_000; const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const len = weeks * 7 - (startDow === 1 ? 3 : 1);
+  let start = today - ((((new Date(today).getUTCDay() + 6) % 7) + 1 - startDow + 7) % 7) * DAY;
+  if (start + len * DAY < today) start += weeks * 7 * DAY;
+  const thu = start + (3 - ((new Date(start).getUTCDay() + 6) % 7)) * DAY;
+  return { start: iso(start), end: iso(start + len * DAY), week: 1 + Math.floor((thu - Date.UTC(new Date(thu).getUTCFullYear(), 0, 1)) / DAY / 7) };
 }
 const DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 export const dowShort = (iso: string | null) => (iso ? DOW[wall(iso).getDay()] : '');

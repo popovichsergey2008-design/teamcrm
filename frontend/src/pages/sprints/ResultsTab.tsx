@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { toastSaved } from '../../lib/notifications';
+import { Term } from './SprintHelp';
 import { plural, Results, SprintDetail, sprintsApi } from './sprints-api';
 
 /**
@@ -66,7 +67,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
             : <div className="spr-kpi"><b>{r.avgWaitDays != null ? `${String(r.avgWaitDays).replace('.', ',')} дня` : '—'}</b><span>среднее ожидание проверки</span></div>}
         </div>
         <section className="spr-card">
-          <div className="spr-card-h"><span>{pts ? 'Скорость команды: сделано / запланировано, очки' : 'Сделано / запланировано по спринтам'}</span></div>
+          <div className="spr-card-h"><span>{pts ? <Term k="velocity">Скорость команды: сделано / запланировано, очки</Term> : 'Сделано / запланировано по спринтам'}</span></div>
           {r.bars.length ? (
             <div className="spr-bars">
               {r.bars.map((b, i) => (
@@ -87,7 +88,7 @@ export function ResultsTab({ d, onChanged }: { d: SprintDetail; onChanged: () =>
         )}
         {r.last?.retro && (
           <section className="spr-card">
-            <div className="spr-card-h"><span>Ретро {r.last.name}</span></div>
+            <div className="spr-card-h"><span>Выводы {r.last.name}</span></div>
             <div><b>Что помогло:</b> {r.last.retro.helped || '—'}</div>
             <div><b>Что мешало:</b> {r.last.retro.hindered || '—'}</div>
             <div><b>Что меняем:</b> {r.last.retro.change || '—'}</div>

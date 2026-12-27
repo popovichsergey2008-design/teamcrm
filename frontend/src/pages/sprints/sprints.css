@@ -116,16 +116,34 @@
 
 /* #5493 п. 4: на телефоне шапка — три ряда вместо пяти: проект и ⚙, спринт целиком, ход и «+ Задача» */
 @media (max-width: 720px) {
-  .spr-crumbs, .spr-new, .spr-set-lbl { display: none; }
+  .spr-crumbs, .spr-set-lbl { display: none; }
   .spr { gap: 8px; }
   .spr-head { gap: 8px; }
-  .spr-head h1 { font-size: 19px; margin: 0; order: 1; }
+  /* название раздела уже в шапке приложения — второй раз не пишем (#5660 п. 10) */
+  .spr-head h1, .spr > h1 { display: none; }
   .spr-head > .ui-select-trigger { order: 2; flex: 1 1 0; min-width: 0; width: auto; }
   .spr-head-right { display: contents; }
   .spr-gear { order: 3; min-width: 44px; }
   .spr-head > .ui-select-trigger.spr-pick { order: 4; flex: 1 1 100%; max-width: none; }
   .spr-pick .ui-select-value { font-size: 15px; }
   .spr-pill { order: 5; margin-right: auto; padding: 0; border: 0; }
-  .spr-plus { order: 6; }
+  .spr-new, .spr-plus { order: 6; }
   .spr-load-i { padding: 8px 12px; }
+}
+
+/* #5660: простые слова, цель первой, удобный выбор задач */
+.spr-link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.spr-how { color: var(--text-dim); font-size: var(--fs-sm); }
+.spr-how ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.spr-first { margin: 14px 0 8px; }
+.spr-term button { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.spr-term-note { display: block; max-width: 460px; margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: var(--bg-elev-2); color: var(--text); font-size: 13px; font-weight: 400; white-space: normal; }
+.spr-goal-first { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; border-color: var(--accent); }
+.spr-goal-first label { display: flex; flex-direction: column; gap: 2px; }
+.spr-goal-first input { flex: 1 1 240px; min-width: 0; }
+.spr-check { display: inline-grid; place-items: center; align-self: stretch; min-width: 28px; margin: -9px 0 -9px -8px; cursor: pointer; }
+@media (max-width: 720px) {
+  .spr-check { min-width: 48px; min-height: 48px; margin: -9px -4px -9px -12px; }
+  .spr-check input { width: 22px; height: 22px; }
+  .spr-link { min-height: 44px; }
 }
