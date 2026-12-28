@@ -103,7 +103,7 @@ export class VaultLeaveService implements OnModuleInit {
         try { tasks.push(await this.checklist(u, to, gone?.full_name ?? 'сотрудника', list)); } catch (e) { taskError = (e as Error).message; }
       }
     }
-    return { ok: true, tasks, taskError };
+    return { tasks, taskError }; // без «ok»: с ним общая обёртка ответа не кладёт поля в data
   }
 
   private async checklist(u: AuthUser, to: string, name: string, list: LeaveRow[]) {
