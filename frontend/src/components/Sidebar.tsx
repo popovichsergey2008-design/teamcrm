@@ -33,6 +33,7 @@ import { AppUpdateRow } from './AppUpdateRow';
 import './sidebar-v3.css';
 import { initialsOf } from '../lib/initials';
 import { restartTour } from '../lib/tour';
+import { useVaultVisible } from '../lib/vault-api';
 import { openBotPanel, openQuickSticker } from '../lib/stickers-api';
 import { en } from '../lib/locale';
 
@@ -69,6 +70,8 @@ type Item = {
   platformOnly?: boolean;
   /** Раздел пока живёт только в сборке для dev (config.ts → DEV_FEATURES). */
   devOnly?: 'clients';
+  /** #5682: пункт виден, когда раздел открыт сервером (права и список пространств). */
+  vault?: boolean;
   subs?: { label: string; icon: IconName; route: Route; roles?: Role[]; need?: 'sprints' | 'scrum' }[];
   /** #5428 п. 2: пункт ведёт не в свой раздел, а во вкладку другого («Отчёты» — вкладка настроек). */
   route?: Route;
@@ -170,6 +173,13 @@ const MENU: Item[] = [
     label: 'Стикеры',
     icon: 'pin',
     hint: 'Мысли и «не забыть» — цветными стикерами по дням',
+  },
+  {
+    section: 'vault',
+    label: 'Доступы',
+    icon: 'lock',
+    hint: 'Логины и пароли компании: у кого, куда приходят коды, кто смотрел',
+    vault: true,
   },
   {
     // #5428 п. 2: «Клиенты» — прямо из меню (раньше только через настройки)
@@ -426,9 +436,10 @@ export function Sidebar({
     return () => { window.clearInterval(t); window.removeEventListener('teamcrm:tasks-changed', load); };
   }, []);
   const [moreOpen, setMoreOpen] = useState(false);
+  const vaultOn = useVaultVisible(navKey);
 
   const allowed = MENU.filter((i) => visible(i.roles, user.role) && (!i.platformOnly || (user.platformStaff && isConsoleHost()))
-    && (!i.devOnly || CLIENTS_ENABLED));
+    && (!i.devOnly || CLIENTS_ENABLED) && (!i.vault || vaultOn));
   // #4807: «Входящие» — первыми и у тех, кто уже расставил меню по-своему
   const menuPrefs: MenuPrefs = prefs.order?.length && !prefs.order.includes('inbox') ? { ...prefs, order: ['inbox', ...prefs.order] } : prefs;
   // ИИ-агент и «Избранное» — под разделами; Черновики, Новости, Пульс и Личный кабинет — в «Ещё»

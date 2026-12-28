@@ -150,6 +150,7 @@ const NlCommandModal = lazyComponent(() => import('./components/NlCommandModal')
 // #4997: стикеры — окно, раздел и QEVO Bot справа грузятся по первому вызову, не в стартовую сборку
 const QuickSticker = lazyComponent(() => import('./components/stickers/QuickSticker').then((m) => m.QuickSticker));
 const StickersPage = lazy(() => import('./pages/stickers/StickersPage').then((m) => ({ default: m.StickersPage })));
+const VaultPage = lazy(() => import('./pages/vault/VaultPage').then((m) => ({ default: m.VaultPage })));
 const BotDrawer = lazyComponent(() => import('./components/stickers/BotDrawer').then((m) => m.BotDrawer));
 const InboxPanel = lazyComponent(() => import('./components/InboxPanel').then((m) => m.InboxPanel));
 // центр уведомлений (#4655): в первом экране — только значок со счётчиком
@@ -1119,6 +1120,7 @@ export function App() {
         {route.section === 'radar' && canManage && <Suspense fallback={pageFallback}><PulsePage /></Suspense>}
         {route.section === 'search' && <Suspense fallback={pageFallback}><SearchPage query={route.view ?? ''} /></Suspense>}
         {route.section === 'stickers' && <Suspense fallback={pageFallback}><StickersPage focusIds={route.stickerIds} /></Suspense>}
+        {route.section === 'vault' && <Suspense fallback={pageFallback}><VaultPage sectionId={route.tab} /></Suspense>}
         {route.section === 'clients' && CLIENTS_ENABLED && (
           <Suspense fallback={pageFallback}><ClientsPage clientId={route.clientId} /></Suspense>
         )}

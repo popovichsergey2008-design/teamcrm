@@ -46,6 +46,15 @@ export function emitTaskComment(c: TaskComment): void {
   for (const fn of commentListeners) void fn(c).catch(() => undefined);
 }
 
+/** #5682: отметили пункт чек-листа — «Доступы» обновляют карточку (новая дата смены пароля). */
+export interface ChecklistDone { tenantId: string; taskId: string; itemId: string; userId: string }
+type ChecklistListener = (c: ChecklistDone) => Promise<void>;
+const checklistListeners: ChecklistListener[] = [];
+export function onChecklistDone(fn: ChecklistListener): void { checklistListeners.push(fn); }
+export async function emitChecklistDone(c: ChecklistDone): Promise<void> {
+  await Promise.all(checklistListeners.map((fn) => fn(c).catch(() => undefined)));
+}
+
 export interface TaskChanged {
   tenantId: string;
   taskId: string;

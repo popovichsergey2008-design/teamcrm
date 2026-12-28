@@ -340,6 +340,16 @@ export class AccountSecurityService {
     };
   }
 
+  /** #5682: «подтвердите, что это вы» перед показом пароля из «Доступов» — пароль QEVO или код второго фактора. */
+  async confirmIdentity(accountId: string, proof: { password?: string; code?: string }): Promise<void> {
+    if (!proof.code) return this.assertPassword(accountId, proof.password ?? '');
+    await this.throttle.check(RULES.mfaAccount, accountId);
+    if ((await this.checkCode(accountId, proof.code)) === null) {
+      await this.throttle.fail(RULES.mfaAccount, accountId);
+      throw AppException.validation('Код не подошёл. Проверьте время на телефоне или введите пароль');
+    }
+  }
+
   /** Повторный ввод пароля перед изменением защиты (мастер-план §25). */
   private async assertPassword(accountId: string, password: string) {
     await this.throttle.check(RULES.loginFail, `acc:${accountId}`);

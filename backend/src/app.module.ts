@@ -123,6 +123,7 @@ import { WorkloadActionsModule } from './modules/workload/workload-actions.modul
 import { SmartReplyModule } from './modules/smart-reply/smart-reply.module';
 import { SecretarySkillsModule } from './modules/secretary-skills/secretary-skills.module';
 import { FeedbackCoreModule } from './modules/feedback/nps-state.service';
+import { VaultModule } from './modules/vault/vault.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 
 @Module({
@@ -257,6 +258,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     MigrationImportModule,
     FeedbackCoreModule,
     FeedbackModule,
+    VaultModule, // #5682: раздел «Доступы»
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -30,6 +30,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     if (context.getType() !== 'http') return next.handle();
     const req = context.switchToHttp().getRequest<Request & { user?: { userId?: string; tenantId?: string } }>();
     const key = String(req.headers['idempotency-key'] ?? '').trim();
+    // #5682: ответы «Доступов» (там пароль) в Redis не кладём никогда
+    if (/^\/api\/vault(\/|$)/i.test(req.path)) return next.handle();
     if (!key || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return next.handle();
     if (!/^[A-Za-z0-9._-]{8,128}$/.test(key)) throw AppException.validation('Idempotency-Key: 8–128 знаков, буквы, цифры, ._-');
 

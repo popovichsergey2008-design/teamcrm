@@ -9,6 +9,7 @@ import { isSkill } from '../team/skills';
 import { AccountsRepository } from '../auth/accounts.repository';
 import { UserRow, UsersRepository } from './users.repository';
 import { isAssignableTeamRole, removesLastActiveOwner, Role } from './team-invariants';
+import { assertMayLeave } from './leave-hooks';
 
 export interface PublicUser {
   id: string;
@@ -132,7 +133,7 @@ export class UsersService {
       skills?: string[]; canReceiveAutoTasks?: boolean; autoAssignmentWeight?: number;
       reportsToUserId?: string | null;
     },
-    actor?: { actorId: string; actorRole: string },
+    actor?: { actorId: string; actorRole: string; leaveHandled?: boolean },
   ): Promise<PublicUser> {
     const target = await this.repo.findById(tenantId, id);
     if (!target) throw AppException.notFound('User not found');
@@ -176,6 +177,8 @@ export class UsersService {
     ) {
       throw AppException.conflict('Это единственный владелец компании: его нельзя понизить в роли или отключить. Сначала назначьте владельцем другого сотрудника.');
     }
+    // #5682: на человеке доступы компании — сначала окно «что будет с доступами»
+    if (patch.isActive === false && target.is_active && !actor?.leaveHandled) await assertMayLeave(tenantId, id);
     if (patch.positionId && !(await this.positions.exists(tenantId, patch.positionId))) {
       throw AppException.validation('Должность не найдена');
     }

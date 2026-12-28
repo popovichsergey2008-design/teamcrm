@@ -31,12 +31,12 @@ export function useTitleHint(key: string | null, text: string | null | undefined
 const SECTION_TITLE: Record<string, string> = {
   focus: 'Фокус дня', calendar: 'Календарь', news: 'Новости', tasks: 'Задачи', projects: 'Проекты',
   chat: 'Чаты', radar: 'Пульс команды', support: 'Служба заботы', clients: 'Клиенты', console: 'Консоль',
-  settings: 'Настройки', profile: 'Профиль', meet: 'Встреча', inbox: 'Входящие', stickers: 'Стикеры',
+  settings: 'Настройки', profile: 'Профиль', meet: 'Встреча', inbox: 'Входящие', stickers: 'Стикеры', vault: 'Доступы',
 };
 
 /** #5493 п. 8: что написать в верхней полосе телефона — там, где у раздела своего названия вверху нет. */
 export const phoneTitleFor = (r: Route): string =>
-  (['inbox', 'stickers', 'calendar'].includes(r.section) || (r.section === 'projects' && !r.projectId) || (r.section === 'chat' && !r.chatId) ? pageTitleFor(r) : '');
+  (['inbox', 'stickers', 'calendar', 'vault'].includes(r.section) || (r.section === 'projects' && !r.projectId) || (r.section === 'chat' && !r.chatId) ? pageTitleFor(r) : '');
 
 /** Заголовок страницы без «· QEVO»: самое конкретное, что известно об адресе. */
 export function pageTitleFor(r: Route): string {

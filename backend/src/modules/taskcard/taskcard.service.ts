@@ -1,5 +1,5 @@
 import { stripPasteJunk } from '../../common/text/paste-junk';
-import { emitTaskComment } from '../tasks/task-hooks';
+import { emitChecklistDone, emitTaskComment } from '../tasks/task-hooks';
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -245,9 +245,10 @@ export class TaskCardService {
   listChecklist(tenantId: string, taskId: string) {
     return this.repo.listChecklist(tenantId, taskId);
   }
-  async updateChecklist(tenantId: string, taskId: string, id: string, patch: { text?: string; isDone?: boolean }) {
+  async updateChecklist(tenantId: string, taskId: string, id: string, patch: { text?: string; isDone?: boolean }, userId?: string) {
     const item = await this.repo.updateChecklistItem(tenantId, id, patch);
     if (!item) throw AppException.notFound('Checklist item not found');
+    if (patch.isDone && userId) await emitChecklistDone({ tenantId, taskId, itemId: id, userId });
     const t = await this.task(tenantId, taskId);
     this.realtime.emitScoped(tenantId, t.project_id, 'task.checklist_changed', { taskId }, false);
     return item;

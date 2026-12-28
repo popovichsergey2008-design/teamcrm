@@ -28,6 +28,9 @@ import { useAuth } from '../state/auth';
 import { confirmAction } from '../components/ui/dialog';
 import { enterQa } from '../lib/qa-switch';
 import { en } from '../lib/locale';
+import { useVaultVisible } from '../lib/vault-api';
+
+const VaultCompany = lazy(() => import('./vault/VaultAdmin').then((m) => ({ default: m.VaultCompany })));
 
 /**
  * «Настройки и интеграции» — единая точка вместо кнопок, разбросанных по верхней панели.
@@ -165,6 +168,14 @@ const CARDS: Card[] = [
     roles: ['owner'],
   },
   {
+    // #5682: домены и номера компании для раздела «Доступы»
+    tab: 'vault',
+    title: 'Доступы: что считать корпоративным',
+    hint: 'Домены почты и номера компании — по ним видно, где вход держится на личном телефоне',
+    icon: 'lock',
+    roles: ['owner', 'manager'],
+  },
+  {
     tab: 'tags',
     title: 'Теги задач',
     hint: 'Классификация задач компании: ИИ подбирает и ставит теги сам',
@@ -208,7 +219,7 @@ const CARDS: Card[] = [
 /** #5494 п. 5: разделы по группам — нужный находится глазами, остальное — поиском. */
 const GROUPS: { title: string; tabs: string[] }[] = [
   { title: 'Личное', tabs: ['account', 'mail', 'google', 'navigation'] },
-  { title: 'Компания', tabs: ['team', 'billing', 'integrations', 'work', 'security', 'onboarding'] },
+  { title: 'Компания', tabs: ['team', 'billing', 'integrations', 'work', 'security', 'vault', 'onboarding'] },
   { title: 'Работа', tabs: ['clients', 'reports', 'handoff', 'tags', 'focus', 'guest'] },
   { title: 'Искусственный интеллект', tabs: ['ai-help', 'assistant', 'knowledge', 'chat-analysis', 'ai-plan', 'ai-usage'] },
 ];
@@ -229,9 +240,10 @@ const DENIED: [string, string[]][] = [
 export function SettingsPage({ route, role }: { route: Route; role: string }) {
   const canManage = role === 'owner' || role === 'manager';
   const close = () => navigate({ section: 'settings' });
+  const vaultOn = useVaultVisible(role);
   const [q, setQ] = useState('');
   const need = q.trim().toLowerCase().replace(/ё/g, 'е');
-  const fits = (c: Card) => (!c.roles || c.roles.includes(role)) && (!need || `${c.title} ${c.hint}`.toLowerCase().replace(/ё/g, 'е').includes(need));
+  const fits = (c: Card) => (c.tab !== 'vault' || vaultOn) && (!c.roles || c.roles.includes(role)) && (!need || `${c.title} ${c.hint}`.toLowerCase().replace(/ё/g, 'е').includes(need));
   const groups = GROUPS.map((g) => ({ title: g.title, cards: g.tabs.map((t) => CARDS.find((c) => c.tab === t)).filter((c): c is Card => !!c && fits(c)) })).filter((g) => g.cards.length);
 
   return (
@@ -288,6 +300,7 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
       {/* Список тегов видят все (по ним фильтруют), правит — руководитель. */}
       {route.tab === 'tags' && <TagsSettingsPanel canManage={canManage} onClose={close} />}
       {/* Центр безопасности: права, правила компании, журнал и просмотры контактов. */}
+      {route.tab === 'vault' && canManage && vaultOn && <Suspense fallback={null}><VaultCompany onClose={close} /></Suspense>}
       {route.tab === 'security' && <SecurityPanel onClose={close} />}
       {route.tab === 'navigation' && <NavSettingsPanel onClose={close} />}
 

@@ -15,10 +15,12 @@ import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
 import { CareEmpty } from './care/CareEmpty';
 import { TeamBonusBlock } from './billing/TeamBonusBlock';
+import { lazyComponent } from '../lib/lazy';
 import { billingApi, type BillingView } from '../lib/billing-api';
 import { SeatCost } from './billing';
 import { DirectionChips, directionLabel, useDirections } from './DirectionsPicker';
 import { loadOrg, OrgStructure, OrgView } from './team/OrgStructure';
+const VaultLeave = lazyComponent(() => import('../pages/vault/VaultLeave').then((m) => m.VaultLeave));
 
 type Tab = 'people' | 'structure' | 'positions' | 'groups';
 /** #4615, 23.10: уровни иерархии — набор фиксированный, названия должностей свои. */
@@ -144,8 +146,14 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   };
   const patchUser = async (id: string, patch: any) => {
     try { await api.updateUser(id, patch); reload(); }
-    catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
+    catch (e) {
+      // #5682: на сотруднике доступы компании — сначала окно, кому их передать
+      const who = users.find((x) => String(x.id) === String(id));
+      if (who && e instanceof ApiError && (e.details as { vaultLeave?: boolean } | undefined)?.vaultLeave) { setLeaving({ id: String(id), fullName: who.fullName }); return; }
+      flash(e instanceof ApiError ? e.message : 'Ошибка');
+    }
   };
+  const [leaving, setLeaving] = useState<{ id: string; fullName: string } | null>(null);
   const saveRate = async (userId: string) => {
     const v = Number(rate[userId]); if (!v || v <= 0) return;
     try { await api.createRate({ userId, hourlyRate: v }); flash('Ставка сохранена'); } catch (e) { flash(e instanceof ApiError ? e.message : 'Ошибка'); }
@@ -277,6 +285,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="drawer-overlay" {...overlayProps(onClose)}>
       <aside className="drawer team-panel" onClick={(e) => e.stopPropagation()}>
+        {leaving && <VaultLeave user={leaving} onClose={() => setLeaving(null)} onDone={() => { setLeaving(null); reload(); }} />}
         <div className="drawer-head"><h3><Icon name="users" size={18} /> Команда</h3><button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} title="Закрыть"><Icon name="close" /></button></div>
         {/*
           Кто здесь распоряжается — сказано прямо.

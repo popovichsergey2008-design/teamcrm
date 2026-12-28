@@ -24,7 +24,9 @@ export type Section = 'focus' | 'calendar' | 'news' | 'tasks' | 'projects' | 'ch
   /** #4922: страница поиска `/search/<запрос>`; запрос — в `view` */
   | 'search'
   /** #4997: стикеры-напоминалки — `/stickers` */
-  | 'stickers';
+  | 'stickers'
+  /** #5682: «Доступы» — `/vault`, раздел — `/vault/:id` */
+  | 'vault';
 
 /**
  * Разобранный адрес. Плоский на одном уровне: сузить тип по секции можно и в месте
@@ -63,7 +65,7 @@ export type Route = {
 };
 
 const SECTIONS: Section[] = [
-  'focus', 'calendar', 'news', 'tasks', 'projects', 'chat', 'radar', 'support', 'console', 'settings', 'profile', 'meet', 'clients', 'inbox', 'search', 'stickers',
+  'focus', 'calendar', 'news', 'tasks', 'projects', 'chat', 'radar', 'support', 'console', 'settings', 'profile', 'meet', 'clients', 'inbox', 'search', 'stickers', 'vault',
 ];
 
 /** Первые части адресов, которые разбирает не роутер (App, main, вход) — для них «не найдено» не показываем. */
@@ -194,6 +196,7 @@ export function parsePath(pathname: string): Route {
     case 'clients':
       return seg[1] ? { section, clientId: seg[1] } : { section };
     // #4807: вкладка «Входящих»; «Профиль → Уведомления» прямой ссылкой — /profile/notify
+    case 'vault':
     case 'inbox':
     case 'profile':
       return seg[1] ? { section, tab: seg[1] } : { section };
@@ -208,6 +211,8 @@ export function buildPath(r: Route): string {
       return r.view ? `/search/${enc(r.view)}` : '/search';
     case 'stickers':
       return r.stickerIds ? `/stickers/${r.stickerIds}` : '/stickers';
+    case 'vault':
+      return r.tab ? `/vault/${enc(r.tab)}` : '/vault';
     case 'inbox':
       return r.tab && r.tab !== 'important' ? `/inbox/${enc(r.tab)}` : '/inbox';
     case 'focus':

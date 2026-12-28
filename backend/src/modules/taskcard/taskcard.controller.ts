@@ -201,7 +201,7 @@ export class TaskCardController {
   }
   @Patch(':id/checklist/:iid')
   patchChecklist(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('iid') iid: string, @Body() dto: ChecklistPatchDto) {
-    return this.svc.updateChecklist(u.tenantId, id, iid, dto);
+    return this.svc.updateChecklist(u.tenantId, id, iid, dto, u.userId);
   }
   @Delete(':id/checklist/:iid')
   delChecklist(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('iid') iid: string) {
