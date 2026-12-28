@@ -66,6 +66,9 @@ export function dueView(value: string, closed: boolean, now = new Date()): { ton
   return { tone: 'future', main: `${dayMonth(d)}, ${time}`, sub: days === 1 ? 'завтра' : days > 1 ? `через ${days} дн.` : '' };
 }
 
+/** «Fri, Dec 25, » и «6:00 PM»: на узком экране время переносится целиком. */
+const dueParts = (main: string): string[] => main.match(/^(.*, )(\d{1,2}:\d{2}.*)$/)?.slice(1) ?? [main];
+
 function Ava({ name, user, cls = 'ts-ava' }: { name: string; user?: User; cls?: string }) {
   return <Avatar path={user?.avatarUrl ?? null} fallback={initialsOf(name)} className={cls} />;
 }
@@ -252,7 +255,8 @@ export function TaskFacts(p: {
           <div className="ts-val">
             <span className={`ts-due ts-due-${due.tone}`}>
               <Icon name="calendar" size={15} />
-              <span>{due.main}</span>
+              {/* #5271 п. 6: не помещается — время уходит на вторую строку целиком, а не обрезается */}
+              <span>{dueParts(due.main).map((x) => <span key={x} className="ts-due-part">{x}</span>)}</span>
             </span>
           </div>
           {due.sub && <div className="ts-sub">{due.sub}</div>}

@@ -97,7 +97,18 @@ export interface ToastPayload {
   /** Текст, который меняется, пока всплывашка висит: «через 10 мин» → «через 9 мин» (#5516 п. 1). */
   live?: () => string;
 }
+const taskOf = (p?: string) => p?.match(/\/task\/(\d+)/)?.[1];
+/** Задачи, которые человек видит прямо сейчас в окне «Поставлено» (#5271 п. 5). */
+const muted = new Set<string>();
+export function muteTaskToasts(ids: string[]): () => void {
+  for (const id of ids) muted.add(id);
+  return () => { for (const id of ids) muted.delete(id); };
+}
+/** Всплывашка «Входящих» о задаче. */
+export const isTaskToast = (p: ToastPayload): boolean => p.section === 'inbox' && !!taskOf(p.inboxPath);
+
 export function showToast(payload: ToastPayload): void {
+  if (muted.size && isTaskToast(payload) && muted.has(taskOf(payload.inboxPath)!)) return;
   // В глубоком фокусе — тишина. Ответ на действие самого человека («сохранено») не
   // отвлекает: он его и ждёт.
   if (payload.kind !== 'saved' && quietFor(payload)) return;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { en } from '../lib/locale';
+import { clockLabel, en } from '../lib/locale';
 import { Icon } from './Icon';
 import { QevoBotMark } from './QevoBotMark';
 import { navigate, Route } from '../lib/router';
@@ -88,11 +88,15 @@ function BotButton({ active }: { active: boolean }) {
   */
   const [compose, setCompose] = useState(false);
   const [draft, setDraft] = useState('');
+  /** #5271 п. 1: текст надиктован — ни одна кнопка не выделена, синей становится только нажатая. */
+  const [spoken, setSpoken] = useState(false);
+  const [tapped, setTapped] = useState<IntentKind | 'more' | null>(null);
+  useEffect(() => { if (!draft.trim()) setSpoken(false); }, [draft]);
   const composeRef = useRef(false);
   composeRef.current = compose;
   const voice = useVoiceInput((text) => {
     if (cancelled.current) return;
-    if (composeRef.current) { setDraft((d) => `${d}${d.trim() ? ' ' : ''}${text.trim()}`); return; }
+    if (composeRef.current) { setDraft((d) => `${d}${d.trim() ? ' ' : ''}${text.trim()}`); setSpoken(true); return; }
     route(text);
   });
 
@@ -145,6 +149,16 @@ function BotButton({ active }: { active: boolean }) {
       window.setTimeout(() => setMade((m) => (m?.id === s.id ? null : m)), 15000);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось сохранить'); window.setTimeout(() => setErr(''), 4000); }
   };
+
+  /** Кнопка окна «Поставить задачу или спросить»: надиктованному — на миг подсветить нажатую. */
+  const send = (k: IntentKind | 'more') => {
+    const t = draft.trim();
+    const go = () => { setTapped(null); setCompose(false); setDraft(''); if (k === 'more') route(t); else void run(k, t); };
+    if (!spoken) { go(); return; }
+    setTapped(k);
+    window.setTimeout(go, 180);
+  };
+  const tone = (k: IntentKind | 'more') => `ui-btn ui-btn-sm ${(spoken ? tapped === k : k === 'task') ? 'ui-btn-primary' : 'ui-btn-outline'}`;
 
   const down = (e: React.PointerEvent) => {
     held.current = false; cancelled.current = false; setCancel(false);
@@ -214,15 +228,11 @@ function BotButton({ active }: { active: boolean }) {
             placeholder="Задача: «Сергею подготовить отчёт до пятницы». Вопрос: «Что у меня горит?»"
             aria-label="Текст задачи, напоминания или вопроса" style={{ width: '100%', margin: '8px 0', resize: 'vertical' }} />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" disabled={!draft.trim()}
-              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('task', t); }}>Поставить задачу</button>
+            <button type="button" className={tone('task')} disabled={!draft.trim() || !!tapped && tapped !== 'task'} onClick={() => { if (!tapped) send('task'); }}>Поставить задачу</button>
             {/* #5593 п. 4: бота можно и спросить — кнопка рядом, а не только «Чат с ботом» */}
-            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
-              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('ask', t); }}><QevoBotMark size={16} /> Спросить бота</button>
-            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
-              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); void run('sticker', t); }}>Стикер-напоминание</button>
-            <button type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={!draft.trim()}
-              onClick={() => { const t = draft.trim(); setCompose(false); setDraft(''); route(t); }}>Другое…</button>
+            <button type="button" className={tone('ask')} disabled={!draft.trim() || !!tapped && tapped !== 'ask'} onClick={() => { if (!tapped) send('ask'); }}><QevoBotMark size={16} /> Спросить бота</button>
+            <button type="button" className={tone('sticker')} disabled={!draft.trim() || !!tapped && tapped !== 'sticker'} onClick={() => { if (!tapped) send('sticker'); }}>Стикер-напоминание</button>
+            <button type="button" className={tone('more')} disabled={!draft.trim() || !!tapped && tapped !== 'more'} onClick={() => { if (!tapped) send('more'); }}>Другое…</button>
             <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" aria-label="Надиктовать" title="Надиктовать — нажмите ещё раз, чтобы закончить"
               onClick={() => void voice.start()}><Icon name="mic" size={16} /> Голосом</button>
           </div>
@@ -261,7 +271,7 @@ function BotButton({ active }: { active: boolean }) {
       )}
       {made && (
         <div style={HOLD} role="status">
-          <b>📌 Стикер на {made.date ? dayLabel(made.date) : 'без даты'}{made.time ? `, ${made.time}` : ''}</b>
+          <b>📌 Стикер на {made.date ? dayLabel(made.date) : 'без даты'}{made.time ? `, ${clockLabel(made.time)}` : ''}</b>
           <div>{made.text}</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             {/* #5087: всё верно — «ОК»; поправить — «Изменить»; не нужен — «Отменить» */}

@@ -203,6 +203,16 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
     await act(it.ids, 'done');
   };
 
+  /** #5271 п. 4: «Ок» — задача проверена: строка прочитана, кнопок больше нет. */
+  const confirmTask = async (it: InboxItem) => {
+    setBusy(true);
+    try {
+      await api.nlAutoConfirmOk(it.task!.id);
+      setItems((list) => (list ?? []).map((x) => (x.id === it.id ? { ...x, unread: false, details: { ...x.details, confirmed: true } } : x)));
+      changed(await inboxApi.counters());
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось'); } finally { setBusy(false); }
+  };
+
   // горячие клавиши (6.3): J/K, Enter, E — готово, R — ответить, S — отложить
   const rowsRef = useRef(rows); rowsRef.current = rows;
   const selRef = useRef(sel); selRef.current = sel;
@@ -259,7 +269,11 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
     switch (it.kind) {
       case 'mention': case 'comment': return [b('Ответить', () => open(it), true), b('Открыть', () => open(it))];
       case 'assigned': return [b('Принять в работу', () => void takeToWork(it), true), b('Открыть', () => open(it))];
-      case 'ai': return [b('Проверить и создать', () => open(it), true), b('Отклонить', () => void rejectAi(it))];
+      // #5271 п. 4: создавать нечего — кнопок в строке нет, нажатие открывает сводку или задачу
+      case 'ai':
+        if (it.proposesTask) return [b('Проверить и создать', () => open(it), true), b('Отклонить', () => void rejectAi(it))];
+        if (it.eventKey === 'task.auto_confirm' && it.task && !it.details?.confirmed) return [b('Ок', () => void confirmTask(it), true), b('Править', () => open(it))];
+        return inList ? [] : [b('Открыть', () => open(it), true)];
       case 'meeting': return [b('Открыть протокол', () => open(it), true)];
       default: return [b('Открыть', () => open(it))];
     }
@@ -300,7 +314,7 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
         </div>
         {/* #5394: на телефоне превью нет — список задач с «Отменить» прямо в строке */}
         {!wide && createdOf(it) && <CreatedTasks tasks={createdOf(it)!} />}
-        <div className="ib-acts">{quick(it, true)}</div>
+        {quick(it, true).length > 0 && <div className="ib-acts">{quick(it, true)}</div>}
       </div>
       <span className="ib-time">{dayOf(it.createdAt) === 'Сегодня' ? hm(it.createdAt) : new Date(it.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span>
     </div>

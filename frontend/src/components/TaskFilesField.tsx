@@ -25,6 +25,7 @@ export function TaskFilesField({ files, onChange, disabled, progress, hint, rest
   /** Имена файлов из черновика, которые вернуть не удалось: их нужно выбрать заново. */
   restored?: string[];
 }) {
+  const phone = isTouch() || window.matchMedia('(max-width: 720px)').matches;
   const big = files.filter((f) => tooBig(f));
   return (
     <div className="tff">
@@ -44,7 +45,8 @@ export function TaskFilesField({ files, onChange, disabled, progress, hint, rest
             onChange={(e) => { onChange(mergeFiles(files, e.target.files)); e.target.value = ''; }}
           />
         </label>
-        <span className="ui-cell-dim">{hint ?? (isTouch() ? 'фото, скриншот или документ' : 'или перетащите сюда, снимок экрана — Ctrl+V')}</span>
+        {/* #5271 п. 7: на телефоне — только кнопка: перетащить и Ctrl+V там нельзя */}
+        {(hint || !phone) && <span className="ui-cell-dim">{hint ?? 'или перетащите сюда, снимок экрана — Ctrl+V'}</span>}
       </div>
       {files.length > 0 && (
         <div className="file-picked">

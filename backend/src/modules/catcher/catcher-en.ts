@@ -30,42 +30,86 @@ const hm = (s: string | undefined, fb: [number, number]): [number, number] => {
 export const isEnglish = (text: string): boolean => /[a-z]{2}/i.test(text) && !/[а-яё]/i.test(text);
 
 /** Срок из английской фразы. */
+const HOURS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12' };
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DAY_EN = '(?:today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+/** Часть дня после часа: «10 in the morning», «3 in the afternoon». */
+const PART = '(?:\\s+(?:in\\s+the\\s+(morning|afternoon|evening)|at\\s+(night)))';
+/** Хвост со временем сразу после дня — чтобы срок целиком уходил из названия. */
+const TAIL = `(?:\\s+(?:at\\s+)?\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm)|${PART})?(?=\\s))?`;
+
+/**
+ * Час из английской фразы (#5271 п. 3): «at 10», «at 10 am», «10:00 AM», «10 in the morning»,
+ * «at 3 pm», «3 in the afternoon», «noon». «At 5 stores» — не время. `t` — строка между пробелами.
+ */
+function clockEn(t: string): { h: number; mi: number; phrase: string } | null {
+  const forms = [
+    /\s(?:(?:at|by|before|until)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s)/,
+    new RegExp(`\\s(?:(?:at|by|before|until)\\s+)?(\\d{1,2})(?::(\\d{2}))?()${PART}(?=\\s)`),
+    new RegExp(`\\s(?:at|by|before|until|${DAY_EN})\\s+(?:at\\s+)?(\\d{1,2}):(\\d{2})()(?=\\s)`),
+    // голый час — рядом с днём или в конце фразы; за ним не «5 stores»
+    new RegExp(`\\s${DAY_EN}\\s+(?:at|by)\\s+(\\d{1,2})()()(?=\\s)(?!\\s+[a-z]*[^s\\s]s\\s)`),
+    new RegExp(`\\s(?:at|by)\\s+(\\d{1,2})()()(?=\\s+(?:on\\s+)?${DAY_EN}\\s)`),
+    /\sat\s+(\d{1,2})()()(?=\s*$)/,
+  ];
+  for (const re of forms) {
+    const m = re.exec(t);
+    if (!m) continue;
+    let h = +m[1];
+    const mi = m[2] ? +m[2] : 0;
+    if (h > 23 || mi > 59) continue;
+    const part = m[4] || m[5] || '';
+    const late = m[3] === 'pm' || part === 'afternoon' || part === 'evening' || (part === 'night' && h >= 6);
+    if (late && h < 12) h += 12;
+    else if ((m[3] === 'am' || part === 'morning' || part === 'night') && h === 12) h = 0;
+    // «at 3» без уточнения — рабочие 15:00, как и в русской фразе
+    else if (!m[2] && !m[3] && !part && h >= 1 && h <= 7) h += 12;
+    return { h, mi, phrase: m[0].trim() };
+  }
+  const noon = /\s(?:at|by|before|until)\s+(noon|midday)(?=\s)/.exec(t);
+  return noon ? { h: 12, mi: 0, phrase: noon[0].trim() } : null;
+}
+
 export function parseDueEn(raw: string, now: Date, tz: string, cal: WorkCalendar = {}): Due | null {
-  const t = ` ${raw.toLowerCase().replace(/[!?.,;()"]/g, ' ').replace(/\s+/g, ' ')} `;
+  const t = ` ${raw.toLowerCase().replace(/\b([ap])\.\s?m\b\.?/g, '$1m').replace(/[!?.,;()"]/g, ' ').replace(/\s+/g, ' ').trim()} `
+    .replace(/(\s(?:at|by|tomorrow|today)\s+)(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\s)/g, (_, a: string, w: string) => a + HOURS[w]);
   const p = zonedParts(now.getTime(), tz);
   const [endH, endM] = hm(cal.workEnd, [18, 0]);
   const today = { y: p.y, m: p.m, d: p.d, wd: new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() };
   const nowMin = p.hh * 60 + p.mm;
   const at = (day: { y: number; m: number; d: number }, h = endH, mi = endM) => new Date(zonedToUtc(day.y, day.m, day.d, h, mi, tz));
 
-  // время: «at 3 pm», «by 15:00», «before 10am»
-  // #5341 п. 3: и сразу после дня — «tomorrow 10 am», «today 3pm»
-  const c = /\s(?:at|by|before|until|tomorrow|today|tonight)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s)/.exec(t);
-  let clock: [number, number] | null = null;
-  if (c && (c[2] || c[3])) {
-    let h = +c[1];
-    if (c[3] === 'pm' && h < 12) h += 12;
-    if (c[3] === 'am' && h === 12) h = 0;
-    if (h <= 23) clock = [h, c[2] ? +c[2] : 0];
-  }
+  // время: «at 3 pm», «by 15:00», «tomorrow 10 am» (#5341 п. 3), «at 10 in the morning» (#5271 п. 3)
+  const c = clockEn(t);
+  const clock: [number, number] | null = c ? [c.h, c.mi] : null;
   const withTime = (day: { y: number; m: number; d: number }, phrase: string, def?: [number, number], uncertain = false): Due => {
     const [h, mi] = clock ?? def ?? [endH, endM];
-    return { at: at(day, h, mi), phrase, uncertain };
+    return { at: at(day, h, mi), phrase, uncertain, timed: !!(clock ?? def) };
   };
 
   let m: RegExpExecArray | null;
   if ((m = /\sin\s+(an?|\d{1,2})\s+(hour|hours|day|days|week|weeks)(?=\s)/.exec(t))) {
     const n = /^an?$/.test(m[1]) ? 1 : +m[1];
-    if (m[2].startsWith('hour')) return { at: new Date(now.getTime() + n * 3_600_000), phrase: m[0].trim(), uncertain: false };
+    if (m[2].startsWith('hour')) return { at: new Date(now.getTime() + n * 3_600_000), phrase: m[0].trim(), uncertain: false, timed: true };
     const days = m[2].startsWith('week') ? n * 7 : n;
     return withTime(shift(p.y, p.m, p.d, days), m[0].trim());
   }
-  if ((m = /\s(?:by\s+|before\s+|until\s+)?(tomorrow)(?:\s+(morning|afternoon|evening|night))?(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?(?=\s)/.exec(t))) {
+  // «December 28 at 11 am», «on Dec 28th», «28 December»: без этого число терялось, и срок становился сегодняшним
+  const md = new RegExp(`\\s(?:by\\s+|on\\s+|before\\s+|until\\s+)?(?:${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH})${TAIL}(?=\\s)`).exec(t);
+  if (md) {
+    const mo = MON.indexOf((md[1] ?? md[4]).slice(0, 3)) + 1;
+    const d = +(md[2] ?? md[3]);
+    const past = mo < p.m || (mo === p.m && d < p.d);
+    const day = shift(p.y + (past ? 1 : 0), mo, d, 0);
+    if (d >= 1 && day.m === mo) return withTime(day, md[0].trim());
+  }
+  if ((m = new RegExp(`\\s(?:by\\s+|before\\s+|until\\s+)?(tomorrow)(?:\\s+(morning|afternoon|evening|night))?${TAIL}(?=\\s)`).exec(t))) {
     const part = m[2];
     const def: [number, number] | undefined = part === 'morning' ? [10, 0] : part === 'afternoon' ? [15, 0] : part === 'evening' || part === 'night' ? [19, 0] : undefined;
     return withTime(shift(p.y, p.m, p.d, 1), m[0].trim(), def);
   }
-  if ((m = /\s(?:by\s+|before\s+|until\s+)?(today|tonight|eod|end of (?:the )?day|this (?:morning|afternoon|evening))(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?(?=\s)/.exec(t))) {
+  if ((m = /\s(?:by\s+|before\s+|until\s+)?(today|tonight|eod|end of (?:the )?day|this (?:morning|afternoon|evening))(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s+in\s+the\s+(?:morning|afternoon|evening))?)?(?=\s)/.exec(t))) {
     const def: [number, number] | undefined = /morning/.test(m[1]) ? [12, 0] : /afternoon/.test(m[1]) ? [17, 0] : /tonight|evening/.test(m[1]) ? [20, 0] : undefined;
     return withTime(today, m[0].trim(), def);
   }
@@ -85,7 +129,7 @@ export function parseDueEn(raw: string, now: Date, tz: string, cal: WorkCalendar
   }
   if (clock) {
     const day = clock[0] * 60 + clock[1] > nowMin ? today : shift(p.y, p.m, p.d, 1);
-    return withTime(day, c![0].trim());
+    return withTime(day, c!.phrase);
   }
   return null;
 }

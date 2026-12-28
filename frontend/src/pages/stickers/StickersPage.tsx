@@ -1,5 +1,5 @@
 import { wall } from '../../lib/app-tz';
-import { IS_EN, weekOrder } from '../../lib/locale';
+import { clockLabel, IS_EN, weekOrder } from '../../lib/locale';
 import { isTouch } from '../../lib/region';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -289,7 +289,7 @@ export function StickerNote({ s, showDate, today, selected, target, onDone, onRe
       <div className="st-note-meta">
         {(overdue || s.reminded) && <span className="stk-red-dot" title={s.reminded ? 'Напомнил — ещё не закрыт' : 'Просрочено'} />}
         {showDate && s.date && <span>{dayLabel(s.date)}</span>}
-        {s.time && <button className="st-link" title="Изменить время и напоминания" onClick={() => setWhen(true)}>{s.time}</button>}
+        {s.time && <button className="st-link" title="Изменить время и напоминания" onClick={() => setWhen(true)}>{clockLabel(s.time)}</button>}
         {s.body && <button className="st-link" onClick={() => setOpen((v) => !v)}>{open ? 'свернуть' : 'развернуть'}</button>}
         {/* #5228, Б7: стикер из обещания в чате — сразу на исходное сообщение, подсвеченным */}
         {s.sourceRef?.chatId && <button className="st-link" onClick={() => (s.sourceRef!.messageId
@@ -409,7 +409,7 @@ function MonthGrid({ items, today, onMove, card }: { items: Sticker[]; today: st
               <div className="stk-mnum">{parseYmd(d).getDate()}{d === today ? ' · сегодня' : ''}</div>
               {list.slice(0, 3).map((s) => (
                 <div key={s.id} className={`stk-mini st-${s.color}`} draggable onDragStart={(e) => e.dataTransfer.setData('text/sticker', s.id)}>
-                  {s.time ? `${s.time} ` : ''}{s.text}
+                  {s.time ? `${clockLabel(s.time)} ` : ''}{s.text}
                 </div>
               ))}
               {list.length > 3 && <div className="stk-more">+{list.length - 3} ещё</div>}

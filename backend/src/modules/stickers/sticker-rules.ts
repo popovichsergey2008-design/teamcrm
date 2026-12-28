@@ -2,6 +2,7 @@
  * Стикеры (#4997): чистые правила, без базы. Когда стикер — из слов человека, какой цвет — по
  * смыслу, похоже ли сообщение боту на стикер, а не на задачу.
  */
+import { isEnglish, parseDueEn } from '../catcher/catcher-en';
 import { numeralsToDigits, pickDay, pickTime } from '../nl/event-draft';
 
 export const STICKER_COLORS = ['yellow', 'pink', 'green', 'blue', 'lilac'] as const;
@@ -27,6 +28,11 @@ export interface When { date: string | null; time: string | null }
  * `now` — местное время человека. Слова из текста не убираются — это делает не разбор.
  */
 export function parseWhen(text: string, now: Date): When {
+  // #5271 п. 3: английская фраза — «tomorrow at 10 in the morning»; `now` уже местное, поэтому пояс — UTC
+  if (isEnglish(text)) {
+    const d = parseDueEn(text, new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes())), 'UTC');
+    if (d) return { date: d.at.toISOString().slice(0, 10), time: d.timed ? d.at.toISOString().slice(11, 16) : null };
+  }
   const t = norm(text);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 

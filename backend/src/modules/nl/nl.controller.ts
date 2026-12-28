@@ -273,4 +273,11 @@ export class NlController {
     if (!/^\d{1,18}$/.test(dto.taskId)) throw AppException.validation('Неверный номер задачи');
     return this.autoConfirm.scheduleOwn(u.tenantId, u.userId, dto.taskId, 'form_voice');
   }
+
+  /** #5271 п. 2: «Ок» под сообщением бота «Задача поставлена от вас» и в строке «Входящих». */
+  @Post('auto-confirm/:taskId/ok')
+  confirmOk(@CurrentUser() u: AuthUser, @Param('taskId') taskId: string) {
+    if (!/^\d{1,18}$/.test(taskId)) throw AppException.validation('Неверный номер задачи');
+    return this.autoConfirm.confirmOwn(u.tenantId, u.userId, taskId);
+  }
 }

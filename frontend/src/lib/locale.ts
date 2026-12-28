@@ -17,6 +17,12 @@ export function hourLabel(h: number): string {
   return IS_EN ? `${h % 12 || 12}:00 ${h >= 12 ? 'PM' : 'AM'}` : `${String(h).padStart(2, '0')}:00`;
 }
 
+/** Время «10:00» из базы — в английской версии «10:00 AM» (#5271 п. 3). */
+export function clockLabel(hm: string): string {
+  const [h, m] = hm.split(':');
+  return IS_EN ? `${Number(h) % 12 || 12}:${m} ${Number(h) >= 12 ? 'PM' : 'AM'}` : hm;
+}
+
 /** Дни недели в порядке страны: список с понедельника, в английской версии первым — воскресенье (#5517 п. 8). */
 export function weekOrder<T>(fromMonday: T[]): T[] {
   return IS_EN ? [fromMonday[6], ...fromMonday.slice(0, 6)] : fromMonday;

@@ -7,6 +7,7 @@ import { fingerprint } from '../proactive/proactive-rules';
 import { confirmMessage, ConfirmSource, isConfirmSource } from './auto-task';
 import { AutoConfirmInfo, scheduleAutoConfirm, SNAP_SQL } from './auto-confirm.schedule';
 import { OrgService } from '../org/org.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { directionHasLead, leadOptions } from '../org/org-rules';
 import { isSkill, Skill, skillLabel } from '../team/skills';
 
@@ -45,6 +46,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
     private readonly proactiveRepo: ProactiveRepository,
     /** #4615, 23.10: «Кто отвечает за направление?» и обучение на правках. */
     private readonly org: OrgService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   onModuleInit(): void {
@@ -152,7 +154,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       if (org && !directionHasLead(org, skill)) ask = leadOptions(org, skill, 3);
     }
     // #4665: сообщение — ещё и в чат QEVO Bot (разговор «Поставленные задачи»)
-    await this.toBotChat(r.tenant_id, r.user_id, msg.title, msg.fields, link)
+    await this.toBotChat(r.tenant_id, r.user_id, t.id, msg.title, msg.fields, link)
       .catch((e) => { this.log.warn(`задача ${t.id}, чат бота: ${(e as Error).message}`); return null; });
     const row = await this.proactive.propose({
       tenantId: r.tenant_id, userId: r.user_id, skill: 'autotask', kind: 'confirm',
@@ -189,7 +191,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
    * Сообщение от QEVO Bot в разговор «Поставленные задачи» — один на человека, его видно
    * в истории бота. Возвращает номер разговора: по нему уведомление открывает чат.
    */
-  private async toBotChat(tenantId: string, userId: string, title: string, fields: [string, string][], link: string): Promise<string> {
+  private async toBotChat(tenantId: string, userId: string, taskId: string, title: string, fields: [string, string][], link: string): Promise<string> {
     const s = await this.db.one<{ id: string }>(
       `SELECT id::text FROM ai_sessions
         WHERE tenant_id=$1 AND user_id=$2 AND title=$3 AND context_entity_type IS NULL
@@ -199,15 +201,48 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       `INSERT INTO ai_sessions (tenant_id, user_id, title) VALUES ($1,$2,$3) RETURNING id::text`,
       [tenantId, userId, BOT_THREAD],
     );
-    const url = `${(process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '')}${link}`;
     const body = [`**${title}**`, '', ...fields.map(([k, v]) => `- ${k}: ${v}`), '',
-      `Всё верно — ничего делать не нужно. Ошибся — [откройте задачу](${url}) и поправьте.`].join(String.fromCharCode(10));
+      'Проверьте задачу. Всё верно: нажмите «Ок». Нужно исправить: нажмите «Править».'].join(String.fromCharCode(10));
     await this.db.query(
-      `INSERT INTO ai_messages (tenant_id, session_id, role, content) VALUES ($1,$2,'assistant',$3)`,
-      [tenantId, s!.id, body],
+      `INSERT INTO ai_messages (tenant_id, session_id, role, content, buttons) VALUES ($1,$2,'assistant',$3,$4::jsonb)`,
+      // #5271 п. 2: «Ок» и «Править» — прямо в сообщении
+      [tenantId, s!.id, body, JSON.stringify([
+        { kind: 'task_ok', label: 'Ок', taskId },
+        { kind: 'nav', label: 'Править', href: link },
+      ])],
     );
     await this.db.query(`UPDATE ai_sessions SET updated_at=now() WHERE id=$1`, [s!.id]);
     return s!.id;
+  }
+
+  /**
+   * «Ок» из сообщения бота и из «Входящих» (#5271 п. 2, 4). Только тот, кому пришло сообщение.
+   * Задачу уже удалили — кнопки всё равно убираем: проверять нечего.
+   */
+  async confirmOwn(tenantId: string, userId: string, taskId: string): Promise<{ ok: true }> {
+    const mine = await this.db.one<{ id: string }>(
+      `SELECT task_id::text AS id FROM task_auto_confirm WHERE tenant_id=$1 AND user_id=$2 AND task_id=$3`, [tenantId, userId, taskId]);
+    if (!mine) throw AppException.notFound('Задача не найдена');
+    await this.db.query(`UPDATE tasks SET manager_confirmed_at = now() WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL`, [tenantId, taskId]);
+    await this.db.query(
+      `UPDATE assistant_proposals SET status='executed', resolved_action='ok', resolved_at=now(), updated_at=now()
+        WHERE tenant_id=$1 AND user_id=$2 AND skill='autotask' AND source_type='task' AND source_id=$3::text AND status IN ('new','seen','snoozed')`,
+      [tenantId, userId, taskId]);
+    await this.settle(tenantId, userId, taskId);
+    return { ok: true };
+  }
+
+  /** Подтверждено где угодно — кнопок больше нет ни в чате бота, ни во «Входящих», строка прочитана. */
+  private async settle(tenantId: string, userId: string, taskId: string): Promise<void> {
+    await this.db.query(
+      `UPDATE ai_messages m SET buttons = NULL FROM ai_sessions s
+        WHERE s.id = m.session_id AND s.tenant_id=$1 AND s.user_id=$2 AND s.title=$3 AND m.buttons @> $4::jsonb`,
+      [tenantId, userId, BOT_THREAD, JSON.stringify([{ kind: 'task_ok', taskId }])]);
+    const rows = await this.db.many<{ id: string }>(
+      `UPDATE notification_inbox SET read_at = COALESCE(read_at, now()), details = COALESCE(details, '{}'::jsonb) || '{"confirmed":true}'::jsonb
+        WHERE tenant_id=$1 AND user_id=$2 AND event_key='task.auto_confirm' AND task_id=$3 RETURNING id::text`,
+      [tenantId, userId, taskId]);
+    if (rows.length) this.realtime.emitToUsers(tenantId, [userId], 'inbox.read', { ids: rows.map((x) => x.id) });
   }
 
   /** Кнопки карточки: «Ок» — подтверждено постановщиком; «Править» — открыть задачу. */
@@ -237,6 +272,7 @@ export class AutoConfirmService implements OnModuleInit, OnModuleDestroy {
       [a.tenantId, taskId],
     );
     if (!done) throw AppException.notFound('Задача не найдена — возможно, её удалили');
+    await this.settle(a.tenantId, a.userId, taskId);
     return { text: 'Готово: задача проверена', link };
   }
 }

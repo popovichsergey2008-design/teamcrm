@@ -1,6 +1,6 @@
 import { KeyboardEvent, lazy, PointerEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { notifyChatsChanged, SEEN_EVENT, SeenDetail, TOAST_EVENT, ToastPayload } from '../lib/notifications';
+import { isTaskToast, notifyChatsChanged, SEEN_EVENT, SeenDetail, TOAST_EVENT, ToastPayload } from '../lib/notifications';
 import { api } from '../lib/api';
 import { subscribeChats } from '../lib/chats-feed';
 import { loadMissed, missedKey, saveMissed, toastKey } from '../lib/missed-store';
@@ -161,7 +161,9 @@ export function Toasts({ onOpenChat, onOpenFeed, onOpenFocus, onOpenMeetings, on
       // которой стоит держать место на экране.
       // #5516 п. 1: на телефоне напоминание не держим на экране до начала встречи — оно закрывало меню
       // и кнопки; через 12 секунд уходит в «Пропущенные», запись остаётся во «Входящих»
-      if (item.expireAt && !window.matchMedia('(max-width: 720px)').matches) arm(item, Math.max(LIFETIME_MS, item.expireAt - Date.now()));
+      // #5271 п. 5: на телефоне уведомление о задаче уходит само через 5 секунд — в «Пропущенные»
+      if (isTaskToast(item) && !isReminder(item) && window.matchMedia('(max-width: 720px)').matches) arm(item, 5_000);
+      else if (item.expireAt && !window.matchMedia('(max-width: 720px)').matches) arm(item, Math.max(LIFETIME_MS, item.expireAt - Date.now()));
       else if (item.expireAt) arm(item, 12_000);
       else if (!item.sticky) arm(item, item.kind === 'saved' ? SAVED_LIFETIME_MS : LIFETIME_MS);
     };

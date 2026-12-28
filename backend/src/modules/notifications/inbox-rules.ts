@@ -81,6 +81,7 @@ export interface InboxRowLite {
   project_id: string | null;
   actor_name: string | null;
   details: Record<string, unknown> | null;
+  proposes_task?: boolean;
 }
 
 export interface InboxGroup {
@@ -99,6 +100,8 @@ export interface InboxGroup {
   actors: string[];
   task: { id: string; title: string; projectId: string | null } | null;
   details: Record<string, unknown> | null;
+  /** Предложенная ИИ задача, которую ещё не создали: только ей нужны «Проверить и создать» и «Отклонить» (#5271 п. 4). */
+  proposesTask: boolean;
   snoozedUntil: Date | null;
   doneAt: Date | null;
 }
@@ -132,7 +135,7 @@ export function groupInbox(rows: InboxRowLite[]): InboxGroup[] {
       createdAt: new Date(r.created_at), unread: !r.read_at, count: 1,
       actors: r.actor_name ? [r.actor_name] : [],
       task: r.task_id ? { id: r.task_id, title: r.task_title ?? '', projectId: r.project_id } : null,
-      details: r.details, snoozedUntil: r.snoozed_until ?? null, doneAt: r.done_at ?? null,
+      details: r.details, proposesTask: !!r.proposes_task, snoozedUntil: r.snoozed_until ?? null, doneAt: r.done_at ?? null,
     };
     out.push(item);
     if (key) open.set(key, item);

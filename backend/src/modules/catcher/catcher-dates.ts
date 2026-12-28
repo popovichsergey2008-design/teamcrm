@@ -32,6 +32,8 @@ export interface Due {
   /** как срок прозвучал во фразе — для плашки и проверки */
   phrase: string;
   uncertain: boolean;
+  /** час назван («at 10», «morning»), а не подставлен конец рабочего дня */
+  timed?: boolean;
 }
 
 /**

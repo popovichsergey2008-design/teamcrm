@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon';
 import { Button } from '../../components/ui/button';
 import { api, ApiError } from '../../lib/api';
 import { dayLabel, parseYmd, setPendingStickerTask, stickersApi, stickersChanged, ymd, type Sticker } from '../../lib/stickers-api';
+import { clockLabel } from '../../lib/locale';
 import { toastSaved } from '../../lib/notifications';
 
 /**
@@ -57,7 +58,7 @@ export function StickerToTask({ sticker, onClose, onDone }: { sticker: Sticker; 
         </header>
         <div className={`st-note st-${sticker.color}`} style={{ cursor: 'default', margin: '8px 0 12px' }}>
           {sticker.text}
-          {sticker.date && <div className="st-note-meta">{dayLabel(sticker.date)}{sticker.time ? ` · ${sticker.time}` : ''}</div>}
+          {sticker.date && <div className="st-note-meta">{dayLabel(sticker.date)}{sticker.time ? ` · ${clockLabel(sticker.time)}` : ''}</div>}
         </div>
         <p className="dim" style={{ fontSize: 13, margin: '0 0 12px' }}>
           {calendar

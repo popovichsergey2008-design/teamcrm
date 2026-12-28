@@ -23,6 +23,8 @@ export interface InboxItem {
   actors: string[];
   task: { id: string; title: string; projectId: string | null } | null;
   details: Record<string, unknown> | null;
+  /** Предложенная ИИ задача, которую ещё не создали (#5271 п. 4). */
+  proposesTask?: boolean;
   snoozedUntil: string | null;
   doneAt: string | null;
 }

@@ -517,11 +517,19 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
     catch { window.prompt('Скопируйте ответ:', plainAnswer(text)); }
   };
   /** Кнопка следующего шага (#4893, п. 4). Пишущее бот всё равно покажет карточкой. */
+  const isTaskNote = (m: { buttons?: AnthillButton[] }) => !!m.buttons?.some((b) => b.kind === 'task_ok');
   const onNext = async (messageId: string, b: AnthillButton) => {
     if (b.kind === 'prompt') { void send(b.prompt); return; }
     if (b.kind === 'fill') { fillDraft(b.text); return; }
     if (b.kind === 'schedule') { setScheduleAsk(b); return; }
     if (b.kind === 'link') { navigate(b.href); return; }
+    if (b.kind === 'task_ok') {
+      try {
+        await api.nlAutoConfirmOk(b.taskId);
+        setMessages((list) => list.map((x) => (x.id === messageId ? { ...x, buttons: [] } : x)));
+      } catch (e) { showToast({ kind: 'info', title: 'Не получилось', body: e instanceof ApiError ? e.message : '' }); }
+      return;
+    }
     if (b.kind === 'connect_mail') { setMailCard({ resume: b.resume }); return; }
     // #5118 п. 1: переход — только по кнопке; «рядом с ботом» — страница открывается, бот остаётся окном поверх
     if (b.kind === 'nav') {
@@ -884,6 +892,14 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
             )}
 
             {m.role === 'assistant' && !m.action && actRows(m)}
+            {/* #5271 п. 2: «Задача поставлена от вас» — «Ок» и «Править» сразу под текстом */}
+            {m.role === 'assistant' && isTaskNote(m) && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                {m.buttons!.map((b) => (
+                  <button key={b.label} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void onNext(m.id, b)}>{b.label}</button>
+                ))}
+              </div>
+            )}
             {/* #5282: у каждого ответа — «Копировать» и «Отправить в чат» */}
             {m.role === 'assistant' && !m.action && m.content.trim().length > 0 && (
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
@@ -895,7 +911,7 @@ export function AnthillPanel({ context, onClose, onBack, fullscreen, onFullscree
                 </button>
               </div>
             )}
-            {m.role === 'assistant' && !!m.buttons?.some((b) => b.kind !== 'act') && !m.action && (
+            {m.role === 'assistant' && !isTaskNote(m) && !!m.buttons?.some((b) => b.kind !== 'act') && !m.action && (
               <div className="anthill-next" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 {m.buttons.filter((b) => b.kind !== 'act').map((b) => (
                   <button key={b.label} type="button" className="ui-btn ui-btn-outline ui-btn-sm" disabled={busy} onClick={() => void onNext(m.id, b)}>

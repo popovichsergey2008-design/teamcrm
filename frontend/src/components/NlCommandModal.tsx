@@ -1,4 +1,5 @@
 import { isTouch } from '../lib/region';
+import { muteTaskToasts } from '../lib/notifications';
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { Icon } from './Icon';
 import { TaskCardWindow } from './TaskCardWindow';
@@ -204,7 +205,8 @@ export function NlCommandModal({ onClose, initialText, autoRecord, currentProjec
     setDeadline(d);
     // точный срок из подсказки о перегрузе и свой срок задачи (#4663) больше не действуют:
     // чип — общий срок для всех задач, последнее действие главнее
-    setDrafts((list) => list.map((x) => (x.task?.deadlineAt || x.task?.ownDeadline
+    // #5271 п. 3: нажали тот же день, что назван во фразе, — час из фразы остаётся
+    setDrafts((list) => list.map((x) => ((x.task?.deadlineAt && x.task.deadline !== d) || x.task?.ownDeadline
       ? { ...x, task: { ...x.task, deadlineAt: null, ownDeadline: false } } : x)));
   };
 
@@ -762,8 +764,13 @@ export function NlCommandModal({ onClose, initialText, autoRecord, currentProjec
   const fmtDeadline = (v: string | null) => {
     if (!v) return '';
     const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    if (Number.isNaN(d.getTime())) return v;
+    const day = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    return v.length > 10 ? `${day}, ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : day;
   };
+
+  // #5271 п. 5: пока открыто «Поставлено», всплывашка об этих же задачах не нужна
+  useEffect(() => (stage === 'done' ? muteTaskToasts(created.map((t) => t.taskId)) : undefined), [stage, created]);
 
   if (stage === 'done') {
     const sameProject = new Set(created.map((t) => t.projectId)).size === 1;

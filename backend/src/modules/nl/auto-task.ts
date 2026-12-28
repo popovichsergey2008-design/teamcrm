@@ -101,11 +101,9 @@ function fmtDeadline(v: Date | string | null, tz?: string | null): string {
   if (!v) return 'без срока';
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return 'без срока';
-  try {
-    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: tz || undefined });
-  } catch {
-    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  }
+  // #5271 п. 3: срок — вместе с часом, как в карточке: «25 декабря, 10:00»
+  const say = (timeZone?: string) => `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone })}, ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone })}`;
+  try { return say(tz || undefined); } catch { return say(); }
 }
 
 /** Сообщение-подтверждение в разных местах: карточка ящика, центр уведомлений, push, Telegram. */
@@ -129,7 +127,7 @@ export interface ConfirmMessage {
  *   • Тег: Баг, Сайт
  *   • Проект: Сайт (открытая доска)
  *   • Исполнитель: Глеб (руководитель отдела «Разработка»)
- *   • Срок: 23 октября
+ *   • Срок: 23 октября, 18:00
  *   • Приоритет: обычный
  *   Проверьте, всё ли верно: «Ок» — подтвердить, «Править» — открыть задачу.
  */

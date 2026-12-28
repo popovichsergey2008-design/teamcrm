@@ -101,7 +101,7 @@ describe('Автоматическая постановка задачи (e2e)',
     expect(card.summary).toContain('• Тег: без тега');
     expect(card.summary).toContain('• Проект: Сайт');
     expect(card.summary).toContain('• Исполнитель: Глеб Руководитель');
-    expect(card.summary).toContain('• Срок: 15 января');
+    expect(card.summary).toContain('• Срок: 15 января, ');
     expect(card.summary).toContain('• Откуда: из быстрой команды');
     expect(card.summary).toContain('• Приоритет: обычный');
     expect(card.summary).toContain('Проверьте, всё ли верно');

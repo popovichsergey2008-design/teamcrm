@@ -1815,6 +1815,8 @@ export const api = {
     .then((r) => { if (r?.trialNotice) window.dispatchEvent(new CustomEvent('qevo:notice', { detail: String(r.trialNotice) })); return r; }),
   /** #4665: форма, заполненная голосом, — «Задача поставлена от вас» через 30 секунд. */
   nlConfirmLater: (taskId: string) => request<{ confirmAt: string | null }>('POST', '/nl/confirm-later', { taskId }),
+  /** #5271: «Ок» — постановщик проверил автоматически поставленную задачу. */
+  nlAutoConfirmOk: (taskId: string) => request<{ ok: true }>('POST', `/nl/auto-confirm/${taskId}/ok`),
   /**
    * Пакет задач из одной команды (ТЗ-10, этап 2).
    *
@@ -3602,6 +3604,8 @@ export type AnthillButton =
   | { kind: 'schedule'; label: string; title: string; instruction: string; phrase: string }
   | { kind: 'download'; label: string; format: 'xlsx' }
   | { kind: 'link'; label: string; href: string }
+  /** #5271 п. 2: «Ок» под «Задача поставлена от вас» */
+  | { kind: 'task_ok'; label: string; taskId: string }
   | { kind: 'connect_mail'; label: string; resume: string }
   /** #5118 п. 1: переход только по нажатию; side — открыть страницу, оставив бота окном рядом */
   | { kind: 'nav'; label: string; href: string; side?: boolean }

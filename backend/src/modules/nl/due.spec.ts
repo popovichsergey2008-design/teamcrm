@@ -1,3 +1,4 @@
+import { parseWhen } from '../stickers/sticker-rules';
 import { clockIn, mentionsTime, pickDue, stripDue } from './due';
 import { cleanTitle } from './task-draft';
 import { selfAssigned, stripAddressee, stripSelf } from './self-assign';
@@ -94,4 +95,28 @@ describe('«на меня» (#5598, #5574)', () => {
 describe('срок уходит из названия целиком (#5592)', () => {
   it.each([['завтра в 10 позвонить Ивану', 'Позвонить Ивану'], ['сегодня в 15:00 отправить счёт', 'Отправить счёт'], ['Подготовить смету до пятницы', 'Подготовить смету']])(
     '%s → %s', (a, b) => expect(cleanTitle(stripDue(a), null)).toBe(b));
+});
+
+describe('английские фразы со временем (#5271 п. 3)', () => {
+  const now = new Date('2026-12-24T12:00:00Z');
+  const at = (text: string) => pickDue(text, now, 'America/New_York').at;
+  it.each([
+    ['Check the mobile form tomorrow at 10', '2026-12-25T15:00:00.000Z'],
+    ['Check the mobile form tomorrow at 10 in the morning.', '2026-12-25T15:00:00.000Z'],
+    ['Call tomorrow at 10 am', '2026-12-25T15:00:00.000Z'],
+    ['Call tomorrow at 10:00 AM', '2026-12-25T15:00:00.000Z'],
+    ['Call tomorrow at 10 a.m.', '2026-12-25T15:00:00.000Z'],
+    ['Call at 3 pm', '2026-12-24T20:00:00.000Z'],
+    ['Call tomorrow at 3 in the afternoon', '2026-12-25T20:00:00.000Z'],
+    ['Call tomorrow at 6 pm', '2026-12-25T23:00:00.000Z'],
+    ['Meet on December 28 at 11 am', '2026-12-28T16:00:00.000Z'],
+  ])('%s', (text, iso) => { expect(at(text)).toBe(iso); });
+  it('времени нет — срок днём, час не придумываем', () => {
+    expect(pickDue('Check the form tomorrow', now, 'America/New_York')).toEqual({ date: '2026-12-25', at: null, unclear: false });
+    expect(at('Ship at 5 stores tomorrow')).toBeNull();
+  });
+  it('стикер: та же фраза даёт день и час', () => {
+    expect(parseWhen('Check the mobile form tomorrow at 10 in the morning.', new Date(2026, 11, 24, 12, 0))).toEqual({ date: '2026-12-25', time: '10:00' });
+    expect(parseWhen('Check the form tomorrow', new Date(2026, 11, 24, 12, 0))).toEqual({ date: '2026-12-25', time: null });
+  });
 });

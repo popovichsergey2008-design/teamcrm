@@ -91,7 +91,7 @@ export function pickDue(text: string, now: Date, tz: string): PickedDue {
     const p = zonedParts(d.at.getTime(), tz);
     const date = `${p.y}-${pad(p.m)}-${pad(p.d)}`;
     if (d.at.getTime() <= now.getTime()) return { date: null, at: null, unclear: true };
-    return { date, at: p.hh === 18 && p.mm === 0 ? null : d.at.toISOString(), unclear: false };
+    return { date, at: d.timed ? d.at.toISOString() : null, unclear: false };
   }
   const t = norm(raw);
   const zone = / по (?:мск|москве|московскому)(?![а-я])| мск(?![а-я])/.test(t) ? 'Europe/Moscow' : tz;

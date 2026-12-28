@@ -229,7 +229,12 @@ export class CenterRepository {
     params.push(limit);
     return this.db.many<InboxRowLite>(
       `SELECT n.id::text, n.event_key, n.title, n.body, n.path, n.created_at, n.read_at, n.done_at, n.snoozed_until,
-              n.details, au.full_name AS actor_name, n.task_id::text, t.title AS task_title, t.project_id::text
+              n.details, au.full_name AS actor_name, n.task_id::text, t.title AS task_title, t.project_id::text,
+              (n.event_key = 'assistant.proposal' AND EXISTS (
+                SELECT 1 FROM assistant_proposals ap
+                 WHERE ap.id = substring(n.path from '^/secretary/([0-9]{1,18})$')::bigint
+                   AND ap.tenant_id = n.tenant_id AND ap.user_id = n.user_id
+                   AND ap.status IN ('new','seen','snoozed') AND ap.actions @> '[{"key":"create_task"}]'::jsonb)) AS proposes_task
          ${FROM}
     LEFT JOIN users au ON au.id = n.actor_id
         WHERE ${where.join(' AND ')}
