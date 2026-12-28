@@ -6,12 +6,11 @@ import { AppException } from '../../common/http/app-exception';
 import { AiGuardService } from './ai-guard.service';
 import { IntegrationCryptoService } from '../integrations/crypto.service';
 import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, OPENAI_BACKUP_MODEL, OPENAI_DEFAULT_MODEL, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
+import { inLimitSql } from './own-initiative';
 import { limitAlert, TRIAL_DAYS_DEFAULT, TRIAL_TOKENS_DEFAULT, trialVerdict, TrialVerdict } from './ai-trial';
 
 /** Решение «можно ли общим ключом» живёт минуту: считать токены на каждый вызов модели незачем. */
 const TRIAL_CACHE_MS = 60_000;
-/** #5478: расход, который не считается в лимит пространства (фоновый помощник). */
-export const NOT_IN_LIMIT = 'agent_loops';
 
 export interface ResolvedAi {
   openaiKey?: string;
@@ -119,10 +118,9 @@ export class AiSettingsService implements OnModuleInit {
     let used = 0;
     if (pre.reason !== 'platform') {
       const u = await this.db.one<{ n: string }>(
-        // #5478: фоновый помощник — наша инициатива, клиент его не заказывал: в лимит не идёт
-        // (15–17.12 он один съел 0,85 млн у tokenalphabet, и у клиента встал весь ИИ)
+        // #5478, #5688: то, что QEVO делает сам (фоновый помощник, наша справка, утренний бриф), в лимит не идёт
         `SELECT COALESCE(SUM(input_tokens + output_tokens), 0)::text AS n FROM ai_usage
-          WHERE tenant_id = $1 AND created_at >= $2 AND feature IS DISTINCT FROM '${NOT_IN_LIMIT}'`,
+          WHERE tenant_id = $1 AND created_at >= $2 AND ${inLimitSql()}`,
         [tenantId, pre.windowStart],
       );
       used = Number(u?.n ?? 0);

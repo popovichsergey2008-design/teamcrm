@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
+import { inLimitSql } from '../ai/own-initiative';
 import { PushService } from '../notifications/push.service';
 import {
   Capabilities, Capability, canSpend, capabilitiesOf, crossedThreshold, effectivePlan, EXTENDED_WEB_CREDITS,
@@ -259,7 +260,7 @@ export class AiPlanService {
     const [internal, byFeature, byUser] = await Promise.all([
       this.db.one<{ tokens: number; calls: number }>(
         `SELECT COALESCE(SUM(input_tokens + output_tokens), 0)::bigint::float8 AS tokens, COUNT(*)::int AS calls FROM ai_usage
-          WHERE tenant_id = $1 AND usage_category <> 'AI_WEB' AND created_at >= date_trunc('month', now())`, [tenantId]),
+          WHERE tenant_id = $1 AND usage_category <> 'AI_WEB' AND ${inLimitSql()} AND created_at >= date_trunc('month', now())`, [tenantId]),
       this.db.many<{ feature: string; credits: number; pages: number; searches: number }>(
         `SELECT feature, SUM(web_credits)::int AS credits, SUM(pages_fetched)::int AS pages, SUM(web_requests)::int AS searches
            FROM ai_usage WHERE tenant_id = $1 AND usage_category = 'AI_WEB' AND created_at >= $2 AND created_at < $3

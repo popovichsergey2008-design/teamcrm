@@ -36,6 +36,8 @@ interface Loaded {
   /** переписка: фрагмент видят только участники этого чата */
   chatId?: string | null;
   staffOnly?: boolean;
+  /** #5688: наша справка — один текст у всех, вектор считаем один раз на всех */
+  shared?: boolean;
 }
 
 const CHUNK = 1200;
@@ -230,9 +232,9 @@ ${extracted.text}`,
     }
 
     // regulation
-    const r = await this.db.one<any>(`SELECT title, body FROM regulations WHERE tenant_id=$1 AND id=$2`, [msg.tenantId, msg.sourceId]);
+    const r = await this.db.one<any>(`SELECT title, body, is_system FROM regulations WHERE tenant_id=$1 AND id=$2`, [msg.tenantId, msg.sourceId]);
     if (!r) return null;
-    return { text: [r.title, r.body].filter(Boolean).join('\n'), accessScope: null, title: r.title };
+    return { text: [r.title, r.body].filter(Boolean).join('\n'), accessScope: null, title: r.title, shared: !!r.is_system };
   }
 
   /**
@@ -462,7 +464,7 @@ ${extracted.text}`,
       const pieces = msg.sourceType === 'regulation' ? chunkDoc(part.text, CHUNK, OVERLAP) : this.chunk(part.text);
       for (const raw of pieces) {
         const masked = maskPII(raw).masked;
-        const embedding = await this.ai.embed(msg.tenantId, masked, 'embedding');
+        const embedding = await (src.shared ? this.ai.embedShared(msg.tenantId, masked) : this.ai.embed(msg.tenantId, masked, 'embedding'));
         chunks.push({
           content: masked, embedding, anchor: Object.keys(part.anchor ?? {}).length ? part.anchor : null,
           sourceAt: part.at ?? src.sourceAt ?? null, authorId: part.authorId ?? null,

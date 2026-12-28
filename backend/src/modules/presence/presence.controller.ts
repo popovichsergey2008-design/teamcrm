@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { ManualStatus, PresenceService } from './presence.service';
@@ -8,6 +8,8 @@ import { ManualStatus, PresenceService } from './presence.service';
 export class PresenceStatusDto {
   @IsOptional() @IsIn(['busy', 'away', null]) status!: ManualStatus;
 }
+
+export class BrowserDto { @IsUUID() id!: string }
 
 @ApiTags('presence')
 @ApiBearerAuth()
@@ -20,6 +22,12 @@ export class PresenceController {
   @Get()
   snapshot(@CurrentUser() u: AuthUser) {
     return this.presence.snapshot(u.tenantId);
+  }
+
+  /** #5687: случайный номер браузера — чтобы владелец платформы увидел повторный пробный. */
+  @Post('browser') @HttpCode(200)
+  browser(@CurrentUser() u: AuthUser, @Body() dto: BrowserDto) {
+    return this.presence.rememberBrowser(u.tenantId, u.userId, dto.id);
   }
 
   /** Свой статус: «занят», «отошёл» или ничего. Только руками. */

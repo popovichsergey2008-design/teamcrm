@@ -75,6 +75,8 @@ export class MorningVoiceService implements OnModuleInit {
          JOIN tenants t ON t.id = u.tenant_id
     LEFT JOIN secretary_prefs sp ON sp.user_id = u.id
         WHERE u.is_active IS NOT FALSE AND (sp.user_id IS NULL OR sp.brief_at IS NOT NULL)
+          -- #5688: кто ещё ни разу не вошёл, тому бриф и голос не готовим
+          AND u.last_seen_at IS NOT NULL
           -- уже получил бриф на сегодня по СВОЕЙ дате — отсеиваем; дату считаем в поясе человека.
           -- Раньше здесь было «ref >= вчера по часам базы»: вчерашний бриф отсеивал сегодняшний,
           -- и бриф приходил через день (27.10).

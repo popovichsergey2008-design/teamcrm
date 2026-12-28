@@ -27,6 +27,7 @@ interface FeatureRow {
 
 interface Usage {
   periodDays: number;
+  ownKey?: boolean;
   totalCalls: number;
   totalTokens: number;
   inputTokens: number;
@@ -158,8 +159,8 @@ export function AiUsagePanel({ onClose }: { onClose: () => void }) {
 
             <div className="drawer-section-title" style={{ marginTop: 14 }}>Куда уходит</div>
             <div className="dim" style={{ fontSize: 12, marginBottom: 6 }}>
-              Здесь все места, где система обращается к ИИ. Пустая строка означает, что
-              за период эта возможность не запускалась ни разу.
+              Пустая строка означает, что за период эта возможность не запускалась ни разу.
+              {!data.ownKey && ' То, что QEVO делает сам (фоновый помощник, утренний бриф, поиск по базе знаний), в лимит не идёт и здесь не показано.'}
             </div>
 
             {GROUPS.map((g) => {

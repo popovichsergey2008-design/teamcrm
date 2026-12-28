@@ -127,6 +127,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // #5687: номер браузера — раз в день на человека
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const mark = `${user.id}:${new Date().toISOString().slice(0, 10)}`;
+      if (localStorage.getItem('qevo.bid.sent') === mark) return;
+      let id = localStorage.getItem('qevo.bid');
+      if (!id) localStorage.setItem('qevo.bid', (id = crypto.randomUUID()));
+      void api.rememberBrowser(id).then(() => localStorage.setItem('qevo.bid.sent', mark)).catch(() => undefined);
+    } catch { /* приватный режим */ }
+  }, [user?.id]);
+
   /**
    * Сессия кончилась во время работы.
    *

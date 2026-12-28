@@ -8,6 +8,7 @@ import { CurrentPc, PcAuth, PcGuard, PcNeed, PcStepUp } from './pc.guard';
 import { PcAuthService } from './pc-auth.service';
 import { PcRepository } from './pc.repository';
 import { PcStatsService } from './pc-stats.service';
+import { TrialRepeatService } from './trial-repeat.service';
 import { PcDevService } from './pc-dev.service';
 import { PcSupportService } from './pc-support.service';
 import { SharedSecretsService } from '../shared-secrets/shared-secrets.service';
@@ -156,6 +157,7 @@ export class PcController {
     private readonly partners: PartnersService,
     private readonly aiSettings: AiSettingsService,
     private readonly spend: AiSpendService,
+    private readonly repeats: TrialRepeatService,
   ) {}
 
   @Get('me') @PcNeed('any')
@@ -187,6 +189,17 @@ export class PcController {
 
   @Get('owner/tenants') @PcNeed('owner.view')
   tenants() { return this.stats.tenants(); }
+
+  /** #5687: у каких пространств пробный, возможно, повторный и что совпало (без данных клиентов). */
+  @Get('owner/repeats') @PcNeed('owner.view')
+  trialRepeats() { return this.repeats.all(); }
+
+  @Post('owner/tenants/:id/repeat/:other/dismiss') @PcNeed('owner.manage') @HttpCode(200)
+  async dismissRepeat(@CurrentPc() pc: PcAuth, @Param('id', ParseIntPipe) id: number, @Param('other', ParseIntPipe) other: number, @Req() req: Request) {
+    if (!(await this.repeats.dismiss(String(id), String(other), pc.accountId))) throw AppException.notFound('Компания не найдена');
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'tenant.repeat_dismiss', target: String(id), meta: { other: String(other) }, ip: req.ip });
+    return { ok: true };
+  }
 
   @Post('owner/tenants/:id/test') @PcNeed('owner.manage') @HttpCode(200)
   async setTest(@CurrentPc() pc: PcAuth, @Param('id') id: string, @Body() dto: TestDto, @Req() req: Request) {

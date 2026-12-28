@@ -953,6 +953,7 @@ export const api = {
   /** Повтор записи из офлайн-очереди — тем же ключом, той же версией. */
   replay: (c: QueuedChange) => request<unknown>(c.method, c.path, c.body, { idempotencyKey: c.id, ifMatch: c.ifMatch }),
   /** Оболочка говорит, открыта она или свёрнута: по этому решается, слать ли push. */
+  rememberBrowser: (id: string) => request<{ ok: true }>('POST', '/presence/browser', { id }),
   setDeviceState: (deviceId: string, foreground: boolean) =>
     request<{ ok: true }>('POST', `/mobile/devices/${deviceId}/state`, { foreground }),
   mobileSync: (cursor: string | null, limit = 200) =>

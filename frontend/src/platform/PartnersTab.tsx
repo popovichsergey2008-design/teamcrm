@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { fmtDate, pc, PcError } from './api';
+import { RepeatMark, Repeats } from './RepeatMark';
 
 /** #5301: регистрация по шагам (без почты — почты только в выгрузке «не дошли»). */
 type Funnel = {
@@ -63,6 +64,8 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
 
   // #5301: путь каждой регистрации по шагам и где человек остановился
   const [funnel, setFunnel] = useState<Funnel[] | null>(null);
+  const [repeats, setRepeats] = useState<Repeats>({});
+  useEffect(() => { pc<Repeats>('GET', '/pc/owner/repeats').then(setRepeats).catch(() => undefined); }, []);
   useEffect(() => {
     let live = true;
     pc<Funnel[]>('GET', `/pc/owner/funnel?from=${from}&to=${to}`)
@@ -150,7 +153,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
               const m = (b: boolean) => (b ? '✓' : '—');
               return (
                 <tr key={f.id} style={f.test ? { opacity: 0.55 } : undefined} title={f.test ? 'Тестовая регистрация' : undefined}>
-                  <td>{f.id}</td><td>#{f.tenantId}</td><td>{f.at}</td>
+                  <td>{f.id}</td><td>#{f.tenantId}{repeats[f.tenantId] && <div title="Что совпало — во вкладке «Компании»"><RepeatMark list={repeats[f.tenantId]} /></div>}</td><td>{f.at}</td>
                   <td>{[f.source, f.campaign].filter(Boolean).join(' / ') || '—'}</td><td>{f.device}</td>
                   <td>{f.steps.mailSent ? `✓${f.mails > 1 ? ` ×${f.mails}` : ''}` : '—'}</td>
                   {/* #5443 п. 6: какие письма ушли, когда, ошибка отправки */}

@@ -4,13 +4,14 @@ import { isPromptEcho, stripHallucinationEdges } from './stt-hallucinations';
 import { AiGuardService } from './ai-guard.service';
 import { AiSpendService } from './ai-spend.service';
 import { inCheck } from './check-context';
+import { inLimitSql, isOwnInitiative } from './own-initiative';
 import { AiGateway, AiPriority } from './ai-gateway';
 import { deadlineSignal, rejectAfter } from './hedge';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { RedisService } from '../../cache/redis.service';
 import { DbService } from '../../database/db.service';
-import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, OPENAI_DEFAULT_MODEL, RealAiProvider, RealUsage, TranscribeOpts, TranscriptSegment } from './ai.provider';
+import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, mockEmbed, OPENAI_DEFAULT_MODEL, RealAiProvider, RealUsage, TranscribeOpts, TranscriptSegment } from './ai.provider';
 import { AiSettingsService } from './ai-settings.service';
 import { PromptsService } from '../prompts/prompts.service';
 import { maskPII } from './pii';
@@ -390,6 +391,32 @@ export class AiService {
     return vec;
   }
 
+  /** #5688: векторы нашей справки — одни на все пространства, пока процесс жив. */
+  private readonly sharedVec = new Map<string, Promise<number[]>>();
+
+  /**
+   * Вектор текста, одинакового у всех (справка QEVO). Раньше каждое новое пространство заново
+   * оплачивало те же ~1000 кусков. Заглушку не запоминаем: сбой у одного не должен достаться всем.
+   */
+  async embedShared(tenantId: string, text: string): Promise<number[]> {
+    const { embedModel } = await this.providerFor(tenantId);
+    const key = `${embedModel}:${createHash('sha256').update(text).digest('hex')}`;
+    const hit = this.sharedVec.get(key);
+    if (hit) return hit;
+    if (this.sharedVec.size >= 3000) this.sharedVec.clear();
+    const work = this.embed(tenantId, text);
+    this.sharedVec.set(key, work);
+    try {
+      const vec = await work;
+      const stub = mockEmbed(maskPII(text).masked);
+      if (vec.length === stub.length && vec.every((x, i) => x === stub[i])) this.sharedVec.delete(key);
+      return vec;
+    } catch (e) {
+      this.sharedVec.delete(key);
+      throw e;
+    }
+  }
+
   /** Агрегаты ИИ-расхода (мониторинг): вызовы, cache-hit, токены по фичам. */
   /**
    * Расход ИИ: сколько, на что и когда.
@@ -405,6 +432,9 @@ export class AiService {
    * при миллионах токенов.
    */
   async usageStats(tenantId: string, days = 30) {
+    // #5688: со своим ключом платит клиент — показываем всё; с общим — только то, что идёт в лимит
+    const own = (await this.settings.resolve(tenantId)).source === 'tenant';
+    const counts = (feature: string) => own || !isOwnInitiative(feature);
     const [rows, byDay] = await Promise.all([
       this.db.many<{
         feature: string; model: string; calls: string; hits: string;
@@ -425,8 +455,9 @@ export class AiService {
                 array_agg(DISTINCT model) AS models
            FROM ai_usage
           WHERE tenant_id=$1 AND created_at > now() - ($2 || ' days')::interval
+            AND ($3::boolean OR ${inLimitSql()})
           GROUP BY 1 ORDER BY 1`,
-        [tenantId, days],
+        [tenantId, days, own],
       ),
     ]);
 
@@ -440,6 +471,7 @@ export class AiService {
     }>();
 
     for (const r of rows) {
+      if (!counts(r.feature)) continue;
       const input = Number(r.input_tokens ?? 0);
       const output = Number(r.output_tokens ?? 0);
       const calls = Number(r.calls ?? 0);
@@ -470,8 +502,9 @@ export class AiService {
               sum(CASE WHEN cost_estimate > 0 THEN cost_estimate ELSE 0 END) AS cost
          FROM ai_usage
         WHERE tenant_id=$1 AND created_at > now() - ($2 || ' days')::interval
+          AND ($3::boolean OR ${inLimitSql()})
         GROUP BY 1`,
-      [tenantId, days],
+      [tenantId, days, own],
     );
     for (const d of dayCost) costByDay.set(d.day, Number(d.cost ?? 0));
 
@@ -485,7 +518,7 @@ export class AiService {
     // Возможности, которые за период не сработали ни разу. Показываем их наравне
     // с остальными: пустая строка — это ответ, а не отсутствие ответа.
     const idle = AI_FEATURES
-      .filter((f) => !byFeature.has(f.key))
+      .filter((f) => counts(f.key) && !byFeature.has(f.key))
       .map((f) => ({
         feature: f.key, title: f.title, where: f.where, group: f.group,
         calls: 0, hits: 0, inputTokens: 0, outputTokens: 0, tokens: 0, cost: 0,
@@ -497,6 +530,8 @@ export class AiService {
 
     return {
       periodDays: days,
+      /** #5688: свой ключ — в отчёте всё; общий — без того, что QEVO делает сам */
+      ownKey: own,
       totalCalls,
       cacheHits,
       cacheHitRatio: totalCalls ? Number((cacheHits / totalCalls).toFixed(3)) : 0,

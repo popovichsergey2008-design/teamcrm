@@ -1,6 +1,7 @@
 import { Fragment, FormEvent, useCallback, useEffect, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { fmtDate, fmtNum, Me, pc, PcError } from './api';
+import { RepeatDetails, RepeatMark, Repeats } from './RepeatMark';
 
 const AiTab = lazy(() => import('./AiTab'));
 const PlansTab = lazy(() => import('./PlansTab'));
@@ -330,12 +331,14 @@ function Subscription({ t }: { t: Tenant }) {
 
 function TenantsTab({ canManage }: { canManage: boolean }) {
   const { data, err, reload } = useLoad(() => pc<Tenant[]>('GET', '/pc/owner/tenants'), []);
+  const { data: repeats, reload: reloadRepeats } = useLoad(() => pc<Repeats>('GET', '/pc/owner/repeats'), []);
+  const [onlyRepeats, setOnlyRepeats] = useState(false);
   const [showTest, setShowTest] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const toggle = async (t: Tenant) => {
     try { await pc('POST', `/pc/owner/tenants/${t.id}/test`, { isTest: !t.is_test }); reload(); } catch (e) { alert(e instanceof PcError ? e.message : 'Не получилось'); }
   };
-  const rows = (data ?? []).filter((t) => showTest || !t.is_test);
+  const rows = (data ?? []).filter((t) => (showTest || !t.is_test) && (!onlyRepeats || !!repeats?.[t.id]));
   const { data: def, reload: reloadDef } = useLoad(() => pc<{ tokens: number; alerts: LimitAlert[] }>('GET', '/pc/owner/ai-limit'), []);
   const limitAlerts = (def?.alerts ?? []).filter((a) => showTest || !a.is_test);
   const mln = (n: number) => `${(n / 1_000_000).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} млн`;
@@ -361,6 +364,7 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
     <section>
       <div className="pc-row">
         <label className="pc-check"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} /> Показывать тестовые</label>
+        <label className="pc-check"><input type="checkbox" checked={onlyRepeats} onChange={(e) => setOnlyRepeats(e.target.checked)} /> Только «Возможно, повторный пробный»</label>
         <span className="dim">Всего: {data?.length ?? '…'}, настоящих: {data?.filter((t) => !t.is_test && !t.is_platform).length ?? '…'}</span>
       </div>
       {err && <p className="pc-err">{err}</p>}
@@ -390,7 +394,8 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
           <tbody>
             {rows.map((t) => (<Fragment key={t.id}>
               <tr className={t.is_test ? 'dim' : ''}>
-                <td><button type="button" className="pc-btn pc-btn-ghost" aria-expanded={openId === t.id} onClick={() => setOpenId(openId === t.id ? null : t.id)} title="Источник регистрации">{t.name}</button>{t.is_platform && <span className="pc-tag">площадка QEVO</span>} <span className="dim">#{t.id}</span></td>
+                <td><button type="button" className="pc-btn pc-btn-ghost" aria-expanded={openId === t.id} onClick={() => setOpenId(openId === t.id ? null : t.id)} title="Источник регистрации">{t.name}</button>{t.is_platform && <span className="pc-tag">площадка QEVO</span>} <span className="dim">#{t.id}</span>
+                  {repeats?.[t.id] && <div><RepeatMark list={repeats[t.id]} open={openId === t.id} onOpen={() => setOpenId(openId === t.id ? null : t.id)} /></div>}</td>
                 <td>{fmtDate(t.created_at)}</td>
                 <td>{t.people}</td>
                 <td>{fmtDate(t.last_active)}</td>
@@ -403,12 +408,13 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
                   </button>)}</td>
                 <td>{!t.is_platform && <input type="checkbox" checked={t.is_test} disabled={!canManage} onChange={() => void toggle(t)} aria-label={`Тестовая: ${t.name}`} />}</td>
               </tr>
-              {openId === t.id && <tr><td colSpan={7}><SignupSource t={t} /></td></tr>}
+              {openId === t.id && <tr><td colSpan={7}>{repeats?.[t.id] && <RepeatDetails tenantId={t.id} list={repeats[t.id]} canManage={canManage} reload={reloadRepeats} />}<SignupSource t={t} /></td></tr>}
             </Fragment>))}
+            {!rows.length && data && <tr><td colSpan={7} className="dim">Таких компаний нет.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="dim pc-meta">«ИИ за месяц» — как считает лимит: с 1-го числа, без фонового помощника. Нажмите, чтобы дать компании свой лимит. Тестовые компании не попадают в статистику. Содержимое компаний (задачи, чаты) консоль не показывает.</p>
+      <p className="dim pc-meta">«ИИ за месяц» — как считает лимит: с 1-го числа, только то, что люди сделали или попросили сами. Нажмите, чтобы дать компании свой лимит. Тестовые компании не попадают в статистику. Содержимое компаний (задачи, чаты) консоль не показывает.</p>
     </section>
   );
 }

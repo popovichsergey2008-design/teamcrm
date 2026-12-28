@@ -56,6 +56,13 @@ export class PresenceService {
     } catch { /* журнал присутствия — не критичный путь */ }
   }
 
+  async rememberBrowser(tenantId: string, userId: string, browserId: string): Promise<{ ok: true }> {
+    await this.db.query(
+      `INSERT INTO user_browsers (browser_id, user_id, tenant_id) VALUES ($1, $2, $3)
+       ON CONFLICT (browser_id, user_id) DO UPDATE SET last_seen_at = now()`, [browserId, userId, tenantId]);
+    return { ok: true };
+  }
+
   /** Сводка по компании: кто в сети, кого когда видели, кто что о себе поставил. */
   async snapshot(tenantId: string) {
     const rows = await this.db.many<{ id: string; last_seen_at: Date | null; presence_status: string | null }>(

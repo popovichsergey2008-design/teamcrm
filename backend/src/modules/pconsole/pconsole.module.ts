@@ -9,6 +9,7 @@ import { PcDevService } from './pc-dev.service';
 import { PcGuard } from './pc.guard';
 import { PcRepository } from './pc.repository';
 import { PcStatsService } from './pc-stats.service';
+import { TrialRepeatService } from './trial-repeat.service';
 import { PcSupportController } from './pc-support.controller';
 import { PcSupportService } from './pc-support.service';
 import { PlatformModule } from '../platform/platform.module';
@@ -25,7 +26,7 @@ import { MediaModule } from '../media/media.module';
   imports: [JwtModule.register({}), AuthModule, HealthModule, PlatformModule, RealtimeModule, SupportModule, MediaModule],
   // PcSupportController — первым: его «support/presence» и «support/queue» не должны уйти в «support/:id»
   controllers: [PcAuthController, PcSupportController, PcController],
-  providers: [PcRepository, PcAuthService, PcStatsService, PcDevService, PcSupportService, PcGuard, IntegrationCryptoService],
+  providers: [PcRepository, PcAuthService, PcStatsService, TrialRepeatService, PcDevService, PcSupportService, PcGuard, IntegrationCryptoService],
   // #5127: охрана и журнал консоли нужны «Обучению агента» (модуль agent-studio)
   exports: [PcGuard, PcRepository, PcAuthService],
 })
