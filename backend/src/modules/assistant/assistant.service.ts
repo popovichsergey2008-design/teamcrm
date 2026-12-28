@@ -51,7 +51,7 @@ export class AssistantService {
   }
 
   async setMode(tenantId: string, role: string, mode: string) {
-    if (role !== 'owner') throw AppException.forbidden('Режим ассистента задаёт владелец');
+    if (role !== 'owner') throw AppException.forbidden('Режим напоминаний задаёт владелец');
     if (!MODES.includes(mode as AssistantMode)) throw AppException.validation('Неизвестный режим');
     await this.repo.setMode(tenantId, mode as AssistantMode);
     return this.mode(tenantId);

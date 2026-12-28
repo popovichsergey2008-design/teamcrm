@@ -7,6 +7,7 @@ import { navigate } from '../lib/router';
 import { EmptyState } from '../components/EmptyState';
 import { CareEmpty } from '../components/care';
 import { useAuth } from '../state/auth';
+import { ProjectsSwitch } from '../components/ProjectsSwitch';
 import { NEW_PROJECT_FOCUS, PROJECTS_CHANGED } from '../components/ProjectsNav';
 
 // окно нового проекта — редкое, грузится по нажатию (бюджет первого экрана)
@@ -121,16 +122,7 @@ export function ProjectsPage({ onOpen }: { onOpen: (projectId: string) => void }
     if (!phone) return;
     void request<{ visible: boolean }>('GET', '/sprints/nav').then((r) => setSprintsOn(r.visible)).catch(() => undefined);
   }, [phone]);
-  const mobileSwitch = (
-    <div className="spr-seg" role="tablist" aria-label="Проекты или спринты" style={{ margin: '0 12px 8px', display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
-      {(['projects', 'sprints'] as const).map((k) => (
-        <button key={k} type="button" role="tab" aria-selected={mobileTab === k} onClick={() => setMobileTab(k)}
-          style={{ padding: '7px 16px', border: 0, font: 'inherit', cursor: 'pointer', background: mobileTab === k ? 'var(--accent-soft)' : 'none', color: mobileTab === k ? 'var(--text)' : 'var(--text-dim)', fontWeight: mobileTab === k ? 600 : 400 }}>
-          {k === 'projects' ? 'Проекты' : 'Спринты'}
-        </button>
-      ))}
-    </div>
-  );
+  const mobileSwitch = <ProjectsSwitch value={mobileTab} onChange={setMobileTab} />;
 
   // #5079, п. 9: на телефоне вверху «Проекты / Спринты» — если спринты где-то включены
   if (phone && sprintsOn && mobileTab === 'sprints') {

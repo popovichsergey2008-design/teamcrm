@@ -160,7 +160,7 @@ export interface MeetingRoom {
 /** ИИ в списке участников — не человек, поэтому вынесен отдельным описанием. */
 export const AI_PARTICIPANT = {
   userId: 'ai',
-  displayName: 'ИИ-ассистент',
+  displayName: 'QEVO-бот',
   handRaised: false,
   isAi: true,
   producers: [] as { id: string; kind: string; appData: unknown }[],

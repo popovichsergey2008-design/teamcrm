@@ -385,6 +385,8 @@ export function App() {
     window.addEventListener('qevo:voice-task', voiceTask);
     const key = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); setSticker({}); }
+      // #1233: Alt+V — поиск голосом; держат клавишу — второй раз не открываем
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyV') { e.preventDefault(); if (!e.repeat) setPaletteOpen((p) => p ?? { voice: true }); }
     };
     window.addEventListener(STICKER_NEW, on);
     window.addEventListener(BOT_PANEL_OPEN, bot);

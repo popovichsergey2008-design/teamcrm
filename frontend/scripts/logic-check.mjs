@@ -2136,6 +2136,13 @@ test('#4909: поиск на доске — число целиком, без с
   assert.equal(matches(foreign, { ...mine, search: 'Чужая' }), false, 'текст срез не расширяет');
 });
 
+test('#1233: из сказанного — строка поиска', async () => {
+  const { voiceQuery } = await load('lib/voice-query.ts');
+  for (const [said, want] of [['Найди сделку Вектор.', 'Вектор'], ['найди мне задачу про сайт', 'про сайт'], ['Вектор.', 'Вектор'],
+    ['Открой проект «QEVO».', 'QEVO'], ['Какие задачи просрочены?', 'Какие задачи просрочены?'], ['Find task landing page.', 'landing page'],
+    ['Покажите клиентскую базу', 'клиентскую базу'], ['найди задачу', 'задачу'], ['Показатели недели', 'Показатели недели']]) assert.equal(voiceQuery(said), want, said);
+});
+
 test('#5117 п. 1: поиск услуг бота по основе слова', async () => {
   const { matchesWords, stemRu } = await load('components/anthill/bot-services.ts');
   assert.equal(stemRu('встречей'), stemRu('встреча'), 'одна основа у падежей');

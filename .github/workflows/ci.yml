@@ -246,7 +246,7 @@ jobs:
   deploy-en:
     name: Deploy EN → web.qevo.app
     needs: [deploy]
-    # [skip en] в сообщении коммита — не собирать на 109.199.99.13: через него идут каналы к ИИ и Telegram,
+    # [skip en] в сообщении коммита — не выкладывать на 109.199.99.13: через него идут каналы к ИИ и Telegram,
     # и 27.12 он завис во время сборки, оставив app.qevo.one без ИИ на четыре часа
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip en]')
     runs-on: ubuntu-latest
@@ -274,8 +274,26 @@ jobs:
           rsync -az --delete --exclude node_modules --exclude dist --exclude coverage --exclude .git -e "$S" backend frontend "$R:/opt/qevo-en/"
           rsync -az --delete -e "$S" infra/en/ "$R:/opt/qevo-en/en/"
           rsync -az --delete -e "$S" infra/postgres/ "$R:/opt/qevo-en/postgres/"
-      - name: Build & restart
-        run: ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@$EN_HOST" 'bash /opt/qevo-en/en/release.sh'
+      # словарь и ключ перевода живут на сервере: переводим там, готовое забираем сюда
+      - name: Translate new strings
+        run: |
+          R="${{ secrets.DEPLOY_USER }}@$EN_HOST"
+          S="ssh -i ~/.ssh/deploy_key"
+          $S "$R" 'bash /opt/qevo-en/en/release.sh translate'
+          rsync -az -e "$S" "$R:/opt/qevo-en/frontend/scripts/i18n-en.json" frontend/scripts/
+          rsync -az -e "$S" "$R:/opt/qevo-en/backend/scripts/i18n-en.json" "$R:/opt/qevo-en/backend/scripts/i18n.cjs" backend/scripts/
+          rsync -az -e "$S" "$R:/opt/qevo-en/backend/handbook/" backend/handbook/
+      # собираем здесь, а не на сервере: через него идут каналы app.qevo.one к ИИ (27.12 завис во время сборки)
+      - name: Build images
+        run: |
+          docker build --pull --build-arg LOCALE=en -t qevo-en-api backend
+          docker build --pull --build-arg LOCALE=en -t qevo-en-web frontend
+      - name: Ship images & restart
+        shell: bash
+        run: |
+          R="${{ secrets.DEPLOY_USER }}@$EN_HOST"
+          docker save qevo-en-api qevo-en-web | gzip -1 | ssh -i ~/.ssh/deploy_key "$R" 'nice -n 10 docker load'
+          ssh -i ~/.ssh/deploy_key "$R" 'bash /opt/qevo-en/en/release.sh up'
 
   # Обновление веб-части по воздуху (ТЗ-34, этап D): после КАЖДОЙ выкладки main — тот же
   # коммит, собранный для оболочки (dist-capacitor), уезжает zip'ом в каталог раздачи

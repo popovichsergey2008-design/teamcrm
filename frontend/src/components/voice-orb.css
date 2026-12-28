@@ -1,0 +1,15 @@
+/* #1233: голосовой поиск — появляется плавно по центру */
+.vorb { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1; width: min(380px, calc(100vw - 32px)); padding: 28px 20px 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--bg-elev); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; animation: vorb-in .2s ease-out; }
+.vorb-wave { display: flex; align-items: center; justify-content: center; gap: 6px; width: 96px; height: 96px; border-radius: 50%; background: var(--accent-soft); animation: vorb-pulse 1.6s ease-in-out infinite; }
+.vorb-wave i { width: 6px; height: 40px; border-radius: 3px; background: var(--accent); animation: voice-bar .9s ease-in-out infinite; }
+.vorb-wave i:nth-child(1), .vorb-wave i:nth-child(5) { height: 18px; }
+.vorb-wave i:nth-child(2) { animation-delay: .15s; height: 30px; }
+.vorb-wave i:nth-child(3) { animation-delay: .3s; }
+.vorb-wave i:nth-child(4) { animation-delay: .45s; height: 30px; }
+.vorb-wave.still, .vorb-wave.still i { animation-play-state: paused; }
+.vorb-text { font-size: 20px; font-weight: 600; color: var(--text); }
+.vorb-hint { font-size: 14px; color: var(--text-dim); }
+.vorb-actions { display: flex; gap: 8px; margin-top: 4px; }
+@keyframes vorb-in { from { opacity: 0; transform: translate(-50%, -46%); } }
+@keyframes vorb-pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft); } 50% { box-shadow: 0 0 0 14px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .vorb, .vorb-wave, .vorb-wave i { animation: none; } }

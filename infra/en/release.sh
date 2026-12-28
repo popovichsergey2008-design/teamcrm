@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Выкладка английской версии (web.qevo.app) на 109.199.99.13: /opt/qevo-en.
 # Стенд — без сине-зелёной схемы: собрать образы, пересоздать API и веб, дождаться здоровья.
-# Миграции API накатывает сам при старте. Запуск: bash /opt/qevo-en/en/release.sh
+# Миграции API накатывает сам при старте.
+#
+# CI зовёт по частям: `release.sh translate` — перевести новые строки (словарь живёт здесь), затем
+# образы собирает GitHub и присылает готовыми, затем `release.sh up`. Через этот сервер идут каналы
+# app.qevo.one к ИИ и Telegram, и 27.12 он завис во время сборки — тяжёлого здесь больше не делаем.
+# Без параметра — всё сразу, со сборкой здесь (запасной путь, если GitHub недоступен).
 set -euo pipefail
+PHASE=${1:-all}
+case $PHASE in all|translate|up) ;; *) echo "release.sh [translate|up]"; exit 2 ;; esac
 cd /opt/qevo-en
 say() { echo "[release-en] $*"; }
 
@@ -24,8 +31,9 @@ if [ ! -d "$I18N/tools/node_modules/typescript" ] || [ ! -d "$I18N/tools/node_mo
   say "ставим typescript и pg для перевода"
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$I18N/tools:/t" -w /t node:20-bookworm-slim npm i --no-audit --no-fund --silent typescript@5.6 pg@8 >/dev/null
 fi
-KEYF=$(mktemp); chmod 600 "$KEYF"; grep -E '^OPENAI_API_KEY=' .env > "$KEYF" || true
+KEYF=$(mktemp); chmod 600 "$KEYF"; trap 'rm -f "$KEYF"' EXIT; grep -E '^OPENAI_API_KEY=' .env > "$KEYF" || true
 envv() { grep -m1 "^$1=" .env | cut -d= -f2-; }
+if [ "$PHASE" != up ]; then
 say "перевод новых строк"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --env-file "$KEYF" -e NODE_PATH=/tools/node_modules -v /opt/qevo-en:/w -v "$I18N/tools:/tools" -w /w node:20-bookworm-slim sh -c '
   node -e "const f=require(\"fs\");const d=JSON.parse(f.readFileSync(\"i18n/en.json\",\"utf8\"));Object.assign(d,JSON.parse(f.readFileSync(\"en/i18n/overrides.json\",\"utf8\")));f.writeFileSync(\"i18n/en.json\",JSON.stringify(d,null,1))" &&
@@ -40,11 +48,16 @@ cp -f "$I18N"/handbook/*.md backend/handbook/ 2>/dev/null || true
 # #5341 п. 4: английские кавычки и «#» вместо «№» и в справке бота
 sed -i 's/«/“/g; s/»/”/g; s/№ \?/#/g; s/app\.qevo\.one/web.qevo.app/g' backend/handbook/*.md 2>/dev/null || true
 
+fi
+[ "$PHASE" = translate ] && { say "перевод готов"; exit 0; }
+
+if [ "$PHASE" = all ]; then
 say "сборка образов"
 # по очереди: две сборки TypeScript разом рядом с базой и живым API — 27.12 сервер перестал
 # отвечать прямо во время такой сборки, и сайт лёг вместе с выкладкой
 nice -n 10 docker compose build --pull en-api
 nice -n 10 docker compose build --pull en-web
+fi
 say "запуск"
 # порты звонков 40000–40040 лежат в диапазоне исходящих соединений системы: один из них может быть
 # занят на секунду, и API не стартует, а его контейнер остаётся без сети (23.12). Пробуем заново

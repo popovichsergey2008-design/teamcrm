@@ -649,7 +649,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
               {showTasks ? 'Скрыть сроки задач' : 'Показывать сроки задач'}
             </MenuItem>
             <MenuItem icon={<Icon name="sparkles" size={15} />} onSelect={() => { const n = !assistOpen; setAssistOpen(n); if (!n) setWindows([]); localStorage.setItem('teamcrm.calendarAssist', n ? '1' : '0'); }}>
-              {assistOpen ? 'Скрыть «Ассистент недели»' : 'Показать «Ассистент недели»'}
+              {assistOpen ? 'Скрыть подсказки недели' : 'Показать подсказки недели'}
             </MenuItem>
             {/* #5259 п. 3: за рубежом Outlook раньше Яндекса */}
             {!isRuBuild() && <MenuItem icon={<Icon name="plug" size={15} />} onSelect={() => connect.start('outlook')}>Outlook</MenuItem>}
@@ -816,7 +816,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
         <div className="cal-legend dim" aria-label="Обозначения">
           <span><i className="lg meet" /> встречи</span><span><i className="lg focus" /> фокус</span>
           <span><i className="lg due" /> сроки задач</span><span><i className="lg clash" /> накладка</span>
-          <span><i className="lg free" /> свободно — предлагает ассистент</span>
+          <span><i className="lg free" /> свободно — есть подсказка</span>
         </div>
       )}
 

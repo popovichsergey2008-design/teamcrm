@@ -69,6 +69,26 @@ const SITE_TITLE: Record<string, string> = {
   contact: 'Заявка с сайта: написать инженеру',
 };
 
+/** Как форма называется у людей — если сайт сам не прислал её название. */
+const FORM_NAME: Record<string, string> = {
+  quiz: 'Квиз «План переезда»', exit: 'Квиз «План переезда» (окно)', support: 'Вопрос инженеру', contact: 'Написать инженеру',
+  migration: 'Переезд', review: 'Отзыв', telegram: 'Telegram-бот', chatbot_support: 'QEVO-бот: вопрос инженеру',
+  chatbot_migration: 'QEVO-бот: переезд', chatbot_signup_request: 'QEVO-бот: помочь с регистрацией', chatbot_signup_error: 'QEVO-бот: регистрация не прошла',
+};
+const FORM_LINE = /^Источник: Форма сайта «(.+)»[ \t]*$/m;
+
+/**
+ * #5444 п. 8a: название формы для карточки лида. Сайт шлёт его строкой в сообщении
+ * («Источник: Форма сайта «…»») — берём оттуда и убираем строку, чтобы не повторялась.
+ */
+export function leadForm(source: string, message?: string | null): { form: string; message: string | null } {
+  const m = FORM_LINE.exec(message ?? '');
+  return {
+    form: (m?.[1].trim() || FORM_NAME[source] || source).slice(0, 120),
+    message: (m ? (message ?? '').replace(FORM_LINE, '').replace(/\n{2,}/g, '\n') : message ?? '').trim() || null,
+  };
+}
+
 /** Срок плана переезда, обещанный на сайте: 24 часа от заявки, по Москве. */
 function planDue(now: Date): string {
   return new Date(now.getTime() + 24 * 3600 * 1000).toLocaleString('ru-RU', {
@@ -172,9 +192,10 @@ export class LeadsService {
     await this.notify(text).catch((e) => this.logger.warn(`notify failed: ${(e as Error).message}`));
     // #5268: та же заявка — карточкой на доске «Продажи QEVO» (без дублей по почте и телефону)
     const email = normEmail(l.board?.email ?? contact);
+    const site = leadForm(l.source, l.message);
     emitLeadSite({
-      source: l.telegramUserId ? 'Бот' : 'Форма сайта', form: l.source, teamSize: l.team ?? null, at: new Date(),
-      message: [l.message?.trim(), l.from ? `Переезжают с: ${l.from}` : null].filter(Boolean).join('\n') || null,
+      source: l.telegramUserId ? 'Бот' : 'Форма сайта', form: site.form, teamSize: l.team ?? null, at: new Date(),
+      message: [site.message, l.from ? `Переезжают с: ${l.from}` : null].filter(Boolean).join('\n') || null,
       ...l.board,
       email: email ?? l.board?.email ?? null,
       phone: l.board?.phone ?? (phone ? contact : null),

@@ -1,4 +1,4 @@
-import { leadText } from './leads.service';
+import { leadText, leadForm } from './leads.service';
 
 describe('заявка с сайта: дежурному — выбранный сценарий (#4648)', () => {
   const now = new Date('2026-10-26T09:00:00Z'); // 12:00 МСК
@@ -37,5 +37,19 @@ describe('заявка с сайта: дежурному — выбранный 
     const move = leadText({ source: 'telegram', want: 'plan', from: 'jira' }, contact, now);
     expect(move.split('\n')[0]).toBe('Заявка с сайта: план переезда (Telegram-бот)');
     expect(move).toContain('«Jira»');
+  });
+});
+
+describe('#5444 п. 8a: название формы в карточке лида', () => {
+  it('берём из сообщения сайта и убираем строку', () => {
+    expect(leadForm('quiz', 'Источник: Форма сайта «Квиз «План переезда» (окно)»\nСтраница: /'))
+      .toEqual({ form: 'Квиз «План переезда» (окно)', message: 'Страница: /' });
+    expect(leadForm('support', 'Нужен звонок\nИсточник: Форма сайта «Написать инженеру (Контакты)»\nСтраница: /contacts/'))
+      .toEqual({ form: 'Написать инженеру (Контакты)', message: 'Нужен звонок\nСтраница: /contacts/' });
+  });
+  it('сайт не прислал — своё название, а не код', () => {
+    expect(leadForm('quiz').form).toBe('Квиз «План переезда»');
+    expect(leadForm('chatbot_support', 'вопрос')).toEqual({ form: 'QEVO-бот: вопрос инженеру', message: 'вопрос' });
+    expect(leadForm('new_code').form).toBe('new_code');
   });
 });

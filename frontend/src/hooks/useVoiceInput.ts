@@ -20,8 +20,10 @@ import { sttEmptyText } from '../lib/stt-error';
 const SILENCE_LEVEL = 0.008;
 /** Через сколько секунд тишины предупреждаем «Не слышу вас». */
 const QUIET_AFTER_MS = 3000;
+/** #1233: столько тишины после слов — фраза закончена (только где просили autoStop). */
+const PHRASE_END_MS = 1800;
 
-export function useVoiceInput(onText: (text: string) => void, opts?: { onBlob?: (blob: Blob) => void }) {
+export function useVoiceInput(onText: (text: string) => void, opts?: { onBlob?: (blob: Blob) => void; autoStop?: boolean }) {
   const [recording, setRecording] = useState(false);
   // #4808: микрофон молчит — 08.11 три записи по 40 с ушли пустыми, а волна «играла»
   const [quiet, setQuiet] = useState(false);
@@ -44,6 +46,8 @@ export function useVoiceInput(onText: (text: string) => void, opts?: { onBlob?: 
   const discardRef = useRef(false);
   const blobSink = useRef(opts?.onBlob);
   blobSink.current = opts?.onBlob;
+  const autoStop = useRef(false);
+  autoStop.current = !!opts?.autoStop;
 
   const start = useCallback(async () => {
     setError('');
@@ -56,7 +60,11 @@ export function useVoiceInput(onText: (text: string) => void, opts?: { onBlob?: 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mr = new MediaRecorder(stream);
       chunksRef.current = [];
+      let heardAt = 0;
       const meter = listenLevel(stream, (level) => {
+        // тише четверти самого громкого места — уже не речь, а шум комнаты
+        if (level >= Math.max(SILENCE_LEVEL, peakRef.current / 4)) heardAt = Date.now();
+        else if (autoStop.current && heardAt && Date.now() - heardAt > PHRASE_END_MS && mr.state === 'recording') mr.stop();
         peakRef.current = Math.max(peakRef.current, level);
         if (peakRef.current >= SILENCE_LEVEL) setQuiet(false);
       });

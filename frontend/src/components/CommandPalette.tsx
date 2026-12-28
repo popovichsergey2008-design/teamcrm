@@ -2,6 +2,8 @@ import { fromWall, wall } from '../lib/app-tz';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconName } from './Icon';
 import { VoiceStatus } from './VoiceStatus';
+import { VoiceOrb } from './VoiceOrb';
+import { voiceQuery } from '../lib/voice-query';
 import { api, type RecentTask } from '../lib/api';
 import { TaskStateDot } from './TaskStateDot';
 import { navigate, Route } from '../lib/router';
@@ -164,6 +166,7 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
   /** Передаём то, что человек успел набрать: он уже сформулировал задачу — заново не спрашиваем. */
   onCreate: (opts: { text?: string; voice?: boolean }) => void;
 }) {
+  const dropVoice = useRef<() => void>(() => undefined);
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const [local, setLocal] = useState<{ projects: any[]; chats: any[] }>({ projects: [], chats: [] });
@@ -188,6 +191,7 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      dropVoice.current(); // закрыли, не дослушав, — запись не распознаём
       e.stopPropagation();
       e.preventDefault();
       onClose();
@@ -206,12 +210,17 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
     отдельным нажатием («Спросить ИИ», «Создать задачу»), сами не отправляются.
   */
   const [fromVoice, setFromVoice] = useState(false);
-  const voice = useVoiceInput((text) => {
+  // #1233: Alt+V — «Слушаю вас…» по центру; замолчали — ищем
+  const [listen, setListen] = useState(!!autoVoice);
+  const voice = useVoiceInput((said) => {
+    const text = listen ? voiceQuery(said) : said;
+    setListen(false);
     setQ((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
     setFromVoice(true);
     inputRef.current?.focus();
-  });
+  }, { autoStop: listen });
   // #5030: микрофон как в Telegram — удерживать и говорить, отпустить — готово, вверх — отмена
+  dropVoice.current = voice.cancel;
   const hold = useHoldToTalk({ start: voice.start, stop: voice.stop, cancel: voice.cancel, recording: voice.recording });
 
   useEffect(() => {
@@ -698,8 +707,9 @@ export function CommandPalette({ role, onClose, onCreate, autoVoice }: {
   let lastGroup = '';
 
   return (
-    <div className="palette-overlay" onMouseDown={onClose}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Поиск и команды">
+    <div className="palette-overlay" onMouseDown={() => { if (listen) voice.cancel(); onClose(); }}>
+      {listen && !voice.error && <VoiceOrb transcribing={voice.transcribing} quiet={voice.quiet} onDone={voice.stop} onCancel={() => { voice.cancel(); onClose(); }} />}
+      <div className="palette" style={listen && !voice.error ? { visibility: 'hidden' } : undefined} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Поиск и команды">
         <div className="palette-input-row">
           <Icon name="search" size={18} />
           <input

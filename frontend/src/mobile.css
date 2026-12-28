@@ -308,7 +308,7 @@
   .list-title { min-width: 0; overflow-wrap: anywhere; }
   /* п. 5–6: проекты — переключатель под верхней полосой, карточка короче, число на выбранной кнопке видно */
   .projects-page { padding-top: 8px; }
-  .projects-page .page-head { padding: 4px 12px 10px; }
+  .projects-page .page-head { padding: 4px 12px 10px; flex-shrink: 0; }
   .projects-page .page-title { display: none; }
   .projects-page .spr-seg button { min-height: 44px; }
   .projects-tools { width: 100%; margin: 0; }

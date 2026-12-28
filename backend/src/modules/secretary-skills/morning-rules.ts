@@ -5,7 +5,7 @@ import { declineName, firstName, plural } from '../../common/text/ru-grammar';
  * Утренний аудио-кофе руководителя (#1525, фича 6) — чистые правила, без базы и часов.
  *
  * Форма дословно по документу заказчика:
- *   «Доброе утро, Борис! На связи ваш ассистент QEVO. Вот главное на сегодня:
+ *   «Доброе утро, Борис! На связи QEVO-бот. Вот главное на сегодня:
  *    - Вчера на созвоне с Сергеем согласовали структуру гостевых ссылок.
  *    - Сегодня горящий дедлайн у Глеба по верстке.
  *    - В техподдержке закрыты все 100 процентов вопросов.
@@ -99,7 +99,7 @@ export function supportLine(s: CoffeeFacts['support']): string | null {
 
 export function morningCoffee(f: CoffeeFacts): Coffee {
   const name = firstName(f.name);
-  const intro = `Доброе утро${name ? `, ${name}` : ''}! На связи ваш ассистент QEVO. Вот главное на сегодня:`;
+  const intro = `Доброе утро${name ? `, ${name}` : ''}! На связи QEVO-бот. Вот главное на сегодня:`;
   const items: string[] = [];
   for (const d of f.decisions.slice(0, 2)) items.push(decisionLine(d));
   for (const h of f.hot.slice(0, 2)) items.push(hotLine(h));

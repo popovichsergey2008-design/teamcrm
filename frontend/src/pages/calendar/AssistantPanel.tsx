@@ -55,10 +55,10 @@ export function AssistantPanel({ from, to, refreshKey, onChanged, onWindows, onC
   };
 
   return (
-    <aside className="cal-assist" aria-label="Ассистент недели" id="cal-assistant">
+    <aside className="cal-assist" aria-label="Подсказки недели" id="cal-assistant">
       <div className="cal-assist-head">
-        <span>Ассистент недели</span>
-        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} aria-label="Скрыть ассистента"><Icon name="close" size={14} /></button>
+        <span>Подсказки недели</span>
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" onClick={onClose} aria-label="Скрыть подсказки"><Icon name="close" size={14} /></button>
       </div>
       {!data && <div className="dim cal-small">Смотрю на неделю…</div>}
       {data && (

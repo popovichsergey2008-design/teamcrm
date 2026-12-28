@@ -56,6 +56,7 @@ const MessageToTask = lazy(() => import('../components/MessageToTask').then((m) 
 const ChatSelectBar = lazy(() => import('../components/ChatSelectBar').then((m) => ({ default: m.ChatSelectBar })));
 // #4892, п. 5: встреча из чата — карточка голосования грузится, только когда она есть в ленте
 const ProposalCard = lazy(() => import('../components/chat/ProposalCard'));
+const DriveHint = lazy(() => import('../components/chat/DriveHint')); // #1293: «подключите Google Диск» под ссылкой
 const LinkCards = lazy(() => import('../components/chat/LinkCards')); // #4902 п. 3: живые карточки ссылок
 // #4902, п. 10–11: итоги созвона в чате и личный список задач — своим куском, только когда карточка в ленте
 const MeetingChatCard = lazy(() => import('../components/meetings/MeetingChatCard'));
@@ -2509,6 +2510,11 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   const dms = rest.filter((c) => c.kind === 'dm');
   const groups = rest.filter((c) => c.kind === 'group' || c.kind === 'project');
   // с кем ещё не переписывались — показываем ниже, чтобы можно было начать диалог
+  /** #1293: подсказка про Google Диск — только под последней ссылкой в чате. */
+  const driveMsgId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (/https:\/\/(?:drive|docs)\.google\.com\//i.test(String(messages[i].body ?? ''))) return String(messages[i].id);
+    return null;
+  }, [messages]);
   const others = useMemo(() => {
     if (unreadOnly) return [];
     const known = new Set(chats.filter((c) => c.kind === 'dm').map((c) => String(c.peerId)));
@@ -3719,6 +3725,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                             onHide={(h) => setCardsHidden(String(m.id), h)}
                           /></Suspense>
                         )}
+                        {String(m.id) === driveMsgId && <Suspense fallback={null}><DriveHint /></Suspense>}
                         {/* #4902 п. 7–8: карточка поручений и ответ из контекста под сообщением */}
                         {m.body && editing !== String(m.id) && (
                           <Suspense fallback={null}><MessageActions

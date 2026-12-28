@@ -1,8 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
+import { plainText } from '../../common/text/question';
 import { AppException } from '../../common/http/app-exception';
 import { KnowledgeService } from './knowledge.service';
 import { KnowledgeRepository } from './knowledge.repository';
+
+/** Начало текста для списка: без разметки, картинок и повторённого заголовка. */
+export function excerptOf(title: string, body: string): string {
+  const text = plainText(body.replace(/!\[[^\]]*\]\([^)]*\)?/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'))
+    .replace(/^[ \t]*\|?[ \t:|-]{3,}$/gm, ' ').replace(/[ \t]*\|[ \t]*/g, ' ').replace(/^>[ \t]?/gm, '')
+    .replace(/(\*\*|__|`)/g, '').replace(/\s+/g, ' ').trim();
+  const own = title.trim();
+  // заголовок целиком, а не начало слова: «Отпуск» не режет «Отпускные»
+  const repeated = !!own && text.startsWith(own) && !/^[\p{L}\p{N}]/u.test(text.slice(own.length));
+  return (repeated ? text.slice(own.length).trim() : text).slice(0, 200);
+}
 
 @Injectable()
 export class RegulationsService {
@@ -12,12 +24,14 @@ export class RegulationsService {
     private readonly kRepo: KnowledgeRepository,
   ) {}
 
-  list(tenantId: string) {
-    return this.db.many(
-      `SELECT id, title, left(body, 200) AS excerpt, updated_at, is_system
+  /** #5517 п. 11: выдержка — чистым текстом, без решёток и звёздочек разметки. */
+  async list(tenantId: string) {
+    const rows = await this.db.many<{ id: string; title: string; excerpt: string; updated_at: Date; is_system: boolean }>(
+      `SELECT id, title, left(body, 400) AS excerpt, updated_at, is_system
          FROM regulations WHERE tenant_id=$1 ORDER BY is_system, updated_at DESC`,
       [tenantId],
     );
+    return rows.map((r) => ({ ...r, excerpt: excerptOf(r.title, r.excerpt) }));
   }
 
   /**

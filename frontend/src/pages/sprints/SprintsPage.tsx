@@ -7,6 +7,7 @@ import { Select } from '../../components/ui/select';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import { confirmAction } from '../../components/ui/dialog';
 import { toastSaved } from '../../lib/notifications';
+import { ProjectsSwitch } from '../../components/ProjectsSwitch';
 import { TaskCreateModal } from '../../components/TaskCreateModal';
 import { Space, SprintDetail, SprintShort, sprintLabel, sprintsApi, plural, sprintTag, sprintWhen } from './sprints-api';
 import { EnableSprints } from './EnableSprints';
@@ -124,7 +125,10 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
   const modeLine = full
     ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> <Term k="points">оценка задач</Term> · <Term k="owner">владелец продукта</Term> · <Term k="master">скрам-мастер</Term> · <Term k="standup">стендап</Term> · <Term k="velocity">скорость команды</Term></div>
     : <HowItWorks />;
-  const crumbs = (
+  // #5507 п. 5: на телефоне вместо пути — тот же переключатель, иначе к проектам не вернуться
+  const crumbs = phone ? (
+    <div style={{ margin: '0 -12px' }}><ProjectsSwitch value="sprints" onChange={(v) => { if (v === 'projects') navigate({ section: 'projects' }); }} /></div>
+  ) : (
     <div className="spr-crumbs">
       <button type="button" onClick={() => navigate({ section: 'projects' })}>Задачи, проекты и спринты</button> / {title}
     </div>

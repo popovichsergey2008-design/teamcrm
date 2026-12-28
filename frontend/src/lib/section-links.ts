@@ -42,7 +42,7 @@ const SETTINGS_TABS: Record<string, string> = {
   'расход ии': 'ai-usage', 'отчёты': 'reports', 'база знаний': 'knowledge', 'база знаний и регламенты': 'knowledge',
   'приёмка работы': 'handoff', 'настройка qevo': 'onboarding', 'рабочее время': 'work', 'безопасность': 'security',
   'теги задач': 'tags', 'разбор переписки': 'chat-analysis', 'гостевая страница': 'guest', 'фокус дня': 'focus',
-  'напоминания ассистента': 'assistant',
+  'напоминания ассистента': 'assistant', 'напоминания ии-агента': 'assistant',
   'team': 'team', 'team and workspace': 'team', 'integrations': 'integrations', 'mail': 'mail', 'plan and billing': 'billing',
   'plan and ai': 'ai-plan', 'ai usage': 'ai-usage', 'reports': 'reports', 'knowledge base': 'knowledge', 'work hours': 'work',
   'security': 'security', 'task tags': 'tags', 'chat analysis': 'chat-analysis', 'guest page': 'guest', 'assistant reminders': 'assistant',
