@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { noticeNeeded, noticeSeen, startVk } from '../../lib/metrika-signup';
 import { isRuBuild } from '../../lib/region';
 
@@ -18,9 +18,20 @@ export function ConsentBanner() {
   // #5259 п. 4: в зарубежной версии нет ни Метрики, ни пикселя VK — говорить не о чем
   const [open, setOpen] = useState(() => isRuBuild() && noticeNeeded());
   useEffect(() => { if (isRuBuild()) startVk(); }, []);
+  // #5707: на телефоне плашка лежала поверх «Начать бесплатно», и прокрутить форму было некуда —
+  // пока плашка открыта, оставляем под формой место по её высоте
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const screen = box.current?.parentElement;
+    if (!open || !box.current || !screen) return;
+    const fit = () => { screen.style.paddingBottom = `${(box.current?.offsetHeight ?? 0) + 24}px`; };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => { window.removeEventListener('resize', fit); screen.style.paddingBottom = ''; };
+  }, [open]);
   if (!open) return null;
   return (
-    <div role="region" aria-label="Использование файлов cookie" style={BOX}>
+    <div ref={box} role="region" aria-label="Использование файлов cookie" style={BOX}>
       <span style={{ flex: '1 1 240px' }}>
         Мы используем cookie, Яндекс Метрику и пиксель VK, чтобы понимать, как работает сайт и реклама. Подробнее — в <a href="https://qevo.one/legal/cookies/" target="_blank" rel="noopener noreferrer">Политике cookie</a>.
       </span>
