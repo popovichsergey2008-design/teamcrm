@@ -92,16 +92,29 @@ export function prefilter(text: string, type: EventType): { skip: boolean; reaso
  * #5618: таймер каждое утро поднимает те же просроченные и ждущие приёмки задачи, и модель
  * отвечает то же самое — пятая часть расхода. Если об этой задаче по этому поводу уже сказано
  * (или человек закрыл тему) и в событии ничего не изменилось (срок, исполнитель, время сдачи —
- * всё это в его тексте), три дня модель не зовём; потом спросим снова.
+ * всё это в его тексте), модель не зовём.
+ *
+ * #5703: «три дня, потом спросим снова» поднимало все старые задачи разом (29.12 — 45 повторов
+ * из 68 обращений). Теперь об одной просрочке или одной сдаче говорим один раз; новая — это
+ * новый срок, исполнитель или новая сдача, правка названия новостью не считается.
  */
-export const SAID_DAYS = 3;
-export interface SaidRun { text: string | null; delivered: string; reason: string | null }
+export const SAID_DAYS = 60;
+/** Промолчал или ответ не прошёл проверку: спросим ещё раз на другой день, дальше — только если в задаче что-то случилось. */
+export const SILENT_TRIES = 2;
+export interface SaidRun { text: string | null; delivered: string; reason: string | null; at?: Date }
+/** Событие без названия задачи: в названии бывают свои «ёлочки», поэтому от первой до последней. */
+const stateOf = (text: string | null): string => String(text ?? '').replace(/«.*»/su, '«»');
+/** Последний прогон о том же состоянии, если модель молчала уже SILENT_TRIES раз; иначе null. */
+export function silentSince(runs: SaidRun[], text: string): Date | null {
+  const same = runs.filter((r) => stateOf(r.text) === stateOf(text) && r.reason !== 'no_ai' && r.at);
+  return same.length < SILENT_TRIES ? null : new Date(Math.max(...same.map((r) => new Date(r.at!).getTime())));
+}
 /** «overdue:5174:2026-12-25» → «overdue:5174:»; у других событий повторов по дням не бывает. */
 export function dailyRef(ref: string): string | null {
   return /^(?:overdue|review):\d+:/.exec(ref)?.[0] ?? null;
 }
 export function alreadySaid(runs: SaidRun[], text: string, mode: string): boolean {
-  return runs.some((r) => r.text === text && (
+  return runs.some((r) => stateOf(r.text) === stateOf(text) && (
     ['sent', 'queued', 'digest'].includes(r.delivered) || r.reason === 'duplicate_loop' || r.reason === 'loop_closed'
     // «тень» человек не видел: засчитываем, только пока помощник и сейчас в тени
     || (r.delivered === 'shadow' && mode === 'shadow')));
@@ -403,7 +416,7 @@ export const SKIP_REASONS = {
   wait_hour: 'свежий вопрос или упоминание — ждём час',
   dm_private: 'личный чат детектору не отдаётся',
   multiple: 'модель вернула несколько ответов — взят первый',
-  already_said: 'об этом уже сказано, ничего не изменилось',
+  already_said: 'об этом уже сказано, ничего не изменилось', nothing_new: 'в задаче ничего нового',
 } as const;
 export type SkipReason = keyof typeof SKIP_REASONS;
 

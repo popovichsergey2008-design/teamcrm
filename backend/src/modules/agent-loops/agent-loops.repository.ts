@@ -170,11 +170,21 @@ export class AgentLoopsRepository {
     );
   }
   /** #5618: что было по той же задаче и поводу за последние дни; строки без вызова модели не считаем. */
-  saidRuns(tenantId: string, refPrefix: string, days: number): Promise<{ text: string | null; delivered: string; reason: string | null }[]> {
+  saidRuns(tenantId: string, refPrefix: string, days: number): Promise<{ text: string | null; delivered: string; reason: string | null; at: Date }[]> {
     return this.db.many(
-      `SELECT event_text AS text, delivered, reason FROM agent_loop_runs
+      `SELECT event_text AS text, delivered, reason, created_at AS at FROM agent_loop_runs
         WHERE tenant_id = $1 AND source = 'timer' AND created_at > now() - make_interval(days => $3::int) AND starts_with(event_ref, $2::text) AND tokens_in > 0`,
       [tenantId, refPrefix, days]);
+  }
+  /** #5703: с этого времени в задаче был комментарий человека или сменился этап. */
+  async taskTouchedSince(tenantId: string, taskId: string, since: Date): Promise<boolean> {
+    const r = await this.db.one<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM task_comments c WHERE c.tenant_id = $1 AND c.task_id = $2::bigint AND c.created_at > $3 AND NOT c.is_ai AND NOT c.is_system)
+           OR EXISTS (SELECT 1 FROM task_status_transitions s WHERE s.tenant_id = $1 AND s.task_id = $2::bigint AND s.changed_at > $3) AS ok`, [tenantId, taskId, since]);
+    return !!r?.ok;
+  }
+  async loopStatus(tenantId: string, key: string): Promise<string | null> {
+    return (await this.db.one<{ status: string }>(`SELECT status FROM agent_loops WHERE tenant_id = $1 AND loop_key = $2 ORDER BY id DESC LIMIT 1`, [tenantId, key]))?.status ?? null;
   }
   async processed(tenantId: string, ref: string): Promise<boolean> {
     const r = await this.db.one<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM agent_loop_runs WHERE tenant_id = $1 AND event_ref = $2) AS ok`, [tenantId, ref]);
@@ -433,6 +443,8 @@ export class AgentLoopsRepository {
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
         WHERE t.tenant_id = $1 AND t.deleted_at IS NULL AND t.closed_at IS NULL AND t.deadline_at IS NOT NULL AND t.deadline_at < now()
           AND t.deadline_at > now() - interval '14 days' AND t.updated_at < now() - interval '2 hours'
+          -- #5703: сдана и ждёт приёмки — это не «просрочено, движения нет», о ней скажет stuckReview
+          AND NOT (COALESCE(t.approval_state, '') = 'pending' AND t.submitted_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM agent_loop_runs x WHERE x.tenant_id = $1 AND x.event_ref = 'overdue:' || t.id::text || ':' || $2)
         ORDER BY t.deadline_at LIMIT 10`, [tenantId, day],
     );

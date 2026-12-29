@@ -19,7 +19,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { onTaskChanged, onTaskComment, onTaskCreated, TaskChanged, TaskComment } from '../tasks/task-hooks';
 import {
   alreadySaid, bothTimes, COALESCE_MS, dailyRef, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, dmReminderText, effectiveMode, enforceButtons, estimateTokens, EventType,
-  isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu, SAID_DAYS,
+  isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu, SAID_DAYS, silentSince,
   waitsForAnswer, WorkHours,
 } from './agent-loops-rules';
 import { genitive } from '../../common/text/ru-names';
@@ -36,6 +36,8 @@ interface LoopEvent {
   authorTz?: string | null;
   where: { kind: 'chat' | 'task' | 'meeting'; id: string; title: string | null; chatKind?: string | null; projectId?: string | null };
   source: 'live' | 'timer';
+  /** #5703: просрочка или сдача — своё дело со своим ключом: одно сообщение, старая переписка по задаче его не глушит */
+  onceKey?: string;
   /** первое сообщение склейки — история чата берётся до него */
   firstMessageId?: string | null;
 }
@@ -239,12 +241,20 @@ export class AgentLoopsService implements OnModuleInit {
 
     // #5618: та же просрочка или приёмка, о которой уже сказано, — без модели
     const daily = ev.source === 'timer' ? dailyRef(ev.ref) : null;
-    if (daily && alreadySaid(await this.repo.saidRuns(ev.tenantId, daily, SAID_DAYS), ev.text.slice(0, 2000), mode)) {
-      await this.repo.insertRun({
-        tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
-        authorId: ev.authorId, action: 'none', whySilent: 'об этом уже сказано, ничего не изменилось', delivered: 'none', mode, ms: 0, reason: 'already_said',
-      });
-      return;
+    if (daily) {
+      const runs = await this.repo.saidRuns(ev.tenantId, daily, SAID_DAYS);
+      const text = ev.text.slice(0, 2000);
+      const said = alreadySaid(runs, text, mode);
+      // #5703: модель дважды промолчала — снова зовём, только если с тех пор был комментарий или сменился этап
+      const silent = said ? null : silentSince(runs, text);
+      if (said || (silent && !(await this.repo.taskTouchedSince(ev.tenantId, ev.where.id, silent)))) {
+        await this.repo.insertRun({
+          tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
+          authorId: ev.authorId, action: 'none', whySilent: said ? 'об этом уже сказано, ничего не изменилось' : 'в задаче ничего нового', delivered: 'none', mode, ms: 0,
+          reason: said ? 'already_said' : 'nothing_new',
+        });
+        return;
+      }
     }
 
     const ctx = await this.context(ev);
@@ -336,12 +346,15 @@ export class AgentLoopsService implements OnModuleInit {
       return;
     }
 
-    const loopKey = normalizeLoopKey(out.loop_id, out.text);
+    const modelKey = normalizeLoopKey(out.loop_id, out.text);
+    const loopKey = ev.onceKey ? normalizeLoopKey(ev.onceKey, out.text) : modelKey;
+    // тему этой задачи человек отключил — новый ключ отказ не обходит
+    const muted = ev.onceKey ? (await this.repo.loopStatus(ev.tenantId, modelKey)) === 'muted' : false;
     const owner = recipients[0].id;
     const loop = await this.repo.upsertLoop({ tenantId: ev.tenantId, key: loopKey, loop: out.loop, ownerId: owner });
     const recJson = recipients.map((r) => ({ id: r.id, name: r.name, why: r.why }));
-    if (loop.status !== 'open') {
-      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: loop.status === 'muted' ? 'тема отключена человеком' : 'петля уже закрыта', delivered: 'none', reason: 'loop_closed' });
+    if (muted || loop.status !== 'open') {
+      await this.repo.insertRun({ ...base, output: out, action: out.action, loop: out.loop, loopKey, confidence: out.confidence, recipients: recJson, whySilent: muted || loop.status === 'muted' ? 'тема отключена человеком' : 'петля уже закрыта', delivered: 'none', reason: 'loop_closed' });
       return;
     }
     if (loop.messages >= 2 || (loop.messages >= 1 && out.action !== 'remind')) {
@@ -375,7 +388,7 @@ export class AgentLoopsService implements OnModuleInit {
       const prefs = await this.repo.prefs(ev.tenantId, r.id);
       const why = { why: r.why, loop: out.loop, loopKey, event: ev.ref };
       if (!prefs.enabled) { await this.note(runId, 'blocked', `${r.name}: помощник выключен`); skip = skip ?? 'user_off'; delivered = delivered === 'none' ? 'blocked' : delivered; continue; }
-      if (prefs.muted.some((m) => (m.loop && m.loop === out.loop && m.topic === loopKey) || m.topic === loopKey)) { await this.note(runId, 'blocked', `${r.name}: тема отключена`); skip = skip ?? 'loop_closed'; delivered = delivered === 'none' ? 'blocked' : delivered; continue; }
+      if (prefs.muted.some((m) => (m.loop && m.loop === out.loop && m.topic === loopKey) || m.topic === loopKey || m.topic === modelKey)) { await this.note(runId, 'blocked', `${r.name}: тема отключена`); skip = skip ?? 'loop_closed'; delivered = delivered === 'none' ? 'blocked' : delivered; continue; }
       if (!deliversTo(mode, r.id, single)) {
         await this.repo.insertMessage({ tenantId: ev.tenantId, runId, loopId: loop.id, userId: r.id, kind: 'send', whereKind, whereId, text, source, buttons, why, scheduledAt: null });
         delivered = delivered === 'none' ? 'shadow' : delivered;
@@ -408,7 +421,7 @@ export class AgentLoopsService implements OnModuleInit {
       sentAny.push(r.id);
     }
     if (sentAny.length) {
-      const remindAt = out.remind_after_min ? new Date(now + out.remind_after_min * 60_000) : null;
+      const remindAt = out.remind_after_min && !ev.onceKey ? new Date(now + out.remind_after_min * 60_000) : null;
       await this.repo.bumpLoop(loop.id, { remindAt, text, source, buttons });
     } else if (delivered === 'shadow' || delivered === 'digest') {
       await this.repo.bumpLoop(loop.id, { remindAt: null, text, source, buttons });
@@ -813,6 +826,7 @@ export class AgentLoopsService implements OnModuleInit {
     for (const t of overdue.slice(0, MAX_TIMER_EVENTS)) {
       await this.run({
         tenantId, ref: `overdue:${t.id}:${day}`, type: 'изменение задачи', authorId: null,
+        onceKey: `${t.id}-просрочка/${new Date(t.deadline_at).toISOString().slice(0, 10)}-${t.assignee_id ?? 0}`,
         text: `[срок прошёл] задача #${t.id} «${t.title}», срок был ${new Date(t.deadline_at).toLocaleDateString('ru-RU', { timeZone: tenant.timezone })}, исполнитель ${t.assignee ?? 'не назначен'}, движения нет`,
         where: { kind: 'task', id: t.id, title: t.title, projectId: t.project_id }, source: 'timer',
       }).catch((e) => this.log.warn(`просрочка ${t.id}: ${(e as Error).message}`));
@@ -821,6 +835,7 @@ export class AgentLoopsService implements OnModuleInit {
     for (const t of stuck.slice(0, MAX_TIMER_EVENTS)) {
       await this.run({
         tenantId, ref: `review:${t.id}:${day}`, type: 'изменение задачи', authorId: null,
+        onceKey: `${t.id}-ждёт-приёмки/${new Date(t.submitted_at).toISOString().slice(0, 16)}`,
         text: `[сдано больше суток назад, приёмки нет] задача #${t.id} «${t.title}», сдал ${t.assignee ?? 'исполнитель'} ${new Date(t.submitted_at).toLocaleString('ru-RU', { timeZone: tenant.timezone })}, постановщик не отреагировал`,
         where: { kind: 'task', id: t.id, title: t.title, projectId: t.project_id }, source: 'timer',
       }).catch((e) => this.log.warn(`приёмка ${t.id}: ${(e as Error).message}`));
