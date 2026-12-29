@@ -55,6 +55,14 @@ export function LoginPage() {
   /** #5627: вход не удался из-за почты или пароля — рядом с ошибкой предлагаем сброс. */
   const [offerReset, setOfferReset] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** #5707: нажали кнопку с незаполненным — под каждым таким полем написано, чего не хватает. */
+  const [tried, setTried] = useState(false);
+  const missEmail = !email.trim() ? (RU ? 'Укажите почту' : 'Enter your email')
+    : !/^\S+@\S+\.\S+$/.test(email.trim()) ? (RU ? 'Проверьте почту: нужен адрес вида имя@почта.ru' : 'Check your email: it should look like name@company.com') : '';
+  const missPass = !password ? (RU ? 'Придумайте пароль' : 'Enter a password')
+    : password.length < 8 ? (RU ? 'Пароль короче 8 символов' : 'Your password needs at least 8 characters') : '';
+  const miss = (text: string) => tried && mode === 'register' && text
+    ? <div className="error-text" role="alert" style={{ margin: '4px 0 0' }}>{text}</div> : null;
   /** #4949: адрес, на который ушло письмо подтверждения; пока не подтвердят — внутрь не пускаем. */
   const [verifyFor, setVerifyFor] = useState<string | null>(null);
   const [verifyNote, setVerifyNote] = useState('');
@@ -78,6 +86,11 @@ export function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(''); setOfferReset(false);
+    if (mode === 'register' && (missEmail || missPass || !agreed)) {
+      setTried(true);
+      formRef.current?.querySelector<HTMLElement>(missEmail ? 'input[type=email]' : missPass ? '[autocomplete=new-password]' : '.policy-check input:not(:checked)')?.focus();
+      return;
+    }
     // #5443 п. 5: «…@gmai.com» — сначала спросить «Вы имели в виду …?», письмо иначе уйдёт в никуда
     if (mode === 'register' && !typoAsked) {
       const fix = emailTypo(email);
@@ -164,11 +177,11 @@ export function LoginPage() {
 
   return (
     <div className="center-screen">
-      <form ref={formRef} className="card auth-card" onSubmit={submit}>
+      <form ref={formRef} className="card auth-card" onSubmit={submit} noValidate={mode === 'register'}>
         {RU
-          // #5247: под логотипом — зачем регистрироваться, а не что это за форма
-          ? head(mode === 'login' ? 'Вход в систему' : '14 дней бесплатно, без карты. ИИ-агенты начнут работать сразу после входа')
-          : head(mode === 'login' ? 'Log in to your workspace' : 'Sign up and create your workspace')}
+          // #5707, #5713: под логотипом — что такое QEVO; те же слова в лёгкой форме index.html
+          ? head(mode === 'login' ? 'Вход в систему' : 'Задачи, чат, видеосозвоны и ИИ-помощник для команды в одном месте')
+          : head(mode === 'login' ? 'Log in to your workspace' : 'Team chat, tasks, video calls and an AI assistant in one app')}
 
         {mode === 'register' && (
           <input
@@ -190,6 +203,7 @@ export function LoginPage() {
             }}
             onBlur={() => { if (mode === 'register') { const f = emailTypo(email); if (f) { setTypoFix(f); setTypoAsked(true); } } }}
           />
+          {miss(missEmail)}
           {typoFix && (
             <div className="dim" role="alert" style={{ fontSize: 14, marginTop: 6 }}>
               Возможно, вы имели в виду{' '}
@@ -208,6 +222,7 @@ export function LoginPage() {
             required
             minLength={8}
           />
+          {miss(missPass)}
           {mode === 'register' && (
             <span className="dim" style={{ fontSize: 12 }}>Не короче 8 символов. Лучше фраза из нескольких слов, чем «Qwerty1!».</span>
           )}
@@ -221,7 +236,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} initial={pre ?? undefined} />}
+        {RU && mode === 'register' && <PolicyCheck checked={agreed} onChange={setAgreed} initial={pre ?? undefined} missing={tried} />}
 
         <div className="error-text" role="alert">{error}</div>
         {error && offerReset && mode === 'login' && (
@@ -231,10 +246,15 @@ export function LoginPage() {
           </div>
         )}
 
-        {/* #4778, дословно: как на сайте — 14 дней */}
-        {mode === 'register' && <p className="dim" style={{ fontSize: 13, margin: '0 0 8px' }}>14 дней бесплатно</p>}
+        {/* #5707, #5713 — дословно: до нажатия видно, что карта не нужна и что придёт письмо */}
+        {mode === 'register' && (
+          <p style={{ fontSize: 14, lineHeight: 1.45, margin: '0 0 8px' }}>
+            <b>{RU ? '14 дней бесплатно, без карты' : '14 days free. No card required.'}</b><br />
+            {RU ? 'Мы пришлём письмо на вашу почту. Откройте его и нажмите ссылку, чтобы войти.' : "We'll email you a link. Open it to confirm your address and log in."}
+          </p>
+        )}
 
-        <button className="ui-btn ui-btn-primary ui-btn-md auth-submit" disabled={busy || (mode === 'register' && !agreed)} type="submit">
+        <button className="ui-btn ui-btn-primary ui-btn-md auth-submit" disabled={busy} type="submit">
           {busy ? '...' : RU ? (mode === 'login' ? 'Войти' : 'Начать бесплатно') : (mode === 'login' ? 'Log in' : 'Create account')}
         </button>
 
@@ -260,11 +280,11 @@ export function LoginPage() {
           className="ui-btn ui-btn-ghost ui-btn-sm auth-toggle"
           onClick={() => {
             setMode(mode === 'login' ? 'register' : 'login');
-            setError('');
+            setError(''); setTried(false);
           }}
         >
           {RU
-            ? (mode === 'login' ? 'Создать новое пространство' : 'У меня уже есть аккаунт')
+            ? (mode === 'login' ? 'Зарегистрироваться' : 'У меня уже есть аккаунт')
             : (mode === 'login' ? 'Create an account' : 'I already have an account')}
         </button>
 
