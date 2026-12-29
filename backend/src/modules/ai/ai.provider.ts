@@ -31,6 +31,8 @@ export interface GenerateOpts {
   fast?: boolean;
   /** Отмена запроса: вызывающий поставил потолок по времени и уже не ждёт. */
   signal?: AbortSignal;
+  /** #5697: просить Kimi хранить начало запроса час, а не пять минут (запись вдвое дороже, повтор в 10 раз дешевле). */
+  cacheHour?: boolean;
 }
 
 /** Распознавание речи: короткая команда — быстрой моделью (#4666). */
@@ -45,7 +47,8 @@ export interface TranscriptSegment {
   text: string;
 }
 
-export interface RealUsage { in: number; out: number }
+/** cached — вход по сниженной цене; hour — записано на час. Обе части входят в in. */
+export interface RealUsage { in: number; out: number; cached?: number; hour?: number }
 
 export interface AiProvider {
   name: string;
@@ -402,23 +405,29 @@ export class RealAiProvider implements AiProvider {
 
   lastUsage?: RealUsage;
   /** Запасной путь и ускоритель шлют несколько запросов — платим за каждый, поэтому складываем. */
-  private noteUsage(u: any): void {
+  private noteUsage(u: any, hour = false): void {
     const i = Number(u?.prompt_tokens ?? u?.input_tokens); const o = Number(u?.completion_tokens ?? u?.output_tokens ?? 0);
     if (!Number.isFinite(i) || i <= 0) return;
-    this.lastUsage = { in: (this.lastUsage?.in ?? 0) + i, out: (this.lastUsage?.out ?? 0) + (Number.isFinite(o) ? o : 0) };
+    const cached = (this.lastUsage?.cached ?? 0) + (Number(u?.prompt_tokens_details?.cached_tokens ?? u?.cached_tokens) || 0);
+    const kept = (this.lastUsage?.hour ?? 0) + (hour ? Number(u?.prompt_tokens_details?.cache_write_tokens) || 0 : 0);
+    this.lastUsage = {
+      in: (this.lastUsage?.in ?? 0) + i, out: (this.lastUsage?.out ?? 0) + (Number.isFinite(o) ? o : 0),
+      ...(cached ? { cached } : {}), ...(kept ? { hour: kept } : {}),
+    };
   }
 
-  private kimiBody(model: string, system: string, content: unknown, maxTokens: number, stream = false) {
+  private kimiBody(model: string, system: string, content: unknown, maxTokens: number, stream = false, cacheHour = false) {
     const x = kimiExtras(model);
     return JSON.stringify({
       model, max_completion_tokens: maxTokens + x.reserve, ...x.body, ...(stream ? { stream: true } : {}),
+      ...(cacheHour ? { prompt_cache_options: { mode: 'implicit', ttl: '1h' } } : {}),
       messages: [{ role: 'system', content: system }, { role: 'user', content }],
     });
   }
 
   private async kimiChat(
     model: string, system: string, user: string, maxTokens: number, images: { mime: string; base64: string }[] = [],
-    signal?: AbortSignal,
+    signal?: AbortSignal, cacheHour = false,
   ): Promise<string> {
     // K3 мультимодальный: картинки — тем же форматом image_url, что у OpenAI
     const content: unknown = images.length
@@ -432,7 +441,7 @@ export class RealAiProvider implements AiProvider {
     const res = await fetchNet(`${KIMI_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.kimiKey}`, 'content-type': 'application/json' },
-      body: this.kimiBody(model, system, content, maxTokens),
+      body: this.kimiBody(model, system, content, maxTokens, false, cacheHour),
       // рассуждение K3 занимает время: ждём дольше, чем обычную модель
       signal: withSignal(AbortSignal.timeout(Number(process.env.KIMI_TIMEOUT_MS ?? 180_000)), signal),
     });
@@ -444,7 +453,7 @@ export class RealAiProvider implements AiProvider {
     }
     if (!res.ok) { noteKimiResult(this.kimiKey, `HTTP ${res.status}`); throw new Error(`HTTP ${res.status}`); }
     noteKimiResult(this.kimiKey, null);
-    this.noteUsage(json?.usage);
+    this.noteUsage(json?.usage, cacheHour);
     // рассуждение приходит отдельно (reasoning_content) — в ответ идёт только content
     return json?.choices?.[0]?.message?.content ?? '';
   }
@@ -716,7 +725,7 @@ export class RealAiProvider implements AiProvider {
     const kimiFirst = this.kimiFirst(model) && !isYandex;
     // выбрана модель Яндекса — она первой
     if (isYandex && this.yandex) attempts.push({ name: `yandex(${model})`, usedModel: model, run: () => this.yandexChat(model, system, user, maxTokens, sig) });
-    if (kimiFirst) attempts.push({ name: `kimi(${kimiModel})`, usedModel: kimiModel, run: () => this.kimiChat(kimiModel, system, user, maxTokens, imgs, sig) });
+    if (kimiFirst) attempts.push({ name: `kimi(${kimiModel})`, usedModel: kimiModel, run: () => this.kimiChat(kimiModel, system, user, maxTokens, imgs, sig, opts?.cacheHour) });
     // #4921: новая модель Kimi (K3.1 Pro) недоступна аккаунту или упала — сначала прежняя K3,
     // а не чужой провайдер: разбор задач должен остаться на Kimi
     if (kimiFirst && /^kimi-k3\.1/i.test(kimiModel)) attempts.push({ name: 'kimi(kimi-k3)', usedModel: 'kimi-k3', run: () => this.kimiChat('kimi-k3', system, user, maxTokens, imgs, sig) });

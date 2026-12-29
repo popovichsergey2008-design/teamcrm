@@ -318,6 +318,8 @@ interface LoopsView {
   effective: LoopMode;
   people: { id: string; name: string; role: string }[];
   stats: { runs: number; sent: number; silent: number; errors: number; avgMs: number | null; p95Ms: number | null; tokens: number; feedback: Record<string, number> } | null;
+  /** #5697: exact — в расчёте учтена скидка поставщика за повтор инструкции */
+  days?: { day: string; usd: number; calls: number; sent: number; exact: boolean }[];
 }
 interface LoopRun {
   id: string; created_at: string; source: string; event_type: string | null; event_where: string | null; event_text: string | null; author_name: string | null;
@@ -432,6 +434,29 @@ function LoopsPane() {
           </div>
         )}
       </div>
+
+      {!!view?.days?.length && (
+        <div className="pc-card pc-gap">
+          <h3 className="pc-h-flat">Расход по дням</h3>
+          <div className="pc-table-wrap">
+            <table className="pc-table">
+              <thead><tr><th>День</th><th>Сумма</th><th>Платных обращений</th><th>Цена обращения</th><th>Дошло сообщений</th></tr></thead>
+              <tbody>
+                {view.days.map((d) => (
+                  <tr key={d.day}>
+                    <td>{d.day.split('-').reverse().join('.')}</td>
+                    <td>{d.exact || !d.calls ? '' : 'до '}{d.usd.toFixed(2).replace('.', ',')} $</td>
+                    <td>{fmtNum(d.calls)}</td>
+                    <td>{d.calls ? `${d.exact ? '' : 'до '}${((d.usd / d.calls) * 100).toFixed(1).replace('.', ',')} цента` : '—'}</td>
+                    <td>{fmtNum(d.sent)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="dim pc-meta">Дни по московскому времени. «До» — день до 30.12.2026: скидку поставщика за повтор инструкции тогда не записывали, на деле вышло меньше.</p>
+        </div>
+      )}
 
       <div className="pc-card pc-gap">
         <h3 className="pc-h-flat">Проверить событие (POST /sandbox/loops) — ничего не отправляется</h3>

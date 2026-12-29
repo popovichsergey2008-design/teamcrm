@@ -26,6 +26,8 @@ export interface FastOpts {
   fast?: boolean;
   timeoutMs?: number;
   maxTokens?: number;
+  /** #5697: см. GenerateOpts.cacheHour */
+  cacheHour?: boolean;
 }
 
 /**
@@ -301,7 +303,7 @@ export class AiService {
       images?: { mime: string; base64: string }[];
       promptKey?: string; promptTitle?: string;
     } & FastOpts,
-  ): Promise<{ text: string; model: string; degraded: boolean }> {
+  ): Promise<{ text: string; model: string; degraded: boolean; usage?: RealUsage }> {
     // #5309: промпт этого места ведут в PromptOps — берём активную версию (компании или общую)
     if (opts?.promptKey && !opts.promptVersionId) {
       const pr = await this.prompts.resolve(tenantId, opts.promptKey, {}).catch(() => null);
@@ -329,7 +331,7 @@ export class AiService {
         provider = prov;
         const work = this.gateway.run(this.priorityOf(feature), () => prov.generate(system, masked, {
           model: opts?.model || undefined, maxTokens, images: opts?.images,
-          ...(opts?.fast ? { fast: true } : {}), ...(dl ? { signal: dl.signal } : {}),
+          ...(opts?.fast ? { fast: true } : {}), ...(opts?.cacheHour ? { cacheHour: true } : {}), ...(dl ? { signal: dl.signal } : {}),
         }));
         return dl ? rejectAfter(work, dl.signal) : work;
       }, (t, prov) => estimateCost(prov.lastModel || model, inTok, estimateTokens(t)));
@@ -348,7 +350,7 @@ export class AiService {
       и вместо ответа — заглушка. Там, где это важно (разбор встречи), такой ответ нельзя
       выдавать за результат: «готово, 0 задач» прячет сбой и кнопку повтора.
     */
-    return { text, model: provider.lastModel || model, degraded: provider.lastModel === 'mock-llm' };
+    return { text, model: provider.lastModel || model, degraded: provider.lastModel === 'mock-llm', usage: provider.lastUsage };
   }
 
   /** Потоковая генерация (Brain «печатается»): маскирование + метеринг как в generate(); onDelta — фрагменты. */
@@ -591,9 +593,9 @@ export class AiService {
     // категория расхода (ТЗ-33, §22): речь, голос и векторы считаются отдельно от CRM-ИИ
     const category = /whisper|stt/i.test(model) ? 'STT' : /^tts/i.test(model) ? 'TTS' : feature === 'embedding' || /embedding/i.test(model) ? 'EMBEDDINGS' : 'AI_INTERNAL';
     await this.db.query(
-      `INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cache_hit, cost_estimate, prompt_version_id, usage_category, purpose, real_input_tokens, real_output_tokens)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [tenantId, feature, model, inputTokens, outputTokens, cacheHit, cost, promptVersionId, category, inCheck() ? 'check' : null, real?.in ?? null, real?.out ?? null],
+      `INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens, cache_hit, cost_estimate, prompt_version_id, usage_category, purpose, real_input_tokens, real_output_tokens, cached_tokens, cache_hour_tokens)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [tenantId, feature, model, inputTokens, outputTokens, cacheHit, cost, promptVersionId, category, inCheck() ? 'check' : null, real?.in ?? null, real?.out ?? null, real?.cached ?? null, real?.hour ?? null],
     ).catch((e) => this.logger.warn(`ai_usage write failed: ${(e as Error).message}`));
   }
 

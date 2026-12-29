@@ -78,6 +78,8 @@ const STICKER_RE = /^\s*\[(стикер|sticker|реакция|reaction|gif)\b/i
 export function prefilter(text: string, type: EventType): { skip: boolean; reason?: string } {
   // #5618: правка одного описания ни разу не дала человеку сообщения — модель не зовём
   if (type === 'изменение задачи' && String(text ?? '').trim() === 'описание изменено') return { skip: true, reason: 'изменилось только описание' };
+  // #5697: правка названия — тоже
+  if (type === 'изменение задачи' && /^(?:описание изменено; )?название → «.*»$/su.test(String(text ?? '').trim())) return { skip: true, reason: 'изменилось только название' };
   if (type === 'итог встречи' || type === 'изменение задачи') return { skip: false };
   const t = String(text ?? '').trim();
   if (!t) return { skip: true, reason: 'пусто' };
@@ -122,6 +124,65 @@ export function alreadySaid(runs: SaidRun[], text: string, mode: string): boolea
 
 /** Склейка (ТЗ п. 9): реплики одного автора в одном месте с паузой меньше 60 с — одно событие. */
 export const COALESCE_MS = 60_000;
+
+/**
+ * #5697: события одной задачи разбираем вместе — через 10 минут после последнего, но не позже
+ * 30 минут после первого. Очередь проверяется раз в минуту, поэтому порог первого — 28 минут.
+ */
+export const TASK_QUIET_MIN = 10;
+export const TASK_MAX_MIN = 28;
+
+/** Человек пишет, что не может работать дальше, — такое событие не ждёт. */
+const BLOCKER_RE = word('препятств[а-яё]*|блокер[а-яё]*|заблокирован[а-яё]*|застрял[аи]?|застопорил[а-яё]*|нечем продолжать|не могу (?:продолж|сделать|войти|зайти|попасть|начать|закончить|открыть|приступить)[а-яё]*|(?:нет|не дали|жду|нужен) доступ[а-яё]*|не пускает|не получается (?:войти|зайти|продолжить|сделать)|(?:работа|задача|вс[её]) (?:стоит|встал[аои]?)');
+export const isBlockerText = (text: string): boolean => BLOCKER_RE.test(String(text ?? ''));
+
+export interface QueuedPart { type: EventType; text: string; author: string | null; time: string; waiting: boolean }
+/** Несколько событий — одним текстом для модели: каждое со своим видом, автором и временем. */
+export function mergedText(parts: QueuedPart[]): string {
+  if (parts.length === 1) return parts[0].text;
+  return `Несколько событий подряд по одной задаче:\n${parts.map((p, i) =>
+    `${i + 1}) [${[p.type, p.author, p.time, p.waiting ? 'свежий вопрос, ответа ждём час, о нём пока не писать' : null].filter(Boolean).join(' · ')}] ${p.text.slice(0, 2000)}`).join('\n')}`;
+}
+
+/**
+ * #5697: просить ли поставщика хранить инструкцию час. Час продлевается каждым обращением, поэтому
+ * просим только в первый раз: запись на час вдвое дороже и касается всего запроса, а не одной инструкции.
+ */
+export function needsHourCache(last: { at: Date; cached: number | null; hour: number | null } | null, now = Date.now()): boolean {
+  if (!last || now - new Date(last.at).getTime() > 55 * 60_000) return true;
+  return !last.cached && !last.hour;
+}
+
+const cut = (s: unknown, n: number) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n)}…` : t; };
+interface SlimTask { id?: string; assignee?: string | null; creator?: string | null; reviewer?: string | null }
+interface SlimMsg { to: string; text: string; reaction: string | null; loop: string | null }
+interface SlimLoop { loop_id: string; loop: string | null; messages: number; status: string }
+/**
+ * #5697: из запроса убрана чужая история — сообщения не об этой задаче и не её людям.
+ * Событие стоит первым, задача и комментарии — целиком: на настоящих событиях 29.12.2026
+ * с другим порядком и урезанными текстами модель чаще решала иначе.
+ */
+export function slimInput(input: Record<string, unknown>, onTask: boolean): Record<string, unknown> {
+  const { tasks } = (input.context ?? {}) as { tasks?: SlimTask[] };
+  const history = (input.history ?? {}) as { bot_messages?: SlimMsg[]; open_loops?: SlimLoop[] };
+  let msgs = history.bot_messages ?? [];
+  const t = onTask ? tasks?.[0] : undefined;
+  if (t) {
+    const own = new RegExp(`(?<!\\d)${t.id}(?!\\d)`);
+    const about = (m: SlimMsg) => own.test(m.loop ?? '') || own.test(m.text);
+    const who = new Set([t.assignee, t.creator, t.reviewer, (input.event as { author?: string } | undefined)?.author].filter(Boolean));
+    msgs = [...msgs.filter(about), ...msgs.filter((m) => !about(m) && who.has(m.to)).slice(0, 2)];
+  }
+  msgs = msgs.slice(0, 5);
+  const keys = new Set(msgs.map((m) => m.loop));
+  return {
+    ...input,
+    history: {
+      bot_messages: msgs.map((m) => ({ to: m.to, text: cut(m.text, 160), reaction: m.reaction ?? undefined, loop: m.loop })),
+      open_loops: (history.open_loops ?? []).filter((l) => keys.has(l.loop_id)).map((l) => ({ loop_id: l.loop_id, loop: l.loop, messages: l.messages, status: l.status })),
+    },
+  };
+}
 
 // ───────────── схема ответа модели (ТЗ п. 11) ─────────────
 

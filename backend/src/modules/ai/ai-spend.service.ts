@@ -23,7 +23,7 @@ type AlertKind = 'low' | 'empty' | 'unknown';
 interface Balance { usd: number; leftUsd: number; source: 'provider' | 'manual'; at: string; stale: boolean }
 const mskTime = (iso: string) => new Date(iso).toLocaleString('ru-RU', { timeZone: MSK, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
-interface UsageRow { day: string; model: string; feature: string; purpose: string | null; input: string; output: string; stored: number; calls: number }
+interface UsageRow { day: string; model: string; feature: string; purpose: string | null; input: string; output: string; cached?: string | null; hour?: string | null; stored: number; calls: number }
 
 /**
  * #5618: деньги у поставщиков ИИ. Расход за день и на что он ушёл, остаток, предупреждения
@@ -67,7 +67,7 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
   async checksSpentUsd(): Promise<number> {
     const rows = await this.db.many<UsageRow>(
       `SELECT '' AS day, model, feature, purpose, sum(coalesce(real_input_tokens, input_tokens))::bigint AS input,
-              sum(coalesce(real_output_tokens, output_tokens))::bigint AS output, sum(coalesce(cost_estimate, 0))::float8 AS stored, count(*)::int AS calls
+              sum(coalesce(real_output_tokens, output_tokens))::bigint AS output, sum(cached_tokens)::bigint AS cached, sum(cache_hour_tokens)::bigint AS hour, sum(coalesce(cost_estimate, 0))::float8 AS stored, count(*)::int AS calls
          FROM ai_usage WHERE purpose = 'check' AND created_at >= date_trunc('day', now() AT TIME ZONE '${MSK}') AT TIME ZONE '${MSK}'
         GROUP BY model, feature, purpose`);
     return r4(rows.reduce((s, r) => s + this.usd(r), 0));
@@ -86,12 +86,13 @@ export class AiSpendService implements OnModuleInit, OnModuleDestroy {
 
   // ── расход ──
 
-  private usd(r: UsageRow): number { return rowUsd({ model: r.model, input: Number(r.input), output: Number(r.output), stored: Number(r.stored) }); }
+  private usd(r: UsageRow): number { return rowUsd({ model: r.model, input: Number(r.input), output: Number(r.output), stored: Number(r.stored), cached: Number(r.cached ?? 0), hour: Number(r.hour ?? 0) }); }
 
   private rows(since: string, params: unknown[] = []): Promise<UsageRow[]> {
     return this.db.many<UsageRow>(
       `SELECT to_char(u.created_at AT TIME ZONE '${MSK}', 'YYYY-MM-DD') AS day, u.model, u.feature, u.purpose,
               sum(coalesce(u.real_input_tokens, u.input_tokens))::bigint AS input, sum(coalesce(u.real_output_tokens, u.output_tokens))::bigint AS output,
+              sum(u.cached_tokens)::bigint AS cached, sum(u.cache_hour_tokens)::bigint AS hour,
               sum(coalesce(u.cost_estimate, 0))::float8 AS stored, count(*)::int AS calls
          FROM ai_usage u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN ai_settings s ON s.tenant_id = u.tenant_id
         WHERE u.created_at >= ${since} AND NOT u.cache_hit AND ${OURS}

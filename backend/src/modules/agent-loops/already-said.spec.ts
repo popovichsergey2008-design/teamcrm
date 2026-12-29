@@ -34,9 +34,9 @@ describe('#5618: повторы и правки описания — без мо
     expect(alreadySaid([run('shadow')], text, 'team')).toBe(false);
     expect(alreadySaid([run('shadow')], text, 'shadow')).toBe(true);
   });
-  it('только описание — мимо модели; вместе с исполнителем или названием — нет', () => {
+  it('только описание — мимо модели; вместе с исполнителем — нет', () => {
     expect(prefilter('описание изменено', 'изменение задачи').skip).toBe(true);
     expect(prefilter('исполнитель → другой человек; описание изменено', 'изменение задачи').skip).toBe(false);
-    expect(prefilter('описание изменено; название → «Смета»', 'изменение задачи').skip).toBe(false);
+    expect(prefilter('описание изменено; название → «Смета»', 'изменение задачи').skip).toBe(true); // #5697
   });
 });

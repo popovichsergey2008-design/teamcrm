@@ -34,8 +34,8 @@ export function purposeOf(feature: string, purpose?: string | null): Purpose {
 }
 
 /** Стоимость строки: у звука она записана сразу, у текста — по прайсу и числу токенов. */
-export const rowUsd = (r: { model: string; input: number; output: number; stored: number }): number =>
-  r.stored + estimateCost(r.model, r.input, r.output);
+export const rowUsd = (r: { model: string; input: number; output: number; stored: number; cached?: number; hour?: number }): number =>
+  r.stored + estimateCost(r.model, r.input, r.output, { read: r.cached, hour: r.hour });
 
 /** Сообщение поставщика «деньги кончились». Обычный предел частоты запросов сюда не относится. */
 export const isMoneyError = (msg: string): boolean =>

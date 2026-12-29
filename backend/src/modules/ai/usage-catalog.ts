@@ -117,7 +117,7 @@ export function describeFeature(key: string): FeatureInfo {
  * Цены — в долларах за миллион токенов, по публичным прайсам на август 2026.
  * Бесплатные модели OpenRouter стоят ноль честно, а не по недосмотру.
  */
-const PRICES: { match: RegExp; input: number; output: number }[] = [
+const PRICES: { match: RegExp; input: number; output: number; cached?: number }[] = [
   // developers.openai.com, декабрь 2026
   { match: /^gpt-6-luna/, input: 0.1, output: 0.5 },
   { match: /^gpt-5\.6-luna/, input: 0.2, output: 1.2 },
@@ -134,20 +134,26 @@ const PRICES: { match: RegExp; input: number; output: number }[] = [
   // Kimi (Moonshot AI), прайс platform.kimi.ai на октябрь 2026; у K3 рассуждение
   // всегда включено и тарифицируется как выход
   // #4921: K3.1 Pro (платформа Kimi, ноябрь 2026): $2/$10, highspeed — $4/$20; раньше K3 — иначе цена K3
-  { match: /^kimi-k3\.1-pro-highspeed/, input: 4, output: 20 },
-  { match: /^kimi-k3\.1/, input: 2, output: 10 },
+  { match: /^kimi-k3\.1-pro-highspeed/, input: 4, output: 20, cached: 0.2 },
+  { match: /^kimi-k3\.1/, input: 2, output: 10, cached: 0.2 },
   // #5696: общая модель с 29.12.2026
   { match: /^kimi-k3\.2-flash/, input: 0.3, output: 1.2 },
-  { match: /^kimi-k3/, input: 3, output: 15 },
+  { match: /^kimi-k3/, input: 3, output: 15, cached: 0.3 },
   { match: /^kimi-k2\.7-code-highspeed/, input: 1.9, output: 8 },
   { match: /^kimi-k2/, input: 0.95, output: 4 },
   { match: /:free$/, input: 0, output: 0 },
 ];
 
-export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
+/**
+ * #5697: cache.read — токены входа, взятые по сниженной цене (повтор начала запроса);
+ * cache.hour — записанные на час, они вдвое дороже обычных. Обе части входят в inputTokens.
+ */
+export function estimateCost(model: string, inputTokens: number, outputTokens: number, cache?: { read?: number; hour?: number }): number {
   const price = PRICES.find((p) => p.match.test(model));
   if (!price) return 0;
-  const usd = (inputTokens / 1_000_000) * price.input + (outputTokens / 1_000_000) * price.output;
+  // скидки поставщика не знаем — считаем полную цену
+  const saved = price.cached === undefined ? 0 : (cache?.read ?? 0) * (price.input - price.cached) - (cache?.hour ?? 0) * price.input;
+  const usd = (inputTokens * price.input - saved + outputTokens * price.output) / 1_000_000;
   return Number(usd.toFixed(4));
 }
 

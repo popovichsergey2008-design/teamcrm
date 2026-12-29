@@ -1,6 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
+import { runsBackground } from '../../common/process-role';
 import { maskSecrets } from '../../common/secrets';
+import { rowUsd } from '../ai/ai-spend-rules';
+import { isMockModel } from '../ai/usage-catalog';
 import { AiService } from '../ai/ai.service';
 import { AnthillRepository } from '../anthill/anthill.repository';
 import { AnthillService } from '../anthill/anthill.service';
@@ -20,7 +23,7 @@ import { onTaskChanged, onTaskComment, onTaskCreated, TaskChanged, TaskComment }
 import {
   alreadySaid, bothTimes, COALESCE_MS, dailyRef, deliveryPlan, deliversTo, DetectorButton, DetectorOutput, dmReminderText, effectiveMode, enforceButtons, estimateTokens, EventType,
   isStubRecipient, LocalNow, LoopMode, nextWorkStart, normalizeLoopKey, parseDetectorOutput, parseWhere, prefilter, quoteFound, remindText, resolveRecipient, roleRu, SAID_DAYS, silentSince,
-  waitsForAnswer, WorkHours,
+  waitsForAnswer, WorkHours, isBlockerText, mergedText, needsHourCache, slimInput, TASK_MAX_MIN, TASK_QUIET_MIN,
 } from './agent-loops-rules';
 import { genitive } from '../../common/text/ru-names';
 import { AgentLoopsRepository, LoopRow, MessageRow, Person } from './agent-loops.repository';
@@ -38,6 +41,8 @@ interface LoopEvent {
   source: 'live' | 'timer';
   /** #5703: просрочка или сдача — своё дело со своим ключом: одно сообщение, старая переписка по задаче его не глушит */
   onceKey?: string;
+  /** #5697: событие отобрано очередью задачи — фильтр и «ждём час» уже пройдены */
+  ready?: boolean;
   /** первое сообщение склейки — история чата берётся до него */
   firstMessageId?: string | null;
 }
@@ -71,10 +76,12 @@ const DAY_MS = 86_400_000;
  * — строка журнала для консоли обучения; режим «тень» пишет журнал и ничего не шлёт.
  */
 @Injectable()
-export class AgentLoopsService implements OnModuleInit {
+export class AgentLoopsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('AgentLoops');
   /** склейка реплик одного автора в одном месте (ТЗ п. 9) */
   private readonly pending = new Map<string, { timer: NodeJS.Timeout; ev: LoopEvent; texts: string[] }>();
+  private queueTimer: NodeJS.Timeout | null = null;
+  private queueBusy = false;
   private readonly modeCache = new Map<string, { at: number; mode: LoopMode; single: string | null }>();
 
   constructor(
@@ -97,7 +104,11 @@ export class AgentLoopsService implements OnModuleInit {
     onTaskCreated(async (t) => { if (t.actorId) await this.repo.closeByTask(t.tenantId, String(t.actorId)); });
     onMeetingRecap((r) => this.onRecap(r));
     this.scheduler.add('фоновый помощник', () => this.tick());
+    if (!runsBackground() || process.env.NODE_ENV === 'test') return;
+    this.queueTimer = setInterval(() => { void this.flushDue().catch((e) => this.log.warn(`очередь событий: ${(e as Error).message}`)); }, 60_000);
+    this.queueTimer.unref?.();
   }
+  onModuleDestroy(): void { if (this.queueTimer) clearInterval(this.queueTimer); }
 
   // ───────────── режимы ─────────────
 
@@ -123,7 +134,23 @@ export class AgentLoopsService implements OnModuleInit {
       effective: effectiveMode(t?.mode ?? null, g?.mode ?? null),
       people: people.map((p) => ({ id: p.id, name: p.name, role: p.role })),
       stats: await this.repo.stats(tenantId, 7),
+      days: await this.days(tenantId, 14),
     };
+  }
+
+  /** #5697: деньги, платные обращения и дошедшие сообщения по дням. */
+  async days(tenantId: string, n: number) {
+    const [use, sent] = await Promise.all([this.repo.usageByDay(tenantId, n), this.repo.sentByDay(tenantId, n)]);
+    const out = new Map<string, { day: string; usd: number; calls: number; sent: number; exact: boolean }>();
+    const at = (day: string) => out.get(day) ?? out.set(day, { day, usd: 0, calls: 0, sent: 0, exact: day > '2026-12-29' }).get(day)!;
+    for (const u of use) {
+      if (isMockModel(u.model)) continue;
+      const d = at(u.day);
+      d.usd += rowUsd({ model: u.model, input: Number(u.input), output: Number(u.output), stored: Number(u.stored), cached: Number(u.cached ?? 0), hour: Number(u.hour ?? 0) });
+      d.calls += u.calls;
+    }
+    for (const s of sent) at(s.day).sent = s.n;
+    return [...out.values()].sort((a, b) => b.day.localeCompare(a.day));
   }
 
   async setTenantMode(tenantId: string, mode: LoopMode, singleUserId: string | null, by: string | null) {
@@ -160,7 +187,7 @@ export class AgentLoopsService implements OnModuleInit {
     await this.repo.closeByReply(c.tenantId, c.authorId, 'task', c.taskId, 'ответил в задаче').catch(() => undefined);
     const text = c.text.trim();
     if (!text) return;
-    this.coalesce(`${c.tenantId}:task:${c.taskId}:${c.authorId}`, {
+    await this.queueTask({
       tenantId: c.tenantId, ref: `c:${c.commentId}`, type: 'комментарий', text, authorId: c.authorId, authorTz: c.authorTz ?? null,
       where: { kind: 'task', id: c.taskId, title: null, projectId: c.projectId }, source: 'live',
     });
@@ -170,10 +197,64 @@ export class AgentLoopsService implements OnModuleInit {
     // название уточнил сам ИИ (#5623), а не человек, — обсуждать нечего
     if (!c.actorId && c.fields?.length === 1 && c.fields[0] === 'title') return;
     if ((await this.modeOf(c.tenantId)).mode === 'off') return;
-    await this.run({
+    await this.queueTask({
       tenantId: c.tenantId, ref: `tc:${c.taskId}:${Date.now()}`, type: 'изменение задачи', text: c.summary, authorId: c.actorId,
       where: { kind: 'task', id: c.taskId, title: null, projectId: c.projectId }, source: 'live',
     });
+  }
+
+  // ── #5697: события одной задачи разбираются вместе ──
+
+  private async queueTask(ev: LoopEvent): Promise<void> {
+    const text = maskSecrets(ev.text);
+    await this.repo.enqueue(ev.tenantId, ev.where.id, { ...ev, text });
+    if (prefilter(text, ev.type).skip) return;
+    if ((ev.type === 'комментарий' && isBlockerText(text)) || await this.dueToday(ev)) await this.flushTask(ev.tenantId, ev.where.id);
+  }
+
+  /** Срок задачи сегодня — разбираем сразу; если только что разбирали, следующие события ждут вместе. */
+  private async dueToday(ev: LoopEvent): Promise<boolean> {
+    if (ev.type === 'комментарий' && waitsForAnswer(ev.text)) return false;
+    const t = await this.repo.task(ev.tenantId, ev.where.id);
+    if (!t?.deadline_at || t.closed_at) return false;
+    const { timezone } = await this.repo.tenant(ev.tenantId);
+    if (this.localNow(new Date(t.deadline_at).getTime(), timezone).date !== this.localNow(Date.now(), timezone).date) return false;
+    return !(await this.repo.paidRecently(ev.tenantId, this.whereLabel(ev), 30));
+  }
+
+  async flushDue(): Promise<void> {
+    if (this.queueBusy) return;
+    this.queueBusy = true;
+    try {
+      const due = await this.repo.dueQueue(TASK_QUIET_MIN, TASK_MAX_MIN);
+      let i = 0;
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (i < due.length) {
+          const g = due[i++];
+          await this.flushTask(g.tenant_id, g.task_id).catch((e) => this.log.warn(`события задачи ${g.task_id}: ${(e as Error).message}`));
+        }
+      }));
+    } finally { this.queueBusy = false; }
+  }
+
+  private async flushTask(tenantId: string, taskId: string): Promise<void> {
+    const rows = await this.repo.claimQueue<LoopEvent>(tenantId, taskId);
+    if (!rows.length) return;
+    const waits = (e: LoopEvent) => e.type === 'комментарий' && waitsForAnswer(e.text) && !isBlockerText(e.text);
+    const main = rows.filter((x) => !prefilter(x.event.text, x.event.type).skip && !waits(x.event));
+    if (!main.length) {
+      // модель не нужна: каждое событие — своей строкой журнала с причиной
+      for (const x of rows) await this.run(x.event);
+    } else {
+      const [people, tenant] = await Promise.all([this.repo.people(tenantId), this.repo.tenant(tenantId)]);
+      const last = main[main.length - 1].event;
+      const text = mergedText(rows.map((x) => ({
+        type: x.event.type, text: x.event.text, author: people.find((p) => p.id === x.event.authorId)?.name ?? null, waiting: waits(x.event),
+        time: new Date(x.created_at).toLocaleTimeString('ru-RU', { timeZone: tenant.timezone, hour: '2-digit', minute: '2-digit' }),
+      })));
+      await this.run({ ...last, type: main.some((x) => x.event.type === 'комментарий') ? 'комментарий' : last.type, text, ready: true });
+    }
+    await this.repo.dropQueue(rows.map((x) => x.id));
   }
 
   private async onRecap(r: MeetingRecap): Promise<void> {
@@ -223,7 +304,7 @@ export class AgentLoopsService implements OnModuleInit {
     if (ev.source === 'timer' && await this.repo.processed(ev.tenantId, ev.ref)) return;
 
     const pf = prefilter(ev.text, ev.type);
-    if (pf.skip) {
+    if (pf.skip && !ev.ready) {
       await this.repo.insertRun({
         tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
         authorId: ev.authorId, action: 'none', whySilent: `фильтр: ${pf.reason}`, delivered: 'none', mode, ms: 0,
@@ -231,7 +312,7 @@ export class AgentLoopsService implements OnModuleInit {
       return;
     }
     // #5191 п. 8: свежий вопрос или @-упоминание адресат видит сам — детектор позовёт таймер через час без ответа
-    if (ev.source === 'live' && (ev.type === 'сообщение' || ev.type === 'комментарий') && waitsForAnswer(ev.text)) {
+    if (!ev.ready && ev.source === 'live' && (ev.type === 'сообщение' || ev.type === 'комментарий') && waitsForAnswer(ev.text)) {
       await this.repo.insertRun({
         tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text,
         authorId: ev.authorId, action: 'none', whySilent: 'свежий вопрос или упоминание — ждём ответа час', delivered: 'none', mode, ms: 0, reason: 'wait_hour',
@@ -264,9 +345,11 @@ export class AgentLoopsService implements OnModuleInit {
     let raw = '';
     let model = '';
     let degraded = false;
+    let usage: { cached?: number; hour?: number } | undefined;
     try {
-      const r = await this.ai.generateWithModel(ev.tenantId, prompt.text, userJson, FEATURE, { maxTokens: 1200, timeoutMs: 90_000, promptVersionId: prompt.versionId });
-      raw = r.text; model = r.model; degraded = r.degraded;
+      const cacheHour = needsHourCache(await this.repo.lastPaid(ev.tenantId, prompt.version ?? null));
+      const r = await this.ai.generateWithModel(ev.tenantId, prompt.text, userJson, FEATURE, { maxTokens: 1200, timeoutMs: 90_000, promptVersionId: prompt.versionId, cacheHour });
+      raw = r.text; model = r.model; degraded = r.degraded; usage = r.usage;
     } catch (e) {
       await this.repo.insertRun({
         tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text, authorId: ev.authorId,
@@ -277,7 +360,7 @@ export class AgentLoopsService implements OnModuleInit {
     const ms = Date.now() - t0;
     const base = {
       tenantId: ev.tenantId, source: ev.source, eventRef: ev.ref, eventType: ev.type, eventWhere: this.whereLabel(ev), eventText: ev.text, authorId: ev.authorId,
-      input: ctx.input, outputRaw: raw, mode, ms, model, promptVersion: prompt.version ?? null, tokensIn: estimateTokens(prompt.text + userJson), tokensOut: estimateTokens(raw),
+      input: ctx.input, outputRaw: raw, mode, ms, model, promptVersion: prompt.version ?? null, tokensIn: estimateTokens(prompt.text + userJson), tokensOut: estimateTokens(raw), cachedTokens: usage?.cached ?? null, cacheHourTokens: usage?.hour ?? null,
     };
     // #5270: у пространства нет ключа ИИ — отвечает заглушка; это не сбой, а «молчим», без ошибки в журнале
     if (degraded || /^mock/.test(model)) {
@@ -528,7 +611,8 @@ export class AgentLoopsService implements OnModuleInit {
       context.defaults = { default_assignee: null, owner: owner?.name ?? null };
     }
     // Инфоцентр и справка — короткими выдержками, только по теме события (ТЗ п. 7)
-    if (ev.text.length >= 20) {
+    // у изменения задачи («колонка → «Готово»») темы нет — искать не по чему (#5697)
+    if (ev.text.length >= 20 && ev.type !== 'изменение задачи') {
       const hits = await this.knowledge.search(ev.tenantId, ev.text.slice(0, 500), 3, projectId ?? undefined, ['hub', 'regulation', 'gdoc', 'file']).catch(() => []);
       if (hits.length) {
         context.knowledge = hits.map((h) => ({ title: h.title, snippet: String(h.snippet ?? '').slice(0, 400) }));
@@ -553,7 +637,7 @@ export class AgentLoopsService implements OnModuleInit {
       now: { iso: now.toISOString(), local: now.toLocaleString('ru-RU', { timeZone: tenant.timezone, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), timezone: tenant.timezone },
       work_hours: { start: tenant.work.start, end: tenant.work.end, weekend_days: tenant.work.weekendDays, timezone: tenant.timezone },
     };
-    return { people, owner, tenantTz: tenant.timezone, work: tenant.work, haystacks, dmMembers, chatMembers, task, projectId, input };
+    return { people, owner, tenantTz: tenant.timezone, work: tenant.work, haystacks, dmMembers, chatMembers, task, projectId, input: slimInput(input, ev.where.kind === 'task') };
   }
 
   private async openLoopsFor(tenantId: string, userIds: string[]) {

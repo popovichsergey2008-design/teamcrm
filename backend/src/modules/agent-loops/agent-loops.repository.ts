@@ -17,7 +17,7 @@ export interface RunInsert {
   eventText?: string | null; authorId?: string | null; input?: unknown; outputRaw?: string | null; output?: unknown; action?: string | null;
   loop?: string | null; loopKey?: string | null; confidence?: number | null; whySilent?: string | null; recipients?: unknown;
   delivered: string; error?: string | null; mode?: string | null; ms?: number | null; model?: string | null; promptVersion?: number | null;
-  tokensIn?: number | null; tokensOut?: number | null;
+  tokensIn?: number | null; tokensOut?: number | null; cachedTokens?: number | null; cacheHourTokens?: number | null;
   /** #5191 п. 4: код причины недоставки (agent-loops-rules.SKIP_REASONS) */
   reason?: string | null;
 }
@@ -154,12 +154,12 @@ export class AgentLoopsRepository {
   async insertRun(i: RunInsert): Promise<string> {
     const r = await this.db.one<{ id: string }>(
       `INSERT INTO agent_loop_runs (tenant_id, source, event_ref, event_type, event_where, event_text, author_id, input, output_raw, output, action, loop, loop_key,
-                                    confidence, why_silent, recipients, delivered, error, mode, ms, model, prompt_version, tokens_in, tokens_out, reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id::text`,
+                                    confidence, why_silent, recipients, delivered, error, mode, ms, model, prompt_version, tokens_in, tokens_out, reason, cached_tokens, cache_hour_tokens)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING id::text`,
       [i.tenantId, i.source, i.eventRef ?? null, i.eventType ?? null, i.eventWhere ?? null, i.eventText?.slice(0, 2000) ?? null, i.authorId ?? null,
         i.input === undefined ? null : JSON.stringify(i.input), i.outputRaw?.slice(0, 20000) ?? null, i.output === undefined ? null : JSON.stringify(i.output),
         i.action ?? null, i.loop ?? null, i.loopKey ?? null, i.confidence ?? null, i.whySilent ?? null, i.recipients === undefined ? null : JSON.stringify(i.recipients),
-        i.delivered, i.error?.slice(0, 1000) ?? null, i.mode ?? null, i.ms ?? null, i.model?.slice(0, 80) ?? null, i.promptVersion ?? null, i.tokensIn ?? null, i.tokensOut ?? null, i.reason ?? null],
+        i.delivered, i.error?.slice(0, 1000) ?? null, i.mode ?? null, i.ms ?? null, i.model?.slice(0, 80) ?? null, i.promptVersion ?? null, i.tokensIn ?? null, i.tokensOut ?? null, i.reason ?? null, i.cachedTokens ?? null, i.cacheHourTokens ?? null],
     );
     return String(r?.id ?? '');
   }
@@ -182,6 +182,54 @@ export class AgentLoopsRepository {
       `SELECT EXISTS (SELECT 1 FROM task_comments c WHERE c.tenant_id = $1 AND c.task_id = $2::bigint AND c.created_at > $3 AND NOT c.is_ai AND NOT c.is_system)
            OR EXISTS (SELECT 1 FROM task_status_transitions s WHERE s.tenant_id = $1 AND s.task_id = $2::bigint AND s.changed_at > $3) AS ok`, [tenantId, taskId, since]);
     return !!r?.ok;
+  }
+  // ── #5697: очередь событий по задачам ──
+  async enqueue(tenantId: string, taskId: string, event: unknown): Promise<void> {
+    await this.db.query(`INSERT INTO agent_loop_queue (tenant_id, task_id, event) VALUES ($1, $2, $3::jsonb)`, [tenantId, taskId, JSON.stringify(event)]);
+  }
+  dueQueue(quietMin: number, maxMin: number) {
+    return this.db.many<{ tenant_id: string; task_id: string }>(
+      `SELECT tenant_id::text, task_id::text FROM agent_loop_queue
+        WHERE claimed_at IS NULL OR claimed_at < now() - interval '10 minutes'
+        GROUP BY 1, 2
+       HAVING max(created_at) <= now() - make_interval(mins => $1) OR min(created_at) <= now() - make_interval(mins => $2)
+        ORDER BY min(created_at) LIMIT 40`, [quietMin, maxMin]);
+  }
+  /** Забрать события задачи. Взятое, но не разобранное (процесс остановили) через 10 минут снова в очереди. */
+  claimQueue<T>(tenantId: string, taskId: string) {
+    return this.db.many<{ id: string; event: T; created_at: Date }>(
+      `UPDATE agent_loop_queue SET claimed_at = now()
+        WHERE tenant_id = $1 AND task_id = $2 AND (claimed_at IS NULL OR claimed_at < now() - interval '10 minutes')
+      RETURNING id::text, event, created_at`, [tenantId, taskId],
+    ).then((rows) => rows.sort((a, b) => Number(a.id) - Number(b.id)));
+  }
+  async dropQueue(ids: string[]): Promise<void> {
+    await this.db.query(`DELETE FROM agent_loop_queue WHERE id = ANY($1::bigint[])`, [ids]);
+  }
+  async paidRecently(tenantId: string, where: string, minutes: number): Promise<boolean> {
+    return !!(await this.db.one<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM agent_loop_runs WHERE tenant_id = $1 AND event_where = $2 AND tokens_in > 0 AND created_at > now() - make_interval(mins => $3)) AS ok`, [tenantId, where, minutes]))?.ok;
+  }
+  /** Последнее платное обращение с этой версией инструкции — жива ли у поставщика её копия. */
+  lastPaid(tenantId: string, promptVersion: number | null) {
+    return this.db.one<{ at: Date; cached: number | null; hour: number | null }>(
+      `SELECT created_at AS at, cached_tokens AS cached, cache_hour_tokens AS hour FROM agent_loop_runs
+        WHERE tenant_id = $1 AND tokens_in > 0 AND prompt_version IS NOT DISTINCT FROM $2::int AND created_at > now() - interval '1 hour'
+        ORDER BY id DESC LIMIT 1`, [tenantId, promptVersion]);
+  }
+  /** Консоль: расход помощника по дням (Москва) и сколько сообщений дошло до людей. */
+  usageByDay(tenantId: string, days: number) {
+    return this.db.many<{ day: string; model: string; calls: number; input: string; output: string; cached: string | null; hour: string | null; stored: number }>(
+      `SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day, model, count(*)::int AS calls,
+              sum(coalesce(real_input_tokens, input_tokens))::bigint AS input, sum(coalesce(real_output_tokens, output_tokens))::bigint AS output,
+              sum(cached_tokens)::bigint AS cached, sum(cache_hour_tokens)::bigint AS hour, sum(coalesce(cost_estimate, 0))::float8 AS stored
+         FROM ai_usage WHERE tenant_id = $1 AND feature = 'agent_loops' AND NOT cache_hit AND created_at > now() - make_interval(days => $2)
+        GROUP BY 1, 2`, [tenantId, days]);
+  }
+  sentByDay(tenantId: string, days: number) {
+    return this.db.many<{ day: string; n: number }>(
+      `SELECT to_char(sent_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day, count(*)::int AS n
+         FROM agent_loop_messages WHERE tenant_id = $1 AND sent_at > now() - make_interval(days => $2) GROUP BY 1`, [tenantId, days]);
   }
   async loopStatus(tenantId: string, key: string): Promise<string | null> {
     return (await this.db.one<{ status: string }>(`SELECT status FROM agent_loops WHERE tenant_id = $1 AND loop_key = $2 ORDER BY id DESC LIMIT 1`, [tenantId, key]))?.status ?? null;
