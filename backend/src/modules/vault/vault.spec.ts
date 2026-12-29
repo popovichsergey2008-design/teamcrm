@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { VaultCrypto } from './vault-crypto';
-import { Company, domainNorm, leaveActions, markOf, passwordStale, People, permOf, phoneNorm } from './vault-rules';
+import { Company, domainNorm, leaveActions, leaveLines, loginContact, markOf, marksText, notCompany, passwordStale, People, permOf, phoneNorm } from './vault-rules';
 
 const anton = { id: '7', name: 'Антон' };
 const people: People = { byPhone: new Map([['79165550102', anton]]), byEmail: new Map([['anton.p@gmail.com', anton]]), byId: new Map([['7', anton]]) };
@@ -28,6 +28,41 @@ describe('#5682: пометки «корпоративная / личная»', 
     expect(phoneNorm('112')).toBeNull();
     expect(domainNorm('https://www.Romashka.ru/contacts')).toBe('romashka.ru');
     expect(domainNorm('romashka')).toBeNull();
+  });
+});
+
+describe('#5699: у клиентов только почты и номера компании', () => {
+  const bad = (kind: 'email' | 'phone', value: string, was: { kind: 'email' | 'phone'; value: string }[] = [], x = {}) => notCompany([{ kind, value, ...x }], was, company, people)?.mark ?? null;
+  it('личное и непонятное не сохраняем, своё и общий ящик из списка — да', () => {
+    expect(bad('email', 'smm@romashka.ru')).toBeNull();
+    expect(bad('email', 'office@mail.ru')).toBeNull();
+    expect(bad('phone', '+7 900 111-22-33')).toBeNull();
+    expect(bad('email', 'sasha@mail.ru')).toBe('personal');
+    expect(bad('phone', '+7 916 555-01-02')).toBe('personal');
+    expect(bad('email', 'x@vasilek.ru')).toBe('unknown');
+    expect(bad('phone', '+7 925 300-40-50')).toBe('unknown');
+    expect(bad('phone', '+7 925 300-40-50', [], { isPersonal: true })).toBe('personal');
+  });
+  it('что уже лежит в карточке, не мешает менять остальное', () => {
+    expect(bad('phone', '8 916 555 01 02', [{ kind: 'phone', value: '+7 916 555-01-02' }])).toBeNull();
+    expect(bad('email', 'new@mail.ru', [{ kind: 'email', value: 'sasha@mail.ru' }])).toBe('personal');
+  });
+  it('логин-почта и логин-телефон проверяются, номер кабинета — нет', () => {
+    expect(loginContact('sasha@mail.ru')?.kind).toBe('email');
+    expect(loginContact('8 (916) 555-01-02')?.kind).toBe('phone');
+    for (const v of ['romashka', '1234567890', '', null]) expect(loginContact(v)).toBeNull();
+  });
+});
+
+describe('#5698, #5701: тексты уведомлений', () => {
+  it('про почту и телефон — словами, без адресов', () => {
+    expect(marksText([{ kind: 'email', mark: 'corporate' }, { kind: 'phone', mark: 'personal' }])).toBe('Почта корпоративная, телефон личный');
+    expect(marksText([{ kind: 'email', mark: 'unknown' }])).toBe('Почта не из списка компании, телефон не указан');
+  });
+  it('уход: что сделать и кто отвечает; длинный список обрывается', () => {
+    const x = { service: 'Дзен', isOwner: true, seen: true, actions: ['password', 'owner'] as ('password' | 'owner')[], next: 'Ольга' };
+    expect(leaveLines([x])).toEqual(['Дзен (владелец доступа, пароль известен): сменить пароль, передать права владельца в сервисе. Отвечает: Ольга']);
+    expect(leaveLines(Array(10).fill(x))).toHaveLength(9);
   });
 });
 

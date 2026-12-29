@@ -10,9 +10,31 @@ import { ApiError } from '../../lib/api';
 import { vaultApi, type VContact, type VInput, type VItem, type VSection } from '../../lib/vault-api';
 import { errText, MarkBadge, useTeam } from './parts';
 
+/** Логин часто и есть почта или телефон — правила для него те же (сервер проверяет так же). */
+const loginKind = (v: string): 'email' | 'phone' | null => {
+  const t = v.trim(); const d = t.replace(/[\s()-]/g, '');
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) ? 'email' : /^\+\d{10,15}$/.test(d) || /^[78]9\d{9}$/.test(d) ? 'phone' : null;
+};
+const refused = (c: VContact) => c.mark === 'personal' || c.mark === 'unknown';
+
+/** #5699: у клиентов личное и неподтверждённое не сохраняется — почему и что делать, прямо под полем. */
+function CompanyOnly({ c, canCompany, onAdd }: { c: VContact; canCompany: boolean; onAdd: (kind: 'domain' | 'email' | 'phone') => void }) {
+  const mail = c.kind === 'email'; const own = c.mark === 'personal';
+  return (
+    <div className={`va-note ${own ? 'va-note-bad' : 'va-note-info'}`} role="alert">
+      <b>{own ? (mail ? 'Почта личная — доступ с ней не сохранится.' : 'Номер личный — доступ с ним не сохранится.') : (mail ? 'Этой почты нет в списке компании.' : 'Этого номера нет в списке компании.')}</b>{' '}
+      {own ? (mail ? 'Человек уйдёт — и компания потеряет вход. Укажите почту компании.' : 'Человек уйдёт — и коды будут приходить ему. Укажите номер компании.')
+        : canCompany ? (mail ? 'Подтвердите, что она принадлежит компании, или укажите другую.' : 'Подтвердите, что он принадлежит компании, или укажите другой.')
+          : 'Сохранить можно, когда руководитель внесёт это в список «Что считать корпоративным».'}
+      {canCompany && (mail || !own) && <div className="va-note-acts">
+        {mail ? <>{!own && <Button size="sm" variant="outline" onClick={() => onAdd('domain')}>Это домен компании</Button>}<Button size="sm" variant="outline" onClick={() => onAdd('email')}>Это общий ящик компании</Button></>
+          : <Button size="sm" variant="outline" onClick={() => onAdd('phone')}>Это номер компании</Button>}</div>}
+    </div>);
+}
+
 /** Почта или телефон: пометка и предупреждение — сразу при вводе, до сохранения. */
-function ContactRow({ c, team, first, canCompany, onChange, onRemove }: {
-  c: VContact; team: { id: string; name: string }[]; first: boolean; canCompany: boolean; onChange: (c: VContact) => void; onRemove: () => void;
+function ContactRow({ c, team, first, canCompany, strict, kept, login, onChange, onRemove }: {
+  c: VContact; team: { id: string; name: string }[]; first: boolean; canCompany: boolean; strict: boolean; kept: boolean; login?: boolean; onChange: (c: VContact) => void; onRemove: () => void;
 }) {
   const mail = c.kind === 'email';
   const [err, setErr] = useState('');
@@ -24,10 +46,12 @@ function ContactRow({ c, team, first, canCompany, onChange, onRemove }: {
       .then(([r]) => { if (last.current.value === now.value) onChange({ ...last.current, mark: r?.mark, person: r?.person ?? null }); }).catch(() => undefined);
   };
   useEffect(() => { const t = window.setTimeout(check, 350); return () => window.clearTimeout(t); }, [c.value, c.isPersonal, c.personalUserId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const company = async () => {
+  const company = async (kind: 'domain' | 'email' | 'phone' = mail ? 'domain' : 'phone') => {
     setErr('');
-    try { await vaultApi.addCompany(mail ? { kind: 'domain', value: c.value.split('@').pop() ?? '' } : { kind: 'phone', value: c.value }); check(); } catch (e) { setErr(errText(e)); }
+    try { await vaultApi.addCompany({ kind, value: kind === 'domain' ? c.value.split('@').pop() ?? '' : c.value }); check(); } catch (e) { setErr(errText(e)); }
   };
+  const block = strict && !kept && refused(c);
+  if (login) return block ? <div className="va-contact">{err && <span className="error">{err}</span>}<CompanyOnly c={c} canCompany={canCompany} onAdd={(k) => void company(k)} /></div> : null;
   const label = mail ? 'Почта для входа и восстановления' : 'Телефон для кодов';
   return (
     <div className="va-contact">
@@ -38,10 +62,11 @@ function ContactRow({ c, team, first, canCompany, onChange, onRemove }: {
           {!first && <Button variant="ghost" size="icon-sm" aria-label="Убрать" onClick={onRemove}><Icon name="close" size={14} /></Button>}
         </div>
       </Field>
-      {c.mark === 'personal' && (
+      {block && <CompanyOnly c={c} canCompany={canCompany} onAdd={(k) => void company(k)} />}
+      {!block && c.mark === 'personal' && (
         <div className="va-note va-note-warn" role="status"><b>{mail ? 'Почта личная.' : 'Номер личный.'}</b>{' '}
           {mail ? 'Восстановление идёт на личную почту сотрудника' : 'Код приходит на личный номер сотрудника'}. При его уходе компания может потерять доступ.</div>)}
-      {c.mark === 'unknown' && (
+      {!block && c.mark === 'unknown' && (
         <div className="va-note va-note-info" role="status">
           {mail ? <>Домен {c.value.split('@').pop()} не в списке компании. Чья это почта?</> : <><b>Номера нет в списке компании.</b> Это личный номер сотрудника?</>}
           <div className="va-note-acts">
@@ -56,8 +81,8 @@ function ContactRow({ c, team, first, canCompany, onChange, onRemove }: {
   );
 }
 
-export function VaultForm({ item, sections, sectionId, me, canCompany, onSaved, onClose }: {
-  item?: VItem; sections: VSection[]; sectionId?: string; me: string; canCompany: boolean; onSaved: (i: VItem) => void; onClose: () => void;
+export function VaultForm({ item, sections, sectionId, me, canCompany, strict, onSaved, onClose }: {
+  item?: VItem; sections: VSection[]; sectionId?: string; me: string; canCompany: boolean; strict: boolean; onSaved: (i: VItem) => void; onClose: () => void;
 }) {
   const team = useTeam();
   const editable = sections.filter((s) => s.can.edit);
@@ -71,6 +96,11 @@ export function VaultForm({ item, sections, sectionId, me, canCompany, onSaved, 
     const own = item?.contacts ?? [];
     return [...(own.some((c) => c.kind === 'email') ? [] : [blank('email')]), ...own, ...(own.some((c) => c.kind === 'phone') ? [] : [blank('phone')])];
   });
+  const [logged, setLogged] = useState<VContact | null>(null);
+  const kind = loginKind(f.login);
+  const login: VContact | null = kind ? (logged && logged.kind === kind && logged.value === f.login ? logged : { kind, value: f.login }) : null;
+  // что уже лежит в карточке, менять остальное не мешает
+  const kept = (c: VContact) => !!item && (item.contacts.some((x) => x.kind === c.kind && x.value.trim() === c.value.trim()) || (item.login ?? '').trim() === c.value.trim());
   const [err, setErr] = useState('');
   const [missing, setMissing] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -78,6 +108,7 @@ export function VaultForm({ item, sections, sectionId, me, canCompany, onSaved, 
   const save = async () => {
     const miss = [!f.service.trim() && 'сервис', !f.sectionId && 'раздел', !f.ownerUserId && 'владелец доступа'].filter((x): x is string => !!x);
     if (miss.length) { setMissing(miss); setErr(`Не хватает: ${miss.join(', ')}`); return; }
+    if (strict && [...contacts, ...(login ? [login] : [])].some((c) => c.value.trim() && refused(c) && !kept(c))) { setErr('Нужны почта и номер компании: смотрите пояснение под полем'); return; }
     setBusy(true); setErr('');
     const body: VInput = { ...f, contacts: contacts.filter((c) => c.value.trim()).map(({ kind, value, isPersonal, personalUserId }) => ({ kind, value, isPersonal: !!isPersonal, personalUserId: personalUserId || null })) };
     if (password !== null && (item || password)) body.password = password || null;
@@ -96,14 +127,15 @@ export function VaultForm({ item, sections, sectionId, me, canCompany, onSaved, 
           <option value="">Выберите</option>{editable.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</OptionSelect></Field>
         <Field label="Владелец доступа (отвечает за него)" error={bad('владелец доступа')}><OptionSelect className="input" aria-label="Владелец доступа" value={f.ownerUserId} onChange={(e) => set({ ownerUserId: e.target.value })}>
           <option value="">Выберите</option>{team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</OptionSelect></Field>
-        <Field label="Логин" htmlFor="va-login"><Input id="va-login" autoComplete="off" value={f.login} maxLength={200} onChange={(e) => set({ login: e.target.value })} /></Field>
+        <Field label="Логин" htmlFor="va-login"><Input id="va-login" autoComplete="off" value={f.login} maxLength={200} onChange={(e) => set({ login: e.target.value })} />
+          {login && <ContactRow login c={login} team={team} first={false} strict={strict} kept={kept(login)} canCompany={canCompany} onChange={setLogged} onRemove={() => undefined} />}</Field>
         <Field label="Пароль" htmlFor="va-pass" hint={item?.hasPassword && password === null ? 'Внесён. Чтобы заменить, введите новый' : undefined}
           action={item?.hasPassword && password === null ? <button type="button" className="va-link" onClick={() => setPassword('')}>Убрать</button> : undefined}>
           <Input id="va-pass" type="password" autoComplete="new-password" data-1p-ignore value={password ?? ''} placeholder={item?.hasPassword && password === null ? '••••••••' : ''} maxLength={4000} onChange={(e) => setPassword(e.target.value)} /></Field>
         {(['email', 'phone'] as const).map((k) => (
           <div key={k} className="va-contacts">
             {contacts.map((c, i) => c.kind === k && (
-              <ContactRow key={i} c={c} team={team} canCompany={canCompany} first={contacts.findIndex((x) => x.kind === k) === i}
+              <ContactRow key={i} c={c} team={team} canCompany={canCompany} strict={strict} kept={kept(c)} first={contacts.findIndex((x) => x.kind === k) === i}
                 onChange={(n) => setContacts((l) => l.map((x, j) => (j === i ? n : x)))} onRemove={() => setContacts((l) => l.filter((_, j) => j !== i))} />))}
             <button type="button" className="va-link" onClick={() => setContacts((l) => [...l, blank(k)])}>+ {k === 'email' ? 'Ещё почта' : 'Ещё телефон'}</button>
           </div>))}

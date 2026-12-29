@@ -9,7 +9,7 @@ import { isSkill } from '../team/skills';
 import { AccountsRepository } from '../auth/accounts.repository';
 import { UserRow, UsersRepository } from './users.repository';
 import { isAssignableTeamRole, removesLastActiveOwner, Role } from './team-invariants';
-import { assertMayLeave } from './leave-hooks';
+import { afterLeave, assertMayLeave } from './leave-hooks';
 
 export interface PublicUser {
   id: string;
@@ -198,6 +198,7 @@ export class UsersService {
       isActive: patch.isActive,
       reportsToUserId: patch.reportsToUserId,
     });
+    if (patch.isActive === false && target.is_active && !actor?.leaveHandled) void afterLeave(tenantId, id);
     if (patch.groupIds !== undefined) await this.groups.setUserGroups(tenantId, id, patch.groupIds);
     // Направления и автоназначение (ТЗ-10, этап 3): чужие значения до базы не доходят.
     if (patch.skills !== undefined) {

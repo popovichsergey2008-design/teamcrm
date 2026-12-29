@@ -197,6 +197,7 @@ export function parsePath(pathname: string): Route {
       return seg[1] ? { section, clientId: seg[1] } : { section };
     // #4807: вкладка «Входящих»; «Профиль → Уведомления» прямой ссылкой — /profile/notify
     case 'vault':
+      return seg[1] ? { section, tab: seg[1], ...(seg[2] ? { view: seg[2] } : {}) } : { section };
     case 'inbox':
     case 'profile':
       return seg[1] ? { section, tab: seg[1] } : { section };
@@ -212,7 +213,7 @@ export function buildPath(r: Route): string {
     case 'stickers':
       return r.stickerIds ? `/stickers/${r.stickerIds}` : '/stickers';
     case 'vault':
-      return r.tab ? `/vault/${enc(r.tab)}` : '/vault';
+      return r.tab ? `/vault/${enc(r.tab)}${r.view ? `/${enc(r.view)}` : ''}` : '/vault';
     case 'inbox':
       return r.tab && r.tab !== 'important' ? `/inbox/${enc(r.tab)}` : '/inbox';
     case 'focus':

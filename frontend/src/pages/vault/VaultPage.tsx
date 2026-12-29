@@ -19,11 +19,11 @@ const SAMPLES: Record<string, string> = {
   mail: 'почта компании, общий ящик отдела', google: 'Google Аккаунт, Google Диск, Аналитика', yandex: 'Яндекс ID, Яндекс Диск, Метрика', seo: 'Keys.so, Ahrefs, Топвизор',
   social: 'ВКонтакте, Telegram-канал, Дзен, TenChat', messengers: 'Telegram, WhatsApp Business, MAX', ads: 'VK Реклама, Яндекс Директ', hosting: 'хостинг, домен, админка сайта', other: 'банк, доставка, бухгалтерия',
 };
-type Filter = 'personal' | 'stale' | 'missing' | null;
-const FILTERS = { personal: (i: VItem) => i.risk, stale: (i: VItem) => i.stale, missing: (i: VItem) => i.missing };
+type Filter = 'personal' | 'stale' | 'missing' | 'change' | null;
+const FILTERS = { personal: (i: VItem) => i.risk, stale: (i: VItem) => i.stale, missing: (i: VItem) => i.missing, change: (i: VItem) => !!i.changeAfter };
 
 /** #5682, волна 1: «Доступы» — все доступы компании по разделам, с пометками, правами и журналом. */
-export function VaultPage({ sectionId }: { sectionId?: string }) {
+export function VaultPage({ sectionId, itemId }: { sectionId?: string; itemId?: string }) {
   const { user } = useAuth();
   const [b, setB] = useState<VBoard | null>(null);
   const [err, setErr] = useState('');
@@ -35,6 +35,8 @@ export function VaultPage({ sectionId }: { sectionId?: string }) {
   const load = useCallback(() => vaultApi.board().then((r) => { setB(r); setErr(''); }).catch((e) => setErr(errText(e))), []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setFilter(null); setQ(''); }, [sectionId]);
+  // #5698: уведомление ведёт прямо на карточку — /vault/раздел/карточка
+  useEffect(() => { if (itemId) { setForm(null); setCard(itemId); void load(); } }, [itemId, load]);
   // на телефоне разделы — строкой: выбранный должен быть на экране
   const ready = !!b;
   useEffect(() => { document.querySelector('.va-nav-item[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [sectionId, ready]);
@@ -75,6 +77,7 @@ export function VaultPage({ sectionId }: { sectionId?: string }) {
     const l = i.contacts.filter((c) => c.kind === k);
     return l.length ? l.map((c) => <div key={c.id} className="va-cell"><span>{c.value}</span><MarkBadge c={c} /></div>) : <Badge>{k === 'email' ? 'почта не указана' : 'телефон не указан'}</Badge>;
   };
+  const change = inSection.filter(FILTERS.change).length;
   const missing = inSection.filter(FILTERS.missing).length;
   return (
     <div className="page va-page">
@@ -98,6 +101,9 @@ export function VaultPage({ sectionId }: { sectionId?: string }) {
           {stat('personal', inSection.filter(FILTERS.personal).length, 'коды или восстановление идут на личные номера или почты', true)}
           {stat('stale', inSection.filter(FILTERS.stale).length, 'пароль не меняли больше 6 месяцев', true)}
         </div>
+        {change > 0 && <div className="va-note va-note-bad va-flat" role="status"><b>После ухода сотрудников осталось сменить паролей: {change}.</b>{' '}
+          <button type="button" className="va-link" aria-pressed={filter === 'change'} onClick={() => setFilter(filter === 'change' ? null : 'change')}>{filter === 'change' ? 'Показать все' : 'Показать, какие'}</button></div>}
+        {!change && b.afterLeave && <p className="dim va-flat">После ухода сотрудников менять больше нечего: все пароли сменены.</p>}
         {!!missing && <button type="button" className="va-link" aria-pressed={filter === 'missing'} onClick={() => setFilter(filter === 'missing' ? null : 'missing')}>Не указаны почта или телефон: {missing}</button>}
         {!section && <Input leading={<Icon name="search" size={16} />} aria-label="Поиск по доступам" placeholder="Сервис, логин, почта или телефон" value={q} onChange={(e) => setQ(e.target.value)} />}
         {!inSection.length
@@ -107,12 +113,12 @@ export function VaultPage({ sectionId }: { sectionId?: string }) {
               <thead><tr><th>Сервис</th><th>Почта для входа и восстановления</th><th>Телефон для кодов</th><th>Владелец доступа</th></tr></thead>
               <tbody>{rows.map((i) => (
                 <tr key={i.id}><td><button type="button" className="va-name" onClick={() => setCard(i.id)}>{i.service}</button>{i.login && <div className="dim va-small">логин: {i.login}</div>}
-                  {!section && <div className="dim va-small">{b.sections.find((s) => s.id === i.sectionId)?.name}</div>}{i.stale && <Badge tone="warn">пора сменить пароль</Badge>}</td>
+                  {!section && <div className="dim va-small">{b.sections.find((s) => s.id === i.sectionId)?.name}</div>}{i.changeAfter ? <Badge tone="danger">сменить пароль: ушёл сотрудник</Badge> : i.stale && <Badge tone="warn">пора сменить пароль</Badge>}</td>
                   <td>{contacts(i, 'email')}</td><td>{contacts(i, 'phone')}</td><td>{i.owner.name}{!i.owner.active && <> <Badge tone="danger">отключён</Badge></>}</td></tr>))}</tbody>
             </table></div>}
       </div>
-      {card && !form && <VaultCard id={card} sectionName={b.sections.find((s) => s.id === b.items.find((i) => i.id === card)?.sectionId)?.name ?? 'Доступы'} onEdit={(item) => setForm({ item })} onChanged={() => void load()} onClose={() => setCard(null)} />}
-      {form && <VaultForm item={form.item} sections={b.sections} sectionId={section?.id} me={String(user?.id ?? '')} canCompany={boss} onClose={() => setForm(null)} onSaved={(i) => { setForm(null); setCard(i.id); void load(); }} />}
+      {card && !form && <VaultCard id={card} sectionName={b.sections.find((s) => s.id === b.items.find((i) => i.id === card)?.sectionId)?.name ?? 'Доступы'} onEdit={(item) => setForm({ item })} onChanged={() => void load()} onClose={() => { setCard(null); if (itemId) go(sectionId); }} />}
+      {form && <VaultForm item={form.item} sections={b.sections} sectionId={section?.id} me={String(user?.id ?? '')} canCompany={boss} strict={b.strict} onClose={() => setForm(null)} onSaved={(i) => { setForm(null); setCard(i.id); void load(); }} />}
       {win === 'rights' && section && <RightsDialog section={section} isOwner={b.owner} onChanged={() => void load()} onClose={() => setWin(null)} />}
       {win === 'company' && <VaultCompany onChanged={() => void load()} onClose={() => setWin(null)} />}
       {win === 'log' && <LogDialog onClose={() => setWin(null)} />}

@@ -52,6 +52,46 @@ export function markOf(c: Contact, company: Company, people: People): { mark: Ma
   return { mark: 'unknown', person: null };
 }
 
+/** Логин часто и есть почта или телефон — тогда правила для него те же. Просто число (номер кабинета) телефоном не считаем. */
+export function loginContact(login: string | null | undefined): Contact | null {
+  const v = login?.trim() ?? '';
+  if (isMail(v)) return { kind: 'email', value: v };
+  const d = v.replace(/[\s()-]/g, '');
+  return /^\+\d{10,15}$/.test(d) || /^[78]9\d{9}$/.test(d) ? { kind: 'phone', value: v } : null;
+}
+const sameKey = (c: Contact) => `${c.kind}:${c.kind === 'email' ? mailNorm(c.value) : phoneNorm(c.value) ?? c.value}`;
+
+/**
+ * #5699: у клиентов в «Доступах» — только почты и номера компании. Первый неподходящий или null.
+ * Что уже лежит в карточке, не мешает менять остальное: иначе старый доступ нельзя было бы даже поправить.
+ */
+export function notCompany(now: Contact[], was: Contact[], company: Company, people: People): { contact: Contact; mark: Mark; text: string } | null {
+  const old = new Set(was.map(sameKey));
+  for (const contact of now) {
+    if (old.has(sameKey(contact))) continue;
+    const { mark } = markOf(contact, company, people);
+    if (mark === 'corporate') continue;
+    const mail = contact.kind === 'email'; const v = contact.value.trim();
+    const text = mark === 'personal'
+      ? (mail ? `Почта ${v} личная. Укажите почту компании` : `Номер ${v} личный. Укажите номер компании`)
+      : (mail ? `Почты ${v} нет в списке компании. Сохранить можно, когда руководитель подтвердит, что она принадлежит компании`
+        : `Номера ${v} нет в списке компании. Сохранить можно, когда руководитель подтвердит, что он принадлежит компании`);
+    return { contact, mark, text };
+  }
+  return null;
+}
+
+/** «Почта корпоративная, телефон личный» — для уведомления, без самих адресов и номеров. */
+export function marksText(contacts: { kind: 'email' | 'phone'; mark: Mark }[]): string {
+  const one = (kind: 'email' | 'phone') => {
+    const m = contacts.filter((c) => c.kind === kind).map((c) => c.mark);
+    if (kind === 'email') return !m.length ? 'почта не указана' : m.includes('personal') ? 'почта личная' : m.includes('unknown') ? 'почта не из списка компании' : 'почта корпоративная';
+    return !m.length ? 'телефон не указан' : m.includes('personal') ? 'телефон личный' : m.includes('unknown') ? 'телефон не из списка компании' : 'телефон корпоративный';
+  };
+  const t = `${one('email')}, ${one('phone')}`;
+  return t[0].toUpperCase() + t.slice(1);
+}
+
 export const STALE_MONTHS = 6;
 export function passwordStale(changedAt: Date | string | null, now = new Date()): boolean {
   if (!changedAt) return false;
@@ -76,6 +116,19 @@ export function leaveActions(f: LeaveFacts): LeaveAction[] {
   if (seen || (f.hasPassword && (f.isOwner || f.isUser))) out.push('password');
   if (f.isOwner) out.push('owner');
   if (!out.length && f.isUser) out.push('password');
+  return out;
+}
+const LEAVE_DO: Record<LeaveAction, string> = {
+  password: 'сменить пароль', email: 'заменить почту на корпоративную', phone: 'заменить телефон на корпоративный', owner: 'передать права владельца в сервисе',
+};
+/** Строки уведомления об уходе. Не больше восьми: остальное видно в разделе. */
+export function leaveLines(list: { service: string; isOwner: boolean; seen: boolean; actions: LeaveAction[]; next: string }[]): string[] {
+  const MAX = 8;
+  const out = list.slice(0, MAX).map((x) => {
+    const was = [x.isOwner && 'владелец доступа', x.seen && 'пароль известен'].filter(Boolean);
+    return `${x.service}${x.isOwner || x.seen ? ` (${was.join(', ')})` : ''}: ${x.actions.map((a) => LEAVE_DO[a]).join(', ')}. Отвечает: ${x.next}`;
+  });
+  if (list.length > MAX) out.push(`Ещё доступов: ${list.length - MAX} — в разделе «Доступы».`);
   return out;
 }
 export const ACTION_TEXT: Record<LeaveAction, string> = {

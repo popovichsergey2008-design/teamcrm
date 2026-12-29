@@ -9,9 +9,11 @@ export interface VContact { id?: string; kind: 'email' | 'phone'; value: string;
 export interface VItem {
   id: string; sectionId: string; service: string; url: string | null; login: string | null; contacts: VContact[]; hasPassword: boolean;
   passwordChangedAt: string | null; stale: boolean; risk: boolean; missing: boolean; owner: VPerson & { active: boolean }; users: VPerson[]; can: VPerm; note?: string | null;
+  /** #5698: кто ушёл, зная пароль, — и его ещё не сменили */
+  changeAfter?: string | null;
 }
 export interface VSection { id: string; name: string; code: string | null; can: VPerm; responsible: VPerson | null; canManage: boolean }
-export interface VBoard { enabled: boolean; owner: boolean; canAddSection: boolean; sections: VSection[]; items: VItem[] }
+export interface VBoard { enabled: boolean; owner: boolean; canAddSection: boolean; strict: boolean; afterLeave: boolean; sections: VSection[]; items: VItem[] }
 export interface VLog { id: string; itemId: string | null; itemName: string | null; userName: string; action: string; details: Record<string, unknown> | null; at: string }
 export interface VGrant extends VPerm { userId: string | null; role: 'manager' | 'member' | null }
 export interface VCompany { id: string; kind: 'domain' | 'email' | 'phone'; value: string; label: string | null }

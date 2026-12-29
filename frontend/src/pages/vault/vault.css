@@ -47,7 +47,7 @@
 .va-note-bad { background: color-mix(in srgb, var(--danger) 8%, var(--bg-elev)); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 .va-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; align-items: start; }
 .va-contacts, .va-contact { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.va-contact .va-note { margin: 0; }
+.va-contact .va-note, .va-flat { margin: 0; }
 .va-contact-line { display: flex; align-items: center; gap: 6px; }
 .va-contact-line > :first-child { flex: 1; min-width: 0; }
 .va-people { display: flex; flex-wrap: wrap; gap: 8px 16px; max-height: 120px; overflow-y: auto; }

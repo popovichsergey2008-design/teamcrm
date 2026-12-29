@@ -5,9 +5,10 @@ import { AuthUser } from '../../common/auth/jwt.types';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
 import { AccountSecurityService } from '../auth/account-security.service';
+import { PushService } from '../notifications/push.service';
 import { VaultCrypto } from './vault-crypto';
 import {
-  ALL, Company, Contact, DEFAULT_SECTIONS, domainNorm, isMail, isPublicMail, mailNorm, markOf, NONE, passwordStale, People, Perm, permOf, phoneNorm,
+  ALL, Company, Contact, DEFAULT_SECTIONS, domainNorm, isMail, isPublicMail, loginContact, mailNorm, markOf, marksText, NONE, notCompany, passwordStale, People, Perm, permOf, phoneNorm,
 } from './vault-rules';
 
 export interface ItemInput {
@@ -32,16 +33,20 @@ const NOT_FOUND = 'Доступ не найден';
 export class VaultService {
   private readonly log = new Logger('Vault');
 
-  constructor(private readonly db: DbService, private readonly crypto: VaultCrypto, private readonly security: AccountSecurityService) {}
+  constructor(private readonly db: DbService, private readonly crypto: VaultCrypto, private readonly security: AccountSecurityService, private readonly push: PushService) {}
 
   /**
    * Раздел закрыт для клиентов до проверки безопасности внешним специалистом (ТЗ, «Безопасность», п. 5):
-   * открыт только пространствам из VAULT_TENANTS, по умолчанию — тестовому. «*» — всем.
+   * открыт только пространствам из VAULT_TENANTS, по умолчанию — своему (QEVO TEAM, #5698 п. 3)
+   * и, на русском сервере, тестовому 148. «*» — всем.
    */
   enabled(tenantId: string): boolean {
-    const list = (process.env.VAULT_TENANTS ?? '148').split(',').map((x) => x.trim());
+    const list = (process.env.VAULT_TENANTS ?? (home() === '2' ? '2,148' : home())).split(',').map((x) => x.trim());
     return list.includes('*') || list.includes(String(tenantId));
   }
+
+  /** #5699: личные почты и номера можно сохранить только в своём пространстве; у клиентов — нельзя. */
+  strict(tenantId: string): boolean { return String(tenantId) !== home(); }
 
   /** Кто пришёл и что ему можно. Ключ доступа по API и клиент портала в «Доступы» не ходят. */
   async access(u: AuthUser): Promise<Access> {
@@ -123,26 +128,38 @@ export class VaultService {
     };
   }
 
+  /** #5698, п. 2: человек ушёл и знал пароль, а его с тех пор не сменили. «who» — кто ушёл. */
+  private async leftovers(tenantId: string): Promise<{ id: string; section: string; who: string; open: boolean }[]> {
+    return this.db.many(
+      `SELECT DISTINCT ON (l.item_id) l.item_id::text AS id, i.section_id::text AS section, coalesce(l.details->>'whom', '') AS who,
+              (i.password_changed_at IS NULL OR i.password_changed_at < l.at) AS open
+         FROM vault_log l JOIN vault_items i ON i.id = l.item_id AND i.deleted_at IS NULL
+        WHERE l.tenant_id=$1 AND l.action='leave' AND jsonb_exists(l.details->'actions', 'password')
+        ORDER BY l.item_id, l.id DESC`, [tenantId]);
+  }
+
   /** Весь раздел одним ответом: разделы, доступы, мои права. */
   async board(u: AuthUser) {
     if (!this.enabled(u.tenantId)) return { enabled: false as const };
     await this.access(u);
     await this.seed(u.tenantId);
-    const [a, sections, rows, ctx, boss] = await Promise.all([
+    const [a, sections, rows, ctx, boss, left] = await Promise.all([
       this.access(u),
       this.db.many<{ id: string; name: string; code: string | null; responsible: string | null; responsible_name: string | null }>(
         `SELECT s.id::text, s.name, s.code, s.responsible_user_id::text AS responsible, r.full_name AS responsible_name
            FROM vault_sections s LEFT JOIN users r ON r.id = s.responsible_user_id WHERE s.tenant_id=$1 ORDER BY s.position, s.id`, [u.tenantId]),
-      this.rows(u.tenantId), this.context(u.tenantId), this.boss(u),
+      this.rows(u.tenantId), this.context(u.tenantId), this.boss(u), this.leftovers(u.tenantId),
     ]);
     const perm = (id: string) => a.perms.get(id) ?? NONE;
+    const mine = left.filter((x) => perm(x.section).list);
+    const change = new Map(mine.filter((x) => x.open).map((x) => [x.id, x.who]));
     return {
-      enabled: true as const, owner: a.owner, canAddSection: boss,
+      enabled: true as const, owner: a.owner, canAddSection: boss, strict: this.strict(u.tenantId), afterLeave: mine.length > 0,
       sections: sections.filter((s) => perm(s.id).list).map((s) => ({
         id: s.id, name: s.name, code: s.code, can: perm(s.id), responsible: s.responsible ? { id: s.responsible, name: s.responsible_name } : null,
         canManage: a.owner || s.responsible === u.userId,
       })),
-      items: rows.filter((r) => perm(r.section_id).list).map((r) => this.view(r, ctx, perm(r.section_id))),
+      items: rows.filter((r) => perm(r.section_id).list).map((r) => ({ ...this.view(r, ctx, perm(r.section_id)), changeAfter: change.get(r.id) ?? null })),
     };
   }
 
@@ -172,7 +189,8 @@ export class VaultService {
     const { r, perm } = await this.item(u, id, 'list');
     let note: string | null = null;
     if (r.note_enc) try { note = this.crypto.open(r.note_enc, u.tenantId, r.seal, 'note'); } catch { this.log.error(`заметка карточки ${r.id} не расшифровалась`); }
-    return { ...this.view(r, await this.context(u.tenantId), perm), note };
+    const left = (await this.leftovers(u.tenantId)).find((x) => x.id === r.id && x.open);
+    return { ...this.view(r, await this.context(u.tenantId), perm), note, changeAfter: left?.who ?? null };
   }
 
   // ───────────── пароль ─────────────
@@ -216,7 +234,51 @@ export class VaultService {
     return { password: value };
   }
 
+  // ───────────── кому сказать (#5698, #5701) ─────────────
+
+  /** Кто отвечает за разделы: ответственный, а не назначен или отключён — владельцы пространства. */
+  async watchers(tenantId: string, sectionIds: string[]): Promise<Map<string, string[]>> {
+    const [sec, owners] = await Promise.all([
+      this.db.many<{ id: string; who: string | null }>(
+        `SELECT s.id::text, u.id::text AS who FROM vault_sections s LEFT JOIN users u ON u.id=s.responsible_user_id AND u.is_active
+          WHERE s.tenant_id=$1 AND s.id = ANY($2::bigint[])`, [tenantId, sectionIds]),
+      this.owners(tenantId),
+    ]);
+    return new Map(sec.map((s) => [s.id, s.who ? [s.who] : owners]));
+  }
+  async owners(tenantId: string): Promise<string[]> {
+    return (await this.db.many<{ id: string }>(
+      `SELECT u.id::text FROM users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND r.code='owner' AND u.is_active ORDER BY u.id`, [tenantId])).map((x) => x.id);
+  }
+
+  /** Только в QEVO (колокольчик и push), без Telegram и почты: названия доступов наружу не уходят. */
+  async tell(tenantId: string, to: string[], m: { eventKey: string; title: string; body: string; path: string }) {
+    for (const userId of to) await this.push.personal({ tenantId, userId, ...m, body: m.body.slice(0, 1000), toast: true });
+  }
+
+  /** Новый доступ или смена пароля. Самому себе не пишем; пароля и адресов в тексте нет. */
+  async tellChange(u: { tenantId: string; userId: string }, who: string, id: string, what: 'new' | 'password') {
+    try {
+      const [r] = await this.rows(u.tenantId, id);
+      if (!r) return;
+      const to = ((await this.watchers(u.tenantId, [r.section_id])).get(r.section_id) ?? []).filter((x) => x !== String(u.userId));
+      if (!to.length) return;
+      const v = this.view(r, await this.context(u.tenantId), NONE);
+      await this.tell(u.tenantId, to, {
+        eventKey: what === 'new' ? 'vault.created' : 'vault.password', path: `/vault/${r.section_id}/${r.id}`,
+        title: what === 'new' ? `Новый доступ: ${r.service}` : `Сменён пароль: ${r.service}`,
+        body: `Кто внёс: ${who}. Владелец доступа: ${r.owner_name}. ${marksText(v.contacts)}.`,
+      });
+    } catch (e) { this.log.warn(`уведомление о доступе ${id}: ${(e as Error).message}`); }
+  }
+
   // ───────────── карточка ─────────────
+
+  private assertCompany(u: AuthUser, now: Contact[], was: Contact[], ctx: Ctx) {
+    if (!this.strict(u.tenantId)) return;
+    const bad = notCompany(now, was, ctx.company, ctx.people);
+    if (bad) throw AppException.validation(bad.text, { field: bad.contact.kind, value: bad.contact.value, mark: bad.mark, companyOnly: true });
+  }
 
   private async clean(u: AuthUser, p: ItemInput) {
     const contacts = (p.contacts ?? []).filter((c) => c.value.trim()).map((c): Contact => {
@@ -255,6 +317,7 @@ export class VaultService {
     if (!(a.perms.get(String(p.sectionId)) ?? NONE).edit) throw AppException.forbidden('У вас нет права добавлять доступы в этот раздел');
     const x = await this.clean(u, p);
     if (!x.active(String(p.ownerUserId)) || (p.userIds ?? []).some((id) => !x.active(String(id)))) throw AppException.validation('Выберите действующего сотрудника');
+    this.assertCompany(u, some(...x.contacts, loginContact(p.login)), [], await this.context(u.tenantId));
     const seal = randomUUID();
     const id = await this.db.withTransaction(async (c) => {
       const r = await c.query<{ id: string }>(
@@ -266,6 +329,7 @@ export class VaultService {
       await this.write(c, u, a.name, 'create', { id: r.rows[0].id, service: p.service!.trim() });
       return r.rows[0].id;
     });
+    void this.tellChange(u, a.name, id, 'new');
     return this.one(u, id);
   }
 
@@ -276,6 +340,7 @@ export class VaultService {
     if (p.sectionId && p.sectionId !== r.section_id && !(a.perms.get(String(p.sectionId)) ?? NONE).edit) throw AppException.forbidden('У вас нет права добавлять доступы в этот раздел');
     if (p.ownerUserId && p.ownerUserId !== r.owner_user_id && !x.active(String(p.ownerUserId))) throw AppException.validation('Выберите действующего сотрудника');
     const ctx = await this.context(u.tenantId);
+    this.assertCompany(u, some(...x.contacts, loginContact(p.login)), some(...(r.contacts ?? []), loginContact(r.login)), ctx);
     const oldNote = r.note_enc ? await Promise.resolve().then(() => this.crypto.open(r.note_enc!, u.tenantId, r.seal, 'note')).catch(() => null) : null;
     const changes: { field: string; to?: string | null }[] = [];
     const diff = (field: string, was: string | null, now: string | null | undefined, show = true) => {
@@ -310,6 +375,7 @@ export class VaultService {
         for (const k of ['email', 'phone'] as const) if (marks.some((m) => m.kind === k) && marks.every((m) => m.kind !== k || m.mark === 'corporate')) await this.tick(c, id, k);
       }
     });
+    if (p.password) void this.tellChange(u, a.name, id, 'password');
     return this.one(u, id);
   }
 
@@ -325,6 +391,7 @@ export class VaultService {
       await this.write(c, u, a.name, 'password_changed', r);
       await this.tick(c, id, 'password');
     });
+    void this.tellChange(u, a.name, id, 'password');
     return this.one(u, id);
   }
 
@@ -474,4 +541,7 @@ export class VaultService {
   }
 }
 
+/** Своё пространство платформы: QEVO TEAM (на английском сервере — своё). */
+const home = () => process.env.PLATFORM_TENANT_ID?.trim() || '2';
+const some = (...x: (Contact | null)[]): Contact[] => x.filter((c): c is Contact => !!c);
 const names = (ids: string[], ctx: Ctx) => ids.map((x) => ctx.people.byId.get(x)?.name ?? '').filter(Boolean).sort().join(', ');

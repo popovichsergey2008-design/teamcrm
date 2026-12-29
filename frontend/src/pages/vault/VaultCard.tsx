@@ -59,7 +59,7 @@ export function VaultCard({ id, sectionName, onEdit, onChanged, onClose }: { id:
           {i.can.edit && i.risk && <Button variant="primary" onClick={() => onEdit(i)}>Заменить на корпоративные</Button>}
           {i.can.edit && <Button variant="outline" onClick={() => onEdit(i)}>Изменить</Button>}
           <Button variant="outline" onClick={() => setLog(true)}>Журнал просмотров</Button>
-          {i.can.edit && i.hasPassword && <Button variant="outline" onClick={() => void act(() => vaultApi.changed(id))}>Сменил пароль сегодня</Button>}
+          {i.can.edit && (i.hasPassword || !!i.changeAfter) && <Button variant="outline" onClick={() => void act(() => vaultApi.changed(id))}>Сменил пароль сегодня</Button>}
           {i.can.edit && <Button variant="ghost" onClick={() => void remove()}>Удалить</Button>}
         </div>}>
         {err && <p className="error" role="alert">{err}</p>}
@@ -78,6 +78,7 @@ export function VaultCard({ id, sectionName, onEdit, onChanged, onClose }: { id:
           <div><dt>Кто ещё пользуется</dt><dd>{i.users.map((u) => u.name).join(', ') || '—'}</dd></div>
           {i.note && <div className="va-wide"><dt>Заметка</dt><dd className="va-pre">{i.note}</dd></div>}
         </dl>
+        {i.changeAfter && <div className="va-note va-note-bad"><b>Смените пароль.</b> Его знает сотрудник, которого отключили: {i.changeAfter}. Смените пароль в самом сервисе и внесите новый сюда.</div>}
         {i.risk && <div className="va-note va-note-bad"><b>Риск потери доступа.</b> Коды и восстановление приходят на {what}{who ? ` (${who})` : ''}. Если человек уйдёт, компания может не войти в аккаунт. Замените на корпоративные.</div>}
       </Dialog>
       {ask && <ConfirmMe onClose={() => setAsk(null)} onDone={() => { const how = ask; setAsk(null); void open(how); }} />}

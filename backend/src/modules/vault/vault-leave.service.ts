@@ -1,13 +1,13 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { AppException } from '../../common/http/app-exception';
 import { DbService } from '../../database/db.service';
 import { onChecklistDone } from '../tasks/task-hooks';
 import { TasksService } from '../tasks/tasks.service';
-import { onBeforeLeave } from '../users/leave-hooks';
+import { onAfterLeave, onBeforeLeave } from '../users/leave-hooks';
 import { UsersService } from '../users/users.service';
 import { VaultService } from './vault.service';
-import { ACTION_TEXT, LeaveAction, leaveActions, markOf, NONE } from './vault-rules';
+import { ACTION_TEXT, LeaveAction, leaveActions, leaveLines, markOf, NONE } from './vault-rules';
 
 export interface LeaveRow {
   id: string; service: string; sectionId: string; owner: { id: string; name: string };
@@ -18,6 +18,8 @@ const TASK_DAYS = 3;
 /** #5682, п. 5: сотрудник уходит — какие доступы под угрозой, кому их передать, чек-лист новому владельцу. */
 @Injectable()
 export class VaultLeaveService implements OnModuleInit {
+  private readonly log = new Logger('VaultLeave');
+
   constructor(private readonly db: DbService, private readonly vault: VaultService, private readonly users: UsersService, private readonly tasks: TasksService) {}
 
   onModuleInit() {
@@ -25,8 +27,48 @@ export class VaultLeaveService implements OnModuleInit {
       if (!this.vault.enabled(tenantId)) return;
       const n = (await this.touched(tenantId, userId)).length;
       if (n) throw AppException.conflict(`На сотруднике доступы компании: ${n}. Сначала передайте их в окне «Что будет с доступами»`, { vaultLeave: true, count: n });
+      this.orphans.set(userId, await this.sectionsOf(tenantId, userId));
+    });
+    // доступов на человеке не было, но за раздел он отвечал — владелец должен об этом узнать
+    onAfterLeave(async (tenantId, userId) => {
+      const sections = this.orphans.get(userId) ?? [];
+      this.orphans.delete(userId);
+      if (sections.length) await this.tellLeave(tenantId, userId, [], sections);
     });
     onChecklistDone((c) => this.done(c));
+  }
+
+  /** За какие разделы отвечал уходящий: триггер базы снимет его при отключении, поэтому узнаём заранее. */
+  private readonly orphans = new Map<string, { id: string; name: string }[]>();
+  private sectionsOf(tenantId: string, userId: string) {
+    return this.db.many<{ id: string; name: string }>(`SELECT id::text, name FROM vault_sections WHERE tenant_id=$1 AND responsible_user_id=$2::bigint ORDER BY position, id`, [tenantId, userId]);
+  }
+
+  /**
+   * #5698 п. 2, #5701: кто ушёл, какими доступами владел, какие пароли видел, что сменить и кто теперь отвечает.
+   * Ответственному за раздел; не назначен или ушёл он сам — владельцам. Тому, кто отключал, тоже: это список дел.
+   */
+  private async tellLeave(tenantId: string, userId: string, list: { row: LeaveRow; next: string }[], orphans: { id: string; name: string }[]) {
+    try {
+      const people = new Map((await this.db.many<{ id: string; full_name: string }>(
+        `SELECT id::text, full_name FROM users WHERE tenant_id=$1 AND id = ANY($2::bigint[])`, [tenantId, [userId, ...list.map((x) => x.next)]])).map((x) => [x.id, x.full_name]));
+      const gone = people.get(String(userId)) ?? 'сотрудник';
+      const watch = await this.vault.watchers(tenantId, [...new Set(list.map((x) => x.row.sectionId))]);
+      const by = new Map<string, { row: LeaveRow; next: string }[]>();
+      for (const x of list) for (const to of watch.get(x.row.sectionId) ?? []) by.set(to, [...(by.get(to) ?? []), x]);
+      const owners = orphans.length ? await this.vault.owners(tenantId) : [];
+      for (const to of new Set([...by.keys(), ...owners])) {
+        const mine = by.get(to) ?? [];
+        const lines = leaveLines(mine.map(({ row, next }) => ({ service: row.service, isOwner: row.isOwner, seen: !!row.seenAt, actions: row.actions, next: people.get(next) ?? '' })));
+        if (owners.includes(to)) lines.push(`Без ответственного: ${orphans.map((s) => `«${s.name}»`).join(', ')}. Назначьте нового в правах раздела.`);
+        const n = mine.filter((x) => x.row.actions.includes('password')).length;
+        const one = new Set(mine.map((x) => x.row.sectionId));
+        await this.vault.tell(tenantId, [to], {
+          eventKey: 'vault.leave', path: one.size === 1 ? `/vault/${[...one][0]}` : '/vault',
+          title: n ? `Отключён сотрудник ${gone}. Сменить паролей: ${n}` : `Отключён сотрудник ${gone}: проверьте доступы`, body: lines.join('\n'),
+        });
+      }
+    } catch (e) { this.log.warn(`уведомление об уходе ${userId}: ${(e as Error).message}`); }
   }
 
   /** Все доступы, к которым человек имел отношение. */
@@ -86,6 +128,7 @@ export class VaultLeaveService implements OnModuleInit {
     if (chosen.some((id) => !live.some((l) => l.id === id))) throw AppException.validation('Новый владелец должен быть действующим сотрудником');
     const gone = await this.db.one<{ full_name: string }>(`SELECT full_name FROM users WHERE tenant_id=$1 AND id=$2::bigint`, [u.tenantId, userId]);
 
+    const orphans = await this.sectionsOf(u.tenantId, userId);
     // отключаем первым: не дали отключить (последний владелец, основатель) — доступы не тронуты; права закрывает триггер базы
     await this.users.updateUser(u.tenantId, userId, { isActive: false }, { actorId: u.userId, actorRole: role, leaveHandled: true });
     await this.db.withTransaction(async (c) => {
@@ -94,6 +137,7 @@ export class VaultLeaveService implements OnModuleInit {
         await this.vault.write(c, u, a.name, 'leave', x, { whom: gone?.full_name ?? '', actions: x.actions });
       }
     });
+    void this.tellLeave(u.tenantId, userId, all.map((row) => ({ row, next: next.get(row.id)! })), orphans);
     const tasks: { id: string; projectId: string }[] = [];
     let taskError: string | null = null;
     if (p.createTask) {
@@ -137,5 +181,6 @@ export class VaultLeaveService implements OnModuleInit {
       if (r.action === 'password') await q.query(`UPDATE vault_items SET password_changed_at=now(), updated_at=now() WHERE id=$1::bigint`, [r.id]);
       await this.vault.write(q, c, r.name, r.action === 'password' ? 'password_changed' : 'checklist', r, { step: ACTION_TEXT[r.action] });
     });
+    if (r.action === 'password') void this.vault.tellChange(c, r.name, r.id, 'password');
   }
 }
