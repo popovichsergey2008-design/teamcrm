@@ -5,7 +5,7 @@ import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
 import { AiGuardService } from './ai-guard.service';
 import { IntegrationCryptoService } from '../integrations/crypto.service';
-import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, OPENAI_BACKUP_MODEL, OPENAI_DEFAULT_MODEL, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
+import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, isRetiredModel, liveModel, OPENAI_BACKUP_MODEL, OPENAI_DEFAULT_MODEL, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
 import { inLimitSql } from './own-initiative';
 import { limitAlert, TRIAL_DAYS_DEFAULT, TRIAL_TOKENS_DEFAULT, trialVerdict, TrialVerdict } from './ai-trial';
 
@@ -227,7 +227,7 @@ export class AiSettingsService implements OnModuleInit {
     const s = {
       openaiKey: this.globalOpenai || undefined, anthropicKey: this.globalAnthropic || undefined,
       openrouterKey: this.globalOpenrouter || undefined, kimiKey: this.globalKimi || undefined,
-      brainModel: this.globalBrainModel || undefined,
+      brainModel: liveModel(this.globalBrainModel) || undefined,
     };
     return { ...s, source: s.openaiKey || s.anthropicKey || s.openrouterKey || s.kimiKey ? 'global' : 'none' };
   }
@@ -273,7 +273,9 @@ export class AiSettingsService implements OnModuleInit {
       kimiKeySet: !!r?.kimi_key_enc,
       yandexKeySet: !!r?.yandex_key_enc,
       yandexFolder: r?.yandex_folder ?? null,
-      brainModel: r?.brain_model ?? this.globalBrainModel ?? null,
+      brainModel: liveModel(r?.brain_model ?? this.globalBrainModel ?? null),
+      /** #5696: компания выбирала модель, которую Kimi отключает, — экран объясняет замену. */
+      retiredModel: isRetiredModel(r?.brain_model) ? String(r.brain_model) : null,
       globalOpenai: !!this.globalOpenai,
       globalAnthropic: !!this.globalAnthropic,
       globalOpenrouter: !!this.globalOpenrouter,
@@ -311,7 +313,7 @@ export class AiSettingsService implements OnModuleInit {
         yandexFolder = folder;
       } else { yandexEnc = null; yandexFolder = null; }
     }
-    let brainModel = patch.brainModel === undefined ? (cur?.brain_model ?? null) : (patch.brainModel || null);
+    let brainModel: string | null = patch.brainModel === undefined ? (cur?.brain_model ?? null) : liveModel(patch.brainModel || null);
     // ключ Яндекса сняли — его модель никуда не ведёт
     if (patch.yandexKey === '' && (brainModel ?? '').startsWith(YANDEX_PREFIX)) brainModel = null;
     // Новый ключ Kimi без выбранной модели Kimi — переводим работу ИИ на Kimi сразу:
@@ -347,7 +349,7 @@ export class AiSettingsService implements OnModuleInit {
     // ключа, поэтому резервный провайдер его не обходит. Весь ИИ выключен — как без ключа:
     // возможности уходят на правила, как у компании без ИИ.
     const verdict = await this.guard.decision().catch(() => ({ any: true, shared: true, reason: null }));
-    if (!verdict.any) return { brainModel: r?.brain_model || this.globalBrainModel, source: 'none' };
+    if (!verdict.any) return { brainModel: liveModel(r?.brain_model || this.globalBrainModel), source: 'none' };
     const own = !!(tOpenai || tAnthropic || tOpenrouter || tKimi || tYandex);
     // общий ключ сервера — только площадке вендора и новой компании в пробный период (#4624)
     const useGlobal = !own && verdict.shared && (this.globalOpenai || this.globalAnthropic || this.globalOpenrouter || this.globalKimi)
@@ -358,7 +360,7 @@ export class AiSettingsService implements OnModuleInit {
     const anthropicKey = tAnthropic || g(this.globalAnthropic);
     const openrouterKey = tOpenrouter || g(this.globalOpenrouter);
     const kimiKey = tKimi || g(this.globalKimi);
-    const brainModel = r?.brain_model || this.globalBrainModel;
+    const brainModel = liveModel(r?.brain_model || this.globalBrainModel);
     const source: ResolvedAi['source'] = own ? 'tenant'
       : (openaiKey || anthropicKey || openrouterKey || kimiKey) ? 'global' : 'none';
     return { openaiKey, anthropicKey, openrouterKey, kimiKey, yandex, brainModel, source };
@@ -409,7 +411,7 @@ export class AiSettingsService implements OnModuleInit {
         headers: { Authorization: `Bearer ${kimiKey}` }, signal: AbortSignal.timeout(15000),
       });
       const json: any = await res.json();
-      const ids: string[] = (json?.data ?? []).map((m: any) => m.id).filter((id: any) => typeof id === 'string' && /^kimi/i.test(id));
+      const ids: string[] = (json?.data ?? []).map((m: any) => m.id).filter((id: any) => typeof id === 'string' && /^kimi/i.test(id) && !isRetiredModel(id));
       // #4921: K3.1 Pro показываем, даже если список аккаунта её ещё не отдаёт (открывается после
       // пополнения) — недоступная модель откатится на K3, а не сломает работу ИИ
       const all = [...new Set([...ids, 'kimi-k3.1-pro'])];

@@ -227,8 +227,19 @@ export class MockAiProvider implements AiProvider {
   остаются на ключе OpenAI (или OpenRouter для эмбеддингов).
 */
 export const KIMI_BASE_URL = 'https://api.moonshot.ai/v1';
-// #4779, п. 6.4: по умолчанию kimi-k2.6 — быстрый и дешёвый (команда из 15 человек — $2–5 в месяц)
-export const KIMI_DEFAULT_MODEL = 'kimi-k2.6';
+/*
+  #5696 (29.12.2026): Kimi отключает всю серию K2 в конце декабря. Общая модель — kimi-k3.2-flash:
+  на наших данных быстрее и втрое дешевле kimi-k2.6 и чаще права (помощник 20 из 24 против 11).
+*/
+export const KIMI_DEFAULT_MODEL = 'kimi-k3.2-flash';
+/** Модели, которые Kimi отключает или уже отключил. */
+export const isRetiredModel = (m?: string | null) => /^(kimi-k2|moonshot-v1)/i.test(m ?? '');
+/** Выбрана отключаемая модель (в настройках, промпте или .env) — работаем на общей. */
+export const liveModel = <T extends string | null | undefined>(m: T): T | string => (isRetiredModel(m) ? KIMI_DEFAULT_MODEL : m);
+const kimiFastModel = () => liveModel(process.env.KIMI_FAST_MODEL || KIMI_DEFAULT_MODEL);
+/** Поставщик говорит, что такой модели нет или она закрыта, — поможет другая модель тем же ключом. */
+export const isModelGone = (msg: string) =>
+  /not found the model|model[_ ]not[_ ]found|model.{0,80}(not (exist|found|available|supported)|does not exist|no longer|deprecat|discontinu|retired)|HTTP 404\b/i.test(msg);
 
 /*
   25.12.2026: общая модель OpenAI. gpt-5.4-mini ($0,75/$4,5) за час прогонов съедала счёт, а
@@ -243,7 +254,7 @@ export function isReasoningModel(model: string): boolean {
   return /^(?:openai\/)?(?:gpt-5|gpt-6|o\d)/i.test(model) && !/chat-latest|search-api/i.test(model);
 }
 // #4921: K3.1 Pro — тест вместо K3 для разбора и постановки задач (дешевле K3: $2/$10 против $3/$15)
-export const KIMI_FALLBACK_MODELS = ['kimi-k3.1-pro', 'kimi-k3', 'kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed'];
+export const KIMI_FALLBACK_MODELS = ['kimi-k3.2-flash', 'kimi-k3.1-pro', 'kimi-k3'];
 export const isKimiModel = (m?: string | null) => /^kimi/i.test(m ?? '');
 
 /*
@@ -294,7 +305,6 @@ export const YANDEX_KNOWN_MODELS = ['yandexgpt/latest', 'yandexgpt-5.1/latest', 
  * Рассуждение Kimi. У K3 оно всегда включено и по умолчанию «max» — это минуты и
  * дорогой выход на каждый мелкий вызов (подписи, черновики, разбор сообщений). Для
  * внутренних задач хватает «low»; KIMI_REASONING_EFFORT меняет это без выкладки кода.
- * У K2.6 рассуждение выключаем: он нужен как быстрая модель.
  */
 /**
  * Запас сверх потолка вызывающего (26.11.2026). Потолки ставились под краткие ответы
@@ -316,14 +326,7 @@ function kimiExtras(model: string): { body: Record<string, unknown>; reserve: nu
     // рассуждение входит в max_completion_tokens: без запаса ответ обрывается пустым
     return { body: { reasoning_effort: effort }, reserve: effort === 'low' ? 8000 : 32000 };
   }
-  /*
-    26.11.2026: у K2.6 запаса не было — потолок вызывающего резал ответ посреди JSON
-    (разбор созвона Tokenalphabet: задач 0). Потолки по умолчанию (1500) и в промптах
-    ставились под gpt-4o-mini, а Kimi пишет по-русски длиннее. Запас — как у K3: платим за
-    фактический ответ, а не за потолок; краткость задаёт промпт, а не обрыв.
-  */
-  if (/^kimi-k2\.6/i.test(model)) return { body: { thinking: { type: 'disabled' } }, reserve: OUT_HEADROOM };
-  return { body: {}, reserve: 16000 }; // k2.7-code: рассуждение не выключается
+  return { body: {}, reserve: 16000 }; // новая серия, правил которой ещё не знаем
 }
 
 export class RealAiProvider implements AiProvider {
@@ -366,7 +369,9 @@ export class RealAiProvider implements AiProvider {
     private readonly kimiKey?: string,
     /** Yandex AI Studio: ключ API и каталог (gpt://<каталог>/…). */
     private readonly yandex?: { key: string; folder: string } | null,
-  ) {}
+  ) {
+    this.brainModel = liveModel(brainModel);
+  }
 
   /** Запрос в Яндекс: id без префикса «yandex:», адрес модели — с каталогом. */
   private yandexChat(model: string, system: string, user: string, maxTokens: number, signal?: AbortSignal): Promise<string> {
@@ -696,7 +701,7 @@ export class RealAiProvider implements AiProvider {
     }
     const maxTokens = opts?.maxTokens ?? 1500;
     const sig = opts?.signal;
-    const model = opts?.model || this.brainModel || '';
+    const model = liveModel(opts?.model) || this.brainModel || '';
     const isYandex = isYandexModel(model);
     const isOpenRouter = model.includes('/') && !isYandex; // id вида vendor/model[:free] → OpenRouter
     const OR_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -706,7 +711,7 @@ export class RealAiProvider implements AiProvider {
     // Упорядоченные попытки: сначала выбранная модель/провайдер, затем ЛЮБОЙ рабочий бэкенд (чтобы
     // из-за неудачной free-модели не сваливаться в mock, когда есть рабочий ключ).
     const imgs = opts?.images ?? [];
-    const attempts: { name: string; usedModel: string; run: () => Promise<string> }[] = [];
+    const attempts: { name: string; usedModel: string; ifGone?: boolean; run: () => Promise<string> }[] = [];
     const kimiModel = this.kimiModelFor(model);
     const kimiFirst = this.kimiFirst(model) && !isYandex;
     // выбрана модель Яндекса — она первой
@@ -714,7 +719,10 @@ export class RealAiProvider implements AiProvider {
     if (kimiFirst) attempts.push({ name: `kimi(${kimiModel})`, usedModel: kimiModel, run: () => this.kimiChat(kimiModel, system, user, maxTokens, imgs, sig) });
     // #4921: новая модель Kimi (K3.1 Pro) недоступна аккаунту или упала — сначала прежняя K3,
     // а не чужой провайдер: разбор задач должен остаться на Kimi
-    if (kimiFirst && /^kimi-k3\./i.test(kimiModel)) attempts.push({ name: 'kimi(kimi-k3)', usedModel: 'kimi-k3', run: () => this.kimiChat('kimi-k3', system, user, maxTokens, imgs, sig) });
+    if (kimiFirst && /^kimi-k3\.1/i.test(kimiModel)) attempts.push({ name: 'kimi(kimi-k3)', usedModel: 'kimi-k3', run: () => this.kimiChat('kimi-k3', system, user, maxTokens, imgs, sig) });
+    // #5696: модель у Kimi закрыли — другая модель тем же ключом: у компании он может быть единственным
+    const kimiSpare = kimiModel === KIMI_DEFAULT_MODEL ? 'kimi-k3.1-pro' : KIMI_DEFAULT_MODEL;
+    if (kimiFirst) attempts.push({ name: `kimi(${kimiSpare})`, usedModel: kimiSpare, ifGone: true, run: () => this.kimiChat(kimiSpare, system, user, maxTokens, imgs, sig) });
     if (isOpenRouter && this.openrouterKey) attempts.push({ name: `openrouter(${model})`, usedModel: model, run: () => this.chatCompletion(OR_URL, this.openrouterKey!, model, system, user, maxTokens, ORH, imgs, sig) });
     if (this.anthropicKey && (!model || /^claude/i.test(model))) attempts.push({ name: `anthropic(${model || 'default'})`, usedModel: model || 'claude-3-5-sonnet-latest', run: () => this.anthropicChat(model || 'claude-3-5-sonnet-latest', system, user, maxTokens, imgs, sig) });
     // запасной путь — Яндекс (16.11): из России отвечает напрямую, когда OpenAI или Kimi за каналом недоступны
@@ -729,14 +737,18 @@ export class RealAiProvider implements AiProvider {
     if (this.kimiKey && !kimiFirst) attempts.push({ name: 'kimi(fallback)', usedModel: kimiModel, run: () => this.kimiChat(kimiModel, system, user, maxTokens, imgs, sig) });
     if (this.openrouterKey) attempts.push({ name: 'openrouter(fallback)', usedModel: isOpenRouter ? model : 'meta-llama/llama-3.3-70b-instruct:free', run: () => this.chatCompletion(OR_URL, this.openrouterKey!, isOpenRouter ? model : 'meta-llama/llama-3.3-70b-instruct:free', system, user, maxTokens, ORH, imgs, sig) });
 
+    let lastError = '';
     for (const a of attempts) {
+      if (a.ifGone && !isModelGone(lastError)) continue;
       // вызывающий больше не ждёт — не перебираем остальные ключи впустую
       if (sig?.aborted) throw new Error('timeout');
       try {
         const t = await a.run();
         if (t && t.trim()) { this.lastModel = a.usedModel; return t; }
         providerLog.warn(`generate: ${a.name} — пустой ответ`);
+        lastError = '';
       } catch (e) {
+        lastError = (e as Error).message;
         providerLog.warn(`generate: ${a.name} — ошибка: ${(e as Error).message}`);
       }
     }
@@ -748,13 +760,13 @@ export class RealAiProvider implements AiProvider {
    * Быстрый ответ (#4666): быстрые модели внахлёст, первая непустая побеждает.
    *
    * Kimi остаётся первым, если он основной у компании, — но без рассуждения
-   * (KIMI_FAST_MODEL, по умолчанию K2.6 с thinking disabled). Через AI_FAST_HEDGE_MS
+   * (KIMI_FAST_MODEL, по умолчанию общая модель Kimi). Через AI_FAST_HEDGE_MS
    * без ответа параллельно спрашиваем следующую модель: человек ждёт на экране,
    * а лишний короткий запрос стоит доли цента.
    */
   private async generateFast(system: string, user: string, opts: GenerateOpts): Promise<string> {
     const maxTokens = opts.maxTokens ?? 600;
-    const kimiFast = process.env.KIMI_FAST_MODEL || 'kimi-k2.6';
+    const kimiFast = kimiFastModel();
     const runs: HedgeRun[] = [];
     const kimi: HedgeRun | null = this.kimiKey
       ? { name: `kimi(${kimiFast})`, usedModel: kimiFast, run: (s) => this.kimiChat(kimiFast, system, user, maxTokens, [], s) }
@@ -843,7 +855,7 @@ export class RealAiProvider implements AiProvider {
     // #5171 п. 3: помним, что уже показали, — при откате на обычную генерацию не дублировать
     let sent = '';
     const tap = (t: string) => { sent += t; onDelta(t); };
-    const model = opts?.model || this.brainModel || '';
+    const model = liveModel(opts?.model) || this.brainModel || '';
     const isYandex = isYandexModel(model);
     const isOpenRouter = model.includes('/') && !isYandex;
     const ORH = { 'HTTP-Referer': 'https://qevo.one', 'X-Title': 'QEVO' };
@@ -853,7 +865,7 @@ export class RealAiProvider implements AiProvider {
       Не вышло — обычный путь ниже; показанное уже начало ответа учитывается так же.
     */
     if (opts?.fast && !sent) {
-      const kimiFast = process.env.KIMI_FAST_MODEL || 'kimi-k2.6';
+      const kimiFast = kimiFastModel();
       /*
         #5222 (прогон набора): K2.6 изредка молчит по две минуты — ответ шёл 120 с. Нет первых
         слов за FAST_FIRST_MS — бросаем и идём обычным путём; весь быстрый поток — не дольше 40 с.
@@ -867,7 +879,7 @@ export class RealAiProvider implements AiProvider {
           #5222: прогон набора — K2.6 ошибался в арифметике цен; первой — быстрая модель OpenAI.
           #5242 (14.12): канал до OpenAI подвисал — первые слова не шли 8 с, и ответ уходил основной
           модели ещё на 40+ с (74 с вместо 2,5). Теперь страховка: нет первых слов за AI_FAST_HEDGE_MS
-          (2,5 с) — параллельно запускаем K2.6; отвечает та, что заговорила первой, вторая отменяется.
+          (2,5 с) — параллельно запускаем Kimi; отвечает та, что заговорила первой, вторая отменяется.
         */
         const openaiFast = process.env.AI_FAST_OPENAI_MODEL || OPENAI_DEFAULT_MODEL;
         const canOpenai = !!this.openaiKey && process.env.AI_FAST_PREFER !== 'kimi';
@@ -891,7 +903,7 @@ export class RealAiProvider implements AiProvider {
           })
             .catch(() => {
               lane.failed = true;
-              // OpenAI упал сразу (ошибка, а не молчание) — K2.6 запускаем, не дожидаясь страховочной паузы
+              // OpenAI упал сразу (ошибка, а не молчание) — Kimi запускаем, не дожидаясь страховочной паузы
               if (lane.id === 'openai' && pendingHedge) { clearTimeout(hedge); startKimi(); }
               settle();
             });

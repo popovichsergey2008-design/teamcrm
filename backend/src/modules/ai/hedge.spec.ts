@@ -76,7 +76,7 @@ describe('RealAiProvider.generate({ fast }) — #4666', () => {
   const realFetch = global.fetch;
   afterEach(() => { global.fetch = realFetch; });
 
-  it('#4808: первой gpt-6-luna с коротким рассуждением; задумался — внахлёст Kimi K2.6', async () => {
+  it('#4808: первой gpt-6-luna с коротким рассуждением; задумался — внахлёст Kimi', async () => {
     const calls: { url: string; body: any }[] = [];
     global.fetch = jest.fn((url: any, init: any) => {
       calls.push({ url: String(url), body: JSON.parse(init.body) });
@@ -93,8 +93,8 @@ describe('RealAiProvider.generate({ fast }) — #4666', () => {
     expect(calls[0].url).toContain('openai');
     expect(calls[0].body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'low', max_completion_tokens: 2000 });
     expect(calls[0].body.max_tokens).toBeUndefined();
-    expect(calls[1].body).toMatchObject({ model: 'kimi-k2.6', thinking: { type: 'disabled' }, max_completion_tokens: 4300 });
-    expect(p.lastModel).toBe('kimi-k2.6');
+    expect(calls[1].body).toMatchObject({ model: 'kimi-k3.2-flash', reasoning_effort: 'low', max_completion_tokens: 8300 });
+    expect(p.lastModel).toBe('kimi-k3.2-flash');
   });
 
   it('AI_FAST_PREFER=kimi — прежний порядок: Kimi первым', async () => {

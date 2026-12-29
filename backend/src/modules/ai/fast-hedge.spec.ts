@@ -1,7 +1,7 @@
 import { RealAiProvider } from './ai.provider';
 
 /**
- * #5242: быстрый поток — страховка. OpenAI молчит → через AI_FAST_HEDGE_MS запускается K2.6,
+ * #5242: быстрый поток — страховка. OpenAI молчит → через AI_FAST_HEDGE_MS запускается Kimi,
  * отвечает та, что заговорила первой; основную модель не ждём.
  */
 type StreamFn = (...a: any[]) => Promise<string>;
@@ -28,7 +28,7 @@ function provider(openai: StreamFn, kimi: StreamFn) {
 describe('#5242: страховка быстрого потока', () => {
   beforeAll(() => { process.env.AI_FAST_HEDGE_MS = '50'; process.env.AI_FAST_FIRST_MS = '2000'; });
 
-  it('OpenAI отвечает быстро — K2.6 не нужен', async () => {
+  it('OpenAI отвечает быстро — Kimi не нужен', async () => {
     const kimi = jest.fn(fake(10, 'kimi'));
     const p = provider(fake(5, 'openai'), kimi);
     const got: string[] = [];
@@ -36,7 +36,7 @@ describe('#5242: страховка быстрого потока', () => {
     expect(kimi).not.toHaveBeenCalled();
   });
 
-  it('OpenAI молчит — отвечает K2.6, основную модель не ждём', async () => {
+  it('OpenAI молчит — отвечает Kimi, основную модель не ждём', async () => {
     const p = provider(fake(5000, 'openai'), fake(20, 'kimi'));
     const t0 = Date.now();
     expect(await p.generateStream('s', 'u', { fast: true }, () => undefined)).toBe('kimi');
@@ -44,7 +44,7 @@ describe('#5242: страховка быстрого потока', () => {
     expect(p.generate).not.toHaveBeenCalled();
   });
 
-  it('OpenAI сразу падает — K2.6 без страховочной паузы', async () => {
+  it('OpenAI сразу падает — Kimi без страховочной паузы', async () => {
     process.env.AI_FAST_HEDGE_MS = '1500';
     const p = provider(fake(5, '', true), fake(10, 'kimi'));
     const t0 = Date.now();

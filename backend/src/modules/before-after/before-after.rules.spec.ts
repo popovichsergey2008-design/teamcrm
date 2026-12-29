@@ -210,6 +210,7 @@ describe('«Было/стало»: ответ модели и вердикт', (
 
   it('модель с картинками — по ответившей модели, а не по выбранной', () => {
     expect(seesImages('kimi-k3')).toBe(true);
+    expect(seesImages('kimi-k3.2-flash')).toBe(true);
     expect(seesImages('kimi-k2.6')).toBe(false);
     expect(seesImages('gpt-4o-mini')).toBe(true);
     expect(seesImages('claude-3-5-sonnet-latest')).toBe(true);

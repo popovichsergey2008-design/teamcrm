@@ -5,11 +5,9 @@ import { OptionSelect } from './ui/option-select';
 
 /** Подписи моделей Kimi в выборе: чем они отличаются для работы CRM. */
 const KIMI_HINT: Record<string, string> = {
-  'kimi-k3.1-pro': 'новая, рассуждает; дешевле K3 — тест разбора задач (#4921)',
-  'kimi-k3': 'флагман, рассуждает (медленнее, дороже)',
-  'kimi-k2.6': 'быстрая, без рассуждений',
-  'kimi-k2.7-code': 'для кода',
-  'kimi-k2.7-code-highspeed': 'для кода, быстрая',
+  'kimi-k3.2-flash': 'рекомендуем: быстрая и недорогая',
+  'kimi-k3.1-pro': 'самая сильная, медленнее и дороже',
+  'kimi-k3': 'прежняя сильная модель, дороже',
   // Yandex AI Studio (16.11): из России напрямую, ~1 с на ответ
   'yandex:yandexgpt/latest': 'ЯндексGPT Pro — Яндекс, из России напрямую',
   'yandex:yandexgpt-5.1/latest': 'ЯндексGPT Pro 5.1 — Яндекс',
@@ -69,7 +67,7 @@ export function AiSettingsSection() {
         )}
         {/* #4779, п. 6.1: какой ключ подключить */}
         <div style={{ fontSize: 13, margin: '6px 0' }}>
-          Рекомендуем Kimi (модель kimi-k2.6) для текста и OpenAI для речи. В тариф входит 1 000 000 токенов в месяц на пространство, этого хватает на 3-6 человек. Команда из 15 человек платит Kimi примерно $2-5 в месяц.
+          Рекомендуем Kimi (модель kimi-k3.2-flash) для текста и OpenAI для речи. В тариф входит 1 000 000 токенов в месяц на пространство, этого хватает на 3-6 человек. Команда из 15 человек платит Kimi примерно $2-5 в месяц.
         </div>
         {s.trial?.serverKey && s.trial.reason === 'trial' && (
           <div className="pnl-good" style={{ fontSize: 12, margin: '6px 0' }}>
@@ -129,9 +127,13 @@ export function AiSettingsSection() {
         )}
 
         <div className="drawer-section-title">Модель ответов ИИ (Brain)</div>
+        {/* #5696: выбранную модель отключает сам Kimi — ИИ уже на новой, человек должен понимать почему */}
+        {s.retiredModel && (
+          <div style={{ fontSize: 13, margin: '6px 0' }} role="status"><b>{s.retiredModel}</b> больше не используется: Kimi её отключает. ИИ уже работает на kimi-k3.2-flash. Ваш ключ подходит, менять ничего не нужно.</div>
+        )}
         <div className="team-rate">
           <OptionSelect className="input" value={brainModel} onChange={(e) => setBrainModel(e.target.value)}>
-            <option value="">по умолчанию (kimi-k2.6)</option>
+            <option value="">по умолчанию (kimi-k3.2-flash)</option>
             {models.map((m) => <option key={m} value={m}>{m}{m.endsWith(':free') ? ' — бесплатно' : ''}{KIMI_HINT[m] ? ` — ${KIMI_HINT[m]}` : ''}</option>)}
           </OptionSelect>
           <button className="ui-btn ui-btn-outline ui-btn-sm" onClick={() => save({ brainModel })}>Применить</button>

@@ -1,4 +1,4 @@
-import { RealAiProvider, openaiOutCap } from './ai.provider';
+import { isModelGone, liveModel, RealAiProvider, openaiOutCap } from './ai.provider';
 import { estimateCost } from './usage-catalog';
 
 /*
@@ -27,16 +27,42 @@ describe('Kimi как основной ИИ', () => {
     expect(p.lastModel).toBe('kimi-k3');
   });
 
-  it('только ключ Kimi, модель не выбрана — Kimi K2.6 (#4779, п. 6.4)', async () => {
+  it('только ключ Kimi, модель не выбрана — общая модель Kimi (#4779, п. 6.4; #5696)', async () => {
     const p = new RealAiProvider(undefined, undefined, 'claude-haiku-4-5', undefined, undefined, 'sk-kimi');
     await p.generate('с', 'в');
-    expect(calls[0].body.model).toBe('kimi-k2.6');
+    expect(calls[0].body).toMatchObject({ model: 'kimi-k3.2-flash', reasoning_effort: 'low' });
   });
 
-  it('K2.6 — без рассуждения, с запасом сверх потолка (26.11: ответ резался посреди JSON)', async () => {
+  it('#5696: отключаемая K2.6 — в настройках, в промпте — работает на общей модели', async () => {
     const p = new RealAiProvider(undefined, undefined, 'x', 'kimi-k2.6', undefined, 'sk-kimi');
     await p.generate('с', 'в', { maxTokens: 300 });
-    expect(calls[0].body).toMatchObject({ model: 'kimi-k2.6', thinking: { type: 'disabled' }, max_completion_tokens: 4300 });
+    expect(calls[0].body).toMatchObject({ model: 'kimi-k3.2-flash', max_completion_tokens: 8300 });
+    expect(p.lastModel).toBe('kimi-k3.2-flash');
+    const own = new RealAiProvider(undefined, undefined, 'x', 'kimi-k3.1-pro', undefined, 'sk-kimi');
+    await own.generate('с', 'в', { model: 'kimi-k2.7-code' });
+    expect(calls[1].body.model).toBe('kimi-k3.2-flash');
+    await own.generateStream('с', 'в', { model: 'kimi-k2.6' }, () => undefined);
+    expect(calls.slice(2).every((c) => c.body.model === 'kimi-k3.2-flash')).toBe(true);
+    expect(liveModel('kimi-k3')).toBe('kimi-k3');
+    expect(liveModel(null)).toBeNull();
+  });
+
+  it('#5696: модель закрыли, ключ только Kimi — другая модель тем же ключом; при обычном сбое — нет', async () => {
+    let message = 'Not found the model kimi-k3.2-flash or Permission denied';
+    global.fetch = jest.fn(async (_url: any, init: any) => {
+      const body = JSON.parse(init.body);
+      calls.push({ url: '', body });
+      if (body.model === 'kimi-k3.2-flash') return new Response(JSON.stringify({ error: { message } }), { status: 404 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ответ' } }] }), { status: 200 });
+    }) as any;
+    const p = new RealAiProvider(undefined, undefined, 'x', undefined, undefined, 'sk-gone');
+    expect(await p.generate('с', 'в')).toBe('ответ');
+    expect(p.lastModel).toBe('kimi-k3.1-pro');
+    message = 'rate limit'; calls.length = 0;
+    await p.generate('с', 'в');
+    expect(calls.map((c) => c.body.model)).toEqual(['kimi-k3.2-flash']); // не на дорогую K3
+    expect(isModelGone('The model `x` has been deprecated')).toBe(true);
+    expect(isModelGone('suspended due to insufficient balance')).toBe(false);
   });
 
   it('у компании выбрана модель OpenAI — Kimi только запасной', async () => {
@@ -59,6 +85,7 @@ describe('Kimi как основной ИИ', () => {
   it('расход Kimi считается по прайсу', () => {
     expect(estimateCost('kimi-k3', 1_000_000, 1_000_000)).toBe(18);
     expect(estimateCost('kimi-k2.6', 1_000_000, 0)).toBe(0.95);
+    expect(estimateCost('kimi-k3.2-flash', 1_000_000, 1_000_000)).toBe(1.5);
   });
 });
 

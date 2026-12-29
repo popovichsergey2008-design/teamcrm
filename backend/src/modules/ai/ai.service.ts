@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { RedisService } from '../../cache/redis.service';
 import { DbService } from '../../database/db.service';
-import { AiProvider, KIMI_DEFAULT_MODEL, MockAiProvider, mockEmbed, OPENAI_DEFAULT_MODEL, RealAiProvider, RealUsage, TranscribeOpts, TranscriptSegment } from './ai.provider';
+import { AiProvider, KIMI_DEFAULT_MODEL, liveModel, MockAiProvider, mockEmbed, OPENAI_DEFAULT_MODEL, RealAiProvider, RealUsage, TranscribeOpts, TranscriptSegment } from './ai.provider';
 import { AiSettingsService } from './ai-settings.service';
 import { PromptsService } from '../prompts/prompts.service';
 import { maskPII } from './pii';
@@ -313,7 +313,7 @@ export class AiService {
     const p = await this.providerFor(tenantId);
     const { brainModel } = p;
     const masked = maskPII(user).masked;
-    const model = opts?.model || brainModel;
+    const model = liveModel(opts?.model) || brainModel;
     const maxTokens = opts?.maxTokens
       ?? (typeof opts?.params?.max_tokens === 'number' ? (opts.params.max_tokens as number) : undefined);
     const inTok = estimateTokens(system + masked);
@@ -359,7 +359,7 @@ export class AiService {
     const p = await this.providerFor(tenantId);
     const { brainModel } = p;
     const masked = maskPII(user).masked;
-    const model = opts?.model || brainModel;
+    const model = liveModel(opts?.model) || brainModel;
     const maxTokens = typeof opts?.params?.max_tokens === 'number' ? (opts.params.max_tokens as number) : undefined;
     const inTok = estimateTokens(system + masked);
     let provider: AiProvider = p.provider;

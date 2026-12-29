@@ -515,5 +515,13 @@
  "Слушаю вас…": "Listening…",
  "Скажите, что найти: «найди задачу про сайт»": "Say what to find: \"find the website task\"",
  "Чтобы отметить несколько стикеров, задержите палец на одном, потом нажмите на остальные": "To select several notes, press and hold one, then tap the others",
- "Проверьте задачу. Всё верно: нажмите «Ок». Нужно исправить: нажмите «Править».": "Check the task. Tap “Ok” if everything is correct or “Edit” to fix it."
+ "Проверьте задачу. Всё верно: нажмите «Ок». Нужно исправить: нажмите «Править».": "Check the task. Tap “Ok” if everything is correct or “Edit” to fix it.",
+ "Да, только у владельца: «Личный кабинет → Интеграции → ИИ (ключи и модель)». Там есть поля для ключей Kimi (Moonshot AI), OpenAI, Anthropic (Claude) и OpenRouter. Из Kimi рекомендуем модель kimi-k3.2-flash. Для речи и поиска по смыслу нужен ключ OpenAI. Если нужного поля не видно, проверьте, что вы вошли под владельцем.": "Yes, only for the owner: “My Account → Integrations → AI (keys and model)”. There are fields for Kimi (Moonshot AI), OpenAI, Anthropic (Claude), and OpenRouter keys. For Kimi, we recommend the kimi-k3.2-flash model. For speech and semantic search, you need an OpenAI key. If you don’t see the field, make sure you’re logged in as the owner.",
+ "Рекомендуем Kimi (модель kimi-k3.2-flash) для текста и OpenAI для речи. В тариф входит 1 000 000 токенов в месяц на пространство, этого хватает на 3-6 человек. Команда из 15 человек платит Kimi примерно $2-5 в месяц.": "We recommend Kimi (kimi-k3.2-flash) for text and OpenAI for speech. The plan includes 1,000,000 tokens per workspace per month, enough for 3–6 people. A team of 15 pays Kimi about $2–5 per month.",
+ "по умолчанию (kimi-k3.2-flash)": "default (kimi-k3.2-flash)",
+ "Да, только у владельца: «Настройки → Интеграции → ИИ (ключи и модель)». Там есть поля для ключей Kimi (Moonshot AI), OpenAI, Anthropic (Claude) и OpenRouter. Из Kimi рекомендуем модель kimi-k3.2-flash. Для речи и поиска по смыслу нужен ключ OpenAI. Если нужного поля не видно, проверьте, что вы вошли под владельцем.": "Yes, only for the owner: “Settings → Integrations → AI (keys and model)”. There are fields for Kimi (Moonshot AI), OpenAI, Anthropic (Claude), and OpenRouter keys. For Kimi, we recommend the kimi-k3.2-flash model. For speech and semantic search, you need an OpenAI key. If you don’t see the field, make sure you’re logged in as the owner.",
+ "рекомендуем: быстрая и недорогая": "recommended: fast and low-cost",
+ "самая сильная, медленнее и дороже": "most capable, slower and more expensive",
+ "прежняя сильная модель, дороже": "previous flagship, more expensive",
+ "больше не используется: Kimi её отключает. ИИ уже работает на kimi-k3.2-flash. Ваш ключ подходит, менять ничего не нужно.": "is no longer used: Kimi is retiring it. AI already runs on kimi-k3.2-flash. Your key still works, no changes needed."
 }
