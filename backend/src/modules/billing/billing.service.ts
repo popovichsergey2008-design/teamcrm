@@ -407,7 +407,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       }
       // ключ периода: новый оплаченный период — уведомления о нём заново
       const periodKey = new Date(row.current_period_end ?? row.trial_ends_at ?? row.tenant_created_at).toISOString().slice(0, 10);
-      const due = noticeDue(eff, row.notified ?? {}, now, periodKey, trialLettersOn());
+      const due = noticeDue(eff, row.notified ?? {}, now, periodKey, trialLettersOn(), { never: !row.current_period_end, entered: row.entered !== false });
       if (due) {
         await this.notify(row.tenant_id, due.split(':')[0], eff.until, due);
         await this.repo.markNotified(row.tenant_id, due);

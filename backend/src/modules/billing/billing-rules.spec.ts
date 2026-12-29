@@ -51,6 +51,18 @@ describe('подписка: деньги и сроки', () => {
     expect(noticeDue(effective(null, ago(20), now), {}, now, 'p1')).toBe('read_only:p1');
     expect(noticeDue(effective(row({ complimentary: true }), ago(1), now), {}, now, 'p')).toBeNull();
   });
+  it('#5704: не платил — после пробного «Не оплачен» не приходит; не входил — не приходит ничего', () => {
+    const grace = effective(null, ago(15), now);
+    const ro = effective(null, ago(20), now);
+    const trial = effective(null, ago(12), now);
+    for (const entered of [true, false]) for (const e of [grace, ro, trial]) expect(noticeDue(e, {}, now, 'p', true, { never: true, entered })).toBeNull();
+    // письма Евгении выключены (web.qevo.app): вошедшему — прежние, не входившему — ничего
+    expect(noticeDue(grace, {}, now, 'p', false, { never: true, entered: true })).toBe('grace:p');
+    for (const e of [grace, ro, trial]) expect(noticeDue(e, {}, now, 'p', false, { never: true, entered: false })).toBeNull();
+    // платил и не продлил — письма об оплате как раньше
+    const paid = effective(row({ current_period_end: ago(1) }), ago(100), now);
+    expect(noticeDue(paid, {}, now, 'p', true, { never: false, entered: true })).toBe('grace:p');
+  });
   it('в «только чтении» проходят вход, оплата и поддержка', () => {
     expect(allowedWhenReadOnly('GET', '/api/projects')).toBe(true);
     expect(allowedWhenReadOnly('POST', '/api/billing/checkout')).toBe(true);

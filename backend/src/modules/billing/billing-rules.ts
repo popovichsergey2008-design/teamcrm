@@ -92,9 +92,17 @@ export const amountValue = (rub: number | string): string => Number(rub).toFixed
  *
  * #5545: в app.qevo.one о конце пробного за 2 дня пишет Евгения (auth/trial-letters) — прежние
  * «за 3 дня» и «завтра» о том же самом не уходят. `trialLetters` — письма Евгении включены.
+ *
+ * #5704: ещё ни разу не платил (`never`) — после пробного «Не оплачен» и «только чтение» тоже
+ * не шлём: о конце пробного уже сказали два письма Евгении. А кто ни разу не вошёл
+ * (`entered: false`), не получает ничего об оплате, даже когда письма Евгении выключены.
  */
-export function noticeDue(eff: Effective, notified: Record<string, unknown>, now: Date, periodKey: string, trialLetters = false): string | null {
+export function noticeDue(
+  eff: Effective, notified: Record<string, unknown>, now: Date, periodKey: string, trialLetters = false,
+  who: { never: boolean; entered: boolean } = { never: false, entered: true },
+): string | null {
   if (trialLetters && eff.status === 'TRIAL') return null;
+  if (who.never && (trialLetters || !who.entered)) return null;
   const daysLeft = eff.until ? (eff.until.getTime() - now.getTime()) / DAY : null;
   let key: string | null = null;
   if (eff.status === 'TRIAL' && daysLeft !== null && daysLeft <= 1) key = 'trial_1d';

@@ -32,6 +32,8 @@ export interface TenantSubRow extends SubRow {
   seats?: number | null;
   /** Тестовая компания — её может продлить тестовый платёж (только в sub()). */
   is_test?: boolean;
+  /** #5704: владелец хоть раз вошёл (только в watchList()). */
+  entered?: boolean;
   /** Начало пробного периода (только в sub()). */
   trial_started_at?: Date | null;
 }
@@ -125,7 +127,10 @@ export class BillingRepository {
               COALESCE(s.status, 'TRIAL') AS status, s.plan_code, COALESCE(s.trial_ends_at, t.trial_ends_at) AS trial_ends_at, s.current_period_end,
               COALESCE(s.complimentary, FALSE) AS complimentary, s.payment_method_id,
               COALESCE(s.autopay, FALSE) AS autopay, COALESCE(s.notified, '{}'::jsonb) AS notified,
-              COALESCE(s.period_months, 1) AS period_months, s.price_rub::text, s.plan_version
+              COALESCE(s.period_months, 1) AS period_months, s.price_rub::text, s.plan_version,
+              EXISTS (SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id AND r.code = 'owner'
+                       WHERE u.tenant_id = t.id AND u.is_active
+                         AND (u.last_seen_at IS NOT NULL OR EXISTS (SELECT 1 FROM refresh_tokens rt WHERE rt.user_id = u.id))) AS entered
          FROM tenants t LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.id
         WHERE NOT t.is_platform AND NOT COALESCE(s.complimentary, FALSE)
           AND (s.current_period_end IS NULL OR s.current_period_end < now() + interval '4 days')

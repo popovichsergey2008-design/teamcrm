@@ -110,6 +110,14 @@ describe('Оплата подписки (e2e)', () => {
     await letters.tick(new Date(Date.now() + 60_000));
     await letters.tick(new Date(Date.now() + 60_000));
     expect(await mails()).toEqual(['trial.1']);
+    // #5704: пробный кончился, не платил — «Не оплачен» не приходит; платил и не продлил — приходит
+    await db.query(`UPDATE tenants SET trial_ends_at = now() - interval '1 hour' WHERE id=$1`, [o.tenantId]);
+    await svc.sweep(new Date());
+    expect(await mails()).toEqual(['trial.1']);
+    await db.query(`INSERT INTO tenant_subscriptions (tenant_id, current_period_end) VALUES ($1, now() - interval '1 hour')
+                    ON CONFLICT (tenant_id) DO UPDATE SET current_period_end = EXCLUDED.current_period_end`, [o.tenantId]);
+    await svc.sweep(new Date());
+    expect((await mails()).sort()).toEqual(['billing.grace', 'trial.1']);
   });
 
   it('уведомление ЮKassa о неизвестном платеже и повтор — 200, без последствий', async () => {
