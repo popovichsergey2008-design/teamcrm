@@ -22,6 +22,9 @@ import { ApiError } from '../lib/api';
 
 /** Дольше этого клип перестаёт быть клипом, а файл — разумным по размеру. */
 const MAX_MS = 5 * 60_000;
+/** Короче — не голосовое, а задетая кнопка: такие уходили пустыми и «не расшифровывались» (29.12.2026). */
+const MIN_VOICE_MS = 600;
+const TOO_SHORT = 'Слишком коротко — удерживайте кнопку, пока говорите';
 
 export type ClipKind = 'voice' | 'screen';
 
@@ -116,6 +119,7 @@ export function useClipRecorder(send: Send) {
     try { mr = new MediaRecorder(stream, kind === 'voice' ? voiceOpts() : undefined); } catch { mr = new MediaRecorder(stream); }
     chunks.current = [];
     drop.current = false;
+    let startedAt = 0;
     mr.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     mr.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
@@ -124,6 +128,11 @@ export function useClipRecorder(send: Send) {
       const blob = new Blob(chunks.current, { type: mr.mimeType || (kind === 'voice' ? 'audio/webm' : 'video/webm') });
       chunks.current = [];
       if (drop.current || !blob.size) return;
+      if (kind === 'voice' && Date.now() - startedAt < MIN_VOICE_MS) {
+        setError(TOO_SHORT);
+        window.setTimeout(() => setError((e) => (e === TOO_SHORT ? '' : e)), 4000);
+        return;
+      }
       kept.current = { blob, kind, target };
       void run();
     };
@@ -132,6 +141,7 @@ export function useClipRecorder(send: Send) {
 
     recRef.current = mr;
     mr.start();
+    startedAt = Date.now();
     setRecording(kind);
     timer.current = window.setTimeout(stop, MAX_MS);
   }, [stop, run]);
