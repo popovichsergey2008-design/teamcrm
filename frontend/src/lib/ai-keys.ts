@@ -8,7 +8,8 @@ export function openAiKeys(): void {
   navigate({ section: 'settings', tab: 'integrations' });
 }
 
-/** Просили ли открыть вкладку ключей; просьба одноразовая. */
+/** Просили ли открыть вкладку ключей; просьба одноразовая. #5705: кнопка письма ведёт на /settings/integrations?tab=ai. */
 export function wantsAiKeys(): boolean {
+  if (new URLSearchParams(window.location.search).get('tab') === 'ai') return true;
   try { const on = sessionStorage.getItem(KEY) === 'ai'; if (on) sessionStorage.removeItem(KEY); return on; } catch { return false; }
 }

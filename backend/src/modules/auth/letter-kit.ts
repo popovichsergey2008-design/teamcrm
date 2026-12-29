@@ -19,6 +19,8 @@ export const LETTER_PATH = {
   tasks: '/tasks',
   login: '/login',
   billing: '/settings/billing',
+  /** «Интеграции» сразу на вкладке «ИИ (ключи и модель)» */
+  aiKeys: '/settings/integrations?tab=ai',
 } as const;
 
 /** Адрес приложения этой версии: app.qevo.one или web.qevo.app (APP_BASE_URL у каждой свой). */

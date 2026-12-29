@@ -7,6 +7,8 @@ import { AiGuardService } from './ai-guard.service';
 import { IntegrationCryptoService } from '../integrations/crypto.service';
 import { KIMI_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, isRetiredModel, liveModel, OPENAI_BACKUP_MODEL, OPENAI_DEFAULT_MODEL, YANDEX_BASE_URL, YANDEX_KNOWN_MODELS, YANDEX_PREFIX } from './ai.provider';
 import { inLimitSql } from './own-initiative';
+import { careReplyTo } from '../auth/care-letters';
+import { limit90Letter } from './limit-letter';
 import { limitAlert, TRIAL_DAYS_DEFAULT, TRIAL_TOKENS_DEFAULT, trialVerdict, TrialVerdict } from './ai-trial';
 
 /** Решение «можно ли общим ключом» живёт минуту: считать токены на каждый вызов модели незачем. */
@@ -138,7 +140,7 @@ export class AiSettingsService implements OnModuleInit {
    * Только если ИИ идёт общим ключом — со своим ключом лимита нет.
    */
   /**
-   * Лимит ИИ на 80 % и 100 %: кому сказать.
+   * Лимит ИИ на 80, 90 и 100 %: кому сказать. #5705: кто ни разу не вошёл, писем о лимите не получает.
    *
    * #5483: раньше письмо получали только владельцы пространства. Теперь ещё создатель
    * пространства и тот, кто платил (последняя успешная оплата), — письмом (оно же строка в колокольчике и push),
@@ -180,25 +182,28 @@ export class AiSettingsService implements OnModuleInit {
              WHERE tenant_id=$1 AND status='succeeded' AND created_by IS NOT NULL ORDER BY paid_at DESC NULLS LAST, id DESC LIMIT 1) p
          ) x JOIN users u ON u.id=x.id
         WHERE u.is_active AND u.email IS NOT NULL
+          AND (u.last_seen_at IS NOT NULL OR EXISTS (SELECT 1 FROM refresh_tokens rt WHERE rt.user_id=u.id))
         ORDER BY u.id, x.ord`, [tenantId]);
     // письмо с адресатом само кладёт строку в колокольчик и шлёт push (PushService.deliver);
     // ссылка в тексте — её адрес: нажал — открылся «Лимиты ИИ»
     const link = `${(process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, '')}/settings/ai-plan`;
+    const t = await this.db.one<{ name: string; is_test: boolean }>(`SELECT name, is_test FROM tenants WHERE id=$1`, [tenantId]).catch(() => null);
     for (const o of people) {
+      const mail = level === 90
+        ? limit90Letter({ name: o.full_name, email: o.email, space: t?.name ?? '', used: fmt(v.tokensUsed), limit: fmt(v.tokensLimit) })
+        : { subject, text: `${text}\n\nЛимиты ИИ: ${link}`, html: `<p>${text}</p><p><a href="${link}">Открыть «Лимиты ИИ»</a></p>` };
       await this.db.query(
-        `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key)
-         VALUES ($1,$2,$3,$4,$5,$6,'ai.limit',$7) ON CONFLICT (dedup_key) DO NOTHING`,
-        [tenantId, o.id, o.email, subject, `${text}\n\nЛимиты ИИ: ${link}`, `<p>${text}</p><p><a href="${link}">Открыть «Лимиты ИИ»</a></p>`,
-          `ai_limit:${tenantId}:${o.id}:${month}:${level}`],
+        `INSERT INTO mail_outbox (tenant_id, user_id, to_email, subject, body_text, body_html, event_key, dedup_key, reply_to)
+         VALUES ($1,$2,$3,$4,$5,$6,'ai.limit',$7,$8) ON CONFLICT (dedup_key) DO NOTHING`,
+        [tenantId, o.id, o.email, mail.subject, mail.text, mail.html, `ai_limit:${tenantId}:${o.id}:${month}:${level}`, level === 90 ? careReplyTo() : null],
       ).catch(() => undefined);
     }
     const recipients = people.map((p) => ({ userId: p.id, name: p.full_name, why: p.why }));
     await this.db.query(`UPDATE ai_limit_alerts SET recipients=$2::jsonb WHERE id=$1`, [alert.id, JSON.stringify(recipients)]).catch(() => undefined);
 
     // владельцам платформы: письмо со ссылкой на консоль
-    const t = await this.db.one<{ name: string; is_test: boolean }>(`SELECT name, is_test FROM tenants WHERE id=$1`, [tenantId]).catch(() => null);
-    // тестовые компании консоль скрывает — и письма о них владельцам платформы не нужны
-    const staff = t?.is_test ? [] : await this.db.many<{ id: string; email: string }>(
+    // тестовые компании консоль скрывает — и письма о них владельцам платформы не нужны; о 90 % — только строка в консоли
+    const staff = t?.is_test || level === 90 ? [] : await this.db.many<{ id: string; email: string }>(
       `SELECT id::text, email FROM pc_accounts WHERE status='active' AND 'owner' = ANY(roles)`).catch(() => []);
     const who = recipients.map((r) => `${r.name ?? 'без имени'} (${r.why})`).join(', ') || 'некому: нет активных владельцев';
     const pcText = `${t?.name ?? 'Компания'} (#${tenantId}): ${level === 100 ? 'лимит ИИ закончился' : 'израсходовано 80% лимита ИИ'} — ${fmt(v.tokensUsed)} из ${fmt(v.tokensLimit)} токенов. Уведомлены: ${who}. Лимит обновится ${reset}. Поднять лимит: owner.qevo.one → «Компании» → «ИИ за месяц».`;

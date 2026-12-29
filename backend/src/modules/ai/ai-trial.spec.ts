@@ -22,7 +22,7 @@ describe('ИИ общим ключом: 1 млн токенов в месяц н
     expect(v).toMatchObject({ allowed: true, reason: 'platform', tokensLimit: null, endsAt: null });
   });
 
-  it('прогноз до конца месяца и пороги 80/100%', () => {
+  it('прогноз до конца месяца и пороги 80/90/100%', () => {
     // прошло 15,5 из 30 дней — 500 тыс. превращаются примерно в 968 тыс.
     expect(forecastMonth(500_000, now)).toBeGreaterThan(950_000);
     expect(forecastMonth(500_000, now)).toBeLessThan(980_000);

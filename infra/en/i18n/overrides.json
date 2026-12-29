@@ -524,5 +524,12 @@
  "рекомендуем: быстрая и недорогая": "recommended: fast and low-cost",
  "самая сильная, медленнее и дороже": "most capable, slower and more expensive",
  "прежняя сильная модель, дороже": "previous flagship, more expensive",
- "больше не используется: Kimi её отключает. ИИ уже работает на kimi-k3.2-flash. Ваш ключ подходит, менять ничего не нужно.": "is no longer used: Kimi is retiring it. AI already runs on kimi-k3.2-flash. Your key still works, no changes needed."
+ "больше не используется: Kimi её отключает. ИИ уже работает на kimi-k3.2-flash. Ваш ключ подходит, менять ничего не нужно.": "is no longer used: Kimi is retiring it. AI already runs on kimi-k3.2-flash. Your key still works, no changes needed.",
+ "Лимит ИИ в Qevo почти закончился": "Your AI limit in Qevo is almost used up",
+ "В пространстве «{0}» израсходовано {1} из {2} токенов ИИ за этот месяц. Когда лимит закончится, ИИ и расшифровка созвонов остановятся до 1-го числа. Задачи, чаты и созвоны будут работать как обычно.": "The “{0}” workspace has used {1} of its {2} AI tokens this month. When the limit runs out, AI and call transcription will stop until the 1st of next month. Tasks, chats and calls will keep working as usual.",
+ "Чтобы ИИ не остановился, подключите свой ключ Kimi и пополните счёт в Kimi, например на 10 $. Оплата идёт напрямую Kimi.": "To keep AI running, connect your own Kimi key and top up your Kimi account, for example with $10. You pay Kimi directly.",
+ "Если появятся вопросы, напишите QEVO-боту в приложении: он отвечает почти на всё. Если его ответа не хватит, ответьте на это письмо.": "If you have questions, message the QEVO bot in the app: it can answer almost anything. If its answer isn't enough, just reply to this email.",
+ "Команда Qevo": "The Qevo team",
+ "в задаче ничего нового": "nothing new in the task",
+ "Зарегистрироваться": "Create an account"
 }

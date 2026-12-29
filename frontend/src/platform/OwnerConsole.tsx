@@ -36,7 +36,7 @@ interface Tenant {
 }
 /** #5483: уведомление «лимит ИИ заканчивается» — кому ушло. */
 interface LimitAlert {
-  id: string; tenant_id: string; name: string; month: string; level: 80 | 100; tokens_used: number; tokens_limit: number;
+  id: string; tenant_id: string; name: string; month: string; level: 80 | 90 | 100; tokens_used: number; tokens_limit: number;
   recipients: { userId: string; name: string | null; why: string }[]; created_at: string; is_test?: boolean;
 }
 /** #5175: источник регистрации — последнее касание полями signup_*, первое — объектом. */
@@ -379,7 +379,7 @@ function TenantsTab({ canManage }: { canManage: boolean }) {
                 <tr key={a.id}>
                   <td>{fmtDate(a.created_at)}</td>
                   <td>{a.name} <span className="dim">#{a.tenant_id}{a.is_test ? ' · тестовая' : ''}</span></td>
-                  <td style={a.level === 100 ? { color: 'var(--bad)' } : undefined}>{a.level === 100 ? 'закончился' : '80%'}</td>
+                  <td style={a.level === 100 ? { color: 'var(--bad)' } : undefined}>{a.level === 100 ? 'закончился' : `${a.level}%`}</td>
                   <td>{mln(a.tokens_used)} из {mln(a.tokens_limit)}</td>
                   <td>{a.recipients.length ? a.recipients.map((r) => `${r.name ?? 'без имени'} (${r.why})`).join(', ') : <span className="dim">некому</span>}</td>
                 </tr>

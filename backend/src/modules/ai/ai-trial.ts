@@ -65,10 +65,11 @@ export function trialVerdict(f: TrialFacts, now: Date, _days = TRIAL_DAYS_DEFAUL
   return { ...base, allowed: true, reason: 'trial' };
 }
 
-/** Порог предупреждения администратору (#4779, п. 6.6): 80% и 100% лимита месяца. */
-export function limitAlert(used: number, limit: number | null): 80 | 100 | null {
+/** Порог предупреждения (#4779, п. 6.6; #5705): 80, 90 и 100 % лимита месяца — самый высокий из пройденных. */
+export function limitAlert(used: number, limit: number | null): 80 | 90 | 100 | null {
   if (!limit) return null;
   if (used >= limit) return 100;
+  if (used >= limit * 0.9) return 90;
   if (used >= limit * 0.8) return 80;
   return null;
 }
