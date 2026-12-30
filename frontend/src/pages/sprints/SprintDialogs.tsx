@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { confirmAction, Dialog } from '../../components/ui/dialog';
 import { Select } from '../../components/ui/select';
-import { IS_EN } from '../../lib/locale';
+import { en, IS_EN } from '../../lib/locale';
 import { NamePick, Term } from './SprintHelp';
 import { longRange, Retro, Space, SprintDetail, sprintNameFrom, sprintsApi } from './sprints-api';
 
@@ -66,7 +66,7 @@ export function NewSprintDialog({ space, lastEnd, count = 0, users, onClose, onC
             <div key={i} className="spr-inline" style={{ marginTop: 6 }}>
               <input type="checkbox" disabled aria-hidden="true" />
               <input className="input" autoFocus value={k.title} aria-label={`Ключевой результат ${i + 1}`} onChange={(e) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} placeholder={['Лендинг акции опубликован', '3 поста в соцсетях', 'Рассылка по базе клиентов'][i] ?? 'Результат'} style={{ flex: 1, minWidth: 200 }} />
-              <Select ariaLabel="Ответственный" size="sm" value={k.ownerId} onValueChange={(v) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, ownerId: v } : x)))} options={[{ value: '', label: 'Ответственный' }, ...users.map((u) => ({ value: u.id, label: u.name }))]} />
+              <Select ariaLabel={en('Ответственный', 'Owner')} size="sm" value={k.ownerId} onValueChange={(v) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, ownerId: v } : x)))} options={[{ value: '', label: en('Ответственный', 'Owner') }, ...users.map((u) => ({ value: u.id, label: u.name }))]} />
             </div>
           ))}
           {krs.length < 6 && <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginTop: 6 }} onClick={() => setKrs((xs) => [...xs, { title: '', ownerId: '' }])}>+ результат</button>}
