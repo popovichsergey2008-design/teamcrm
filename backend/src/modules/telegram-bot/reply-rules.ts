@@ -45,7 +45,14 @@ export function asksBot(text: string): boolean {
   return FIND.test(t) || (/\?\s*$/.test(t) && QUESTION.test(t));
 }
 
+const LINK = /\[([^\]]+)\]\(((?:https?:\/\/|\/)[^)\s]+)\)/g;
+
+/** Ссылки из текста ответа станут кнопками: первая — то самое, что нашли. */
+export const linksOf = (text: string): { title: string; url: string }[] => [...text.matchAll(LINK)].map((m) => ({ title: m[1], url: m[2] }));
+
 /** Ответ бота — обычным текстом: Telegram без разметки показал бы звёздочки и решётки. */
 export function plain(text: string): string {
-  return text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/`([^`]+)`/g, '$1').trim();
+  // строка из одной ссылки («Открыть сообщение») без самой ссылки не нужна — она есть кнопкой
+  return text.split('\n').filter((l) => !l.trim() || l.replace(LINK, '').replace(/[\s·|•-]/g, '')).join('\n').replace(/\n{3,}/g, '\n\n')
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/`([^`]+)`/g, '$1').trim();
 }

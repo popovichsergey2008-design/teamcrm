@@ -2,7 +2,7 @@ import { looksLikeSticker, stripCommand } from '../stickers/sticker-rules';
 import { askWhat, heardFrom } from './bot-texts';
 import { windowTitle } from './bot-work-rules';
 import { stickerFrom, quickNext, quickView } from './quick-rules';
-import { asksBot, clockReply, onlyWhen, plain, yesNo } from './reply-rules';
+import { asksBot, clockReply, linksOf, onlyWhen, plain, yesNo } from './reply-rules';
 
 const NOW = new Date('2026-12-29T14:21:00Z');
 const TZ = 'Europe/Moscow';
@@ -60,6 +60,12 @@ describe('окно (#5723, #5724)', () => {
     expect(windowTitle({ kind: 'ask', msg: {} })).toBe('Голосовое');
     expect(windowTitle({ kind: 'sticker', text: 'Позвонить' })).toBe('Стикер: «Позвонить»');
     expect(windowTitle({ title: 'Договор' })).toBe('Задача: «Договор»');
+  });
+  it('ссылка из ответа — кнопкой, а не пустой строкой', () => {
+    const t = 'Нашёл: лид от Анны.\n\n[Открыть сообщение](https://app.qevo.one/chat/3#m1)';
+    expect(linksOf(t)).toEqual([{ title: 'Открыть сообщение', url: 'https://app.qevo.one/chat/3#m1' }]);
+    expect(plain(t)).toBe('Нашёл: лид от Анны.');
+    expect(plain('- пункт\n- [Договор](/task/5) готов')).toBe('- пункт\n- Договор готов');
   });
   it('разметка бота — обычным текстом', () => expect(plain('## Итог\n**Лид** [Иван](/x) `a`')).toBe('Итог\nЛид Иван a'));
 });

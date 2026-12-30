@@ -29,7 +29,7 @@ import type { QuickKind } from './quick-rules';
 import { stripDue } from '../nl/due';
 import { stripSelf } from '../nl/self-assign';
 import { ClosedWindow, TelegramBotWorkRepository } from './telegram-bot-work.repository';
-import { asksBot, clockReply, plain } from './reply-rules';
+import { asksBot, clockReply, linksOf, plain } from './reply-rules';
 
 import { runsBackground } from '../../common/process-role';
 import { BotReminders } from '../bot-reminders/bot-reminders.service';
@@ -326,7 +326,8 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     try {
       const a = await askBot(own.tenantId, { userId: own.userId, role }, text);
       if (!a?.text) return this.say(chatId, { text: T.SEARCH_FAILED, markup: { inline_keyboard: [[open]] } });
-      const links = a.links.slice(0, 3).map((l) => [{ text: l.title.slice(0, 60), url: /^https?:/.test(l.url) ? l.url : `${this.base}${l.url}` }]);
+      const found = linksOf(a.text);
+      const links = (found.length ? found : a.links).slice(0, 3).map((l) => [{ text: l.title.slice(0, 60), url: /^https?:/.test(l.url) ? l.url : `${this.base}${l.url}` }]);
       return this.say(chatId, { text: plain(a.text), markup: { inline_keyboard: [...links, [open]] } });
     } catch (e) {
       if (!(e instanceof HttpException && e.getStatus() < 500)) this.log.warn(`поиск из Telegram: ${(e as Error).message}`);
