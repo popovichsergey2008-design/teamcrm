@@ -91,7 +91,7 @@ export function view(step: Step, d: DraftData, c: ViewCtx): View {
         text: `${asked}\n\nК какому сроку?`,
         markup: { inline_keyboard: [
           [b(c.id, 'Сегодня', 'd.0'), b(c.id, 'Завтра', 'd.1')],
-          [b(c.id, 'Выбрать дату и время', 'dx')], [b(c.id, 'Без срока', 'd.n')], ...back,
+          [b(c.id, 'Своя дата и время', 'dx')], [b(c.id, 'Без срока', 'd.n')], ...back,
         ] },
       };
     case 'pick': {

@@ -91,12 +91,16 @@ export function guessColor(text: string): StickerColor {
 /** «Поставь мне напоминание», «запиши в стикер», «сделай заметку», «нужно напоминание». */
 const ASK_STICKER = /^(?:(?:постав|созда|сдела|добав|завед|запиш|запис|приклей|нужн|надо)[а-яё]*[\s,]+(?:(?:мне|себе|на меня|пожалуйста|новое|новый|новую|это|в|на)[\s,]+){0,3})?(?:напоминани[а-яё]*|напоминалк[а-яё]*|стикер[а-яё]*|заметк[а-яё]*)(?![а-яё])\s*[:,.—-]?\s*/i;
 
+/** Слова-разгон, с которых начинают вслух: «Так, напомни…», «Ну запомни…», «Слушай, бот, …» (#5719). */
+const LEAD = /^(?:(?:так|ну|а|и|вот|слушай|эй|привет|алло|бот|кево|qevo|окей|ок|значит|короче|пожалуйста|будь добр|будь добра)[\s,.!:—-]+)+/i;
+export const dropLead = (text: string): string => text.trim().replace(LEAD, '');
+
 /**
  * Похоже на стикер, а не на задачу (шаг 2.1): «напомни…», «не забыть…», «мысль…», «идея…»,
  * «заметка…». «Поставь задачу…» — задача, даже если там есть «не забыть».
  */
 export function looksLikeSticker(text: string): boolean {
-  const t = text.toLowerCase().trim().replace(/^пожалуйста[\s,]+/, '');
+  const t = dropLead(text.toLowerCase());
   if (/^(постав|созда|заведи|сделай)\S*\s+задач/.test(t)) return false;
   // #5600: «поставь напоминание…», «запиши в стикер…» — теми же словами, что говорят вслух
   if (ASK_STICKER.test(t)) return true;
@@ -105,7 +109,8 @@ export function looksLikeSticker(text: string): boolean {
 
 /** Слово-команду из начала убираем: «напомни в пн продлить домен» → «в пн продлить домен». */
 export function stripCommand(text: string): string {
-  const s = text.trim().replace(/^пожалуйста[\s,]+/i, '').replace(ASK_STICKER, '').replace(/^(напомни(те)?(\s+мне)?|напомнить|запомни|стикер)\s*[:,—-]?\s*/i, '');
+  // разгон убираем только перед командой: «Вот это идея» остаётся как сказано
+  const s = (looksLikeSticker(text) ? dropLead(text) : text.trim().replace(/^пожалуйста[\s,]+/i, '')).replace(ASK_STICKER, '').replace(/^(напомни(те)?(\s+мне)?|напомнить|запомни|стикер)\s*[:,—-]?\s*/i, '');
   const cut = s.replace(/^(мысль|идея|заметка)\s*[:,—-]\s*/i, '');
   const out = cut || s || text.trim();
   return out.charAt(0).toUpperCase() + out.slice(1);

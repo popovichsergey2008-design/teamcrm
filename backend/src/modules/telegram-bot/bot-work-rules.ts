@@ -11,8 +11,6 @@ export const MEMORY_MS = 10 * 60 * 1000;
 export const CANCEL_MINUTES = 10;
 /** Длинную надиктовку как поручение не разбираем — это скорее дейлик или созвон. */
 export const TASK_VOICE_MAX_SECONDS = 300;
-/** Сколько сообщений до выбора кнопкой держим в памяти (серия пересылок/голосовых). */
-export const PENDING_MAX = 10;
 
 export type StaffIntent =
   | { kind: 'task'; forwarded: boolean }
@@ -116,6 +114,14 @@ export function forwardFrom(msg: any): string | null {
   const u = o?.sender_user ?? msg?.forward_from;
   const name = u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : o?.sender_user_name ?? o?.chat?.title ?? msg?.forward_sender_name ?? null;
   return name ? String(name).slice(0, 60) : null;
+}
+
+/** О чём было закрытое окно: «Задача: «…»», «Стикер: «…»», «Расслышал: «…»» (#5723). */
+export function windowTitle(data: Record<string, any>): string {
+  const q = (s: unknown) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t ? `«${t.length > 300 ? `${t.slice(0, 299)}…` : t}»` : ''; };
+  if (data?.kind === 'ask') return q(data.heard ?? data.msg?.text ?? data.msg?.caption) || 'Голосовое';
+  const name = { sticker: 'Стикер', event: 'Событие', message: 'Сообщение' }[String(data?.kind)] ?? 'Задача';
+  return [name, q(data?.title ?? data?.text)].filter(Boolean).join(': ');
 }
 
 /** Отменить можно только что поставленную свою задачу. */

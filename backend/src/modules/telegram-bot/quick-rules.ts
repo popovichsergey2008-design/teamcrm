@@ -11,7 +11,7 @@ import type { Button, Keyboard } from './bot-texts';
 import { PEOPLE_PAGE, Person } from './draft-rules';
 
 export type QuickKind = 'sticker' | 'event' | 'message';
-export type QuickStep = 'text' | 'who' | 'when' | 'time' | 'pick' | 'sum' | 'edit' | 'done';
+export type QuickStep = 'text' | 'who' | 'when' | 'time' | 'own' | 'pick' | 'sum' | 'edit' | 'done';
 
 export interface QuickData {
   kind: QuickKind;
@@ -178,7 +178,7 @@ export function quickView(step: QuickStep, d: QuickData, c: QuickCtx): { text: s
       return {
         text: `${known}\n\n${d.kind === 'event' ? 'Когда?' : 'Когда напомнить?'}`,
         markup: { inline_keyboard: [
-          [b(c.id, 'Сегодня', 'd.0'), b(c.id, 'Завтра', 'd.1')], [b(c.id, 'Выбрать дату и время', 'dx')],
+          [b(c.id, 'Сегодня', 'd.0'), b(c.id, 'Завтра', 'd.1')], [b(c.id, 'Своя дата и время', 'dx')],
           ...(d.kind === 'sticker' ? [[b(c.id, 'Без даты', 'd.n')]] : []), ...back,
         ] },
       };
@@ -186,19 +186,23 @@ export function quickView(step: QuickStep, d: QuickData, c: QuickCtx): { text: s
       // на сегодня прошедшие часы не предлагаем
       const hours = ['09:00', '12:00', '15:00', '18:00', '20:00', '22:00'].filter((t) => d.date !== c.today || t > c.now).slice(0, 4);
       return {
-        text: `${known}\n\nВо сколько? Нажмите или напишите, например: «10:30».`,
+        text: `${known}\n\nВо сколько?`,
         markup: { inline_keyboard: [
           ...pairs(hours.map((t) => b(c.id, t, `t.${t.replace(':', '')}`))),
+            // #5719: своё время — отдельной кнопкой; написать его в чат можно и без неё
+            [b(c.id, 'Своё время', 'to')],
           ...(d.kind === 'sticker' ? [[b(c.id, 'Без времени', 't.n')]] : []), ...back,
         ] },
       };
     }
+    case 'own': return { text: `${known}\n\nНапишите время, например 14:30. Можно голосом.`, markup: { inline_keyboard: back } };
     case 'pick': return { text: `${known}\n\nНапишите день и время ответом, например: «25.12 15:00» или «в пятницу в 10».`, markup: { inline_keyboard: back } };
     case 'edit':
       return {
         text: `${[n.what, ...quickFacts(d, c.today)].join('\n')}\n\nЧто изменить?`,
         markup: { inline_keyboard: [
-          [b(c.id, d.kind === 'event' ? 'Название' : 'Текст', 'et'), ...(d.kind === 'message' ? [b(c.id, 'Кому', 'ew')] : [b(c.id, 'Когда', 'ed')])],
+          // #5719 п. 5: сразу текст, день или время — без окна посередине
+          [b(c.id, d.kind === 'event' ? 'Название' : 'Текст', 'et'), ...(d.kind === 'message' ? [b(c.id, 'Кому', 'ew')] : [b(c.id, 'День', 'ed'), b(c.id, 'Время', 'ez')])],
           ...(d.kind === 'event' ? [[b(c.id, 'Кого позвать', 'ew')]] : []), [b(c.id, '← Назад', 'k')],
         ] },
       };

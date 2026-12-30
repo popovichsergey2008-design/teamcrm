@@ -9,7 +9,7 @@ import { longRange, Retro, Space, SprintDetail, sprintNameFrom, sprintsApi } fro
 type User = { id: string; name: string };
 const nextMonday = (from: string) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
 
-/** Окно «Новый спринт» (п. 1): название, даты, цель, ключевые результаты с ответственными. */
+/** Окно «Новый спринт» (п. 1): название, даты, цель. Ключевые результаты — по кнопке «+ результат» (#5732 п. 1). */
 export function NewSprintDialog({ space, lastEnd, count = 0, users, onClose, onCreated }: {
   space: Space; lastEnd: string | null; count?: number; users: User[]; onClose: () => void; onCreated: (id: string) => void;
 }) {
@@ -25,7 +25,7 @@ export function NewSprintDialog({ space, lastEnd, count = 0, users, onClose, onC
   const [startsOn, setStartsOn] = useState(start);
   const [endsOn, setEndsOn] = useState(end);
   const [goal, setGoal] = useState('');
-  const [krs, setKrs] = useState<{ title: string; ownerId: string }[]>([{ title: '', ownerId: '' }, { title: '', ownerId: '' }, { title: '', ownerId: '' }]);
+  const [krs, setKrs] = useState<{ title: string; ownerId: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const go = async () => {
@@ -61,11 +61,11 @@ export function NewSprintDialog({ space, lastEnd, count = 0, users, onClose, onC
         </div>
         <label className="dim">Цель спринта<input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Например: запустить акцию «Чёрная пятница»: лендинг, 3 поста, рассылка клиентам" style={{ width: '100%', marginTop: 4 }} /></label>
         <div>
-          <div className="dim">Ключевые результаты</div>
+          {krs.length > 0 && <div className="dim">Ключевые результаты</div>}
           {krs.map((k, i) => (
             <div key={i} className="spr-inline" style={{ marginTop: 6 }}>
               <input type="checkbox" disabled aria-hidden="true" />
-              <input className="input" value={k.title} onChange={(e) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} placeholder={['Лендинг акции опубликован', '3 поста в соцсетях', 'Рассылка по базе клиентов'][i] ?? 'Результат'} style={{ flex: 1, minWidth: 200 }} />
+              <input className="input" autoFocus value={k.title} aria-label={`Ключевой результат ${i + 1}`} onChange={(e) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} placeholder={['Лендинг акции опубликован', '3 поста в соцсетях', 'Рассылка по базе клиентов'][i] ?? 'Результат'} style={{ flex: 1, minWidth: 200 }} />
               <Select ariaLabel="Ответственный" size="sm" value={k.ownerId} onValueChange={(v) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, ownerId: v } : x)))} options={[{ value: '', label: 'Ответственный' }, ...users.map((u) => ({ value: u.id, label: u.name }))]} />
             </div>
           ))}

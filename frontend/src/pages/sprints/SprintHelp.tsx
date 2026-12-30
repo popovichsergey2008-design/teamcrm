@@ -46,12 +46,15 @@ export function HowItWorks() {
   );
 }
 
+/** Цели ещё нет, и этот человек может её задать: тогда про цель говорит только блок «Начните с цели» (#5732 п. 2). */
+export const needsGoal = (d: SprintDetail): boolean => !d.sprint.goal && d.sprint.status !== 'closed' && !!d.canManage;
+
 /** Спринт без цели: первое, что предлагает экран, — задать её (#5660 п. 8). */
 export function GoalFirst({ d, onSaved }: { d: SprintDetail; onSaved: () => void }) {
   const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (d.sprint.goal || d.sprint.status === 'closed' || !d.canManage) return null;
+  if (!needsGoal(d)) return null;
   const save = async () => {
     setBusy(true); setErr('');
     try { await sprintsApi.update(d.sprint.id, { goal: goal.trim() }); onSaved(); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); } finally { setBusy(false); }

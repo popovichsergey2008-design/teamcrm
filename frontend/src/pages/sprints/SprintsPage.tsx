@@ -123,7 +123,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
     строка «что входит», даже пока спринты нигде не включены.
   */
   const modeLine = full
-    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> <Term k="points">оценка задач</Term> · <Term k="owner">владелец продукта</Term> · <Term k="master">скрам-мастер</Term> · <Term k="standup">стендап</Term> · <Term k="velocity">скорость команды</Term></div>
+    ? <div className="spr-mode"><span className="spr-mode-badge">Режим Scrum</span> <Term k="points">оценка задач</Term> · <Term k="owner">владелец продукта</Term> · <Term k="master">скрам-мастер</Term>{space?.standupEnabled && <> · <Term k="standup">стендап</Term></>} · <Term k="velocity">скорость команды</Term></div>
     : <HowItWorks />;
   // #5507 п. 5: на телефоне вместо пути — тот же переключатель, иначе к проектам не вернуться
   const crumbs = phone ? (
@@ -178,7 +178,7 @@ export function SprintsPage({ onOpenTask }: { onOpenTask: (projectId: string, ta
         {TABS.map((t) => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => pickTab(t.key)}>{t.label}</button>)}
       </div>
       {err && <div className="error-text">{err}</div>}
-      {d && <GoalFirst key={d.sprint.id} d={d} onSaved={() => void reload()} />}
+      {d && tab !== 'results' && <GoalFirst key={d.sprint.id} d={d} onSaved={() => void reload()} />}
       {!d ? <div className="spr-card dim">{sprintId ? 'Загрузка…' : 'Спринтов пока нет — нажмите «Новый спринт».'}</div>
         : tab === 'planning' ? <PlanningTab d={d} users={users} onChanged={() => void reload()} onOpenTask={onOpenTask} />
           : tab === 'board' ? <BoardTab d={d} onChanged={() => void reload()} onOpenTask={onOpenTask} onClose={() => setDialog('close')}

@@ -1,8 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { TelegramRoute, TG_DIRECT_IP, TgReply } from './telegram.route';
 
 /** Сбои установки соединения — запрос до Telegram не дошёл, повтор безопасен. */
-const CONNECT_FAILURES = new Set(['UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH']);
+const CONNECT_FAILURES = new Set(['UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN']);
 /** Попыток и сколько ждать одну: см. TelegramSender.tg. */
 const TRIES = 6;
 const TRY_MS = 5_000;
@@ -14,10 +15,29 @@ export class TelegramSender implements OnModuleInit {
   private readonly token: string | undefined;
   /** Имя бота из настроек (TELEGRAM_BOT_USERNAME): ссылка в профиле не зависит от связи с Telegram. */
   private readonly envName: string | null;
+  private readonly route: TelegramRoute;
 
   constructor(config: ConfigService) {
     this.token = config.get<string>('TELEGRAM_BOT_TOKEN');
     this.envName = String(config.get<string>('TELEGRAM_BOT_USERNAME') ?? '').trim().replace(/^@/, '') || null;
+    // пусто — только один путь, через DNS
+    this.route = new TelegramRoute(String(config.get<string>('TELEGRAM_DIRECT_IP') ?? TG_DIRECT_IP).trim() || null);
+  }
+
+  /** Короткий запрос к Bot API двумя путями (telegram.route), с повтором как у tg(). wait — ждать один раз и дольше. */
+  private async api(url: string, o: { method?: string; body?: unknown; wait?: number } = {}): Promise<TgReply> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.route.send({
+          url, method: o.method, timeoutMs: o.wait ?? TRY_MS,
+          ...(o.body !== undefined ? { body: JSON.stringify(o.body), headers: { 'content-type': 'application/json' } } : {}),
+        });
+      } catch (e) {
+        const code = String((e as { code?: string }).code ?? '');
+        if (o.wait || attempt >= TRIES || !(CONNECT_FAILURES.has(code) || code === 'TG_TIMEOUT')) throw e;
+        this.logger.warn(`Telegram: нет ответа (${code}), попытка ${attempt + 1}`);
+      }
+    }
   }
 
   /** Имя бота узнаём заранее, чтобы первый же профиль после перезапуска получил ссылку. */
@@ -76,8 +96,7 @@ export class TelegramSender implements OnModuleInit {
 
   private async askName(): Promise<string | null> {
     try {
-      const res = await this.tg(`https://api.telegram.org/bot${this.token}/getMe`, { signal: AbortSignal.timeout(TRY_MS) });
-      const json: any = await res.json();
+      const json = parse(await this.api(`https://api.telegram.org/bot${this.token}/getMe`, { wait: TRY_MS }));
       const name = (json?.result?.username as string | undefined) ?? null;
       if (name) this.cachedName = name;
       return name ?? this.envName;
@@ -99,8 +118,7 @@ export class TelegramSender implements OnModuleInit {
   async fileUrl(fileId: string): Promise<string | null> {
     if (!this.token || !fileId) return null;
     try {
-      const res = await this.tg(`https://api.telegram.org/bot${this.token}/getFile?file_id=${encodeURIComponent(fileId)}`);
-      const json: any = await res.json();
+      const json = parse(await this.api(`https://api.telegram.org/bot${this.token}/getFile?file_id=${encodeURIComponent(fileId)}`));
       const path = json?.result?.file_path;
       return path ? `https://api.telegram.org/file/bot${this.token}/${path}` : null;
     } catch (e) {
@@ -141,12 +159,10 @@ export class TelegramSender implements OnModuleInit {
     const none = (status: 'blocked' | 'failed') => ({ status, messageId: null });
     if (!this.token) return none('failed');
     try {
-      const res = await this.tg(`https://api.telegram.org/bot${this.token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true, ...(o.silent ? { disable_notification: true } : {}) }),
+      const res = await this.api(`https://api.telegram.org/bot${this.token}/sendMessage`, {
+        method: 'POST', body: { chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true, ...(o.silent ? { disable_notification: true } : {}) },
       });
-      const json: any = await res.json().catch(() => null);
+      const json = parse(res);
       if (res.ok) return { status: 'ok', messageId: json?.result?.message_id ? String(json.result.message_id) : null };
       const why = String(json?.description ?? '');
       return none(res.status === 403 || /chat not found|user is deactivated/i.test(why) ? 'blocked' : 'failed');
@@ -168,22 +184,17 @@ export class TelegramSender implements OnModuleInit {
 
   /**
    * То же, но с кодом и описанием отказа — опросу (#5173) важно отличать 409 «getUpdates
-   * уже держит другой экземпляр» и «стоит вебхук» от сетевого сбоя. init.signal — свой срок
-   * запроса (long polling ждёт дольше обычных 5 с).
+   * уже держит другой экземпляр» и «стоит вебхук» от сетевого сбоя. waitMs — свой срок
+   * запроса, без повторов (long polling ждёт дольше обычных 5 с и повторяет сам).
    */
-  async callFull<T = unknown>(method: string, body: Record<string, unknown>, init?: { signal?: AbortSignal }): Promise<{ ok: boolean; result?: T; status?: number; description?: string }> {
+  async callFull<T = unknown>(method: string, body: Record<string, unknown>, init?: { waitMs?: number }): Promise<{ ok: boolean; result?: T; status?: number; description?: string }> {
     if (!this.token) {
       this.logger.debug(`(no token) ${method}`);
       return { ok: false, description: 'no token' };
     }
     try {
-      const res = await this.tg(`https://api.telegram.org/bot${this.token}/${method}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        ...(init?.signal ? { signal: init.signal } : {}),
-      });
-      const json: any = await res.json().catch(() => null);
+      const res = await this.api(`https://api.telegram.org/bot${this.token}/${method}`, { method: 'POST', body, wait: init?.waitMs });
+      const json = parse(res);
       if (!res.ok || !json?.ok) {
         const description = String(json?.description ?? res.status).slice(0, 200);
         this.logger.warn(`${method} отклонён: ${description}`);
@@ -201,10 +212,10 @@ export class TelegramSender implements OnModuleInit {
     const url = await this.fileUrl(fileId);
     if (!url) return null;
     try {
-      const res = await this.tg(url, { signal: AbortSignal.timeout(20_000) });
+      // один путь замер на середине файла — вторая попытка пойдёт другим
+      const res = await this.api(url, { wait: 12_000 }).catch(() => this.api(url, { wait: 20_000 }));
       if (!res.ok) return null;
-      const buf = Buffer.from(await res.arrayBuffer());
-      return buf.length > maxBytes ? null : buf;
+      return res.body.length > maxBytes ? null : res.body;
     } catch (e) {
       this.logger.warn(`download failed: ${(e as Error).message}`);
       return null;
@@ -217,13 +228,14 @@ export class TelegramSender implements OnModuleInit {
       return;
     }
     try {
-      await this.tg(`https://api.telegram.org/bot${this.token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text, reply_markup: replyMarkup }),
-      });
+      await this.api(`https://api.telegram.org/bot${this.token}/sendMessage`, { method: 'POST', body: { chat_id: chatId, text, reply_markup: replyMarkup } });
     } catch (e) {
       this.logger.warn(`sendMessage failed: ${(e as Error).message}`);
     }
   }
+}
+
+/** Ответ Bot API; не JSON (обрыв, страница ошибки) — null. */
+function parse(r: TgReply): any {
+  try { return JSON.parse(r.body.toString('utf8')); } catch { return null; }
 }

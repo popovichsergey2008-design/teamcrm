@@ -4,21 +4,20 @@ import { DbService } from '../../database/db.service';
 import { CalendarService } from '../calendar/calendar.service';
 import { zonedParts } from '../calendar/find-time';
 import { ChatsService } from '../chats/chats.service';
-import { clockIn } from '../nl/due';
 import { matchUserInText } from '../nl/nl.match';
 import { looksLikeSticker } from '../stickers/sticker-rules';
 import { StickersService } from '../stickers/stickers.service';
 import { TelegramSender } from '../telegram/telegram.sender';
 import * as T from './bot-texts';
 import { Person } from './draft-rules';
+import { clockReply, onlyWhen, yesNo } from './reply-rules';
 import { cap, eventFrom, instantOf, isPast, messageFrom, QuickData, QuickKind, quickNext, QuickStep, quickView, stickerFrom, whenOf } from './quick-rules';
 import { TelegramBotRepository } from './telegram-bot.repository';
-import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
+import { TelegramBotWorkRepository, WINDOW_LIVE as LIVE } from './telegram-bot-work.repository';
 
 interface Own { tenantId: string; userId: string }
 interface Row { id: string; tg: string; data: QuickData; status: 'open' | 'creating' | 'created' | 'cancelled'; message_id: string | null }
 const COLS = `id::text, telegram_user_id::text AS tg, data, status, message_id::text`;
-const LIVE = `created_at > now() - interval '24 hours'`;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
@@ -44,7 +43,7 @@ export class TelegramBotQuickService {
     this.base = (config.get<string>('APP_BASE_URL') || 'https://app.qevo.one').replace(/\/+$/, '');
   }
 
-  async start(own: Own, tgId: string, chatId: string, kind: QuickKind, text: string): Promise<void> {
+  async start(own: Own, tgId: string, chatId: string, kind: QuickKind, text: string, messageId: string | null = null): Promise<void> {
     const tz = await this.work.tzOf(own.tenantId, own.userId);
     const now = new Date();
     const d = kind === 'sticker' ? stickerFrom(text, now, tz, /напомин|напомн|напоминалк|не\s+забы/i.test(text))
@@ -52,13 +51,14 @@ export class TelegramBotQuickService {
     const row = await this.db.one<Row>(
       `INSERT INTO telegram_task_drafts (telegram_user_id, tenant_id, user_id, data) VALUES ($1, $2, $3, $4::jsonb) RETURNING ${COLS}`,
       [tgId, own.tenantId, own.userId, JSON.stringify(d)]);
+    if (messageId) { row!.message_id = messageId; await this.work.setWindow(row!.id, messageId); }
     await this.show(row!, own, chatId, quickNext(d));
   }
 
   async button(own: Own, tgId: string, chatId: string, arg: string, messageId: number | null): Promise<void> {
     const [id, op = '', val = ''] = arg.split('.');
     const row = /^\d{1,18}$/.test(id) ? await this.byId(id, tgId, own) : null;
-    if (!row || row.status === 'cancelled') return this.say(chatId, GONE);
+    if (!row || row.status === 'cancelled') { await this.clear(chatId, messageId ? String(messageId) : null); return this.say(chatId, GONE); }
     if (messageId) row.message_id = String(messageId);
     const d = row.data;
     if (row.status === 'created') return op === 'u' ? this.undo(row, own, chatId) : this.show(row, own, chatId, 'done');
@@ -88,6 +88,9 @@ export class TelegramBotQuickService {
       case 'et': return this.show(row, own, chatId, 'text', { editing: true });
       case 'ew': return this.show(row, own, chatId, 'who', { editing: true });
       case 'ed': return this.show(row, own, chatId, 'when', { editing: true });
+      // время без дня напоминанием не станет — сначала день
+      case 'ez': return this.show(row, own, chatId, d.date ? 'time' : 'when', { editing: true });
+      case 'to': return this.show(row, own, chatId, 'own', { editing });
       case 'k': return this.show(row, own, chatId, quickNext(d));
       case 'x': return this.drop(row, own, chatId);
       case 'c': return this.create(row, own, chatId);
@@ -101,8 +104,10 @@ export class TelegramBotQuickService {
     const row = p?.id ? await this.byId(String(p.id), tgId, own) : null;
     if (!row || row.status !== 'open') return false;
     const said = text.replace(/\s+/g, ' ').trim();
-    const short = said.split(' ').length <= 6;
+    const short = said.split(' ').length <= 8;
+    const word = yesNo(said);
     const below = async () => { await this.clear(chatId, row.message_id); row.message_id = null; };
+    if (word === 'no' && p.step !== 'text') { await below(); await this.drop(row, own, chatId); return true; }
     switch (p.step as QuickStep) {
       case 'text':
         await below();
@@ -116,24 +121,35 @@ export class TelegramBotQuickService {
         await this.change(row, own, chatId, { people: [person] });
         return true;
       }
+      case 'sum':
+        // итог на экране, а человек пишет «да» или другое время — это про него, а не новое сообщение
+        if (word === 'yes') { await below(); await this.create(row, own, chatId); return true; }
+        if (row.data.kind === 'message' || !onlyWhen(said)) return false;
+      // дальше — как ответ на вопрос о времени
+      // eslint-disable-next-line no-fallthrough
       case 'when':
       case 'pick':
+      case 'own':
       case 'time': {
-        if (!short) return false;
+        // «Своё время» и «Своя дата и время» — бот сам попросил написать: это ответ, даже если не понял
+        const asked = p.step === 'own' || p.step === 'pick';
+        if (!short && !asked) return false;
         const tz = await this.work.tzOf(own.tenantId, own.userId);
         const now = new Date();
         let w = whenOf(said, now, tz);
         if (!w.date && !w.unclear) w = whenOf(`в ${said}`, now, tz);
         // день уже выбран, а в ответе только время — день не меняем
-        const clock = clockIn(said) ?? clockIn(`в ${said}`);
-        if (p.step === 'time' && row.data.date && clock) {
-          const time = `${pad(clock.hour)}:${pad(clock.minute)}`;
-          if (!isPast(row.data.date, time, now, tz)) w = { date: row.data.date, time, unclear: false };
+        const time = clockReply(said, p.step === 'time' || p.step === 'own');
+        if (time) {
+          w = row.data.date && !isPast(row.data.date, time, now, tz) ? { date: row.data.date, time, unclear: false }
+            // прошедшее время выбранного дня не переносим молча на завтра
+            : row.data.date ? { date: null, time: null, unclear: true } : whenOf(`в ${time}`, now, tz);
         }
+        if (!asked && !w.date && !w.unclear) return false;
         await below();
         if (w.date) { await this.change(row, own, chatId, { date: w.date, time: w.time, noDate: false, noTime: false }, !w.time); return true; }
-        row.data.note = w.unclear || clock ? 'Это время уже прошло или я его не понял.' : 'Не понял, когда.';
-        await this.show(row, own, chatId, p.step as QuickStep);
+        row.data.note = w.unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял, когда.';
+        await this.show(row, own, chatId, p.step === 'sum' ? 'time' : p.step as QuickStep, { editing: quickNext(row.data) === 'sum' });
         row.data.note = null;
         return true;
       }
@@ -238,7 +254,7 @@ export class TelegramBotQuickService {
       id: row.id, base: this.base, today: `${p.y}-${pad(p.m)}-${pad(p.d)}`, now: `${pad(p.hh)}:${pad(p.mm)}`,
       people: step === 'who' ? await this.people(own) : [], page: o.page, editing: o.editing,
     });
-    if (['text', 'who', 'when', 'time', 'pick'].includes(step)) await this.work.setDraft(row.tg, row.id, step, 'quick');
+    if (step !== 'done') await this.work.setDraft(row.tg, row.id, step === 'edit' ? 'sum' : step, 'quick');
     await this.put(row, chatId, v);
   }
 

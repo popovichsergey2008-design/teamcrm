@@ -27,6 +27,10 @@ import { TelegramBotWorkService } from './telegram-bot-work.service';
 const TRIAL_DAYS = 14; // #4778: 14 дней сразу, без «+7 за бота»
 /** Сколько ждём модель на демо: дольше человек в чате не ждёт — дальше правила. */
 const MODEL_TIMEOUT_MS = 6000;
+/** Ответ занимает дольше — пишем «Секунду» (#5723 п. 4). */
+const WAIT_MS = 2500;
+/** Дольше одно сообщение не разбираем: следующие в очереди ждать вечно не должны. */
+const HANDLE_MS = 150_000;
 /** Оценка расхода: gpt-6-luna на одну карточку и быстрая расшифровка за минуту. */
 const COST_CARD = 0.0005;
 const COST_STT_PER_MIN = 0.003;
@@ -58,6 +62,13 @@ export class TelegramBotService {
   /** Двойное «Принимаю» не заводит два пространства (API — один процесс). */
   private readonly creating = new Map<string, Promise<void>>();
 
+  /** Сообщения одного чата разбираем по порядку, разных — не дожидаясь друг друга (#5727). */
+  private readonly lines = new Map<string, Promise<void>>();
+  /** Нажатия, которые ещё разбираются: второе и третье такое же просто отмечаем принятым. */
+  private readonly pressing = new Set<string>();
+  /** Чаты, где уже висит «Секунду…». */
+  private readonly waiting = new Set<string>();
+
   constructor(
     config: ConfigService,
     private readonly repo: TelegramBotRepository,
@@ -80,7 +91,60 @@ export class TelegramBotService {
 
   // ───────────────────────────── диспетчер ─────────────────────────────
 
+  /**
+   * Приём обновления (#5727, #5723): нажатие подтверждаем сразу, а не когда дойдёт очередь;
+   * повторные нажатия той же кнопки, пока первое в работе, не разбираем; долго — «Секунду…»;
+   * сломалось — говорим об этом.
+   */
   async handle(update: any): Promise<void> {
+    const cb = update?.callback_query;
+    const from = cb?.from ?? update?.message?.from;
+    const chat = String(cb?.message?.chat?.id ?? update?.message?.chat?.id ?? from?.id ?? '');
+    if (cb) this.answer(cb);
+    const press = cb ? `${chat}:${cb.message?.message_id ?? ''}:${cb.data ?? ''}` : null;
+    if (press) {
+      if (this.pressing.has(press)) return;
+      this.pressing.add(press);
+    }
+    const mine = !!from?.id && chat === String(from.id) && !from.is_bot;
+    const done = mine ? this.notice(chat, update?.message?.voice ? T.WAIT_VOICE : T.WAIT) : async () => undefined;
+    const run = (this.lines.get(chat) ?? Promise.resolve()).then(async () => {
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<'late'>((ok) => { timer = setTimeout(() => ok('late'), HANDLE_MS); });
+      try {
+        if (await Promise.race([this.dispatch(update), late]) === 'late' && mine) await this.say(chat, { text: T.TOO_LONG });
+      } catch (e) {
+        this.log.warn(`обновление ${update?.update_id}: ${(e as Error).message}`);
+        if (mine) await this.say(chat, { text: cb ? T.BUTTON_FAILED : T.SOMETHING_WRONG });
+      } finally {
+        clearTimeout(timer);
+        if (press) this.pressing.delete(press);
+        await done();
+      }
+    });
+    this.lines.set(chat, run);
+    await run;
+    if (this.lines.get(chat) === run) this.lines.delete(chat);
+  }
+
+  /** «Секунду…», если ответа нет дольше пары секунд; ответили — убираем. */
+  private notice(chat: string, text: string): () => Promise<void> {
+    let sent: Promise<{ message_id?: number } | null> | null = null;
+    const timer = setTimeout(() => {
+      if (this.waiting.has(chat)) return;
+      this.waiting.add(chat);
+      sent = this.sender.call<{ message_id?: number }>('sendMessage', { chat_id: chat, text, disable_notification: true });
+    }, WAIT_MS);
+    return async () => {
+      clearTimeout(timer);
+      if (!sent) return;
+      this.waiting.delete(chat);
+      const m = await sent;
+      if (m?.message_id) await this.sender.call('deleteMessage', { chat_id: chat, message_id: m.message_id });
+    };
+  }
+
+  private async dispatch(update: any): Promise<void> {
     const startedAt = Date.now();
     const uid = update?.update_id;
     if (typeof uid === 'number') {
@@ -93,27 +157,17 @@ export class TelegramBotService {
     const route = routeUpdate(update, !!actor);
 
     // кнопки дейлика и клиентская ссылка — прежним путём
-    if (route.kind === 'standup_callback') {
-      this.answer(update.callback_query);
-      return this.standup.handleTelegramUpdate(update);
-    }
+    if (route.kind === 'standup_callback') return this.standup.handleTelegramUpdate(update);
     if (route.kind === 'client_start') return this.standup.handleTelegramUpdate(update);
     // план дня: «✓ Принять» (#4891, п. 12) — принимает модуль Фокуса через реестр
     if (route.kind === 'focus_callback') {
-      this.answer(update.callback_query);
       const chatId = String(update?.callback_query?.message?.chat?.id ?? from?.id);
       const text = actor ? await focusTelegramButton(String(actor.tenant_id), String(actor.user_id), route.data) : 'Сначала привяжите Telegram в QEVO: Настройки → «Открыть бота».';
       return this.say(chatId, { text });
     }
     // привязанный сотрудник (этап 4): пересылка/поручение → задача, дейлик — по правилу staffIntent
     if (route.kind === 'staff' && actor) {
-      try {
-        return await this.work.onStaffMessage(update, actor);
-      } catch (e) {
-        this.log.warn(`сотрудник, обновление ${uid}: ${(e as Error).message}`);
-        void this.say(String(update?.message?.chat?.id ?? from.id), { text: T.SOMETHING_WRONG });
-        return;
-      }
+      return this.work.onStaffMessage(update, actor);
     }
     if (route.kind === 'staff') return this.standup.handleTelegramUpdate(update);
     if (route.kind === 'ignore') return;
@@ -129,8 +183,7 @@ export class TelegramBotService {
     try {
       switch (route.kind) {
         case 'bot_callback':
-          this.answer(update.callback_query);
-          return await this.onButton(who, route.data, startedAt, update.callback_query?.message?.message_id ?? null);
+          return await this.onButton(who, route.data, startedAt, update.callback_query?.message?.message_id ?? null, update.callback_query?.message?.text ?? null);
         case 'link_code': {
           const linked = await this.telegram.tryLink(who.tgId, route.code);
           return this.say(who.chatId, {
@@ -153,7 +206,7 @@ export class TelegramBotService {
       }
     } catch (e) {
       this.log.warn(`обновление ${uid}: ${(e as Error).message}`);
-      void this.say(who.chatId, { text: T.SOMETHING_WRONG });
+      await this.say(who.chatId, { text: route.kind === 'bot_callback' ? T.BUTTON_FAILED : T.SOMETHING_WRONG });
     }
   }
 
@@ -164,10 +217,10 @@ export class TelegramBotService {
     return this.say(who.chatId, T.welcomeBack(who.firstName, days, this.base));
   }
 
-  private async onButton(who: Who, data: string, startedAt: number, cbMessageId: number | null = null): Promise<void> {
+  private async onButton(who: Who, data: string, startedAt: number, cbMessageId: number | null = null, cbText: string | null = null): Promise<void> {
     const [, action, arg = ''] = data.split(':');
     // рабочие кнопки сотрудника: задача/дейлик, «Отменить», «Принять / Вернуть»
-    if (await this.work.onButton(who.tgId, who.chatId, action, arg, typeof cbMessageId === 'number' ? cbMessageId : null)) return;
+    if (await this.work.onButton(who.tgId, who.chatId, action, arg, typeof cbMessageId === 'number' ? cbMessageId : null, cbText)) return;
     switch (action) {
       case 'ex': return this.example(who, startedAt);
       case 'ag': return this.say(who.chatId, { text: T.AGAIN });

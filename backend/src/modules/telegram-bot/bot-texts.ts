@@ -211,6 +211,12 @@ export function moveFrom(): { text: string; markup: Keyboard } {
 export const MOVE_ACCEPTED = 'Заявка принята! Инженер QEVO напишет вам здесь, в Telegram, за 30 секунд и пришлёт план переезда.';
 export const MOVE_REPEAT = 'Заявка на переезд уже у инженера — он напишет вам здесь, в Telegram.';
 export const SOMETHING_WRONG = 'Что-то пошло не так — попробуйте ещё раз через минуту.';
+/** #5727 п. 4: нажатие не сработало — говорим и просим нажать ещё раз. */
+export const BUTTON_FAILED = 'Не получилось. Нажмите кнопку ещё раз, пожалуйста.';
+/** #5723 п. 4: ответ занимает больше пары секунд. */
+export const WAIT = 'Секунду…';
+export const WAIT_VOICE = 'Слушаю, секунду…';
+export const TOO_LONG = 'Не получилось ответить вовремя. Повторите, пожалуйста, ещё раз.';
 
 // ───────────── рабочий бот для команды (этап 4) ─────────────
 
@@ -218,21 +224,37 @@ export const SOMETHING_WRONG = 'Что-то пошло не так — попр�
  * Что создать, непонятно — спрашиваем (#5600). `report` — человек пишет, что сделал: первым
  * предлагаем «Отчёт за день» и объясняем, что это. `heard` — что бот расслышал в голосовом.
  */
-export function askWhat(o: { report?: boolean; heard?: string } = {}): { text: string; markup: Keyboard } {
-  const said = (o.heard ?? '').replace(/\s+/g, ' ').trim();
+export function askWhat(o: { report?: boolean; heard?: string; /** номер окна: кнопки работают двое суток (#5724) */ id?: string } = {}): { text: string; markup: Keyboard } {
+  const at = o.id ? `:${o.id}` : '';
   return {
     text: [
-      said ? `Расслышал: «${said.length > 300 ? `${said.slice(0, 299)}…` : said}»` : null,
+      heardLine(o.heard),
       'Что сделать из этого сообщения?',
       o.report ? '«Отчёт за день» — расскажите, что сделали: я отмечу это в ваших задачах, руководитель увидит итог.' : null,
     ].filter(Boolean).join('\n'),
     markup: { inline_keyboard: [
-      ...(o.report ? [[cb('Отчёт за день', 'b:dq')]] : []),
-      [cb('Задача', 'b:tq'), cb('Стикер', 'b:qs')], [cb('Событие в календаре', 'b:qe'), cb('Сообщение', 'b:qm')],
+      ...(o.report ? [[cb('Отчёт за день', `b:dq${at}`)]] : []),
+      [cb('Задача', `b:tq${at}`), cb('Стикер', `b:qs${at}`)], [cb('Событие в календаре', `b:qe${at}`), cb('Сообщение', `b:qm${at}`)],
     ] },
   };
 }
-export const ASK_EXPIRED = 'Сообщение уже не помню — пришлите его ещё раз.';
+const HEARD_MAX = 1000;
+export function heardLine(heard: string | null | undefined): string | null {
+  const said = (heard ?? '').replace(/\s+/g, ' ').trim();
+  return said ? `Расслышал: «${said.length > HEARD_MAX ? `${said.slice(0, HEARD_MAX - 1)}…` : said}»` : null;
+}
+/** Текст из самого окна «Расслышал: «…»» — последний запас, если окно уже не помним (#5724 п. 3). Обрезанный не берём. */
+export function heardFrom(windowText: string | null | undefined): string | null {
+  const m = /^Расслышал: «([\s\S]*?)»\n/.exec(`${windowText ?? ''}\n`);
+  return m && m[1].trim() && !m[1].endsWith('…') ? m[1].trim() : null;
+}
+/** #5723 п. 1: человек прислал новое — прежнее окно закрыто, кнопок в нём нет. */
+export const REPLACED = 'Отменено, отвечаю на новое сообщение.';
+export const EXPIRED = 'Окно закрыто: прошло больше двух суток.';
+export const TASK_WAIT = 'Секунду, собираю задачу…';
+export const DAILY_TAKEN = 'Принял как отчёт за день.';
+export const SEARCH_FAILED = 'Сейчас найти не получилось. Повторите чуть позже или откройте поиск в QEVO.';
+export const ASK_EXPIRED = 'Текста этого сообщения у меня уже нет — пришлите его ещё раз.';
 export const DAILY_MODE = 'Расскажите, что сделали за день, — текстом или голосом в ближайшие 10 минут. Отмечу это в ваших задачах.';
 export const TASK_MODE = 'Жду поручения: перешлите сообщение или надиктуйте — поставлю задачей. Режим — на 10 минут.';
 export const TASK_VOICE_TOO_LONG = 'Голосовое длиннее 5 минут — для поручения это много. Запишите короче или пришлите как отчёт за день (/daily).';

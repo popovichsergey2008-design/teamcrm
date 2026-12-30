@@ -189,17 +189,24 @@ describe('Рабочий Telegram-бот (e2e)', () => {
     await text(ownerTg, 'Сделал макет главной страницы');
     expect(buttons(last(ownerTg)).map((b) => b.text)).toEqual(['Отчёт за день', 'Задача', 'Стикер', 'Событие в календаре', 'Сообщение']);
     expect(await submissions()).toBe(before);
-    // вторая подряд — копится в ту же серию, второй раз не спрашиваем
-    const asked = sent(ownerTg).length;
+    // #5723: вторая подряд — свой ответ, прежнее окно закрыто и без кнопок
+    const first = buttons(last(ownerTg))[0].callback_data;
     await text(ownerTg, 'Созвонился с подрядчиком');
-    expect(sent(ownerTg).length).toBe(asked);
+    const closed = sent(ownerTg).filter((m) => String(m.text).includes('Отменено, отвечаю на новое сообщение')).at(-1);
+    expect(closed.text).toContain('Сделал макет главной страницы');
+    expect(buttons(closed)).toEqual([]);
+    await press(ownerTg, first);
+    expect(last(ownerTg).text).toContain('уже закрыто');
+    expect(await submissions()).toBe(before);
 
-    await press(ownerTg, 'b:dq');
-    expect(await submissions()).toBe(before + 2);
+    // быстрые нажатия подряд — один отчёт
+    const daily = [...sent(ownerTg)].reverse().flatMap((m) => buttons(m)).find((b) => b.text === 'Отчёт за день').callback_data;
+    await Promise.all([press(ownerTg, daily), press(ownerTg, daily), press(ownerTg, daily)]);
+    expect(await submissions()).toBe(before + 1);
     expect(await db.one(`SELECT id FROM tasks WHERE tenant_id = $1 AND title ILIKE '%макет главной%'`, [tenantId])).toBeNull();
     // 10 минут — следующие сообщения сразу дейлик, без вопроса
     await text(ownerTg, 'Ещё проверил тексты');
-    expect(await submissions()).toBe(before + 3);
+    expect(await submissions()).toBe(before + 2);
   });
 
   it('/task — поручение текстом становится задачей; /daily — дейлик', async () => {

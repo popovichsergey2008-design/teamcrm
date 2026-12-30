@@ -69,7 +69,7 @@ export function EnableSprints({ projects, users, me, full, onEnabled, onCancel }
             ))}
           </div>
         </>)}
-        <label>Цель</label>
+        <label>{en('Цель', 'Goal')}</label>
         <input className="input" value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={300} placeholder="Например: запустить лендинг" aria-label="Цель первого спринта" />
         <label>Длительность</label>
         <div className="spr-seg" role="group" aria-label="Длительность">

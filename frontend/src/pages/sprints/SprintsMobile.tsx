@@ -6,7 +6,7 @@ import { useAuth } from '../../state/auth';
 import { dowShort, dueShort, Space, SprintDetail, SprintShort, sprintsApi, sprintWhen } from './sprints-api';
 import { EnableSprints } from './EnableSprints';
 import { NewSprintDialog } from './SprintDialogs';
-import { GoalFirst } from './SprintHelp';
+import { GoalFirst, needsGoal } from './SprintHelp';
 import './sprints.css';
 
 const KEY = 'qevo.sprints.mobile';
@@ -78,7 +78,7 @@ export function SprintsMobile() {
       {!d ? <div className="dim">Текущего спринта нет.</div> : (<>
         <section className="spr-card">
           <div className="dim">{d.sprint.name} · {sprintWhen(d)}</div>
-          <div style={{ fontWeight: 750, margin: '8px 0' }}>{d.sprint.goal || 'Цель не задана'}</div>
+          <div style={{ fontWeight: 750, margin: '8px 0' }}>{d.sprint.goal || (needsGoal(d) ? null : 'Цель не задана')}</div>
           <div className="spr-bar spr-tone-ok"><span style={{ width: `${pct}%` }} /></div>
           <div className="dim" style={{ fontSize: 13 }}>сделано {d.progress.done} из {d.progress.total}</div>
         </section>

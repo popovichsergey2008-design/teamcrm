@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { navigate } from '../../lib/router';
-import { Chart, dowOf, dueShort, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
+import { Chart, dowOf, dueShort, hasStandup, plural, SprintDetail, SprintTask, Standup, sprintsApi, sprintWhen } from './sprints-api';
 import { IS_EN } from '../../lib/locale';
+import { needsGoal } from './SprintHelp';
 
 const STAGES: { key: string; name: string; match: (t: SprintTask) => boolean }[] = [
   { key: 'new', name: 'Новые', match: (t) => !t.done && (t.stage === 'backlog' || t.stage === 'todo' || t.stage === 'new' || !t.stage) },
@@ -57,11 +58,13 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
       setGoalEdit(null); onChanged();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Не сохранилось'); }
   };
+  // #5732 п. 2: пока цели нет, про неё говорит блок «Начните с цели» над доской — здесь не повторяем
+  const goalAbove = needsGoal(d);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <section className="spr-card spr-goal">
-        <div>
-          <div className="dim">{IS_EN ? 'Sprint goal' : <>Цель {d.sprint.name.replace(/^Спринт/, 'спринта')}</>}</div>
+      <section className={`spr-card spr-goal${goalAbove && !d.keyResults.length ? ' no-goal' : ''}`}>
+        {(!goalAbove || d.keyResults.length > 0) && <div>
+          <div className="dim">{goalAbove ? 'Ключевые результаты' : IS_EN ? 'Sprint goal' : <>Цель {d.sprint.name.replace(/^Спринт/, 'спринта')}</>}</div>
           {goalEdit ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <input className="input" value={goalEdit.goal} placeholder="Цель спринта" aria-label="Цель спринта" onChange={(e) => setGoalEdit({ ...goalEdit, goal: e.target.value })} />
@@ -77,7 +80,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
             </div>
           ) : (
             <div className="spr-goal-t">
-              {d.sprint.goal || 'Цель не задана'}
+              {d.sprint.goal || (goalAbove ? null : 'Цель не задана')}
               {d.sprint.status !== 'closed' && d.canManage && (d.sprint.goal || d.keyResults.length > 0) && (
                 <button type="button" className="ui-btn ui-btn-ghost ui-btn-sm" style={{ marginLeft: 6 }} aria-label="Изменить цель и ключевые результаты"
                   onClick={() => setGoalEdit({ goal: d.sprint.goal ?? '', krs: d.keyResults.length ? d.keyResults.map((k) => ({ id: k.id, title: k.title, done: k.done, ownerId: k.ownerId })) : [{ title: '' }] })}>
@@ -93,14 +96,14 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
               ))}
             </div>
           )}
-        </div>
+        </div>}
         <div>
           <div className="dim">Сделано {d.progress.done} из {d.progress.total}{byPoints ? ` ${plural(d.progress.total, 'очка', 'очков', 'очков')} · всего ${d.tasks.length} ${plural(d.tasks.length, 'задача', 'задачи', 'задач')}` : ''}</div>
           <div className="spr-bar spr-tone-ok"><span style={{ width: `${pct}%` }} /></div>
           <div className="dim" style={{ fontSize: 13 }}>{range} · {sprintWhen(d)}</div>
         </div>
         <div className="spr-inline">
-          {d.space.scrum && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={standupOpen} onClick={() => onStandup(!standupOpen)}>Стендап</button>}
+          {hasStandup(d) && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={standupOpen} onClick={() => onStandup(!standupOpen)}>Стендап</button>}
           <button type="button" className="ui-btn ui-btn-outline ui-btn-md" aria-pressed={chartOpen} onClick={() => onChart(!chartOpen)}>{chartOpen ? 'Доска' : 'График'}</button>
           {/* #5433 п. 11: необратимое — вторичной кнопкой; подтверждение — в окне завершения */}
           {d.sprint.status !== 'closed' && d.sprint.started && <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={onClose}>Завершить спринт</button>}
@@ -114,7 +117,7 @@ export function BoardTab({ d, onChanged, onOpenTask, onClose, chartOpen, onChart
         </div>
       )}
       {err && <div className="error-text">{err}</div>}
-      {standupOpen && d.space.scrum && <StandupPanel d={d} onOpenTask={onOpenTask} />}
+      {standupOpen && hasStandup(d) && <StandupPanel d={d} onOpenTask={onOpenTask} />}
       {chartOpen ? <ChartView d={d} /> : (
         <div className="spr-cols">
           {cols.map((c) => (

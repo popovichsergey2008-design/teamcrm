@@ -60,6 +60,9 @@ export interface ForTask {
   scrum?: boolean; estimateMode?: string; scale?: number[]; points?: number | null;
 }
 
+/** Стендап — в идущем спринте и только если он включён в настройках (#5732 п. 3). */
+export const hasStandup = (d: Pick<SprintDetail, 'space' | 'sprint'>): boolean => d.space.scrum && d.space.standupEnabled && d.sprint.started && d.sprint.status !== 'closed';
+
 /** «осталось N дней» / «начнётся через N дней» / «завершён» — одна подпись на все экраны (баг 13). */
 export function sprintWhen(d: { sprint: { status: string; started: boolean; daysLeft: number; startsOn: string } }): string {
   if (d.sprint.status === 'closed') return 'завершён';

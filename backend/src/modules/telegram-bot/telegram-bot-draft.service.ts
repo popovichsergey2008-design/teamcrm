@@ -10,9 +10,10 @@ import { OrgService } from '../org/org.service';
 import { TasksService } from '../tasks/tasks.service';
 import { TelegramSender } from '../telegram/telegram.sender';
 import { WorkloadGuardService } from '../workload/workload.service';
+import { clockReply, onlyWhen, yesNo } from './reply-rules';
 import { DraftData, nextStep, Person, priorityFromText, priorityOf, Step, view } from './draft-rules';
 import * as T from './bot-texts';
-import { TelegramBotWorkRepository } from './telegram-bot-work.repository';
+import { TelegramBotWorkRepository, WINDOW_LIVE as LIVE } from './telegram-bot-work.repository';
 
 interface Own { tenantId: string; userId: string }
 interface Row {
@@ -20,8 +21,6 @@ interface Row {
   status: 'queued' | 'open' | 'creating' | 'created' | 'cancelled'; task_id: string | null; message_id: string | null;
 }
 const COLS = `id::text, telegram_user_id::text, tenant_id::text, user_id::text, data, status, task_id::text, message_id::text`;
-/** Черновик живёт сутки: вчерашний вопрос сегодня уже не к месту. */
-const LIVE = `created_at > now() - interval '24 hours'`;
 
 /**
  * Постановка задачи в Telegram через черновик (#5574, #5575, #5576).
@@ -50,7 +49,7 @@ export class TelegramBotDraftService {
   }
 
   /** Новые черновики. В сообщении несколько задач — разбираем по очереди, а не всё разом. */
-  async start(own: Own, tgId: string, chatId: string, list: DraftData[]): Promise<void> {
+  async start(own: Own, tgId: string, chatId: string, list: DraftData[], messageId: string | null = null): Promise<void> {
     await this.db.query(`DELETE FROM telegram_task_drafts WHERE telegram_user_id = $1 AND created_at < now() - interval '30 days'`, [tgId]);
     const busy = await this.db.one<{ id: string }>(
       `SELECT id::text FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status = 'queued' AND ${LIVE} LIMIT 1`, [tgId]);
@@ -58,7 +57,8 @@ export class TelegramBotDraftService {
       const row = await this.db.one<Row>(
         `INSERT INTO telegram_task_drafts (telegram_user_id, tenant_id, user_id, data, status) VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING ${COLS}`,
         [tgId, own.tenantId, own.userId, JSON.stringify(d), i || busy ? 'queued' : 'open']);
-      if (!i && !busy) await this.show(row!, chatId, nextStep(d));
+      // разговор продолжается в том же окне, где нажали «Задача»
+      if (!i && !busy) { if (messageId) await this.work.setWindow(row!.id, messageId); row!.message_id = messageId; await this.show(row!, chatId, nextStep(d)); }
     }
     // в очереди уже кто-то ждал — значит, перед ним есть открытый; открытого нет — начинаем с первого ждущего
     if (busy) await this.next(tgId, chatId);
@@ -68,7 +68,7 @@ export class TelegramBotDraftService {
   async button(own: Own, tgId: string, chatId: string, arg: string, messageId: number | null): Promise<void> {
     const [id, op = '', val = ''] = arg.split('.');
     const row = /^\d{1,18}$/.test(id) ? await this.byId(id, tgId, own) : null;
-    if (!row || row.status === 'cancelled') return this.say(chatId, T.DRAFT_GONE);
+    if (!row || row.status === 'cancelled') { await this.clear(chatId, messageId ? String(messageId) : null); return this.say(chatId, T.DRAFT_GONE); }
     if (messageId) row.message_id = String(messageId);
     const d = row.data;
     const created = row.status === 'created';
@@ -104,10 +104,22 @@ export class TelegramBotDraftService {
     const p = await this.work.take(tgId, 'draft');
     const row = p?.id ? await this.byId(String(p.id), tgId, own) : null;
     if (!row || row.status === 'cancelled' || (row.status === 'created' && !(await this.mine(row, own)))) return false;
-    const short = text.trim().split(/\s+/).length <= 6;
+    const short = text.trim().split(/\s+/).length <= 8;
     // ответ пришёл новым сообщением — следующий вопрос показываем под ним, а не выше по переписке
     const below = async () => { await this.clear(chatId, row.message_id); row.message_id = null; };
+    const word = row.status === 'open' ? yesNo(text) : null;
+    if (word === 'no' && p.step !== 'title') { await below(); await this.drop(row, chatId); return true; }
     switch (p.step as Step) {
+      case 'sum': {
+        // итог на экране, а человек пишет «да» или другое время — это про него, а не новая задача
+        if (word === 'yes') { await below(); await this.create(row, own, chatId); return true; }
+        if (!onlyWhen(text)) return false;
+        const w = await this.dueFrom(own, text, row.data.date);
+        if (!w) return false;
+        await below();
+        await this.change(row, chatId, { ...w, due: true, note: null });
+        return true;
+      }
       case 'title': {
         const title = text.replace(/\s+/g, ' ').trim().slice(0, 255);
         if (title.length < 3) { await below(); await this.show(row, chatId, 'title', { editing: true }); return true; }
@@ -118,18 +130,17 @@ export class TelegramBotDraftService {
       case 'due':
       case 'pick': {
         const none = /^(?:без срока|не важно|неважно|когда угодно)[.!]?$/i.test(text.trim());
-        const tz = await this.work.tzOf(own.tenantId, own.userId);
-        const now = new Date();
-        let due = pickDue(text, now, tz);
-        if (!due.date && short) due = pickDue(`в ${text}`, now, tz);
-        if (none || (due.date && short)) {
+        const w = none || !short ? null : await this.dueFrom(own, text, row.data.date);
+        if (none || w) {
           await below();
-          await this.change(row, chatId, { date: none ? null : due.date, at: none ? null : due.at, due: true, note: null });
+          await this.change(row, chatId, { date: w?.date ?? null, at: w?.at ?? null, due: true, note: null });
           return true;
         }
-        if (p.step !== 'pick' && !due.unclear) return false;
+        // бот попросил написать дату — это ответ на вопрос; под кнопками «Сегодня / Завтра» — новое сообщение
+        const unclear = short && pickDue(text, new Date(), await this.work.tzOf(own.tenantId, own.userId)).unclear;
+        if (p.step !== 'pick' && !unclear) return false;
         await below();
-        row.data.note = due.unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял дату.';
+        row.data.note = unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял дату.';
         await this.show(row, chatId, 'pick', { editing: row.data.due });
         row.data.note = null;
         return true;
@@ -156,6 +167,21 @@ export class TelegramBotDraftService {
   }
 
   // ───────────── внутри ─────────────
+
+  /** Срок из ответа. Назвали одно время, а день уже есть — день не меняем. */
+  private async dueFrom(own: Own, text: string, day: string | null): Promise<{ date: string; at: string | null } | null> {
+    const tz = await this.work.tzOf(own.tenantId, own.userId);
+    const now = new Date();
+    const clock = clockReply(text, false);
+    if (clock && day) {
+      const [y, m, d] = day.split('-').map(Number);
+      const at = zonedToUtc(y, m, d, Number(clock.slice(0, 2)), Number(clock.slice(3)), tz);
+      if (at > now.getTime()) return { date: day, at: new Date(at).toISOString() };
+    }
+    let due = pickDue(clock ? `в ${clock}` : text, now, tz);
+    if (!due.date && !due.unclear) due = pickDue(`в ${text}`, now, tz);
+    return due.date ? { date: due.date, at: due.at } : null;
+  }
 
   private byId(id: string, tgId: string, own: Own): Promise<Row | null> {
     return this.db.one<Row>(
@@ -261,7 +287,7 @@ export class TelegramBotDraftService {
       today: new Date().toLocaleDateString('sv-SE', { timeZone: tz }),
     });
     // на вопрос можно ответить и текстом
-    if (['who', 'due', 'pick', 'prio', 'title'].includes(step)) await this.work.setDraft(row.telegram_user_id, row.id, step);
+    if (['who', 'due', 'pick', 'prio', 'title', 'sum', 'edit'].includes(step)) await this.work.setDraft(row.telegram_user_id, row.id, step === 'edit' ? 'sum' : step);
     await this.put(row, chatId, v);
   }
 

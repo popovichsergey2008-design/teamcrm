@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { TG_FOCUS_KEY } from '../notifications/mail.templates';
 import { assigneeOwesSql, personalOverdueSql } from '../tasks/responsibility';
-import { PENDING_MAX, StaffState } from './bot-work-rules';
+import { StaffState } from './bot-work-rules';
 
 export interface StateRow {
   mode: 'task' | 'daily' | null;
@@ -23,6 +23,12 @@ export interface TaskCardRow {
   created_at: Date;
   approval_state: string;
 }
+
+/** Окно с кнопками отвечает двое суток (#5724: «хотя бы сутки»). */
+export const WINDOW_LIVE = `created_at > now() - interval '48 hours'`;
+/** Сообщение, по которому спросили «что сделать?»: slim — то, что нужно дейлику и задаче. */
+export interface AskData { msg: Record<string, any>; heard?: string; report?: boolean }
+export interface ClosedWindow { id: string; tg: string; data: Record<string, any>; message_id: string | null }
 
 /** Хранилище рабочего Telegram-бота (#4619, этап 4). */
 @Injectable()
@@ -47,28 +53,55 @@ export class TelegramBotWorkRepository {
     );
   }
 
-  /**
-   * Сообщение ждёт выбора кнопкой. Серия копится (не больше PENDING_MAX), просроченная
-   * серия и чужой ожидаемый ответ (причина возврата) заменяются новой.
-   */
-  async pushAsk(tgId: string, msg: Record<string, unknown>): Promise<number> {
-    const r = await this.db.one<{ n: number }>(
-      `INSERT INTO telegram_bot_state (telegram_user_id, pending_kind, pending, pending_until)
-       VALUES ($1, 'ask', jsonb_build_array($2::jsonb), now() + interval '10 minutes')
-       ON CONFLICT (telegram_user_id) DO UPDATE SET
-         pending_kind = 'ask',
-         pending = CASE
-           WHEN telegram_bot_state.pending_kind = 'ask' AND telegram_bot_state.pending_until > now()
-                AND jsonb_array_length(telegram_bot_state.pending) < $3::int
-             THEN telegram_bot_state.pending || jsonb_build_array($2::jsonb)
-           WHEN telegram_bot_state.pending_kind = 'ask' AND telegram_bot_state.pending_until > now()
-             THEN telegram_bot_state.pending
-           ELSE jsonb_build_array($2::jsonb) END,
-         pending_until = now() + interval '10 minutes', updated_at = now()
-       RETURNING jsonb_array_length(pending)::int AS n`,
-      [tgId, JSON.stringify(msg), PENDING_MAX],
-    );
-    return r?.n ?? 1;
+  // ───────────── окна с кнопками (#5723, #5724) ─────────────
+
+  /** Новое окно «Что сделать из этого сообщения?»: само сообщение лежит рядом, кнопки знают номер окна. */
+  async openAsk(own: { tenantId: string; userId: string }, tgId: string, data: AskData): Promise<string> {
+    const r = await this.db.one<{ id: string }>(
+      `INSERT INTO telegram_task_drafts (telegram_user_id, tenant_id, user_id, data) VALUES ($1, $2, $3, $4::jsonb) RETURNING id::text`,
+      [tgId, own.tenantId, own.userId, JSON.stringify({ ...data, kind: 'ask' })]);
+    return r!.id;
+  }
+
+  async setWindow(id: string, messageId: string | null): Promise<void> {
+    await this.db.query(`UPDATE telegram_task_drafts SET message_id = $2, updated_at = now() WHERE id = $1`, [id, messageId]);
+  }
+
+  /** Забрать окно атомарно: три быстрых нажатия — одно действие. Зависшее на две минуты можно взять снова. */
+  takeAsk(own: { tenantId: string; userId: string }, tgId: string, id: string): Promise<{ data: AskData; message_id: string | null } | null> {
+    return this.db.one(
+      `UPDATE telegram_task_drafts SET status = 'creating', updated_at = now()
+        WHERE id = $1 AND telegram_user_id = $2 AND tenant_id = $3 AND user_id = $4 AND data->>'kind' = 'ask' AND ${WINDOW_LIVE}
+          AND (status = 'open' OR (status = 'creating' AND updated_at < now() - interval '2 minutes'))
+        RETURNING data, message_id::text`, [id, tgId, own.tenantId, own.userId]);
+  }
+
+  async askStatus(own: { tenantId: string; userId: string }, tgId: string, id: string): Promise<string | null> {
+    return (await this.db.one<{ status: string }>(
+      `SELECT status FROM telegram_task_drafts WHERE id = $1 AND telegram_user_id = $2 AND tenant_id = $3 AND user_id = $4 AND data->>'kind' = 'ask' AND ${WINDOW_LIVE}`,
+      [id, tgId, own.tenantId, own.userId]))?.status ?? null;
+  }
+
+  async setAsk(id: string, status: 'open' | 'created'): Promise<void> {
+    await this.db.query(`UPDATE telegram_task_drafts SET status = $2::varchar, updated_at = now() WHERE id = $1 AND data->>'kind' = 'ask'`, [id, status]);
+  }
+
+  /** Человек прислал новое: все его окна без ответа (и ждущие очереди задачи) закрываются. */
+  closeOpen(tgId: string): Promise<ClosedWindow[]> {
+    return this.db.many<ClosedWindow>(
+      `UPDATE telegram_task_drafts SET status = 'cancelled', updated_at = now()
+        WHERE telegram_user_id = $1 AND status IN ('open', 'queued') AND ${WINDOW_LIVE}
+        RETURNING id::text, telegram_user_id::text AS tg, data, message_id::text`, [tgId]);
+  }
+
+  /** Окна, которым больше двух суток: кнопки в них уже не работают — убираем. */
+  closeExpired(limit = 20): Promise<ClosedWindow[]> {
+    return this.db.many<ClosedWindow>(
+      `UPDATE telegram_task_drafts SET status = 'cancelled', updated_at = now()
+        WHERE id IN (SELECT id FROM telegram_task_drafts
+                      WHERE status IN ('open', 'queued') AND NOT ${WINDOW_LIVE} AND created_at > now() - interval '10 days' ORDER BY id LIMIT $1)
+          AND status IN ('open', 'queued')
+        RETURNING id::text, telegram_user_id::text AS tg, data, message_id::text`, [limit]);
   }
 
   async setReturn(tgId: string, tenantId: string, taskId: string): Promise<void> {

@@ -7,7 +7,8 @@ import { webUnavailableNote } from '../ai-plan/ai-plan.rules';
 import { ProactiveService } from '../proactive/proactive.service';
 import { WorkloadGuardService } from '../workload/workload.service';
 import { FeedService } from '../feed/feed.service';
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
+import { BotAnswer, setBotAnswer } from '../../common/bot-answer-hook';
 import { ClientsService } from '../clients/clients.service';
 import { AppException } from '../../common/http/app-exception';
 import { BotTextsService } from '../bot-texts/bot-texts.service';
@@ -63,7 +64,7 @@ import { buildFindTools } from './commands/find-tools';
 import { englishQuestion } from './commands/task-stage';
 import { CommitmentsService } from '../commitments/commitments.service';
 import { serverIsEn } from '../../common/time/human';
-import { joinDelta, linkRefs } from './answer-refs';
+import { dropRefs, joinDelta, linkRefs } from './answer-refs';
 
 /** Что открыто у человека — для «что здесь нужно сделать» без ссылки (разд. 4–5). */
 export interface PageContext { type: 'task' | 'project' | 'chat' | 'meeting'; id: string }
@@ -128,8 +129,11 @@ export function meetingFast(text: string, tz: string, nowMs = Date.now()): FastC
 /** #5223: ответы, где нужна сильная модель: сводки отчётов, документы, созвоны, аналитика. */
 const HEAVY_TOOLS = new Set(['staff_reports', 'read_file', 'read_url', 'get_meeting', 'time_audit', 'team_pulse', 'chat_digest', 'mail_read', 'plan_sprint', 'client_overview']);
 
+/** Название разговора, куда складываются вопросы из Telegram. */
+const TELEGRAM_SESSION = 'Вопросы из Telegram';
+
 @Injectable()
-export class AnthillService {
+export class AnthillService implements OnModuleInit {
   private readonly log = new Logger('Anthill');
   private readonly tools: ToolDef[];
 
@@ -180,6 +184,32 @@ export class AnthillService {
   private base() { return (process.env.APP_BASE_URL || 'https://app.qevo.one').replace(/\/+$/, ''); }
 
   // ── сессии ──
+  /** #5723 п. 5: «найди…» в Telegram отвечает этот же бот. */
+  onModuleInit(): void {
+    setBotAnswer((tenantId, user, text) => this.answerTelegram(tenantId, user, text));
+  }
+
+  private async answerTelegram(tenantId: string, user: { userId: string; role: string }, question: string): Promise<BotAnswer> {
+    // разговор за сутки — один: «а кто его вёл?» понятно без повторения
+    const day = Date.now() - 86_400_000;
+    const last = (await this.repo.sessions(tenantId, user.userId, 20)).find((s) => s.title === TELEGRAM_SESSION && new Date(s.updated_at).getTime() > day);
+    let id = last ? String(last.id) : '';
+    if (!id) {
+      id = String((await this.repo.createSession(tenantId, user.userId, null)).id);
+      await this.repo.setTitle(id, TELEGRAM_SESSION);
+    }
+    let text = '';
+    let links: Source[] = [];
+    let action = false;
+    await this.ask(tenantId, user, id, question, null, (e) => {
+      if (e.type === 'delta') text = joinDelta(text, e);
+      else if (e.type === 'sources') links = e.sources;
+      else if (e.type === 'action') action = true;
+    }, () => false);
+    if (action) text = `${text}\n\nПодтвердить действие можно в QEVO.`;
+    return { text: dropRefs(text).trim(), links: links.filter((l) => l.url).map((l) => ({ title: l.title, url: l.url })) };
+  }
+
   sessions(tenantId: string, userId: string) {
     return this.repo.sessions(tenantId, userId).then((rows) => rows.map((s) => ({
       id: String(s.id), title: s.title ?? (s.first_question ? s.first_question.slice(0, 80) : 'Новый разговор'),

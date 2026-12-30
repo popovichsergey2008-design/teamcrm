@@ -46,7 +46,8 @@
 
 /* доска спринта */
 .spr-goal { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 16px; align-items: center; }
-@media (max-width: 900px) { .spr-goal { grid-template-columns: 1fr; } }
+.spr-goal.no-goal { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 900px) { .spr-goal, .spr-goal.no-goal { grid-template-columns: 1fr; } }
 .spr-goal-t { font-weight: 750; font-size: 16px; }
 .spr-kr { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: var(--fs-sm); color: var(--text-mut); }
 .spr-kr label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
