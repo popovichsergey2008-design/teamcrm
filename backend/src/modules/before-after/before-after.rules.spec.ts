@@ -1,7 +1,7 @@
 import {
   afterReasonNeeded, autoWorthy, chatReport, emptyReport, nothingToCompare, noAfterComment, noAfterMessage, noAfterReasonOf, descriptionCallsExample, descriptionImageContext, descriptionImageIds, descriptionText, edits,
   fingerprint, hasProblems, headline, initialRole, kindByRules, looksVisual, matchShots, mentionedNumber,
-  needsResult, pageUrls, parseChange, parseCheck, parseSplit, points, remarksText, resultMessage, ruleRole,
+  needsResult, parseChange, parseCheck, parseSplit, points, remarksText, resultMessage, ruleRole,
   saysExample, seesImages, settleVerdict, Shot, sideOf, splitItems, summarize,
 } from './before-after.rules';
 import { urlAllowed } from './page-shot';
@@ -296,13 +296,6 @@ describe('«Было/стало»: итог и сообщения', () => {
 });
 
 describe('«Было/стало»: снимок страницы', () => {
-  it('ссылки из текста: без своих адресов, файлов и хвостовой пунктуации', () => {
-    expect(pageUrls([
-      'Сайт https://example.com/landing, и задача https://qevo.one/projects/1/task/2',
-      'картинка https://cdn.example.com/a.png и https://www.example.org/about).',
-    ], ['qevo.one'])).toEqual(['https://example.com/landing', 'https://www.example.org/about']);
-  });
-
   it('во внутреннюю сеть браузер не пускаем — ни по адресу, ни по имени', async () => {
     const resolve = async (h: string) => (h === 'inside.example.com' ? ['10.0.0.5'] : ['93.184.216.34']);
     expect(await urlAllowed('http://127.0.0.1/', resolve)).toBe(false);

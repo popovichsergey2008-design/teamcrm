@@ -27,6 +27,7 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'inbox_draft', title: 'Черновик задачи из входящего письма', where: 'Входящие', group: 'tasks' },
   { key: 'task_assistant', title: 'Помощник в обсуждении задачи', where: 'Карточка задачи → «Обсуждение»', group: 'tasks' },
   { key: 'task_before_after', title: 'Проверка «было/стало» по задаче', where: 'Карточка задачи → «Было/стало», и сама после сдачи', group: 'tasks' },
+  { key: 'task_link_check', title: 'Проверка сдачи по ссылке из задачи', where: 'Чат задачи → «Проверка от ИИ», сама после сдачи', group: 'tasks' },
   { key: 'contract_review', title: 'Проверка договора', where: 'Карточка задачи → Файлы → «Проверить договор»', group: 'knowledge' },
   { key: 'receipt_ocr', title: 'Распознавание чека', where: 'ИИ-агент → Документы → Чеки', group: 'knowledge' },
   { key: 'client_greeting', title: 'Черновик поздравления клиенту', where: 'ИИ-агент → Ждут решения (накануне даты из карточки клиента)', group: 'service' },
@@ -34,7 +35,7 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'chat_assistant', title: 'Помощник в чате (@AI)', where: 'Чаты и миты → любой чат', group: 'service' },
   // интернет (ТЗ-33): не токены, а веб-кредиты — считаются в «Настройки → Лимиты ИИ»
   { key: 'web_search', title: 'Поиск в интернете (QEVO-бот)', where: 'QEVO-бот — тариф «Расширенный»', group: 'knowledge' },
-  { key: 'before_after_shot', title: 'Снимок страницы для «было/стало»', where: 'Карточка задачи → «Было/стало» — тариф «Расширенный»', group: 'knowledge' },
+  { key: 'before_after_shot', title: 'Страницы и документы, открытые для проверки сдачи', where: 'Постановка и сдача задачи со ссылкой — без токенов и кредитов', group: 'knowledge' },
   { key: 'read_url', title: 'Чтение страницы по ссылке (QEVO-бот)', where: 'QEVO-бот — тариф «Расширенный»', group: 'knowledge' },
   { key: 'chat_digest', title: 'Сводка непрочитанного', where: 'Чаты и миты → «Кратко» и «Что я пропустил»', group: 'service' },
   { key: 'chat_search', title: 'Поиск по переписке словами', where: 'Чаты и миты → «Входящие»', group: 'service' },

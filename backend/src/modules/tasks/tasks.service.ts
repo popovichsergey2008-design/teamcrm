@@ -374,6 +374,7 @@ ${dto.description ?? ''}`,
     this.knowledge.enqueue(tenantId, 'task', task.id); // в базу знаний (открытые проекты тоже)
     await this.outbox.enqueue(tenantId, task.project_id, 'task.create', task.id); // выгрузка во внешнюю систему
     void this.notify.taskCreated(tenantId, task.id, actorId); // письмо исполнителю; ответа не ждём
+    if (/https?:/i.test(`${task.title} ${task.description ?? ''}`)) this.beforeAfter?.snapshotLinks(tenantId, String(task.id)); // #5758: исходный вид по ссылкам
     if (origin.aiConfirm?.userId) {
       await this.repo.scheduleAutoConfirm(tenantId, String(origin.aiConfirm.userId), String(task.id), origin.aiConfirm.source)
         .catch(() => null); // сообщение — не повод сорвать постановку
@@ -498,6 +499,7 @@ ${dto.description ?? ''}`,
     void this.historyOfUpdate(tenantId, existing, updated, actorId, logId);
     if (actorId) await this.repo.stampTransition(tenantId, id, actorId, 'MANUAL').catch(() => undefined);
     if (dto.title !== undefined || dto.description !== undefined) this.knowledge.enqueue(tenantId, 'task', id); // переиндексация при смене текста
+    if (dto.description !== undefined && /https?:/i.test(dto.description ?? '') && (dto.description ?? '') !== (existing.description ?? '')) this.beforeAfter?.snapshotLinks(tenantId, String(id));
     await this.outbox.enqueue(tenantId, existing.project_id, 'task.update', id);
     return updated as TaskRow;
   }

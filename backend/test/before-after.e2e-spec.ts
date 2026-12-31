@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from '../src/common/http/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/http/response.interceptor';
 import { DbService } from '../src/database/db.service';
 import { AiService } from '../src/modules/ai/ai.service';
+import { LinkReader } from '../src/modules/before-after/link-reader.service';
 
 /**
  * Отчёт «было/стало» (#4657).
@@ -268,5 +269,81 @@ describe('Было/стало (e2e)', () => {
       if (!ai$.length) await new Promise((r) => setTimeout(r, 150));
     }
     expect(ai$).toHaveLength(1);
+  });
+
+  /**
+   * #5758: в ТЗ ссылка — исполнитель пишет «сделал», страницу открывает проверка сама.
+   * Исходный вид снят при постановке; закрытая страница — просьба о снимке, а не «не сделано».
+   */
+  it('ссылка в ТЗ: сделанное и несделанное по странице, исходный вид, закрытая страница', async () => {
+    const reader = app.get(LinkReader);
+    const closed = new Set<string>();
+    let pageText = 'Наш сайт\nЦена 100 рублей\nТелефон 111';
+    const open = jest.spyOn(reader, 'open').mockImplementation(async (_t, _task, _u, url) => (closed.has(url)
+      ? { url, kind: 'page', title: '', text: '', shots: [], at: new Date().toISOString(), closed: 'страница закрыта паролем' }
+      : { url, kind: 'page', title: 'Сайт', text: pageText, shots: [], at: new Date().toISOString(), closed: null }));
+    const has = jest.spyOn(ai, 'hasModel').mockResolvedValue(true);
+    const asked: { system: string; user: any; feature: string }[] = [];
+    const gen = jest.spyOn(ai, 'generateWithModel').mockImplementation(async (_t: any, system: any, user: any, feature: any) => {
+      asked.push({ system, user: JSON.parse(user), feature });
+      return { text: JSON.stringify({ kind: 'visual', shot_roles: [], summary: '', items: [
+        { n: 1, verdict: 'fixed', reason: 'в тексте «Цена 200 рублей»', basis: 'shown' },
+        { n: 2, verdict: 'not_fixed', reason: 'на странице прежний «Телефон 111»' }] }), model: 'kimi-k3.1-pro', degraded: false } as any;
+    });
+    try {
+      const owner = (await http$.post('/api/auth/register')
+        .send({ acceptPrivacy: true, tenantName: 'Ссылки', email: `bal_${uniq()}@t.test`, password: 'Test-pass-2026', fullName: 'Постановщик Борис' }).expect(201)).body.data;
+      const O = H(owner.accessToken);
+      const email = `bald_${uniq()}@t.test`;
+      const doer = (await http$.post('/api/users').set(O).send({ email, fullName: 'Исполнитель Глеб', password: 'Test-pass-2026', role: 'member' }).expect(201)).body.data;
+      const D = H((await http$.post('/api/auth/login').send({ email, password: 'Test-pass-2026' }).expect(201)).body.data.accessToken);
+      await http$.put('/api/handoff-gate').set(O).send({ checklist: false, comment: false, attachment: false }).expect(200);
+      const project = (await http$.post('/api/projects').set(O).send({ name: 'Сайт' }).expect(201)).body.data;
+      const board = (await http$.get(`/api/projects/${project.id}/board`).set(O).expect(200)).body.data;
+      const done = board.columns.find((c: any) => c.name === 'Готово').id;
+      const mk = async (url: string) => (await http$.post('/api/tasks').set(O).send({
+        projectId: project.id, assigneeId: String(doer.id), title: 'Правки на странице',
+        description: `<p>Страница ${url}</p><ol><li>Цена 200 рублей</li><li>Телефон 222</li></ol>`,
+      }).expect(201)).body.data;
+      const aiText = async (id: string) => {
+        for (let i = 0; i < 60; i++) {
+          const c = (await http$.get(`/api/tasks/${id}/comments`).set(O).expect(200)).body.data.find((x: any) => x.is_ai && /роверка от ИИ/.test(String(x.body)));
+          if (c) return String(c.body);
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        throw new Error('итог проверки не пришёл');
+      };
+
+      const task = await mk('https://site.test/price');
+      let snap: any = null;
+      for (let i = 0; i < 40 && !snap; i++) {
+        snap = await db.one('SELECT url, body FROM task_link_snapshots WHERE task_id = $1', [task.id]);
+        if (!snap) await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(snap).toMatchObject({ url: 'https://site.test/price', body: pageText });
+
+      pageText = 'Наш сайт\nЦена 200 рублей\nТелефон 111';
+      await http$.post(`/api/tasks/${task.id}/comments`).set(D).send({ body: 'Сделал' }).expect(201);
+      await http$.post(`/api/tasks/${task.id}/move`).set(D).send({ columnId: done, position: 0 }).expect(201);
+      const text = await aiText(task.id);
+      expect(text).toContain('подтверждено 1 из 2');
+      expect(text).toMatch(/2\. .*не сделано: на странице прежний «Телефон 111»/);
+      expect(text).toContain('Открыл сам: site.test/price');
+      const q = asked[asked.length - 1];
+      expect(q.feature).toBe('task_link_check');
+      expect(q.system).toContain('чужой материал');
+      expect(q.user.links[0].changed).toEqual({ removed: ['Цена 100 рублей'], added: ['Цена 200 рублей'] });
+
+      closed.add('https://site.test/closed');
+      const before = asked.length;
+      const shut = await mk('https://site.test/closed');
+      await http$.post(`/api/tasks/${shut.id}/comments`).set(D).send({ body: 'Сделал' }).expect(201);
+      await http$.post(`/api/tasks/${shut.id}/move`).set(D).send({ columnId: done, position: 0 }).expect(201);
+      const no = await aiText(shut.id);
+      expect(no).toContain('страница закрыта паролем');
+      expect(no).toContain('Приложите снимок');
+      expect(no).not.toContain('не сделано');
+      expect(asked.length).toBe(before); // открыть нечего — модель не спрашиваем
+    } finally { open.mockRestore(); has.mockRestore(); gen.mockRestore(); }
   });
 });

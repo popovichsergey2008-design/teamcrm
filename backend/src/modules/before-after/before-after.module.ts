@@ -4,6 +4,7 @@ import { ReportsModule } from '../reports/reports.module';
 import { BeforeAfterController } from './before-after.controller';
 import { BeforeAfterRepository } from './before-after.repository';
 import { BeforeAfterService } from './before-after.service';
+import { LinkReader } from './link-reader.service';
 import { PageShooter } from './page-shot';
 
 /**
@@ -14,7 +15,7 @@ import { PageShooter } from './page-shot';
 @Module({
   imports: [NotificationsModule, ReportsModule],
   controllers: [BeforeAfterController],
-  providers: [BeforeAfterService, BeforeAfterRepository, PageShooter],
+  providers: [BeforeAfterService, BeforeAfterRepository, LinkReader, PageShooter],
   exports: [BeforeAfterService],
 })
 export class BeforeAfterModule {}

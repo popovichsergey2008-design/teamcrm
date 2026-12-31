@@ -91,6 +91,8 @@ export interface CheckItem {
   reason: string;
   /** #5753: чем подтверждено — видно на снимке или в файле (`shown`) или только слова исполнителя (`words`). */
   basis?: Basis | null;
+  /** #5758: на странице этого не увидеть (письмо, оплата, заявка) — постановщик проверяет сам. */
+  unseen?: boolean;
 }
 
 export type Basis = 'shown' | 'words';
@@ -470,6 +472,7 @@ export interface ModelItem {
   beforeShots: number[];
   afterShots: number[];
   basis?: Basis | null;
+  unseen?: boolean;
 }
 
 export interface ModelShotRole { shot: number; role: 'before' | 'example' | 'reference' }
@@ -521,6 +524,7 @@ export function parseCheck(
       beforeShots: nums(r?.before_shots ?? r?.beforeShots),
       afterShots: nums(r?.after_shots ?? r?.afterShots),
       basis: r?.basis === 'shown' || r?.basis === 'words' ? r.basis : null,
+      ...(r?.unseen === true ? { unseen: true } : {}),
     });
   }
   if (!items.length) return null;
@@ -616,31 +620,36 @@ export function nothingToCompare(c: { checklist: unknown[]; descText: string; be
   return !c.checklist.length && !c.descText.trim() && !c.before.length;
 }
 
-export type PointState = 'confirmed' | 'words' | 'none' | 'not_done' | 'eyes';
+export type PointState = 'confirmed' | 'words' | 'none' | 'not_done' | 'eyes' | 'self';
 
-export function pointState(i: { verdict: Verdict; basis?: Basis | null }): PointState {
+export function pointState(i: { verdict: Verdict; basis?: Basis | null; unseen?: boolean }): PointState {
+  if (i.unseen && i.verdict !== 'fixed') return 'self';
   if (i.verdict === 'fixed') return i.basis === 'words' ? 'words' : 'confirmed';
   if (i.verdict === 'not_fixed') return 'not_done';
   return i.verdict === 'eyes' ? 'eyes' : 'none';
 }
 
 const STATE_WORD: Record<PointState, string> = {
-  confirmed: 'подтверждено', words: 'со слов исполнителя', none: 'доказательства нет', not_done: 'не сделано', eyes: 'ИИ не посмотрел',
+  confirmed: 'подтверждено', words: 'со слов исполнителя', none: 'доказательства нет', not_done: 'не сделано', eyes: 'ИИ не посмотрел', self: 'проверьте сами',
 };
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** Одно сообщение на сдачу: пункт — состояние; что постановщику посмотреть самому; где снимки. */
-export function chatReport(items: { n: number; title: string; verdict: Verdict; reason: string; basis?: Basis | null }[], o: { shots: boolean; noAfterReason?: string | null }): string {
+export function chatReport(items: { n: number; title: string; verdict: Verdict; reason: string; basis?: Basis | null; unseen?: boolean }[], o: { shots: boolean; noAfterReason?: string | null; opened?: boolean; links?: string[] }): string {
   const by = (st: PointState) => items.filter((i) => pointState(i) === st);
   const lines = [`Проверка от ИИ: подтверждено ${by('confirmed').length} из ${items.length}`];
   for (const i of items) {
     const st = pointState(i);
-    // причина — только там, где она что-то решает: не сделано или по материалам не понять
-    const why = st === 'not_done' || (st === 'none' && i.verdict === 'unclear') ? cut(i.reason.replace(/\s+/g, ' ').trim(), 140) : '';
+    // причина — только там, где она что-то решает: не сделано или по материалам не понять;
+    // страницу открывал ИИ — пишем и где он это увидел (#5758)
+    const why = st === 'not_done' || st === 'self' || (st === 'none' && i.verdict === 'unclear') || (o.opened && st === 'confirmed') ? cut(i.reason.replace(/\s+/g, ' ').trim(), 140) : '';
     lines.push(`${i.n}. ${cut(i.title.replace(/\s+/g, ' ').trim(), 100)} — ${STATE_WORD[st]}${why ? `: ${why}` : ''}`);
   }
-  const look = items.filter((i) => pointState(i) !== 'confirmed').map((i) => i.n);
+  const look = items.filter((i) => !['confirmed', 'self'].includes(pointState(i))).map((i) => i.n);
+  if (o.links?.length) lines.push('', ...o.links);
+  const self = by('self').map((i) => i.n);
+  if (self.length) lines.push('', `На странице не увидеть, проверьте сами: ${self.length === 1 ? 'пункт' : 'пункты'} ${self.join(', ')}.`);
   if (o.noAfterReason) lines.push('', `Снимков «стало» нет — исполнитель объяснил: «${cut(o.noAfterReason, 200)}».`);
   if (look.length) lines.push('', `Постановщику посмотреть самому: ${look.length === items.length && items.length > 1 ? 'все пункты' : `${look.length === 1 ? 'пункт' : 'пункты'} ${look.join(', ')}`}.`);
   if (by('none').length || by('not_done').length) lines.push('Исполнителю: допишите отчёт или приложите снимок, файл, ссылку и нажмите «Проверить ещё раз».');
@@ -819,25 +828,3 @@ export function remarksText(items: { n: number; title: string; verdict: Verdict;
 }
 
 // ───────────── ссылки для снимка страницы ─────────────
-
-/**
- * Ссылки на страницы из текста: http(s), без хвостовой пунктуации, без наших
- * собственных адресов (ссылка на задачу — не сайт, который правили), не больше `max`.
- */
-export function pageUrls(texts: string[], ownHosts: string[], max = 2): string[] {
-  const out: string[] = [];
-  const own = new Set(ownHosts.map((h) => h.toLowerCase()));
-  for (const t of texts) {
-    for (const m of String(t ?? '').matchAll(/https?:\/\/[^\s<>"'«»()]+/gi)) {
-      const url = m[0].replace(/[.,;:!?)\]]+$/, '');
-      let host = '';
-      try { host = new URL(url).hostname.toLowerCase(); } catch { continue; }
-      if (own.has(host) || own.has(host.replace(/^www\./, ''))) continue;
-      // файлы, а не страницы, — снимать нечего
-      if (/\.(png|jpe?g|gif|webp|pdf|docx?|xlsx?|zip|mp4|mov)(\?|$)/i.test(url)) continue;
-      if (!out.includes(url)) out.push(url);
-      if (out.length >= max) return out;
-    }
-  }
-  return out;
-}

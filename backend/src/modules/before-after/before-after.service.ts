@@ -1,10 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { randomUUID } from 'crypto';
 import { trackBackground } from '../../common/background-work';
 import { ProjectViewer } from '../../common/access/project-visibility';
 import { AppException } from '../../common/http/app-exception';
-import { AiPlanService } from '../ai-plan/ai-plan.service';
+import { whenHuman } from '../../common/time/human';
 import { AiService } from '../ai/ai.service';
 import { FilesService } from '../files/files.service';
 import { detectKind, extractText } from '../knowledge/file-text';
@@ -18,15 +17,18 @@ import { BeforeAfterRepository, CheckTaskRow, ReportRow } from './before-after.r
 import {
   afterReasonNeeded, ASK_RESULT_TEXT, autoWorthy, chatReport, CheckItem, emptyReport, nothingToCompare, CheckKind, descriptionCallsExample, descriptionImageContext, descriptionImageIds,
   descriptionText, fingerprint, hasProblems, headline, initialRole, isImage, ItemSource, kindByRules, MANUAL_ROLES,
-  ManualRole, matchShots, MaterialFile, ModelItem, needsResult, pageUrls, parseChange, parseCheck, parseSplit, RawItem,
+  ManualRole, matchShots, MaterialFile, ModelItem, needsResult, parseChange, parseCheck, parseSplit, RawItem,
   noAfterComment, noAfterMessage, noAfterReasonOf, resultMessage, ruleRole, seesImages, settleVerdict, Shot,
   sideOf, splitItems, summarize,
 } from './before-after.rules';
-import { PageShooter } from './page-shot';
+import { LinkReader, Opened, SnapshotRow } from './link-reader.service';
+import { LINKS_RULE, linkLines, LinkResult, Links, missingWords, namedDocs, pickLinks, relevantText, textDiff } from './link-rules';
 
 /** Ключ расхода в «Лимиты ИИ» и в каталоге usage-catalog. */
 export const BEFORE_AFTER_FEATURE = 'task_before_after';
-/** Снимки страниц — веб-кредиты, как чтение страницы ботом (ТЗ-33). */
+/** #5758: та же проверка, но со страницей или документом по ссылке — отдельной строкой в «Расходе ИИ». */
+export const LINK_CHECK_FEATURE = 'task_link_check';
+/** Открытые страницы: своим браузером, веб-кредитов не тратят. */
 export const BEFORE_AFTER_SHOT_FEATURE = 'before_after_shot';
 
 /** Картинок в одном запросе к модели: дальше дорожает, а внимание модели размывается. */
@@ -36,15 +38,17 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 /** В PDF картинка покрупнее допустима, но не бесконечно. */
 const PDF_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Знаков из каждого документа «стало» (результат агента в .docx). */
-const DOC_CHARS = 4000;
+const DOC_CHARS = 5000;
 /** Ручных запусков в час на человека. */
 const PER_USER_HOUR = 20;
 /** Отчётов в сутки на компанию — и ручных, и автоматических. */
 const PER_TENANT_DAY = 300;
 /** Пауза перед автозапуском: файл, приложенный сразу после «Сдать», должен попасть в отчёт. */
 const AUTO_DELAY_MS = 45_000;
-/** Сколько страниц снимаем сами, если исполнитель ничего не приложил. */
-const MAX_PAGE_SHOTS = 2;
+/** Знаков страниц и документов на одну проверку — на все ссылки вместе (потолок ~30 тыс. токенов). */
+const LINK_CHARS = 18_000;
+/** Ждут снимка «было»: длиннее очередь — значит, задачи заводят пачкой, и снимать каждую поздно. */
+const MAX_WAITING = 20;
 /** Задача «сам себе» без единого перехода: граница «до/после» — через столько после создания. */
 const SELF_TASK_GRACE_MS = 10 * 60_000;
 
@@ -67,7 +71,11 @@ interface Collected {
   afterMessages: { id: string; author: string | null; body: string; at: Date }[];
   /** #4748: причина, по которой исполнитель сдал без снимков «после» (последняя). */
   noAfterReason: string | null;
-  urls: string[];
+  links: Links;
+  /** Документы и заметки Инфоцентра, названные в ТЗ. */
+  hub: { id: string; title: string; kind: string; file_id: string | null; file_name: string | null; content_type: string | null; body: string | null }[];
+  /** Документы постановщика: исходный вид того, что исполнитель вернёт новым файлом. */
+  beforeDocs: { fileId: string; name: string; mime: string; size: number }[];
   fp: string;
   doers: string[];
 }
@@ -108,8 +116,8 @@ const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOStrin
  * 1. Пункты и привязку снимков считают правила (before-after.rules): чек-лист, список
  *    в описании, автор и время каждого файла. Модель дробит описание, только если
  *    правила пунктов не нашли.
- * 2. Нет снимков «стало», но в задаче есть адрес — снимаем страницу сами Chromium
- *    с защитой от внутренних адресов (тариф «Расширенный», веб-кредит за снимок).
+ * 2. В ТЗ есть ссылка — открываем сами (#5758, link-reader): страницу снимаем с компьютера и
+ *    телефона и читаем, документ читаем; исходный вид снят, когда задачу поставили.
  * 3. Модель компании смотрит пары и говорит по пункту «исправлено / нет / не понять».
  *    Последнее слово — за кодом: без «стало» — «результат не приложен», без модели —
  *    «проверьте глазами». Отчёт строится и без ключа ИИ.
@@ -130,8 +138,7 @@ export class BeforeAfterService {
     private readonly prompts: PromptsService,
     private readonly files: FilesService,
     private readonly push: PushService,
-    private readonly plan: AiPlanService,
-    private readonly shooter: PageShooter,
+    private readonly reader: LinkReader,
     private readonly pdfRenderer: PdfRenderer,
     private readonly realtime: RealtimeService,
   ) {}
@@ -202,7 +209,13 @@ export class BeforeAfterService {
   async needsAfterReason(tenantId: string, taskId: string): Promise<boolean> {
     const task = await this.repo.task(tenantId, taskId);
     if (!task) return false;
-    try { return afterReasonNeeded(await this.collect(tenantId, task)); } catch { return false; }
+    try {
+      const c = await this.collect(tenantId, task);
+      if (!afterReasonNeeded(c)) return false;
+      // #5758: результат по ссылке из ТЗ проверка откроет сама — исполнителю хватит «сделал»
+      const byLink = c.links.open.some((l) => l.from === 'task');
+      return !(byLink && (await this.repo.autoCheckOn(tenantId)) && (await this.ai.hasModel(tenantId)));
+    } catch { return false; }
   }
 
   /** Причина без снимков «после» — комментарием исполнителя: её видят в обсуждении, отчёт находит по метке. */
@@ -278,7 +291,8 @@ export class BeforeAfterService {
     if (ready && ready.fingerprint === collected.fp) {
       const row = await this.repo.get(tenantId, taskId, ready.id);
       // прошлый раз ИИ не ответил — материалы те же, но проверить стоит заново
-      if (row && !(post && row.summary?.aiFail)) return { report: toDto(row), unchanged: true };
+      // #5758: «Проверить ещё раз» открывает ссылки заново — страницу могли поправить без единого слова в задаче
+      if (row && !(post && (row.summary?.aiFail || collected.links.open.length || collected.hub.length))) return { report: toDto(row), unchanged: true };
     }
 
     await this.checkRate(tenantId, String(viewer.userId));
@@ -439,6 +453,7 @@ export class BeforeAfterService {
     const others: Shot[] = [];
     const sizes = new Map<string, number>();
     const afterDocs: Collected['afterDocs'] = [];
+    const beforeDocs: Collected['beforeDocs'] = [];
     for (const a of attachments) {
       const f: MaterialFile = {
         fileId: String(a.file_id), name: a.file_name, mime: a.content_type, uploadedBy: a.uploaded_by,
@@ -466,6 +481,8 @@ export class BeforeAfterService {
         else if (r.role === 'after') after.push(shot);
         else if (r.role === 'example') examples.push(shot);
         else others.push(shot);
+      } else if (side === 'before' && !/^video\//i.test(f.mime) && detectKind(f.name, f.mime)) {
+        beforeDocs.push({ fileId: f.fileId, name: f.name, mime: f.mime, size: Number(a.size_bytes) || 0 });
       } else if (side === 'after' && !/^video\//i.test(f.mime) && detectKind(f.name, f.mime)) {
         // документ исполнителя или агента — его текст и есть результат
         afterDocs.push({ fileId: f.fileId, name: f.name, mime: f.mime, size: Number(a.size_bytes) || 0 });
@@ -496,12 +513,18 @@ export class BeforeAfterService {
       .map((c) => ({ id: c.id, author: agentComments.has(c.id) ? 'ИИ-агент' : c.author, body: c.body, at: new Date(c.created_at) }));
 
     const descText = descriptionText(task.description);
-    const urls = pageUrls([descText, ...afterMessages.map((m) => m.body)], this.ownHosts(), MAX_PAGE_SHOTS);
+    const tz = `${task.title}\n${descText}\n${checklist.map((i) => i.text).join('\n')}`;
+    const named = task.created_by ? namedDocs(tz, await this.reader.hubDocs(tenantId, task.project_id, task.created_by).catch(() => [])) : [];
+    // ссылка из Инфоцентра, названная в ТЗ словами, — та же ссылка из ТЗ
+    const links = pickLinks([task.title, task.description, ...checklist.map((i) => i.text), ...named.map((d) => (d.kind === 'link' ? d.url : null))],
+      afterMessages.map((m) => m.body), this.appHosts());
+    const hub = named.filter((d) => d.kind !== 'link');
     const fp = fingerprint({
       t: task.title, d: descText, di: descImages,
       c: checklist.map((c) => [c.text, c.done]),
       b: before.map((s) => s.fileId), a: after.map((s) => s.fileId), ad: afterDocs.map((d) => d.fileId),
-      m: afterMessages.map((m) => m.id), u: urls,
+      m: afterMessages.map((m) => m.id), u: links.open.map((l) => l.url),
+      ...(hub.length ? { h: hub.map((d) => d.id) } : {}),
       ...(noAfterReason ? { na: noAfterReason } : {}),
       // роли руками и образцы: поменял человек роль — «Пересобрать отчёт» даст новую версию.
       // Пусто — ключей нет: у старых отчётов отпечаток не меняется от одной выкладки.
@@ -511,15 +534,96 @@ export class BeforeAfterService {
     });
     return {
       checklist, description: task.description, descText, before, after, examples, others, manual,
-      sizes, afterDocs, afterMessages, urls, fp, doers, noAfterReason,
+      sizes, afterDocs, beforeDocs, afterMessages, links, hub, fp, doers, noAfterReason,
     };
   }
 
-  /** Свои адреса: ссылка на задачу в QEVO — не сайт, который правили. */
-  private ownHosts(): string[] {
-    const hosts = ['qevo.one', 'anthill.team'];
-    try { hosts.push(new URL(process.env.APP_BASE_URL || 'https://qevo.one').hostname); } catch { /* по умолчанию */ }
+  /** Рабочее приложение: ссылка на задачу в QEVO — не сайт, который правили. */
+  private appHosts(): string[] {
+    const hosts = ['app.qevo.one', 'web.qevo.app', 'my.qevo.app', 'app.anthill.team'];
+    try { hosts.push(new URL(process.env.APP_BASE_URL || 'https://app.qevo.one').hostname); } catch { /* по умолчанию */ }
     return hosts;
+  }
+
+  // ───────────── ссылки из ТЗ (#5758) ─────────────
+
+  private waiting = 0;
+
+  /**
+   * Исходный вид страниц и документов из ТЗ — сразу, как задачу поставили (или дописали в неё
+   * ссылку до начала работы). Фоном: постановку не держит, не вышло — проверка обойдётся без «было».
+   */
+  snapshotLinks(tenantId: string, taskId: string): void {
+    if (this.waiting >= MAX_WAITING) return;
+    this.waiting++;
+    void trackBackground(this.takeSnapshots(tenantId, String(taskId))
+      .catch((e) => this.log.warn(`исходный вид, задача ${taskId}: ${(e as Error).message}`))
+      .finally(() => { this.waiting--; }));
+  }
+
+  private async takeSnapshots(tenantId: string, taskId: string): Promise<void> {
+    const task = await this.repo.task(tenantId, taskId);
+    if (!task?.created_by || !(await this.repo.autoCheckOn(tenantId))) return;
+    if (!/https?:/i.test(`${task.title} ${task.description ?? ''}`)) return;
+    if (!(await this.ai.hasModel(tenantId))) return;
+    // работа уже идёт — это был бы не исходный вид
+    if (await this.repo.firstTransition(tenantId, taskId)) return;
+    const have = new Set((await this.reader.snapshots(tenantId, taskId)).map((x) => x.url));
+    const links = pickLinks([task.title, task.description], [], this.appHosts()).open.filter((l) => !have.has(l.url));
+    if (!links.length) return;
+    const tz = await this.reader.timezone(tenantId);
+    for (const l of links) {
+      const got = await this.reader.open(tenantId, taskId, task.created_by, l.url, {
+        stamp: `Было · ${whenHuman(new Date(), tz)}`, pcParts: 3, feature: BEFORE_AFTER_SHOT_FEATURE,
+      });
+      if (!got.closed) await this.reader.saveSnapshot(tenantId, taskId, got);
+    }
+  }
+
+  /** Открыть всё, на что ссылается ТЗ: страницы, документы по ссылке, документы Инфоцентра. */
+  private async openLinks(tenantId: string, task: CheckTaskRow, c: Collected, actorId: string | null) {
+    const tz = await this.reader.timezone(tenantId);
+    const snaps = c.links.open.length ? await this.reader.snapshots(tenantId, task.id) : [];
+    const n = c.links.open.length;
+    const opened: Opened[] = [];
+    for (const l of c.links.open) {
+      opened.push(await this.reader.open(tenantId, task.id, actorId ?? String(task.created_by), l.url, {
+        // чем больше ссылок, тем короче снимок каждой: картинок на запрос всего десять
+        stamp: `Сейчас · ${whenHuman(new Date(), tz)}`, pcParts: n === 1 ? 3 : n === 2 ? 2 : 1, feature: BEFORE_AFTER_SHOT_FEATURE,
+      }));
+    }
+    for (const d of c.hub) {
+      let text = d.body ?? '';
+      if (d.file_id) {
+        const got = await this.bytes(tenantId, d.file_id, 15 * 1024 * 1024).catch(() => null);
+        text = got ? (await extractText(got.buf, d.file_name ?? '', d.content_type ?? '').catch(() => null))?.text ?? '' : '';
+      }
+      opened.push({
+        url: `Инфоцентр: ${d.title}`, kind: 'doc', title: d.title, text: text.trim(), shots: [], at: new Date().toISOString(),
+        closed: text.trim() ? null : 'в документе не нашлось текста',
+      });
+    }
+    const shot = (o: { fileId: string; name: string; view: string }, url: string, at: string, role: 'before' | 'after'): Shot => ({
+      fileId: o.fileId, name: o.name, mime: 'image/jpeg', by: 'QEVO', at, origin: 'page', url, role, roleBy: 'rule',
+      caption: `${role === 'before' ? 'При постановке' : 'Сейчас'}, ${o.view === 'phone' ? 'телефон' : 'компьютер'}`,
+    });
+    const after = opened.flatMap((o) => o.shots.map((x) => shot(x, o.url, o.at, 'after')));
+    // «было» — только к открывшимся сейчас: без пары сравнивать не с чем
+    const live = new Set(opened.filter((o) => !o.closed).map((o) => o.url));
+    const before = snaps.filter((x) => live.has(x.url)).flatMap((x) => (x.shots ?? []).map((y) => shot(y, x.url, iso(x.taken_at) ?? '', 'before')));
+    const results: LinkResult[] = opened.map(({ url, kind, title, at, closed }) => ({ url, kind, title, at, closed }));
+    return { opened, snaps, before, after, results, lines: linkLines(results, c.links.skipped, (at) => whenHuman(at, tz) ?? '') };
+  }
+
+  /** Поле links для модели: текст сейчас и что изменилось с постановки. */
+  private linksForModel(opened: Opened[], snaps: SnapshotRow[], items: CheckItem[]) {
+    const words = items.map((i) => `${i.title} ${i.detail ?? ''}`);
+    const live = opened.filter((o) => !o.closed).length || 1;
+    return opened.map((o) => {
+      if (o.closed) return { адрес: o.url, closed: o.closed };
+      const was = snaps.find((x) => x.url === o.url);
+      return { адрес: o.url, вид: o.kind === 'page' ? 'страница' : 'документ', название: o.title, ...relevantText(o.text, words, Math.floor(LINK_CHARS / live)), missing: missingWords(o.text, words), changed: textDiff(was?.body, o.text) };
+    });
   }
 
   // ───────────── сама проверка ─────────────
@@ -557,15 +661,16 @@ export class BeforeAfterService {
         source = 'whole';
       }
 
-      // 2. Снимок страницы, если исполнитель ничего не показал
-      const pageShots = !c.after.length && c.urls.length
-        ? await this.shootPages(tenantId, task, c.urls, actorId, notes)
-        : [];
-      const afterAll = [...c.after, ...pageShots];
+      // 2. Ссылки из ТЗ открываем сами — даже если исполнитель что-то приложил (#5758)
+      const seen = await this.openLinks(tenantId, task, c, actorId);
+      const live = seen.opened.some((o) => !o.closed);
+      notes.push(...seen.lines);
+      const afterAll = [...c.after, ...seen.after];
+      const beforeAll = [...c.before, ...seen.before];
 
       // 3. Привязка снимков к пунктам. Образцы и справка к пунктам не привязываются:
       // это не «было», и пункт «без результата» они не делают.
-      const b = matchShots(raw, c.before);
+      const b = matchShots(raw, beforeAll);
       const a = matchShots(raw, afterAll);
       const items: CheckItem[] = raw.map((r, i) => ({
         n: i + 1, title: r.title, detail: r.detail ?? null, source, done: r.done ?? null,
@@ -578,7 +683,7 @@ export class BeforeAfterService {
       let others = [...c.others];
 
       // 4. Модель сравнивает — и заодно называет роль снимков постановщика и тип задачи
-      const afterText = await this.afterText(tenantId, c);
+      const afterText = await this.afterText(tenantId, c, items);
       let modelItems = new Map<number, ModelItem>();
       let modelAnswered = false;
       let modelSees = false;
@@ -587,9 +692,10 @@ export class BeforeAfterService {
       let modelKind: CheckKind | null = null;
       // «Сделано» и ни одного файла — подтверждать нечем, модель для этого не нужна
       const bare = !afterAll.length && !c.afterDocs.length && c.afterMessages.every((m) => emptyReport(m.body));
-      const skipped = bare && !c.before.length && !c.examples.length;
+      const skipped = bare && !live && !c.before.length && !c.examples.length;
       if (hasModel && !skipped) {
-        const res = await this.askModel(tenantId, task, items, looseBefore, looseAfter, examples, afterText, c, actorId);
+        const res = await this.askModel(tenantId, task, items, looseBefore, looseAfter, examples, afterText, c, actorId,
+          seen.opened.length ? this.linksForModel(seen.opened, seen.snaps, items) : null);
         inputTokens += res.input; outputTokens += res.output;
         model = res.model;
         if (res.parsed) {
@@ -638,7 +744,8 @@ export class BeforeAfterService {
       const kind: CheckKind = modelKind ?? kindByRules(items, beforeCount);
 
       // 5. Вердикты — за кодом
-      const hasAfterOther = (!!afterText.trim() && !bare) || looseAfter.length > 0;
+      const hasAfterOther = (!!afterText.trim() && !bare) || looseAfter.length > 0 || live;
+      const shut = seen.results.filter((x) => x.closed);
       for (const it of items) {
         const m = modelItems.get(it.n) ?? null;
         const v = settleVerdict({
@@ -646,6 +753,12 @@ export class BeforeAfterService {
           hasAfterShots: it.after.length > 0, hasAfterOther, kind,
         });
         it.verdict = v.verdict;
+        if (m?.unseen && v.verdict !== 'fixed') { it.verdict = 'unclear'; it.unseen = true; }
+        // ни одна ссылка не открылась и показать нечего: «не сделано» отсюда не следует
+        if (shut.length && !live && !it.after.length && it.verdict !== 'fixed') {
+          it.verdict = 'unclear';
+          v.reason = `Ссылка не открылась: ${shut[0].closed}. Нужен снимок.`;
+        }
         if (v.verdict === 'fixed') it.basis = m?.basis ?? (it.after.length && modelSees ? 'shown' : 'words');
         it.reason = v.reason;
         if (!it.after.length && c.noAfterReason) it.reason = `${v.reason} Снимков «после» нет — исполнитель: «${c.noAfterReason}».`;
@@ -655,7 +768,7 @@ export class BeforeAfterService {
         notes.push(kind === 'functional'
           ? 'ИИ не подключён — отчёт собран без проверки: сверьте пункты с отчётом исполнителя сами. Подключить: Интеграции → ИИ.'
           : 'ИИ не подключён — отчёт собран без проверки: сравните снимки глазами. Подключить: Интеграции → ИИ.');
-      } else if (modelAnswered && !modelSees && (c.before.length || c.examples.length || afterAll.length)) {
+      } else if (modelAnswered && !modelSees && (beforeAll.length || c.examples.length || afterAll.length)) {
         notes.push(`Модель${model ? ` ${model}` : ''} не умеет смотреть снимки — пункты со снимками проверьте глазами.`);
       }
       if (examples.length) {
@@ -669,7 +782,7 @@ export class BeforeAfterService {
         : (await this.ai.limitExhausted(tenantId).catch(() => false)) ? 'лимит ИИ закончился'
           : hasModel ? 'ИИ не ответил' : null;
       // #4748: «было» есть, «стало» нет вовсе — так и говорим, а не «ошибок не нашли»
-      const afterGap = afterReasonNeeded(c) && !afterAll.length;
+      const afterGap = afterReasonNeeded(c) && !afterAll.length && !live;
       if (afterGap) {
         notes.unshift(c.noAfterReason
           ? `Снимков «после» нет. Исполнитель объяснил: «${c.noAfterReason}».`
@@ -681,6 +794,7 @@ export class BeforeAfterService {
         summary: {
           ...s, kind, ...(aiFail ? { aiFail } : {}), headline: headline(s, kind), message, itemsSource: source,
           loose: { before: looseBefore, after: looseAfter }, examples, others, notes, modelSummary,
+          ...(seen.results.length || c.links.skipped.length ? { links: seen.results, linksSkipped: c.links.skipped } : {}),
           afterMessages: c.afterMessages.length, afterDocs: c.afterDocs.map((d) => d.name),
           // отчёт исполнителя словами — в чек-листе приёмки это и есть «стало»
           afterReport: c.afterMessages.slice(-5).map((m) => ({
@@ -691,11 +805,11 @@ export class BeforeAfterService {
       });
       this.realtime.emitScoped(tenantId, task.project_id, 'task.before_after', { taskId: task.id, reportId, status: 'ready' }, false);
       if (trigger === 'auto' || post) {
-        const shots = c.before.length + afterAll.length > 0;
+        const shots = beforeAll.length + afterAll.length > 0;
         const tab = shots ? ' Снимки рядом — во вкладке «Было/стало».' : '';
         const body = aiFail ? `Автоматической проверки не было: ${aiFail}. Задача сдана как обычно.${tab}`
           : mode === 'eyes' ? `${message}${tab}`
-            : chatReport(items, { shots, noAfterReason: c.noAfterReason });
+            : chatReport(items, { shots, noAfterReason: c.noAfterReason, opened: live, links: seen.lines });
         await this.postChat(tenantId, task, actorId, body, reportId, post);
         if (trigger === 'auto' && !aiFail) await this.notify(tenantId, task, s, message, c.doers);
       }
@@ -725,17 +839,28 @@ export class BeforeAfterService {
   }
 
   /** Отчёт исполнителя словами: его сообщения и текст документов «стало». */
-  private async afterText(tenantId: string, c: Collected): Promise<string> {
+  private async afterText(tenantId: string, c: Collected, items: CheckItem[]): Promise<string> {
+    const words = items.map((i) => `${i.title} ${i.detail ?? ''}`);
     const parts: string[] = c.afterMessages.slice(-15).map((m) => `${m.author ?? '—'}: ${m.body.replace(/\s+/g, ' ').slice(0, 600)}`);
-    for (const d of c.afterDocs.slice(-3)) {
-      if (d.size > 15 * 1024 * 1024) continue;
+    const read = async (d: Collected['afterDocs'][number]): Promise<string> => {
+      if (d.size > 15 * 1024 * 1024) return '';
       try {
         const got = await this.bytes(tenantId, d.fileId, 15 * 1024 * 1024);
-        const text = got ? (await extractText(got.buf, d.name, d.mime))?.text?.trim() ?? '' : '';
-        if (text) parts.push(`Документ «${d.name}»: ${text.replace(/\s+/g, ' ').slice(0, DOC_CHARS)}`);
+        return got ? (await extractText(got.buf, d.name, d.mime))?.text?.trim() ?? '' : '';
       } catch (e) {
         this.log.debug?.(`документ ${d.name}: ${(e as Error).message}`);
+        return '';
       }
+    };
+    for (const d of c.afterDocs.slice(-3)) {
+      const text = await read(d);
+      if (!text) continue;
+      const part = relevantText(text, words, DOC_CHARS);
+      parts.push(`Документ исполнителя «${d.name}»${part.partial ? ' (показана часть)' : ''}: ${part.text}`);
+      // тот же документ от постановщика — исходный вид: говорим, что в нём поменялось
+      const was = c.beforeDocs.find((x) => x.name === d.name) ?? (c.beforeDocs.length === 1 && c.afterDocs.length === 1 ? c.beforeDocs[0] : null);
+      const diff = was ? textDiff(await read(was), text, 25) : null;
+      if (diff) parts.push(`Отличия от файла постановщика «${was!.name}»: пропало — ${diff.removed.join(' | ') || 'ничего'}; появилось — ${diff.added.join(' | ') || 'ничего'}`);
     }
     return parts.join('\n');
   }
@@ -750,7 +875,7 @@ export class BeforeAfterService {
    */
   private async askModel(
     tenantId: string, task: CheckTaskRow, items: CheckItem[], looseBefore: Shot[], looseAfter: Shot[],
-    examples: Shot[], afterText: string, c: Collected, actorId: string | null,
+    examples: Shot[], afterText: string, c: Collected, actorId: string | null, links: unknown[] | null,
   ) {
     type Side = 'before' | 'after' | 'example';
     const order: { shot: Shot; side: Side; item: number | null }[] = [];
@@ -764,8 +889,11 @@ export class BeforeAfterService {
       for (const s of it.before) add(s, 'before', it.n);
       for (const s of it.after) add(s, 'after', it.n);
     }
-    for (const s of looseBefore) add(s, 'before', null);
+    // снимки «сейчас» важнее исходных: места в запросе — на десять, исходный вид ещё и в тексте (changed)
+    const own = (s: Shot) => s.origin !== 'page';
+    for (const s of looseBefore.filter(own)) add(s, 'before', null);
     for (const s of looseAfter) add(s, 'after', null);
+    for (const s of looseBefore.filter((x) => !own(x) && !/телефон/.test(x.caption ?? ''))) add(s, 'before', null);
     for (const s of examples) add(s, 'example', null);
 
     const images: { mime: string; base64: string }[] = [];
@@ -793,15 +921,16 @@ export class BeforeAfterService {
         подпись: s.shot.caption ?? null, страница: s.shot.url ?? null,
         ...(s.shot.roleBy === 'manual' ? { role_fixed: true } : {}),
       })),
-      after_text: afterText.slice(0, 9000) || null,
+      after_text: afterText.slice(0, 16_000) || null,
+      ...(links ? { links } : {}),
       // модель должна знать, чего она НЕ видела: иначе решит, что видела всё
       не_показано: notShown,
     };
     const prompt = await this.prompts.resolve(tenantId, CHECK_PROMPT, {}, actorId ?? undefined).catch(() => null);
-    const system = `${prompt?.body ?? CHECK_FALLBACK}\n${BASIS_RULE}`;
+    const system = `${prompt?.body ?? CHECK_FALLBACK}\n${BASIS_RULE}${links ? `\n${LINKS_RULE}` : ''}`;
     const user = JSON.stringify(payload, null, 1);
     try {
-      const res = await this.ai.generateWithModel(tenantId, system, user, BEFORE_AFTER_FEATURE, {
+      const res = await this.ai.generateWithModel(tenantId, system, user, links ? LINK_CHECK_FEATURE : BEFORE_AFTER_FEATURE, {
         images, promptVersionId: prompt?.versionId ?? null, model: prompt?.model ?? null,
         params: { max_tokens: 3000, ...(prompt?.params ?? {}) },
       });
@@ -816,58 +945,6 @@ export class BeforeAfterService {
       this.log.warn(`проверка «было/стало» задачи ${task.id}: ${(e as Error).message}`);
       return { parsed: null, model: null, shown, input: 0, output: 0 };
     }
-  }
-
-  /**
-   * Снимки страниц из задачи — «стало», когда исполнитель ничего не приложил.
-   *
-   * Тариф — как у чтения страницы ботом: только «Расширенный», по веб-кредиту за
-   * снимок. Не вышло — честная строка в отчёте, а не пустота без объяснений.
-   */
-  private async shootPages(tenantId: string, task: CheckTaskRow, urls: string[], actorId: string | null, notes: string[]): Promise<Shot[]> {
-    if (!(await this.plan.can(tenantId, 'ai.web_fetch').catch(() => false))) {
-      notes.push('Снимок страницы не сделан: открывать сайты можно в тарифе «Расширенный».');
-      return [];
-    }
-    const owner = actorId ?? task.created_by;
-    if (!owner) return [];
-    const out: Shot[] = [];
-    for (const url of urls) {
-      let reservation: string | null = null;
-      try {
-        reservation = await this.plan.reserveWeb(tenantId, owner, 1);
-      } catch (e) {
-        notes.push(`Снимок страницы не сделан: ${(e as Error).message}.`);
-        break;
-      }
-      const got = await this.shooter.shoot(url);
-      if ('error' in got) {
-        await this.plan.releaseWeb(tenantId, reservation);
-        notes.push(`Страницу ${url} снять не удалось: ${got.error}.`);
-        continue;
-      }
-      try {
-        const host = new URL(got.finalUrl).hostname;
-        const f = await this.files.upload({
-          tenantId, userId: owner, buffer: got.jpeg, fileName: `Снимок ${host}.jpg`, contentType: 'image/jpeg',
-          // файл задачи — права задачи; во вкладку «Файлы» не кладём: это наш снимок, а не работа исполнителя
-          ownerKind: 'task_attachment', ownerId: task.id,
-        });
-        await this.plan.commitWeb(tenantId, reservation, {
-          userId: owner, requestId: randomUUID(), feature: BEFORE_AFTER_SHOT_FEATURE, provider: 'chromium',
-          webRequests: 0, pagesFetched: 1, bytes: got.jpeg.length, credits: 1,
-        });
-        out.push({
-          fileId: String(f.id), name: f.file_name, mime: 'image/jpeg', by: 'QEVO', at: new Date().toISOString(),
-          origin: 'page', caption: `Снимок страницы ${got.finalUrl}`, url: got.finalUrl, role: 'after', roleBy: 'rule',
-        });
-      } catch (e) {
-        await this.plan.releaseWeb(tenantId, reservation);
-        notes.push(`Снимок ${url} не сохранился.`);
-        this.log.warn(`снимок ${url}: ${(e as Error).message}`);
-      }
-    }
-    return out;
   }
 
   /**
