@@ -88,15 +88,13 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
     // #5570: проверочная заявка — сообщение с «ТЕСТ» и без звука
     const test = looksTest((l.email ?? '').split('@')[0], l.name, l.company);
     const about = { spaceId: l.spaceTenantId ?? null, silent: test };
-    const dup = await this.db.one<{ id: string; task_id: string | null }>(
-      `SELECT l.id::text, l.task_id::text FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id
+    const dup = await this.db.one<{ id: string; task_id: string | null; gone: boolean }>(
+      `SELECT l.id::text, l.task_id::text, (k.id IS NULL OR k.deleted_at IS NOT NULL) AS gone FROM sales_leads l LEFT JOIN tasks k ON k.id = l.task_id
         WHERE l.tenant_id = $1 AND (($2::text IS NOT NULL AND l.email_norm = $2) OR ($3::text IS NOT NULL AND l.phone_norm = $3))
         ORDER BY (k.deleted_at IS NULL) DESC, l.id LIMIT 1`, [t, email, phone]);
-    if (dup) {
-      await this.db.query(
-        `UPDATE sales_leads SET email_norm = COALESCE(email_norm, $2), phone_norm = COALESCE(phone_norm, $3),
-                space_tenant_id = COALESCE(space_tenant_id, $4::bigint), updated_at = now() WHERE id = $1`,
-        [dup.id, email, phone, l.spaceTenantId ?? null]).catch(() => undefined);
+    // #5778: карточку удалили, а человек написал снова — нужна новая: в удалённой заявку никто не увидит
+    if (dup && !dup.gone) {
+      await this.fillContacts(dup.id, email, phone, l.spaceTenantId);
       if (dup.task_id) await this.note(dup.task_id, repeatNote(l));
       // #5460: повтор — тоже человек, который ждёт ответа
       await this.alerts.push(dup.task_id, leadAlertText(l, { url: await this.cardUrl(dup.task_id), repeat: true, test }), about);
@@ -111,12 +109,26 @@ export class SalesLeadsService implements OnModuleInit, OnModuleDestroy {
       throw e;
     }
     await this.alerts.push(taskId, leadAlertText(l, { url: await this.cardUrl(taskId), test }), about);
+    if (dup) {
+      await this.db.query('UPDATE sales_leads SET task_id = $2, updated_at = now() WHERE id = $1', [dup.id, taskId]);
+      await this.fillContacts(dup.id, email, phone, l.spaceTenantId);
+      this.log.log(`лид: новая карточка ${taskId} вместо удалённой (${l.source})`);
+      return { id: dup.id, taskId, duplicate: false };
+    }
     const row = await this.db.one<{ id: string }>(
       `INSERT INTO sales_leads (tenant_id, task_id, email_norm, phone_norm, space_tenant_id, source) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT DO NOTHING RETURNING id::text`,
       [t, taskId, email, phone, l.spaceTenantId ?? null, l.source.slice(0, 120)]);
     this.log.log(`лид: карточка ${taskId} (${l.source})`);
     return { id: row?.id ?? '', taskId, duplicate: false };
+  }
+
+  /** Дописать то, чего о человеке ещё не знали. Почта или телефон заняты другим лидом — оставляем как есть. */
+  private async fillContacts(id: string, email: string | null, phone: string | null, spaceTenantId?: string | null): Promise<void> {
+    await this.db.query(
+      `UPDATE sales_leads SET email_norm = COALESCE(email_norm, $2), phone_norm = COALESCE(phone_norm, $3),
+              space_tenant_id = COALESCE(space_tenant_id, $4::bigint), updated_at = now() WHERE id = $1`,
+      [id, email, phone, spaceTenantId ?? null]).catch(() => undefined);
   }
 
   private async createCard(l: LeadInput): Promise<string> {
