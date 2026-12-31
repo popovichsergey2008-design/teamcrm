@@ -110,6 +110,8 @@ export interface AppUpdateBridge {
   check(): Promise<{ version: string; mandatory: boolean } | null>;
   /** Умеет ли оболочка обновить себя сама. Нет — показываем ссылку на скачивание. */
   canInstall(): Promise<boolean>;
+  /** Из какого магазина поставлено приложение; null — с сайта или это браузер (#5663). */
+  store(): Promise<string | null>;
   /**
    * Скачать выпуск и отдать системному установщику. `onProgress` — доля от 0 до 1;
    * файл сверяется с контрольной суммой до установки.

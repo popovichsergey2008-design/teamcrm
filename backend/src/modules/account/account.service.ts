@@ -16,6 +16,7 @@ import { AccountSecurityService } from '../auth/account-security.service';
 import { assertPasswordStrong } from '../../common/auth/password-policy';
 import { randomInt } from 'crypto';
 import { DbService } from '../../database/db.service';
+import { AccountDeletionService } from './account-deletion.service';
 
 @Injectable()
 export class AccountService {
@@ -31,6 +32,7 @@ export class AccountService {
     private readonly qa: QaSwitchService,
     private readonly security: AccountSecurityService,
     private readonly db: DbService,
+    private readonly deletion: AccountDeletionService,
     @Optional() private readonly companies?: CompanyReferralService,
   ) {}
 
@@ -97,6 +99,7 @@ export class AccountService {
     */
     const platformRole = await this.platform.roleOf(userId);
     const acc = await this.users.accountIdOf(tenantId, userId);
+    if (acc?.account_id && !actorId) await this.deletion.cancelOnReturn(String(acc.account_id), tenantId, userId).catch(() => undefined);
     const protection = acc?.account_id
       ? await this.security.mfaStatus(String(acc.account_id)).catch(() => null)
       : null;

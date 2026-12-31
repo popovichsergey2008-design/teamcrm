@@ -302,8 +302,9 @@ public class AnthillNativePlugin extends Plugin {
     @PluginMethod
     public void canInstall(PluginCall call) {
         JSObject r = new JSObject();
-        r.put("supported", true);
-        r.put("allowed", allowedToInstall());
+        r.put("supported", BuildConfig.STORE.isEmpty());
+        r.put("allowed", BuildConfig.STORE.isEmpty() && allowedToInstall());
+        r.put("store", BuildConfig.STORE);
         call.resolve(r);
     }
 
@@ -338,6 +339,10 @@ public class AnthillNativePlugin extends Plugin {
         final String version = call.getString("version", "new");
         if (url == null || url.isEmpty()) {
             call.reject("не указан адрес обновления");
+            return;
+        }
+        if (!BuildConfig.STORE.isEmpty()) {
+            call.reject("обновляет магазин");
             return;
         }
         if (!allowedToInstall()) {

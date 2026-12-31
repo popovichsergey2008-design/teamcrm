@@ -32,6 +32,19 @@ android {
             }
         }
     }
+    /*
+      Откуда поставлено приложение (#5663): с сайта — обновляет себя само; из магазина — только
+      магазин. В сборках для магазинов нет и разрешения ставить другие приложения
+      (src/rustore, src/google): Google Play за самообновление снимает с публикации.
+      Подпись и адрес one.qevo.app общие — магазинная версия встаёт поверх сайтовой.
+    */
+    buildFeatures { buildConfig = true }
+    flavorDimensions = ["channel"]
+    productFlavors {
+        site { dimension "channel"; buildConfigField "String", "STORE", '""' }
+        rustore { dimension "channel"; buildConfigField "String", "STORE", '"rustore"' }
+        google { dimension "channel"; buildConfigField "String", "STORE", '"google"' }
+    }
     buildTypes {
         release {
             minifyEnabled false

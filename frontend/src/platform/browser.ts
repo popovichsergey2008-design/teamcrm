@@ -193,6 +193,7 @@ export const browserBridge: PlatformBridge = {
     check: () => Promise.resolve(null),
     // В браузере и в PWA приложение не переустанавливают: обновляется сама страница.
     canInstall: () => Promise.resolve(false),
+    store: () => Promise.resolve(null),
     install: () => Promise.resolve('unsupported' as const),
     requestInstallPermission: () => Promise.resolve(),
     permitted: () => Promise.resolve(false),

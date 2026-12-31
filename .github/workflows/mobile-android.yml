@@ -6,8 +6,9 @@ name: Mobile — Android APK
 #
 # Выпуск на сайт (волна 12) — запуск руками с номером версии: тот же подписанный APK
 # уезжает на сервер в каталог раздачи вместе с latest.json (версия, минимальная
-# совместимая, хэш, размер, заметки). Страница «Скачать приложение» и проверка версии
-# в самом приложении читают именно его. Магазинов нет намеренно (D-03).
+# совместимая, хэш, размер, заметки). Рядом собираются версии для RuStore (APK) и Google Play
+# (AAB) — без самообновления (#5663), их загружают в кабинеты магазинов. Страница «Скачать приложение» и проверка версии
+# в самом приложении читают именно его.
 on:
   push:
     branches: [main]
@@ -97,30 +98,41 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon
-          sha256sum app/build/outputs/apk/release/app-release.apk
+          ./gradlew assembleSiteDebug assembleSiteRelease assembleRustoreRelease bundleGoogleRelease --no-daemon
+          # в магазинных сборках не должно остаться разрешения ставить приложения (#5663)
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump permissions app/build/outputs/apk/site/release/app-site-release.apk | grep -q REQUEST_INSTALL_PACKAGES
+          if "$AAPT" dump permissions app/build/outputs/apk/rustore/release/app-rustore-release.apk | grep REQUEST_INSTALL_PACKAGES; then echo "лишнее разрешение в сборке для магазина"; exit 1; fi
+          sha256sum app/build/outputs/apk/*/release/*.apk app/build/outputs/bundle/googleRelease/*.aab
       - uses: actions/upload-artifact@v4
         with:
           name: qevo-android-debug
-          path: frontend/native/android/app/build/outputs/apk/debug/app-debug.apk
+          path: frontend/native/android/app/build/outputs/apk/site/debug/app-site-debug.apk
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: qevo-android-release
-          path: frontend/native/android/app/build/outputs/apk/release/app-release.apk
+          path: frontend/native/android/app/build/outputs/apk/site/release/app-site-release.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qevo-android-stores
+          path: |
+            frontend/native/android/app/build/outputs/apk/rustore/release/app-rustore-release.apk
+            frontend/native/android/app/build/outputs/bundle/googleRelease/app-google-release.aab
           retention-days: 30
 
       # ── Выпуск на сайт ──
       - name: latest.json
         if: inputs.version != ''
-        working-directory: frontend/native/android/app/build/outputs/apk/release
+        working-directory: frontend/native/android/app/build/outputs/apk/site/release
         env:
           VERSION: ${{ inputs.version }}
           MINIMUM: ${{ inputs.minimum }}
           FORCE: ${{ inputs.force }}
           NOTES: ${{ inputs.notes }}
         run: |
-          cp app-release.apk "qevo-$VERSION.apk"
+          cp app-site-release.apk "qevo-$VERSION.apk"
           SHA=$(sha256sum "qevo-$VERSION.apk" | cut -d' ' -f1)
           SIZE=$(stat -c %s "qevo-$VERSION.apk")
           node -e '
@@ -148,7 +160,7 @@ jobs:
         # тогда, когда файл уже лежит и скачивается. Прежние версии не удаляем — откат
         # руками это просто latest.json с прежним номером.
         if: inputs.version != ''
-        working-directory: frontend/native/android/app/build/outputs/apk/release
+        working-directory: frontend/native/android/app/build/outputs/apk/site/release
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
           VERSION: ${{ inputs.version }}

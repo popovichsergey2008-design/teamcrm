@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { withStore } from '../lib/store-release';
 import { MobileConfig, setMobileConfig, shouldOfferUpdate, updateVerdict, UPDATE_SNOOZE_MS } from '../lib/mobile-config';
 import { platform, isNativeShell } from '../platform';
 import { UPDATE_OPEN_EVENT } from '../components/AppUpdateRow';
@@ -43,7 +44,7 @@ export function useMobileConfig(signedIn: boolean): {
     };
     const load = async () => {
       try {
-        const c = await api.mobileConfig();
+        const c = await withStore(await api.mobileConfig());
         if (!alive) return;
         setMobileConfig(c); setConfig(c);
         const v = updateVerdict(platform.info().nativeVersion, c.android);

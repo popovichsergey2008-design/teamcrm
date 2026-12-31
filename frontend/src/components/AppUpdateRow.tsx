@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { api } from '../lib/api';
+import { withStore } from '../lib/store-release';
 import { compareVersions, mobileConfig, MobileConfig, setMobileConfig } from '../lib/mobile-config';
 import { isNativeShell, platform } from '../platform';
 import { toastSaved } from '../lib/notifications';
@@ -40,15 +41,15 @@ export function AppUpdateRow() {
 
   if (!isNativeShell()) return null;
 
-  const behind = !!release && !!installed && compareVersions(installed, release.latestNative) < 0;
+  const behind = !!release && !release.store && !!installed && compareVersions(installed, release.latestNative) < 0;
 
   const check = async () => {
     setBusy(true);
     try {
-      const c = await api.mobileConfig();
+      const c = await withStore(await api.mobileConfig());
       setMobileConfig(c);
       setRelease(c.android);
-      const newer = !!c.android && !!installed && compareVersions(installed, c.android.latestNative) < 0;
+      const newer = !!c.android && !c.android.store && !!installed && compareVersions(installed, c.android.latestNative) < 0;
       // веб-часть обновляется отдельно, по воздуху (ТЗ-34, этап D)
       const web = newer ? null : await platform.appUpdate.check();
       if (newer) window.dispatchEvent(new Event(UPDATE_OPEN_EVENT));

@@ -161,7 +161,7 @@ describe('шаблоны задач (e2e)', () => {
       estimateHours: 2, deadlineDays: 3, requiresApproval: false, checklist: ['Вычитать', ' '], labelIds: [], watcherIds: [String(doer.id)],
     };
     await http.put(`/api/task-templates/${tpl.id}`).set(M).send(body).expect(403);
-    await http.put(`/api/task-templates/${tpl.id}`).set(O).send({ ...body, watcherIds: ['999999999'] }).expect(422);
+    await http.put(`/api/task-templates/${tpl.id}`).set(O).send({ ...body, watcherIds: ['999999999'] }).expect(400);
     const saved = (await http.put(`/api/task-templates/${tpl.id}`).set(O).send(body).expect(200)).body.data;
     expect(saved).toMatchObject({ name: 'Статья в блог', project_name: 'Другой', deadline_days: 3, checklist: ['Вычитать'], watcher_ids: [String(doer.id)] });
 

@@ -9,6 +9,7 @@ import { EmptyState } from './EmptyState';
 import { ClientsPanel } from './ClientsPanel';
 import { previewSound, setSoundPref, soundPrefs } from '../lib/sound';
 import { effectSoundOn, effectsPrefs, feedback, setEffectSound, setEffectsPrefs, type EffectsPrefs } from '../lib/feedback';
+import { DeleteAccount } from './DeleteAccount';
 import { Icon } from './Icon';
 import { api, ApiError, type SessionInfo } from '../lib/api';
 import { SessionsList } from './SessionsList';
@@ -47,7 +48,7 @@ const TG_FOCUS = 'telegram.focus';
 /** Поводы, которые живут в разделе Telegram, а не в списке писем. */
 const TG_KEYS: readonly string[] = [TG_MIRROR, TG_DIRECT, TG_FOCUS];
 
-export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () => void; onAvatar: (url: string | null) => void; initialTab?: 'notify' }) {
+export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () => void; onAvatar: (url: string | null) => void; initialTab?: 'notify' | 'security' }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'profile');
   const [sound, setSound] = useState(soundPrefs);
   const toggleSound = (kind: 'messages' | 'calls') => {
@@ -498,6 +499,7 @@ export function ProfilePanel({ onClose, onAvatar, initialTab }: { onClose: () =>
             <div className="drawer-section-title" style={{ marginTop: 18 }}>Устройства и сессии</div>
             <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={async () => { await api.revokeOtherSessions(); loadSessions(); }}>Выйти на других устройствах</button>
             <SessionsList sessions={sessions} onRevoke={async (id) => { await api.revokeSession(id); loadSessions(); }} />
+            <DeleteAccount />
           </>
         )}
 

@@ -96,7 +96,7 @@ async function prepareLocalNotifications(): Promise<void> {
 /** Свой плагин оболочки (native/android/.../AnthillNativePlugin.java). */
 const AnthillNative = registerPlugin<{
   pushAvailable(): Promise<{ available: boolean }>;
-  canInstall(): Promise<{ supported: boolean; allowed: boolean }>;
+  canInstall(): Promise<{ supported: boolean; allowed: boolean; store?: string }>;
   requestInstallPermission(): Promise<void>;
   installUpdate(o: { url: string; sha256: string; version: string }): Promise<{ status: string; message?: string }>;
   setAudioRoute(o: { route: string }): Promise<{ route: string }>;
@@ -392,6 +392,9 @@ export const capacitorBridge: PlatformBridge = {
     ...browserBridge.appUpdate,
     async canInstall() {
       try { return (await AnthillNative.canInstall()).supported; } catch { return false; }
+    },
+    async store() {
+      try { return (await AnthillNative.canInstall()).store || null; } catch { return null; }
     },
     install: installUpdate,
     async requestInstallPermission() {

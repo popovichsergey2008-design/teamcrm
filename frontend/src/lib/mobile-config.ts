@@ -12,6 +12,8 @@ export interface MobileConfig {
     latestNative: string; minimumNative: string; apkUrl: string; sha256: string; force: boolean; notes?: string;
     /** Для страницы раздачи: размер файла и дата выпуска (пишет CI в latest.json). */
     sizeBytes?: number; publishedAt?: string;
+    /** Приложение поставлено из магазина (#5663) — какого. Нет — с сайта. */
+    store?: string;
   } | null;
   bundle: { version: string; minNative: string; url: string; sha256: string; mandatory: boolean } | null;
   features: Record<string, boolean>;
@@ -55,6 +57,8 @@ export function isFormerApp(appId: string | null | undefined): boolean {
 export function updateVerdict(native: string | null, release: MobileConfig['android']): 'none' | 'available' | 'required' {
   if (!release || !native) return 'none';
   if (release.force && compareVersions(native, release.minimumNative) < 0) return 'required';
+  // магазин обновит сам, а новая версия в нём появляется позже, чем на сайте
+  if (release.store) return 'none';
   if (compareVersions(native, release.latestNative) < 0) return 'available';
   return 'none';
 }

@@ -16,6 +16,7 @@ import { IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, M
 import { CurrentUser } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { AppException } from '../../common/http/app-exception';
+import { AccountDeletionService } from './account-deletion.service';
 import { AccountService } from './account.service';
 
 class UpdateProfileDto {
@@ -33,6 +34,9 @@ class UpdateProfileDto {
 class PasswordDto {
   @IsString() currentPassword!: string;
   @IsString() @MinLength(8) @MaxLength(128) newPassword!: string;
+}
+class DeletionDto {
+  @IsString() @MaxLength(128) password!: string;
 }
 class NotifyDto {
   @IsObject() prefs!: Record<string, unknown>;
@@ -53,7 +57,19 @@ class AvailabilityDto {
 @ApiBearerAuth()
 @Controller('me')
 export class AccountController {
-  constructor(private readonly account: AccountService) {}
+  constructor(private readonly account: AccountService, private readonly deletion: AccountDeletionService) {}
+
+  /** #5663 п. 6: что будет, если удалить аккаунт. */
+  @Get('deletion')
+  deletionPlan(@CurrentUser() u: AuthUser) {
+    return this.deletion.plan(u.tenantId, u.userId);
+  }
+
+  @Post('deletion')
+  requestDeletion(@CurrentUser() u: AuthUser, @Body() dto: DeletionDto) {
+    if (u.actorId) throw AppException.forbidden('Недоступно, пока вы вошли как тестовый сотрудник');
+    return this.deletion.request(u.tenantId, u.userId, dto.password);
+  }
 
   @Get()
   me(@CurrentUser() u: AuthUser) {

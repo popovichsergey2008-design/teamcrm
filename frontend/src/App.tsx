@@ -90,6 +90,7 @@ const CommandPalette = lazyComponent(() => import('./components/CommandPalette')
 const SecretaryPanel = lazyComponent(() => import('./components/SecretaryPanel').then((m) => m.SecretaryPanel));
 const GetAppPage = lazy(() => import('./pages/GetAppPage').then((m) => ({ default: m.GetAppPage })));
 // #4675: политики — публичные страницы, до входа и после
+const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage').then((m) => ({ default: m.DeleteAccountPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 const TaskBatchPage = lazy(() => import('./pages/TaskBatchPage').then((m) => ({ default: m.TaskBatchPage })));
 // Клиенты (ТЗ-17) — отдельным куском: пока раздел только в сборке для dev
@@ -872,6 +873,8 @@ export function App() {
   if (guestMeetToken) return <Suspense fallback={pageFallback}><GuestMeetPage token={guestMeetToken} /></Suspense>;
   // «Скачать приложение» — тоже до входа: ссылку присылают новому сотруднику (волна 12).
   if (window.location.pathname.replace(/\/+$/, '') === '/get') return <Suspense fallback={pageFallback}><GetAppPage /></Suspense>;
+  // #5663: адрес этой страницы указан в магазинах приложений
+  if (window.location.pathname.replace(/\/+$/, '') === '/delete-account') return <Suspense fallback={pageFallback}><DeleteAccountPage /></Suspense>;
   // Политики (#4675) — тоже до входа: на них ведёт галочка формы регистрации.
   const legalKind = legalKindOf(window.location.pathname);
   if (legalKind) return <Suspense fallback={pageFallback}><LegalPage kind={legalKind} /></Suspense>;
@@ -1151,7 +1154,7 @@ export function App() {
         {route.section === 'console' && user.platformStaff && <Suspense fallback={pageFallback}><ConsolePage route={route} /></Suspense>}
         {route.section === 'settings' && <Suspense fallback={pageFallback}><SettingsPage route={route} role={user.role} /></Suspense>}
         {route.section === 'profile' && (
-          <ProfilePanel onClose={() => navigate({ section: 'settings' })} onAvatar={setAvatarPath} initialTab={route.tab === 'notify' ? 'notify' : undefined} />
+          <ProfilePanel onClose={() => navigate({ section: 'settings' })} onAvatar={setAvatarPath} initialTab={route.tab === 'notify' || route.tab === 'security' ? route.tab : undefined} />
         )}
       </main>
 

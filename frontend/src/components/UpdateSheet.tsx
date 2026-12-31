@@ -3,6 +3,7 @@ import { BottomSheet } from './BottomSheet';
 import { Logo } from './Logo';
 import { Icon } from './Icon';
 import { humanSize } from '../lib/attachments';
+import { STORES } from '../lib/store-release';
 import { platform } from '../platform';
 import { isFormerApp } from '../lib/mobile-config';
 import type { MobileConfig } from '../lib/mobile-config';
@@ -155,7 +156,11 @@ export function UpdateSheet({ release, required, onClose }: {
       )}
 
       <div className="update-actions">
-        {self === false || state === 'failed' ? (
+        {release.store ? (
+          <button className="ui-btn ui-btn-primary ui-btn-md" onClick={() => platform.openExternal(STORES[release.store!]?.url ?? '/get')}>
+            Открыть {STORES[release.store]?.title ?? 'магазин'}
+          </button>
+        ) : self === false || state === 'failed' ? (
           <button className="ui-btn ui-btn-primary ui-btn-md" onClick={() => platform.openExternal(`${release.apkUrl}?src=app`)}>
             Скачать в браузере
           </button>

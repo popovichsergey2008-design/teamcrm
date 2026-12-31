@@ -71,7 +71,7 @@ const SECTIONS: Section[] = [
 /** Первые части адресов, которые разбирает не роутер (App, main, вход) — для них «не найдено» не показываем. */
 const OTHER_PATHS = new Set([
   'call', 'drafts', 'more', 'secretary', 'register', 'signup', 'login', 'signin', 'get', 'onboarding', 'index.html', 'app',
-  'demo', 'join', 'invite', 'reset', 'verify', 'oauth', 'auth', 'legal', 'tg', 'book', 'r', 'cc', 'api', 'welcome', 'start',
+  'demo', 'join', 'invite', 'reset', 'verify', 'oauth', 'auth', 'legal', 'delete-account', 'tg', 'book', 'r', 'cc', 'api', 'welcome', 'start',
 ]);
 
 /** По ТЗ приложение открывается на «Фокусе дня», а не на досках. */
