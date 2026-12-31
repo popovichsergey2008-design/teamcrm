@@ -158,6 +158,7 @@ export function activityText(a: { kind: string; detail?: Record<string, any> }):
   if (a.kind === 'assignee_changed' && a.detail?.toName) return `${label}: ${a.detail.fromName ? `${a.detail.fromName} → ` : ''}${a.detail.toName}${a.detail.overloadConfirmed ? ' (несмотря на перегруз)' : ''}`;
   if (a.kind === 'project_moved' && a.detail?.to) return `${label}${a.detail.from ? ` «${a.detail.from}» →` : ''} «${a.detail.to}»`;
   if (a.kind === 'ai_review' && a.detail?.verdict) return `${label} — ${VERDICT_WORD[String(a.detail.verdict)] ?? 'проверить не удалось'}`;
+  if (a.kind === 'recurrence_cleared' && a.detail?.byClose) return `остановил повтор (${a.detail.rule ?? 'по расписанию'}): задача закрыта постановщиком. Вернуть — вкладка «Повтор»`;
   if (a.kind === 'recurrence_set' && a.detail?.rule) return `${label}: ${a.detail.rule}`;
   if ((a.kind === 'blocked' || a.kind === 'blocker_changed') && a.detail?.need) return `${label}: ${a.detail.need}`;
   if (a.kind === 'link_added' && a.detail?.dependsOn) return `${label} — ждёт #${a.detail.dependsOn}${a.detail.title ? ` «${a.detail.title}»` : ''}`;

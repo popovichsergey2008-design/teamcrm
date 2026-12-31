@@ -147,6 +147,30 @@ describe('регулярные задачи (e2e)', () => {
     expect(history.some((h: any) => h.kind === 'recurrence_shifted')).toBe(false);
   });
 
+  it('постановщик закрыл несданную задачу — повтор остановлен; закрыл исполнитель — продолжается (#5603)', async () => {
+    const { owner, project } = await setup();
+    const O = H(owner.accessToken);
+    await http.put('/api/handoff-gate').set(O).send({ checklist: false, comment: false, attachment: false }).expect(200);
+    const email = `recd_${uniq()}@t.test`;
+    const doer = (await http.post('/api/users').set(O).send({ email, fullName: 'Исполнитель Иван', password: 'Test-pass-2026', role: 'member' }).expect(201)).body.data;
+    const D = H((await http.post('/api/auth/login').send({ email, password: 'Test-pass-2026' }).expect(201)).body.data.accessToken);
+    const done = (await board(owner.accessToken, project.id)).columns.find((c: any) => c.name === 'Готово').id;
+    const mk = async (title: string) => {
+      const t = (await http.post('/api/tasks').set(O).send({ projectId: project.id, title, assigneeId: String(doer.id), requiresApproval: false }).expect(201)).body.data;
+      await http.put(`/api/tasks/${t.id}/recurrence`).set(O).send({ freq: 'daily', atTime: '10:00' }).expect(200);
+      return t;
+    };
+    const rule = async (id: string) => (await http.get(`/api/tasks/${id}/recurrence`).set(O).expect(200)).body.data;
+
+    const old = await mk('Больше не нужно');
+    await http.post(`/api/tasks/${old.id}/move`).set(O).send({ columnId: done, position: 0, confirmGate: true }).expect(201);
+    expect(await rule(old.id)).toBeNull();
+
+    const live = await mk('Делаем каждую неделю');
+    await http.post(`/api/tasks/${live.id}/move`).set(D).send({ columnId: done, position: 0, confirmGate: true }).expect(201);
+    expect(await rule(live.id)).toMatchObject({ active: true });
+  });
+
   it('снятый повтор больше не срабатывает', async () => {
     const { owner, project, task } = await setup();
     await http.put(`/api/tasks/${task.id}/recurrence`).set(H(owner.accessToken))

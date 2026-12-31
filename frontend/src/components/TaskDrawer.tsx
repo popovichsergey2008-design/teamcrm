@@ -820,6 +820,8 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
     try {
       const server = await api.moveTask(task.id, { columnId, position: 0, confirmGate, noAfterReason });
       feedback(server?.closed_at && !task.closed_at ? 'task.completed' : 'task.moved');
+      // #5603: закрыл постановщик, а сдачи не было — повтор закончился вместе с задачей
+      if (task.recurrence_id && server && !server.recurrence_id) toastSaved('Повтор остановлен: новых задач по расписанию не будет');
       setGate(null); onRefresh();
     }
     catch (e) {

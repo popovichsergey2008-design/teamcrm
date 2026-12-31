@@ -756,6 +756,7 @@ ${dto.description ?? ''}`,
 
     if (isDoneColumn(column.name) && !needsApproval) {
       await this.repo.closeTask(tenantId, id);
+      if (!task.closed_at && (await this.stopRepeatOnClose(tenantId, task, actorId))) (moved as { recurrence_id?: string | null }).recurrence_id = null;
       if (task.approval_state === 'pending') await this.repo.clearApproval(tenantId, id);
       this.knowledge.enqueue(tenantId, 'task', id); // закрытая задача → в базу знаний
       void this.announceClosed(tenantId, id, task.title);
@@ -893,6 +894,29 @@ ${dto.description ?? ''}`,
   }
 
   /**
+   * #5603: постановщик закрыл задачу, которую ему никто не сдавал, — она больше не нужна, и повтор
+   * заканчивается вместе с ней. Раньше она возвращалась каждую неделю, сколько ни закрывай.
+   *
+   * Не останавливаем, когда закрытие — это сделанная работа: закрыл исполнитель, постановщик принял
+   * сданное (этап проверки или ждёт приёмки) или человек ведёт повтор сам себе.
+   */
+  private async stopRepeatOnClose(tenantId: string, task: TaskRow, actorId: string | null): Promise<boolean> {
+    if (!task.recurrence_id || !actorId || String(task.created_by ?? '') !== String(actorId)) return false;
+    if (!task.assignee_id || String(task.assignee_id) === String(actorId) || task.approval_state === 'pending') return false;
+    const from = await this.projects.findColumn(tenantId, task.project_id, String(task.column_id)) as { stage_type?: string | null } | null;
+    if (['review', 'testing', 'approval', 'done'].includes(from?.stage_type ?? '')) return false;
+    return this.stopRepeat(tenantId, String(task.id), actorId);
+  }
+
+  private async stopRepeat(tenantId: string, taskId: string, actorId: string): Promise<boolean> {
+    const row = await this.recurrence.forTask(tenantId, taskId);
+    if (!row) return false;
+    await this.recurrence.remove(tenantId, String(row.task_id));
+    await this.activity.log(tenantId, taskId, actorId, 'recurrence_cleared', { rule: describeRule(ruleOf(row)), byClose: true });
+    return true;
+  }
+
+  /**
    * #4890, п. 4: «Неактуально — закрыть» в разборе решений. Закрывает задачу так же,
    * как приёмка (в «Готово» и closed_at), но в истории — «закрыта как неактуальная»,
    * а не «работа принята». Решает тот же человек, что и приёмку.
@@ -909,6 +933,7 @@ ${dto.description ?? ''}`,
     await this.repo.clearApproval(tenantId, String(task.id));
     await this.repo.stampTransition(tenantId, String(task.id), actor.userId, 'MANUAL').catch(() => undefined);
     const logId = await this.activity.log(tenantId, String(task.id), actor.userId, 'closed_irrelevant', { note: note?.slice(0, 300) ?? null });
+    await this.stopRepeat(tenantId, String(task.id), actor.userId);
     const updated = (await this.repo.findById(tenantId, String(task.id)))!;
     this.realtime.emit(tenantId, updated.project_id, 'task.updated', updated as any);
     void this.notify.taskStatusChanged(tenantId, String(task.id), actor.userId, done?.name ?? 'Готово', true, logId);

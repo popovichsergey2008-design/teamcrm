@@ -4209,18 +4209,18 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 autoGrow
               />
               {/*
-                Второстепенные действия — голосовое, AI голосом, запись экрана, отложить.
+                Второстепенные действия — AI голосом, запись экрана, отложить.
 
                 В окне поверх CRM они не помещаются в строку: поле ввода сжималось до
                 щели, а кнопки стояли лесенкой — заказчик назвал это «бардак». Там они
                 живут за одной кнопкой «+», в разделе — как раньше, в ряд.
               */}
-              {/* #5426 п. 6: на телефоне — тоже за «+»: в строке остаются скрепка, поле и «Отправить» */}
+              {/* #5426 п. 6: на телефоне — тоже за «+»: в строке остаются скрепка, поле, микрофон и «Отправить» */}
               {(overlay || phoneInput) && (
                 <button
                   className={`ui-btn ui-btn-ghost ui-btn-sm${extraOpen ? ' active' : ''}`}
                   onClick={() => setExtraOpen((v) => !v)}
-                  title={extraOpen ? 'Скрыть действия' : 'Ещё: голосовое, AI, запись экрана, отложить'}
+                  title={extraOpen ? 'Скрыть действия' : 'Ещё: AI голосом, запись экрана, отложить'}
                   aria-label="Ещё действия"
                   aria-expanded={extraOpen}
                 >
@@ -4228,17 +4228,6 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 </button>
               )}
               <span className={`chat-input-extra${overlay || phoneInput ? ' chat-input-extra-overlay' : ''}${extraOpen ? ' open' : ''}`}>
-              {/* Голосовое: сказать быстрее, чем напечатать, — но только если сказанное
-                  потом можно найти. Расшифровка приходит с сервера в тело сообщения. */}
-              <button
-                className={`${clip.recording === 'voice' ? 'ui-btn ui-btn-primary ui-btn-sm' : 'ui-btn ui-btn-ghost ui-btn-sm'} chat-voice-btn`}
-                {...voiceHold.bind}
-                disabled={clipBusy}
-                title={clip.recording === 'voice' ? 'Отпустите — отправлю; вверх — отменить' : 'Голосовое сообщение — удерживайте и говорите'}
-                aria-label="Голосовое сообщение"
-              >
-                <Icon name={clip.recording === 'voice' ? 'stop' : 'mic'} size={16} />
-              </button>
               {/* Спросить помощника голосом: вопрос расшифровывается и уходит как «@AI». */}
               <button
                 className={aiVoice.recording ? 'ui-btn ui-btn-primary ui-btn-sm' : 'ui-btn ui-btn-ghost ui-btn-sm'}
@@ -4343,6 +4332,18 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
                 )}
               </span>
               </span>
+              {/* #5765: всегда на виду, слева от «Отправить» — и на телефоне, и в окне поверх CRM.
+                  Голосовое: сказать быстрее, чем напечатать, — но только если сказанное
+                  потом можно найти. Расшифровка приходит с сервера в тело сообщения. */}
+              <button
+                className={`${clip.recording === 'voice' ? 'ui-btn ui-btn-primary ui-btn-sm' : 'ui-btn ui-btn-ghost ui-btn-sm'} chat-voice-btn`}
+                {...voiceHold.bind}
+                disabled={clipBusy}
+                title={clip.recording === 'voice' ? 'Отпустите — отправлю; вверх — отменить' : 'Голосовое сообщение — удерживайте и говорите'}
+                aria-label="Голосовое сообщение"
+              >
+                <Icon name={clip.recording === 'voice' ? 'stop' : 'mic'} size={16} />
+              </button>
               <button
                 className="ui-btn ui-btn-primary ui-btn-sm"
                 onClick={send}

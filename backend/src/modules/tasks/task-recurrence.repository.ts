@@ -170,7 +170,7 @@ export class TaskRecurrenceRepository {
     return this.db.one(
       `SELECT id, project_id, title, description, assignee_id, created_by,
               priority, estimate_hours, COALESCE(requires_approval, TRUE) AS requires_approval
-         FROM tasks WHERE tenant_id = $1 AND id = $2`,
+         FROM tasks WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL`, // в корзине — тоже удалён
       [tenantId, taskId],
     );
   }

@@ -703,7 +703,8 @@ export function BoardPage({ initial, onNavigate, onVoiceTask }: {
         if (server?.closed_at && !current?.closed_at) {
           feedback('task.completed', { el });
           // #5603: копия по расписанию — закрыть её мало, через неделю придёт новая
-          if (server.recurrence_id) showToast({ title: 'Задача повторяется по расписанию', body: 'Появится снова. Остановить повтор можно в карточке задачи.', kind: 'info' });
+          if (current?.recurrence_id && !server.recurrence_id) showToast({ title: 'Повтор остановлен', body: 'Вы закрыли задачу как постановщик, по расписанию она больше не появится. Вернуть можно в карточке, вкладка «Повтор».', kind: 'info' });
+          else if (server.recurrence_id) showToast({ title: 'Задача повторяется по расписанию', body: 'Появится снова. Остановить повтор можно в карточке задачи.', kind: 'info' });
         }
         else if (current && current.column_id !== columnId) feedback('task.moved', { el });
       } catch (e) {

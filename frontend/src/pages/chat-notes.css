@@ -7,11 +7,6 @@
 }
 .note-del:hover, .note-del:focus-visible { color: var(--danger); border-color: var(--danger-line); }
 
-/* #5014: на телефоне микрофон — в самом правом краю ряда кнопок, после «Отправить», как в Telegram */
-@media (max-width: 720px) {
-  .chat-input .chat-voice-btn { order: 1; }
-}
-
 /* #5126: поле правки не выше половины экрана — длинный текст листается внутри поля,
    а лента под ним стоит на месте (см. эффект при `editing` в ChatsPage). */
 .chat-edit .input { max-height: min(50vh, 360px); overflow-y: auto; }
