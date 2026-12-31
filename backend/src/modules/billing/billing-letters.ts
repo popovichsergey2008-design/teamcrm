@@ -26,6 +26,16 @@ export function teamBonusLetter(until: Date, before: Date | null, url: string, p
   }, url);
 }
 
+/** #5755 п. 4: месяц за приведённую компанию. Название компании не пишем — это чужие данные. */
+export function companyBonusLetter(until: Date, before: Date | null, url: string, paid = false): { subject: string; text: string; html: string } {
+  const was = before ? ` (было до ${day(before)})` : '';
+  return wrap({
+    subject: '+1 месяц начислен',
+    lead: `Компания, которая пришла по вашей ссылке, оплатила QEVO. ${paid ? 'Срок продлён' : 'QEVO бесплатно'} до ${day(until)}${was}. За каждую следующую — ещё месяц.`,
+    button: 'Открыть «Тариф и оплата»',
+  }, url);
+}
+
 export function billingLetter(kind: string, until: Date | null, url: string): { subject: string; text: string; html: string } | null {
   const t = TEXTS[kind]?.(until);
   return t ? wrap(t, url) : null;

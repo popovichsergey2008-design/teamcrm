@@ -30,3 +30,7 @@
 .bil-facts > div { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .bil-facts dt { color: var(--text-mut); }
 .bil-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.company-bonus { border: 1px solid var(--accent); border-radius: var(--radius); padding: 12px; }
+.company-bonus p { margin: 6px 0 0; }
+.company-bonus-link { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.company-bonus-link .input { flex: 1 1 220px; min-width: 0; }

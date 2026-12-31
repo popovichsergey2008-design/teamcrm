@@ -38,6 +38,11 @@ export interface BillingView {
     /** #5195 (14.12): срок оплачен — месяц «продлевает срок», а не «бесплатно» */
     paid?: boolean;
   } | null;
+  /** #5755: «Приведите другую компанию» — есть, когда акция запущена; только владельцу и руководителю. */
+  companyBonus?: CompanyBonus | null;
+}
+export interface CompanyBonus {
+  months: number; registered: number; paid: number; skipped: number; granted: number; lastAt: string | null; lastUntil: string | null;
 }
 
 export const billingApi = {

@@ -5,6 +5,8 @@ import { DbService } from '../../database/db.service';
 import { KnowledgeRepository } from './knowledge.repository';
 import { KnowledgeService } from './knowledge.service';
 import { applyKbFix, KB_FIXES } from './platform-kb-fixes';
+import { kbForReferral, REFERRAL_KB_SLUGS } from './platform-kb-referral';
+import { onCompanyReferralLive, companyReferralLive } from '../billing/company-referral';
 
 /** Приставка регламента в пространстве платформы: по ней поиск отличает общую базу от своих документов. */
 export const KB_PREFIX = 'База знаний QEVO · ';
@@ -44,7 +46,25 @@ export class PlatformKbService implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap(): void {
-    if (runsBackground() && process.env.NODE_ENV !== 'test') void this.applyFixes();
+    if (!runsBackground() || process.env.NODE_ENV === 'test') return;
+    // сначала правки фактов, потом тексты акции: обе правят один файл и не должны спорить
+    const fixes = this.applyFixes();
+    onCompanyReferralLive(() => { if (companyReferralLive()) void fixes.then(() => this.applyReferral()); });
+  }
+
+  /** #5755: в день запуска акции — новая версия файлов, где она описана. Повторно ничего не меняет. */
+  async applyReferral(): Promise<number> {
+    let n = 0;
+    for (const slug of REFERRAL_KB_SLUGS) {
+      try {
+        const cur = await this.db.one<{ body: string; file_name: string }>(`SELECT body, file_name FROM platform_kb WHERE slug=$1 AND status='active'`, [slug]);
+        const text = cur ? kbForReferral(slug, cur.body) : null;
+        if (!cur || !text || text.trim() === cur.body.trim()) continue;
+        await this.publish({ fileName: cur.file_name, text, note: '#5755: месяц за приведённую компанию вместо «6 коллег»', by: { pcId: null, name: 'Обновление QEVO' } });
+        n++;
+      } catch (e) { this.log.warn(`акция, ${slug}: ${(e as Error).message}`); }
+    }
+    return n;
   }
 
   /** Правки фактов из platform-kb-fixes: новая версия файла обычным путём — видна в истории, есть откат. */

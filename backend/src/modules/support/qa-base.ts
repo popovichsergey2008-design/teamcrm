@@ -1,5 +1,7 @@
 import qaBaseRaw from './qa-base.data.json';
 import enOverrides from './qa-base.en-overrides.json';
+import referralRaw from './qa-referral.data.json';
+import { companyReferralLive } from '../billing/company-referral';
 
 /**
  * База ответов QEVO-бота (QB-…, A-…) с учётом версии.
@@ -62,7 +64,18 @@ export const QA_BASE: QaEntry[] = qaBaseFor(process.env.APP_LOCALE);
  * #5309, п. 3: база с заменами из «Обучения агента» (bot_texts, kind=qa): правка ответа по id,
  * скрытие (hidden), новый вопрос — новый id. Порядок исходной базы сохраняется, новые — в конце.
  */
-export function qaMerged(over: Map<string, Record<string, unknown>>, base: QaEntry[] = QA_BASE): QaEntry[] {
+/**
+ * #5755: ответы об акции меняются в день её запуска. Синонимы у вопроса с новой формулировкой
+ * убираем — старые вели бы к ответу на другой вопрос.
+ */
+export function withReferral(base: QaEntry[], on = companyReferralLive()): QaEntry[] {
+  if (!on) return base;
+  const next = new Map((referralRaw as { id: string; question?: string; answer: string }[]).map((e) => [e.id, e]));
+  return base.map((e) => { const n = next.get(e.id); return n ? { ...e, answer: n.answer, ...(n.question ? { question: n.question, aliases: [] } : {}) } : e; });
+}
+
+export function qaMerged(over: Map<string, Record<string, unknown>>, src: QaEntry[] = QA_BASE): QaEntry[] {
+  const base = withReferral(src);
   if (!over.size) return base;
   const out: QaEntry[] = [];
   const seen = new Set<string>();

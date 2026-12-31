@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PoolClient } from 'pg';
 import { careReplyTo } from '../auth/care-letters';
 import { DbService } from '../../database/db.service';
 import { PriceMove, SubRow } from './billing-rules';
@@ -57,6 +58,37 @@ export const teamBonusCountSql = (t: string) => `(SELECT count(*) FROM users u J
      AND (EXISTS (SELECT 1 FROM chat_messages m WHERE m.author_id = u.id AND NOT m.is_ai)
        OR EXISTS (SELECT 1 FROM task_comments c WHERE c.author_id = u.id AND NOT c.is_ai)
        OR EXISTS (SELECT 1 FROM tasks k WHERE k.created_by = u.id AND k.tenant_id = ${t})))`;
+
+/**
+ * Добавить пространству месяцы: к оплаченному сроку, иначе к пробному (своему у подписки или у
+ * пространства). Уже кончилось — от сегодня. Вызывать внутри транзакции с отметкой, за что.
+ */
+export async function extendByMonths(c: PoolClient, tenantId: string, months: number, trialDays: number): Promise<{ until: Date; before: Date | null; paid: boolean }> {
+  const step = `make_interval(months => ${Number(months)})`;
+  const sub = await c.query<{ current_period_end: Date | null; trial_ends_at: Date | null }>(
+    `SELECT current_period_end, trial_ends_at FROM tenant_subscriptions WHERE tenant_id = $1 FOR UPDATE`, [tenantId],
+  );
+  const s = sub.rows[0];
+  let before: Date | null = s?.current_period_end ?? s?.trial_ends_at ?? null;
+  let until: Date;
+  const paid = !!s?.current_period_end;
+  if (paid) {
+    until = (await c.query<{ v: Date }>(
+      `UPDATE tenant_subscriptions SET current_period_end = GREATEST(current_period_end, now()) + ${step}, updated_at = now()
+        WHERE tenant_id = $1 RETURNING current_period_end AS v`, [tenantId])).rows[0].v;
+  } else if (s?.trial_ends_at) {
+    until = (await c.query<{ v: Date }>(
+      `UPDATE tenant_subscriptions SET trial_ends_at = GREATEST(trial_ends_at, now()) + ${step}, updated_at = now()
+        WHERE tenant_id = $1 RETURNING trial_ends_at AS v`, [tenantId])).rows[0].v;
+  } else {
+    before = (await c.query<{ v: Date }>(
+      `SELECT COALESCE(trial_ends_at, created_at + make_interval(days => $2::int)) AS v FROM tenants WHERE id = $1 FOR UPDATE`, [tenantId, trialDays])).rows[0]?.v ?? null;
+    until = (await c.query<{ v: Date }>(
+      `UPDATE tenants SET trial_ends_at = GREATEST(COALESCE(trial_ends_at, created_at + make_interval(days => $2::int)), now()) + ${step}
+        WHERE id = $1 RETURNING trial_ends_at AS v`, [tenantId, trialDays])).rows[0].v;
+  }
+  return { until, before, paid };
+}
 
 @Injectable()
 export class BillingRepository {
@@ -408,26 +440,7 @@ export class BillingRepository {
           RETURNING t.id`, [tenantId],
       );
       if (!mark.rowCount) return null;
-      const step = `make_interval(months => ${Number(months)})`;
-      const sub = await c.query<{ current_period_end: Date | null; trial_ends_at: Date | null }>(
-        `SELECT current_period_end, trial_ends_at FROM tenant_subscriptions WHERE tenant_id = $1 FOR UPDATE`, [tenantId],
-      );
-      const s = sub.rows[0];
-      let until: Date;
-      const paid = !!s?.current_period_end;
-      if (paid) {
-        until = (await c.query<{ v: Date }>(
-          `UPDATE tenant_subscriptions SET current_period_end = GREATEST(current_period_end, now()) + ${step}, updated_at = now()
-            WHERE tenant_id = $1 RETURNING current_period_end AS v`, [tenantId])).rows[0].v;
-      } else if (s?.trial_ends_at) {
-        until = (await c.query<{ v: Date }>(
-          `UPDATE tenant_subscriptions SET trial_ends_at = GREATEST(trial_ends_at, now()) + ${step}, updated_at = now()
-            WHERE tenant_id = $1 RETURNING trial_ends_at AS v`, [tenantId])).rows[0].v;
-      } else {
-        until = (await c.query<{ v: Date }>(
-          `UPDATE tenants SET trial_ends_at = GREATEST(COALESCE(trial_ends_at, created_at + make_interval(days => $2::int)), now()) + ${step}
-            WHERE id = $1 RETURNING trial_ends_at AS v`, [tenantId, trialDays])).rows[0].v;
-      }
+      const { until, paid } = await extendByMonths(c, tenantId, months, trialDays);
       await c.query(`UPDATE tenants SET team_bonus_until = $2 WHERE id = $1`, [tenantId, until]);
       return { until, paid };
     });

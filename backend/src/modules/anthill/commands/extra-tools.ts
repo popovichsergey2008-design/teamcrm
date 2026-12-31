@@ -1,3 +1,4 @@
+import { companyReferralLive } from '../../billing/company-referral';
 import { hubItemVisibleSql } from '../../../common/access/project-visibility';
 import { AppException } from '../../../common/http/app-exception';
 import { serverIsEn } from '../../../common/time/human';
@@ -28,6 +29,11 @@ import { taskLink } from './work-report';
 
 /** #5219: партнёрская программа — отдельно от акции для коллег; условия из 13_partnerskaya_programma.md. */
 export const PARTNER_NOTE = 'Партнёрская программа — отдельно: партнёру 20 % с оплат приведённых компаний в течение года, 30 % — блогеру или каналу, который бесплатно размещает рекламу QEVO. Отдельной ставки за 10 компаний нет. Условия — qevo.one/partners/.';
+
+/** #5755: месяц за приведённую компанию — условия словами и счётчик. */
+export const COMPANY_NOTE = 'Приведите в QEVO другую компанию и получите 1 месяц бесплатно после её первой оплаты; за каждую следующую — ещё месяц. Компания получает своё отдельное пространство. Не засчитываются ваши сотрудники, второе пространство той же компании и компании, которые уже работали в QEVO. За одну компанию — что-то одно: месяц или 20 % партнёру.';
+const boss = (role: string) => role === 'owner' || role === 'manager';
+const companyLine = (c: { registered: number; paid: number; granted: number }) => `По вашей ссылке зарегистрировалось компаний: ${c.registered}, оплатило: ${c.paid}, начислено месяцев: ${c.granted}.`;
 
 export interface ExtraDeps {
   db: DbService;
@@ -305,6 +311,7 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         lines.push(`Статус: ${v.status === 'ACTIVE' ? 'активен' : v.status === 'TRIAL' ? 'пробный' : v.writable === false ? 'только чтение — нужна оплата' : String(v.status).toLowerCase()}. В пространстве ${v.members} ${plural(v.members, 'человек', 'человека', 'человек')}${v.seats ? `, оплачено мест: ${v.seats}` : ''}.`);
         if (v.autopay) lines.push('Автопродление включено.');
         if (v.partnerDiscount) lines.push(`Скидка партнёра ${v.partnerDiscount.pct}% до ${dateRu(v.partnerDiscount.until, tz)}.`);
+        if (v.companyBonus && boss(ctx.user.role)) lines.push(companyLine(v.companyBonus));
         if (v.teamBonus) lines.push(`«Пригласить команду»: приглашено ${v.teamBonus.invited} из ${v.teamBonus.need} — за полный состав +${v.teamBonus.months} мес. бесплатно${v.teamBonus.grantedAt ? ' (уже начислено)' : ''}.`);
         return { text: lines.join('\n'), sources: [{ kind: 'project' as const, id: 'billing', title: 'Тариф и оплата', url: `${ctx.base}/settings/billing` }], buttons: [{ kind: 'nav', label: 'Открыть «Тариф и оплата»', href: '/settings/billing' }] };
       },
@@ -313,13 +320,22 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
       name: 'referral', kind: 'read', direct: true,
       // #5219: модель звала этот инструмент на «какой процент получает партнёр» и отвечала
       // «денежных выплат нет» — путала акцию для коллег с партнёрской программой
-      description: 'Реферальная ссылка пространства и акция «+1 месяц за команду»: сколько команд пришло, сколько коллег приглашено. Для «моя реферальная ссылка», «сколько я заработал по приглашениям». НЕ для партнёрской программы (процент партнёра, выплаты, 20 % и 30 %, приведённые компании) — на такие вопросы отвечай по базе знаний.',
+      description: 'Реферальная ссылка пространства и акция «+1 месяц»: кого пригласили, сколько засчитано, что за это дают. Для «моя реферальная ссылка», «сколько я заработал по приглашениям». НЕ для партнёрской программы (процент партнёра, выплаты, 20 % и 30 %, приведённые компании) — на такие вопросы отвечай по базе знаний.',
       params: {},
       async run(ctx) {
         if (!d.account) return { text: 'Реферальная ссылка недоступна.', sources: [] };
         if (ctx.user.role === 'client') return { text: 'Приглашать команды могут сотрудники пространства.', sources: [] };
+        const v0 = d.billing ? await d.billing.view(ctx.tenantId).catch(() => null) as any : null;
+        // #5755: после запуска — ссылка для другой компании, она у владельца и руководителя
+        if (v0?.companyBonus) {
+          const src = [{ kind: 'project' as const, id: 'referral', title: 'Команда и пространство', url: `${ctx.base}/settings/team` }];
+          const btn = [{ kind: 'nav' as const, label: 'Открыть «Команда и пространство»', href: '/settings/team' }];
+          if (!boss(ctx.user.role)) return { text: 'Ссылка для другой компании — у владельца и руководителя, в «Команда и пространство». После первой оплаты компании к сроку вашего пространства добавится месяц.', sources: src };
+          const link = await d.account.referralLink(ctx.tenantId);
+          return { text: [`Ваша ссылка для другой компании: ${link.url}`, companyLine(v0.companyBonus), COMPANY_NOTE, PARTNER_NOTE].join('\n'), sources: src, buttons: btn };
+        }
         const r = await d.account.referralLink(ctx.tenantId);
-        const v = d.billing ? await d.billing.view(ctx.tenantId).catch(() => null) as any : null;
+        const v = v0;
         const lines = [
           `Ваша реферальная ссылка: ${r.url}`,
           `По ней зарегистрировалось ${r.joined} ${plural(r.joined, 'команда', 'команды', 'команд')}.`,
@@ -410,13 +426,15 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
     },
     {
       name: 'partner_program', kind: 'read', direct: true,
-      description: 'Условия партнёрской программы QEVO: какой процент получает партнёр, выплаты, 20 % и 30 %, что дают приведённые компании, чем программа отличается от акции «+1 месяц за команду».',
+      description: 'Условия партнёрской программы QEVO: какой процент получает партнёр, выплаты, 20 % и 30 %, что дают приведённые компании, чем программа отличается от акции «+1 месяц».',
       params: {},
       async run() {
         return {
           text: [
             PARTNER_NOTE,
-            'Это не акция «+1 месяц за команду»: та — про коллег в вашем пространстве, за 6 приглашённых — месяц подписки бесплатно.',
+            companyReferralLive()
+              ? 'Это не «месяц за компанию» по ссылке из приложения: за одну приведённую компанию начисляется что-то одно — месяц или 20 %. Скидка 5 % у компании — только по партнёрской ссылке или промокоду.'
+              : 'Это не акция «+1 месяц за команду»: та — про коллег в вашем пространстве, за 6 приглашённых — месяц подписки бесплатно.',
           ].join('\n'),
           sources: [{ kind: 'project' as const, id: 'partners', title: 'Партнёрам', url: 'https://qevo.one/partners/' }],
         };

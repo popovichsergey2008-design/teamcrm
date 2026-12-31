@@ -14,6 +14,7 @@ import { overlayProps } from '../lib/overlay';
 import { OptionSelect } from './ui/option-select';
 import { confirmAction } from './ui/dialog';
 import { CareEmpty } from './care/CareEmpty';
+import { CompanyBonusBlock } from './billing/CompanyBonusBlock';
 import { TeamBonusBlock } from './billing/TeamBonusBlock';
 import { lazyComponent } from '../lib/lazy';
 import { billingApi, type BillingView } from '../lib/billing-api';
@@ -64,7 +65,8 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
   const [showAdd, setShowAdd] = useState(() => new URLSearchParams(window.location.search).has('add'));
   // #5194: акция «+1 месяц за команду» — счётчик из «Тариф и оплата»
   const [teamBonus, setTeamBonus] = useState<BillingView['teamBonus']>(null);
-  const loadBonus = () => { void billingApi.view().then((b) => setTeamBonus(b.teamBonus)).catch(() => undefined); };
+  const [companyBonus, setCompanyBonus] = useState<BillingView['companyBonus']>(null);
+  const loadBonus = () => { void billingApi.view().then((b) => { setTeamBonus(b.teamBonus); setCompanyBonus(b.companyBonus ?? null); }).catch(() => undefined); };
   /**
    * «Скопировать ссылку»: ссылка-приглашение для сотрудников. На сервере хранится только хеш —
    * созданную ссылку помним в браузере и отдаём снова, пока она включена; иначе создаём новую.
@@ -525,6 +527,7 @@ export function TeamPanel({ onClose }: { onClose: () => void }) {
             {/* #5595 п. 6: условия бонуса и забота — под списком, сверху «Добавить людей» */}
             <CareEmpty k="badge" />
             {/* #5194 п. 3: акция «+1 месяц за команду» — владельцу и руководителю */}
+            {companyBonus && <CompanyBonusBlock bonus={companyBonus} />}
             {teamBonus && (me?.role === 'owner' || me?.role === 'manager') && (
               <TeamBonusBlock view="team" bonus={teamBonus} canInvite onChanged={loadBonus}
                 onInvite={() => setShowAdd(true)} onCopyLink={() => void copyJoinLink()} />

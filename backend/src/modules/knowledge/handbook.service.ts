@@ -1,3 +1,4 @@
+import { onCompanyReferralLive, pickReferralText } from '../billing/company-referral';
 import { Optional, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
@@ -66,6 +67,7 @@ export class HandbookService implements OnModuleInit {
     every.unref?.();
     const fresh = setInterval(() => void this.syncNew(), NEW_EVERY_MS);
     fresh.unref?.();
+    onCompanyReferralLive(() => { const t = setTimeout(() => void this.syncAll(), 1000); t.unref?.(); });
   }
 
   /**
@@ -100,14 +102,15 @@ export class HandbookService implements OnModuleInit {
   private async read(tenantId?: string | null): Promise<{ file: string; title: string; body: string }[]> {
     const files = await this.readDisk();
     const over = this.botTexts ? await this.botTexts.effective('handbook', tenantId ?? null).catch(() => new Map<string, Record<string, unknown>>()) : new Map<string, Record<string, unknown>>();
-    if (!over.size) return files;
+    if (!over.size) return files.map((f) => ({ ...f, body: pickReferralText(f.body) }));
     const titled = (file: string, body: string) => {
       const head = body.split('\n').find((l) => l.startsWith('# '));
       return { file, title: (head ? head.slice(2) : file.replace(/\.md$/, '')).trim(), body };
     };
     const out = files.map((f) => (over.has(f.file) ? titled(f.file, String(over.get(f.file)?.markdown ?? f.body).trim()) : f));
     for (const [file, b] of over) if (!files.some((f) => f.file === file) && String(b.markdown ?? '').trim()) out.push(titled(file, String(b.markdown).trim()));
-    return out.sort((a, b) => a.file.localeCompare(b.file));
+    // #5755: слова об акции — прежние или новые, смотря запущена ли она
+    return out.map((f) => ({ ...f, body: pickReferralText(f.body) })).sort((a, b) => a.file.localeCompare(b.file));
   }
 
   /** Разделы справочника с диска: имя файла, заголовок, текст. */

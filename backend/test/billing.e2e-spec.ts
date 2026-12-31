@@ -96,6 +96,57 @@ describe('Оплата подписки (e2e)', () => {
     expect(mails.length).toBe(1);
   });
 
+  it('#5755: приведённая компания оплатила — пригласившему месяц один раз; свои и партнёрские не в счёт', async () => {
+    const boss = await register();
+    const billing = app.get(BillingService);
+    const link = async () => (await http.get('/api/me/referral-link').set(H(boss.token)).expect(200)).body.data;
+    const view = async () => { (billing as any).cache.clear(); return (await http.get('/api/billing').set(H(boss.token)).expect(200)).body.data; };
+    // до запуска всё по-старому
+    expect((await view()).companyBonus).toBeNull();
+    expect((await view()).teamBonus).toMatchObject({ need: 6 });
+    // у тестового пространства новая акция видна и до запуска
+    await db.query(`UPDATE tenants SET is_test = TRUE WHERE id = $1`, [boss.tenantId]);
+    const before = await view();
+    expect(before.companyBonus).toMatchObject({ registered: 0, paid: 0, granted: 0 });
+    expect(before.teamBonus).toBeNull();
+    const { code, url } = await link();
+    expect(url).toContain(`/register?invite=${code}`);
+
+    const bring = async (domain: string) => {
+      const x = await http.post('/api/auth/register')
+        .send({ acceptPrivacy: true, tenantName: 'Компания', email: `c_${uniq()}@${domain}`, password: 'Test-pass-2026', fullName: 'Директор', referralCode: code }).expect(201);
+      const id = String(x.body.data.user.tenantId);
+      expect(id).not.toBe(boss.tenantId); // своё пространство, а не пригласившего
+      await db.query(`UPDATE tenants SET is_test = TRUE WHERE id = $1`, [id]);
+      return id;
+    };
+    const pay = async (id: string) => {
+      await db.query(`INSERT INTO billing_payments (tenant_id, plan_code, amount_rub, status, kind, is_test, paid_at)
+                      SELECT $1, p.code, 449, 'succeeded', 'checkout', TRUE, now() FROM billing_plans p LIMIT 1`, [id]);
+      return billing.settleCompanies(id);
+    };
+    const good = await bring(`new-${uniq()}.example`);
+    const own = await bring('t.test'); // тот же домен, что у пригласившего
+    const partner = await bring(`p-${uniq()}.example`);
+    await db.query(`UPDATE tenants SET signup_ref = 'QEVO-TEST-A' WHERE id = $1`, [partner]);
+    expect((await view()).companyBonus).toMatchObject({ registered: 1, paid: 0, skipped: 2 });
+
+    expect(await pay(good)).toBe(1);
+    expect(await billing.settleCompanies(good)).toBe(0); // повтор уведомления
+    expect(await pay(own)).toBe(0);
+    expect(await pay(partner)).toBe(0);
+    const after = await view();
+    expect(after.companyBonus).toMatchObject({ registered: 1, paid: 1, skipped: 2, granted: 1 });
+    expect((new Date(after.until).getTime() - new Date(before.until).getTime()) / 86_400_000).toBeGreaterThanOrEqual(28);
+    expect(JSON.stringify(after.companyBonus)).not.toContain('Компания');
+    const mails = await db.many(`SELECT subject FROM mail_outbox WHERE tenant_id = $1 AND event_key = 'billing.company_bonus'`, [boss.tenantId]);
+    expect(mails).toEqual([{ subject: '+1 месяц начислен' }]);
+
+    // вторая компания — ещё месяц
+    expect(await pay(await bring(`second-${uniq()}.example`))).toBe(1);
+    expect((await view()).companyBonus).toMatchObject({ registered: 2, paid: 2, granted: 2 });
+  });
+
   it('напоминание владельцу о конце пробного — одно письмо, без повторов', async () => {
     const o = await register();
     // #4779: пробный — 7 + 7 дней от регистрации (tenants.trial_ends_at); до конца осталось 2 дня

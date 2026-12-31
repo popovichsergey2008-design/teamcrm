@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api';
 import { billingApi, periodLabel, periodPrice, type BillingView } from '../../lib/billing-api';
 import { useEscape } from '../../hooks/useEscape';
 import { overlayProps } from '../../lib/overlay';
+import { CompanyBonusBlock } from './CompanyBonusBlock';
 import { TeamBonusBlock } from './TeamBonusBlock';
 import { openSupport } from '../support/SupportDock';
 import { isNativeShell } from '../../platform';
@@ -118,7 +119,8 @@ export default function BillingPanel({ canPay, onClose }: { canPay: boolean; onC
               {v.testMode && !IS_EN && <div className="dim bil-note">Тестовый режим ЮKassa: настоящие деньги не списываются.</div>}
             </div>
 
-            {v.teamBonus && <TeamBonusBlock bonus={v.teamBonus} canInvite={canPay} onChanged={() => void billingApi.view().then(setV).catch(() => undefined)} />}
+            {v.companyBonus && <CompanyBonusBlock bonus={v.companyBonus} />}
+            {v.teamBonus && <TeamBonusBlock link={!v.companyBonus} bonus={v.teamBonus} canInvite={canPay} onChanged={() => void billingApi.view().then(setV).catch(() => undefined)} />}
 
             {/* #5526: на web.qevo.app оплата ещё не подключена — всё открыто, но цену человек видит ту же, что на сайте */}
             {IS_EN && v.paymentsOff && v.plans.filter((p) => p.perMember).slice(0, 1).map((p) => (

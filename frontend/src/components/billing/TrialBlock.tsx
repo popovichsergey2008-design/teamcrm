@@ -3,6 +3,7 @@ import { billingApi, type BillingView } from '../../lib/billing-api';
 import { dayMonth } from '../../lib/tg-bonus';
 import { useTrialLimits } from '../../lib/trial-limits';
 import { useAuth } from '../../state/auth';
+import { CompanyBonusBlock } from './CompanyBonusBlock';
 import { TeamBonusBlock } from './TeamBonusBlock';
 
 /**
@@ -15,7 +16,7 @@ export function TrialBlock() {
   const { user } = useAuth();
   useEffect(() => { billingApi.view().then(setV).catch(() => undefined); }, []);
   const t = v?.trial;
-  const team = v?.teamBonus ? (
+  const team = v?.companyBonus ? <CompanyBonusBlock bonus={v.companyBonus} /> : v?.teamBonus ? (
     <TeamBonusBlock bonus={v.teamBonus} canInvite={user?.role === 'owner' || user?.role === 'manager'}
       onChanged={() => void billingApi.view().then(setV).catch(() => undefined)} />
   ) : null;

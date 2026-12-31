@@ -146,6 +146,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       )}
       <h3>Путь регистраций: где остановились</h3>
       <TgInvite canManage={canManage} />
+      <CompanyReferral canManage={canManage} />
       {!funnel ? <p className="dim">Загрузка…</p> : (
         <div className="pc-table-wrap"><table className="pc-table">
           <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Письма</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Telegram</th><th>WhatsApp</th><th>Остановился</th></tr></thead>
@@ -211,6 +212,26 @@ function TgInvite({ canManage }: { canManage: boolean }) {
     <div className="pc-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
       <span>Приглашение подключить Telegram: <b>{s.on ? 'включено' : 'выключено'}</b>. Ещё не звали: {s.waiting}.</span>
       {canManage && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void flip()}>{s.on ? 'Выключить' : 'Включить'}</button>}
+    </div>
+  );
+}
+
+/** #5755: «Приведите другую компанию — +1 месяц» вместо «6 коллег». Запуск — здесь, в один день с сайтом. */
+function CompanyReferral({ canManage }: { canManage: boolean }) {
+  const [s, setS] = useState<{ on: boolean; at: string | null; granted: number } | null>(null);
+  useEffect(() => { pc<{ on: boolean; at: string | null; granted: number }>('GET', '/pc/owner/company-referral').then(setS).catch(() => undefined); }, []);
+  if (!s) return null;
+  const flip = async () => {
+    const ask = s.on
+      ? 'Выключить? Вернётся блок «Пригласите 6 коллег», новые месяцы за компании начисляться не будут. Ответы в «Базе знаний для всех» верните кнопкой отката.'
+      : 'Запустить? У всех владельцев и руководителей блок про 6 коллег сменится на «Приведите другую компанию», ответы бота и справка поменяются сразу, новых месяцев за 6 коллег не будет. Страница акции на сайте должна поменяться в тот же день.';
+    if (!window.confirm(ask)) return;
+    setS(await pc<{ on: boolean; at: string | null; granted: number }>('POST', '/pc/owner/company-referral', { on: !s.on }).catch(() => s));
+  };
+  return (
+    <div className="pc-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <span>Акция «Приведите другую компанию — +1 месяц»: <b>{s.on ? `запущена${s.at ? ` с ${new Date(s.at).toLocaleDateString('ru-RU')}` : ''}` : 'не запущена, видна только в тестовых пространствах'}</b>. Начислено месяцев: {s.granted}.</span>
+      {canManage && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void flip()}>{s.on ? 'Выключить' : 'Запустить'}</button>}
     </div>
   );
 }

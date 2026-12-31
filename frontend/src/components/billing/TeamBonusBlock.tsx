@@ -24,7 +24,7 @@ export const leftPhrase = (n: number) => `${n % 10 === 1 && n % 100 !== 11 ? 'о
  * «Скопировать ссылку», «Условия акции»; после начисления — одна строка «Бонус получен ДД.ММ».
  * view="billing" — строка в «Тариф и оплата» (п. 6): начислен или сколько осталось, новая дата.
  */
-export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', onInvite, onCopyLink }: {
+export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', onInvite, onCopyLink, link = true }: {
   bonus: NonNullable<BillingView['teamBonus']>;
   canInvite: boolean;
   onChanged: () => void;
@@ -33,14 +33,16 @@ export function TeamBonusBlock({ bonus, canInvite, onChanged, view = 'billing', 
   onInvite?: () => void;
   /** «Скопировать ссылку» — ссылка-приглашение в пространство */
   onCopyLink?: () => void;
+  /** «Знакомой команде — ссылка на сайт»: с запуском #5755 её заменяет блок про компании */
+  link?: boolean;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   // #4863: ссылка для знакомой команды через сайт — qevo.one/?invite=<код> (?ref= — только у партнёров, #5175)
   const [ref, setRef] = useState<{ url: string; joined: number } | null>(null);
   useEffect(() => {
-    if (view !== 'billing') return;
+    if (view !== 'billing' || !link) return;
     void request<{ url: string; joined: number }>('GET', '/me/referral-link').then(setRef).catch(() => undefined);
-  }, [view]);
+  }, [view, link]);
   const copyRef = async () => {
     if (!ref) return;
     try { await navigator.clipboard.writeText(ref.url); toastSaved('Ссылка скопирована', ref.url); }

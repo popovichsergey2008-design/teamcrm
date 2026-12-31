@@ -7,7 +7,8 @@ import { enUnpaid } from '../auth/letters-en';
 import { trialLettersOn } from '../auth/trial-letters';
 import { amountValue, effective, Effective, extendPeriod, moveFor, moveKey, movePrice, moveReady, noticeDue, periodLabel, periodPrice, PriceMove, TEAM_BONUS_INVITES, TEAM_BONUS_MONTHS, TRIAL_DAYS, USD_PRICE, trialGrantBlock, trialGrantEnd } from './billing-rules';
 import { BillingRepository, PlanRow, TenantSubRow } from './billing.repository';
-import { billingLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
+import { billingLetter, companyBonusLetter, priceMoveLetter, teamBonusLetter } from './billing-letters';
+import { CompanyReferralService } from './company-referral.service';
 import { emitLeadPaid } from '../sales-leads/lead-hooks';
 import { ProviderPayment, Receipt, YooKassaClient, YooKassaError } from './yookassa.client';
 
@@ -37,6 +38,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     /** #5039: скидка 5 % клиентам партнёров. */
     @Optional() private readonly partners?: PartnersService,
+    /** #5755: месяц за приведённую компанию. */
+    @Optional() private readonly companies?: CompanyReferralService,
   ) {
     const shop = String(config.get('YOOKASSA_SHOP_ID') ?? '').trim();
     const key = String(config.get('YOOKASSA_SECRET_KEY') ?? '').trim();
@@ -107,6 +110,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const move = row && eff.status === 'ACTIVE' && !eff.complimentary && eff.until
       ? moveFor(row, eff.until, await this.repo.activeMoves()) : null;
     const months = row?.period_months || 1;
+    const company = eff.complimentary || !this.companies || !(await this.companies.activeFor(tenantId)) ? null : await this.companies.stats(tenantId);
+    const team = eff.complimentary ? null : await this.teamBonusOut(tenantId);
     return {
       priceChange: move && eff.until ? {
         at: eff.until, price: movePrice(move, months),
@@ -140,7 +145,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       paymentsOff: this.disabled,
       testMode: this.kassa?.testMode ?? false,
       trial: this.trialOut(row, eff),
-      teamBonus: eff.complimentary ? null : await this.teamBonusOut(tenantId),
+      // #5755 п. 8: после запуска от прежней акции остаётся только уже начисленный месяц
+      teamBonus: company && !team?.grantedAt ? null : team,
+      companyBonus: company,
     };
   }
 
@@ -159,6 +166,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
   /** Набрали команду — начислить месяц и написать владельцам. Повторно ничего не делает. */
   async checkTeamBonus(tenantId: string): Promise<boolean> {
+    // #5755 п. 8: с запуска акции про другие компании новых начислений за коллег нет
+    if (await this.companies?.activeFor(tenantId)) return false;
     if ((await this.repo.invitedCount(tenantId)) < TEAM_BONUS_INVITES) return false;
     // #5194 п. 5: «было до» — срок до начисления
     const before = (await this.state(tenantId, true).catch(() => null))?.until ?? null;
@@ -175,6 +184,26 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       }).catch(() => undefined);
     }
     return true;
+  }
+
+  /**
+   * #5755: приведённая компания оплатила — пригласившему +1 месяц, владельцу и руководителям
+   * письмо и строка во «Входящих». Повторно за ту же компанию ничего не делает.
+   */
+  async settleCompanies(companyId: string | null = null): Promise<number> {
+    if (!this.companies) return 0;
+    const done = await this.companies.settle(companyId, TRIAL_DAYS);
+    for (const g of done) {
+      this.forget(g.referrerId);
+      this.log.log(`месяц за компанию ${g.companyId}: пространству ${g.referrerId}, до ${g.until.toISOString().slice(0, 10)}`);
+      const letter = companyBonusLetter(g.until, g.before, `${this.base()}/settings/billing`, g.paid);
+      for (const o of await this.repo.ownersAndManagers(g.referrerId)) {
+        await this.repo.enqueueMail({
+          tenantId: g.referrerId, userId: o.id, to: o.email, ...letter, eventKey: 'billing.company_bonus', dedupKey: `billing:${g.referrerId}:${o.id}:company_bonus:${g.companyId}`,
+        }).catch(() => undefined);
+      }
+    }
+    return done.length;
   }
 
   /**
@@ -313,6 +342,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       if (applied) {
         this.log.log(`оплата ${providerId}: компания ${local.tenant_id}, до ${periodEnd.toISOString().slice(0, 10)}`);
         await this.notify(local.tenant_id, 'paid', periodEnd, `paid:${local.id}`);
+        await this.settleCompanies(String(local.tenant_id)).catch((e) => this.log.warn(`месяц за компанию ${local.tenant_id}: ${(e as Error).message}`));
         if (!pay.test) emitLeadPaid({ tenantId: String(local.tenant_id) }); // #5268: карточка лида → «Оплатил»
       }
       return applied ? 'succeeded' : 'already';
@@ -397,6 +427,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     for (const id of await this.repo.teamBonusCandidates(TEAM_BONUS_INVITES)) {
       if (await this.checkTeamBonus(id).catch((e) => { this.log.warn(`бонус за команду ${id}: ${(e as Error).message}`); return false; })) acted += 1;
     }
+    acted += await this.settleCompanies().catch((e) => { this.log.warn(`месяц за компании: ${(e as Error).message}`); return 0; });
     for (const row of await this.repo.watchList()) {
       const eff = effective(row, new Date(row.tenant_created_at), now, row.is_platform);
       const stored = eff.status === 'GRACE' ? 'PAST_DUE' : eff.status;

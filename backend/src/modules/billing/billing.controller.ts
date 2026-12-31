@@ -29,8 +29,10 @@ export class BillingController {
   /** Состояние подписки — видят все: сотруднику надо знать, почему «только чтение». */
   @ApiBearerAuth()
   @Get()
-  view(@CurrentUser() u: AuthUser) {
-    return this.billing.view(u.tenantId);
+  async view(@CurrentUser() u: AuthUser) {
+    const v = await this.billing.view(u.tenantId);
+    // #5755: ссылку для другой компании и счётчик видят владелец и руководитель
+    return u.role === 'owner' || u.role === 'manager' ? v : { ...v, companyBonus: null };
   }
 
   /** #4779, п. 4: лимиты пробного периода — созвон с ИИ и задачи голосом. Видят все. */

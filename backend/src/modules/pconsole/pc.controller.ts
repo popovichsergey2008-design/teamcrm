@@ -19,6 +19,7 @@ import { MONEY_PROVIDERS, MoneyProvider } from '../ai/ai-spend-rules';
 import { AiSettingsService } from '../ai/ai-settings.service';
 import { AppErrorsService } from '../app-errors/app-errors.service';
 import { BillingService } from '../billing/billing.service';
+import { CompanyReferralService } from '../billing/company-referral.service';
 import { normalizeGuard } from '../ai/ai-guard';
 import { PartnersService } from '../partners/partners.service';
 
@@ -156,6 +157,7 @@ export class PcController {
     private readonly support: PcSupportService,
     private readonly secretsSvc: SharedSecretsService,
     private readonly partners: PartnersService,
+    private readonly companies: CompanyReferralService,
     private readonly aiSettings: AiSettingsService,
     private readonly spend: AiSpendService,
     private readonly repeats: TrialRepeatService,
@@ -315,6 +317,17 @@ export class PcController {
   async setTgInvite(@CurrentPc() pc: PcAuth, @Body() dto: OnDto, @Req() req: Request) {
     const r = await this.partners.setTgInvite(dto.on);
     await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'signup.tg_invite', target: String(dto.on), meta: { on: dto.on }, ip: req.ip });
+    return r;
+  }
+
+  /** #5755: месяц за приведённую компанию вместо «6 коллег» — запуск одной кнопкой. */
+  @Get('owner/company-referral') @PcNeed('owner.view')
+  companyReferral() { return this.companies.console(); }
+
+  @Post('owner/company-referral') @PcNeed('owner.manage') @HttpCode(200)
+  async setCompanyReferral(@CurrentPc() pc: PcAuth, @Body() dto: OnDto, @Req() req: Request) {
+    const r = await this.companies.setOn(dto.on);
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'billing.company_referral', target: String(dto.on), meta: { on: dto.on }, ip: req.ip });
     return r;
   }
 

@@ -1,5 +1,6 @@
 import { emitLeadNamed } from '../sales-leads/lead-hooks';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { CompanyReferralService } from '../billing/company-referral.service';
 import * as argon2 from 'argon2';
 import { AppException } from '../../common/http/app-exception';
 import { UsersRepository } from '../users/users.repository';
@@ -30,6 +31,7 @@ export class AccountService {
     private readonly qa: QaSwitchService,
     private readonly security: AccountSecurityService,
     private readonly db: DbService,
+    @Optional() private readonly companies?: CompanyReferralService,
   ) {}
 
   /** #4902, п. 1: режим уведомлений, тихие часы, Telegram — и куда сейчас всё доходит. */
@@ -77,7 +79,9 @@ export class AccountService {
     }
     if (!code) throw AppException.conflict('Не удалось выдать ссылку — попробуйте ещё раз');
     const joined = await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM signup_attribution WHERE referrer_tenant_id = $1`, [tenantId]);
-    return { code, url: `https://qevo.one/?invite=${code}`, joined: joined?.n ?? 0 };
+    // #5755: в новой акции ссылка ведёт сразу на регистрацию своего пространства
+    const url = this.companies && await this.companies.activeFor(tenantId) ? this.companies.linkOf(code) : `https://qevo.one/?invite=${code}`;
+    return { code, url, joined: joined?.n ?? 0 };
   }
 
   async getMe(tenantId: string, userId: string, actorId?: string) {
