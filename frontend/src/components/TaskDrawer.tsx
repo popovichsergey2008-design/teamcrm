@@ -1620,6 +1620,7 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
       {saveTpl && (
         <SaveTemplateDialog
           task={task}
+          projectName={projectName}
           checklistCount={task.checklistTotal ?? 0}
           onClose={() => setSaveTpl(false)}
           onSaved={(name) => setTplNote(`Шаблон «${name}» сохранён — он появится в списке при создании задачи.`)}

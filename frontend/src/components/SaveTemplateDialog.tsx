@@ -4,6 +4,7 @@ import { api, ApiError } from '../lib/api';
 import { useEscape } from '../hooks/useEscape';
 import { overlayProps } from '../lib/overlay';
 import type { Task } from '../types';
+import { Checkbox } from './ui/checkbox';
 
 /**
  * «Сохранить как шаблон» — просьба заказчика.
@@ -15,8 +16,9 @@ import type { Task } from '../types';
  * Тут же сказано, что именно уедет в шаблон и чего в нём не будет. Иначе человек
  * узнаёт об этом, только поставив по шаблону задачу и не найдя в ней вложений.
  */
-export function SaveTemplateDialog({ task, checklistCount, onClose, onSaved }: {
+export function SaveTemplateDialog({ task, projectName, checklistCount, onClose, onSaved }: {
   task: Task;
+  projectName?: string | null;
   /** Сколько пунктов чек-листа уедет в шаблон: считает карточка, она их уже загрузила. */
   checklistCount: number;
   onClose: () => void;
@@ -36,6 +38,7 @@ export function SaveTemplateDialog({ task, checklistCount, onClose, onSaved }: {
     const left = Math.round((new Date(task.deadline_at).getTime() - Date.now()) / 86_400_000);
     return left > 0 ? String(Math.min(left, 365)) : '';
   });
+  const [withProject, setWithProject] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -49,6 +52,7 @@ export function SaveTemplateDialog({ task, checklistCount, onClose, onSaved }: {
       await api.saveTaskTemplate(String(task.id), {
         name: clean,
         deadlineDays: days.trim() === '' ? null : Number(days),
+        withProject,
       });
       onSaved(clean);
       onClose();
@@ -109,13 +113,15 @@ export function SaveTemplateDialog({ task, checklistCount, onClose, onSaved }: {
             <li>приоритет, оценка, согласование при завершении</li>
             {!!checklistCount && <li>чек-лист — {checklistCount} {plural(checklistCount)}</li>}
             {!!task.labels?.length && <li>теги — {task.labels.map((l) => l.name).join(', ')}</li>}
-            {!!task.assignee_id && <li>привычный исполнитель</li>}
+            {!!task.assignee_id && <li>привычный исполнитель и наблюдатели</li>}
+            {!task.assignee_id && <li>наблюдатели</li>}
           </ul>
           <div className="dim tpl-hint">
-            Не уедут проект, колонка и вложения: задача по шаблону заводится там, где её заводят,
-            а файлы всегда про конкретный случай.
+            Вложения не уедут: файлы всегда про конкретный случай.
           </div>
         </div>
+        <Checkbox checked={withProject} onCheckedChange={setWithProject}
+          label={projectName ? `Всегда ставить в проект «${projectName}»` : 'Всегда ставить в проект этой задачи'} />
 
         {err && <div className="error-text">{err}</div>}
 

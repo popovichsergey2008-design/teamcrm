@@ -16,6 +16,8 @@ import { describeFailures, mergeFiles, pastedImages, uploadTaskFiles } from '../
 import { TaskFilesField } from './TaskFilesField';
 import { TaskDraftsOffer, useOtherDrafts } from './TaskDraftsOffer';
 import { useAuth } from '../state/auth';
+import { TemplateEditDialog } from './TemplateEditDialog';
+import { TemplatePicker } from './TemplatePicker';
 import { SuggestAssignee } from './SuggestAssignee';
 import { localInput, useWorkloadCheck, workloadOf, WorkloadInfo, WorkloadWarning } from './WorkloadWarning';
 import { DirectionsPicker } from './DirectionsPicker';
@@ -30,6 +32,7 @@ import { Field, Textarea } from './ui/field';
 import { Input } from './ui/input';
 import { Select } from './ui/select';
 import { feedback } from '../lib/feedback';
+import { showToast } from '../lib/notifications';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { useHoldToTalk } from '../hooks/useHoldToTalk';
 
@@ -74,8 +77,11 @@ const PRIORITY_OPTIONS = [
  * иначе задачу приходится заводить в два захода (создал, открыл, дозаполнил).
  * Всё уходит одним запросом: задача с половиной полей хуже, чем ошибка целиком.
  */
-export function TaskCreateModal({ projectId, columnId, columnName, projectName, users, defaultManagerId, onClose, onCreated, draft, parent, sprintId }: Props) {
+export function TaskCreateModal({ projectId: hereId, columnId, columnName, projectName, users, defaultManagerId, onClose, onCreated, draft, parent, sprintId }: Props) {
   const { user } = useAuth();
+  /** Проект из шаблона (#1377), если он не тот, где открыта форма: задача уйдёт туда, в первую колонку. */
+  const [away, setAway] = useState<{ id: string; name: string } | null>(null);
+  const projectId = away?.id ?? hereId;
   // разбор голоса сорвался в прошлый раз — сказанное возвращается в название (#4668)
   const [title, setTitle] = useState(draft?.title || draft?.speech || '');
   const [assigneeId, setAssigneeId] = useState(draft?.assigneeId ?? '');
@@ -192,6 +198,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [tplId, setTplId] = useState(draft?.tplId ?? '');
   const [tplChecklist, setTplChecklist] = useState<string[]>(draft?.checklist ?? []);
+  const [tplEdit, setTplEdit] = useState<TaskTemplate | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   /**
@@ -238,14 +245,14 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
     if (createdId || !user?.id) return; // задача уже есть — черновик больше не нужен
     const t = window.setTimeout(() => saveDraft({
       id: draftId.current, kind: 'form',
-      userId: String(user.id), projectId: String(projectId), columnId: String(columnId), columnName,
+      userId: String(user.id), projectId: String(hereId), columnId: String(columnId), columnName,
       title, description, assigneeId, managerId, priority, deadline, estimate, directions, requiresApproval,
       tagIds: tags.tagIds, checklist: tplChecklist, tplId, speech,
       fileNames: files.map((f) => f.name),
       savedAt: new Date().toISOString(),
     }), 400);
     return () => window.clearTimeout(t);
-  }, [user?.id, projectId, columnId, columnName, title, description, assigneeId, managerId, priority, deadline, estimate, directions, requiresApproval, tags.tagIds, tplChecklist, tplId, speech, files, createdId]);
+  }, [user?.id, hereId, columnId, columnName, title, description, assigneeId, managerId, priority, deadline, estimate, directions, requiresApproval, tags.tagIds, tplChecklist, tplId, speech, files, createdId]);
   // файлы — отдельно и только когда их набор сменился: класть их в базу на каждую букву незачем
   useEffect(() => {
     if (createdId || !filesReady.current) return;
@@ -290,16 +297,20 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
    * задачу сейчас, — так решила компания в настройках тегов, и шаблон это правило
    * не отменяет.
    */
-  const applyTemplate = (id: string) => {
+  const applyTemplate = (id: string, from: TaskTemplate[] = templates) => {
     setTplId(id);
-    const t = templates.find((x) => String(x.id) === id);
+    const t = from.find((x) => String(x.id) === id);
+    // подзадача живёт в проекте родителя, что бы ни стояло в шаблоне
+    setAway(t?.project_id && String(t.project_id) !== String(hereId) && !parent ? { id: String(t.project_id), name: t.project_name ?? '' } : null);
     if (!t) { setTplChecklist([]); return; }
-    setTitle(t.title);
-    setDescription(t.description ?? '');
+    // у шаблонов «проект + тег» текста нет: набранное не стираем
+    if (t.title) setTitle(t.title);
+    if (t.description) setDescription(t.description);
+    setWatcherIds((t.watcher_ids ?? []).map(String).filter((w) => users.some((u) => String(u.id) === w)));
     setPriority(t.priority || 'normal');
     setAssigneeId(t.assignee_id ? String(t.assignee_id) : '');
     // Исполнитель из шаблона — выбор человека: автоподбор его не перебивает.
-    if (t.assignee_id) assigneeTouchedRef.current = true; setAssigneeTouched(true);
+    if (t.assignee_id) { assigneeTouchedRef.current = true; setAssigneeTouched(true); }
     setEstimate(t.estimate_hours ? String(Number(t.estimate_hours)) : '');
     setRequiresApproval(t.requires_approval);
     setTags({ ...EMPTY_TAGS, tagIds: (t.label_ids ?? []).map(String) });
@@ -317,7 +328,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
     try {
       await api.deleteTaskTemplate(String(t.id));
       setTemplates((prev) => prev.filter((x) => String(x.id) !== String(t.id)));
-      if (String(t.id) === tplId) { setTplId(''); setTplChecklist([]); }
+      if (String(t.id) === tplId) { setTplId(''); setTplChecklist([]); setAway(null); }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Шаблон не удалился');
     }
@@ -414,7 +425,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
     try {
       const created = await api.createTask({
         projectId,
-        columnId,
+        columnId: away ? undefined : columnId,
         title: name,
         description: description.trim() || undefined,
         assigneeId: who || undefined,
@@ -480,6 +491,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         setBusy(false);
         return;
       }
+      if (away) showToast({ title: `Задача #${created.id} — в проекте «${away.name}»`, body: 'Так указано в шаблоне.', kind: 'info' });
       onCreated();
       onClose();
     } catch (e) {
@@ -540,7 +552,7 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
         <header className="ui-modal-head">
           <div className="ui-modal-title-wrap">
             <h2 id="task-create-title" className="ui-modal-title">{parent ? 'Новая подзадача' : 'Новая задача'}</h2>
-            <span className="ui-modal-sub">{projectName ? `Проект «${projectName}» · ` : ''}{`колонка «${columnName}»`}{parent ? ` · подзадача к #${parent.id} «${parent.title.slice(0, 60)}»` : ''}</span>
+            <span className="ui-modal-sub">{away ? `Проект «${away.name}» · первая колонка` : <>{projectName ? `Проект «${projectName}» · ` : ''}{`колонка «${columnName}»`}</>}{parent ? ` · подзадача к #${parent.id} «${parent.title.slice(0, 60)}»` : ''}</span>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Закрыть"><Icon name="close" size={16} /></Button>
         </header>
@@ -577,33 +589,24 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
                 <>
                   Поля заполнены по шаблону — поправьте, что нужно.
                   {chosenTpl.checklist.length > 0 && ` Чек-лист (${chosenTpl.checklist.length}) добавится после создания.`}
-                  {chosenTpl.created_by_name ? ` Шаблон завёл ${chosenTpl.created_by_name}.` : ''}
+                  {chosenTpl.auto_tasks ? ` Шаблон собран по ${chosenTpl.auto_tasks} похожим задачам.` : chosenTpl.created_by_name ? ` Шаблон завёл ${chosenTpl.created_by_name}.` : ''}
                 </>
               ) : undefined}
             >
-              <div className="tc-row">
-                <Select
-                  ariaLabel="Шаблон задачи"
-                  className="tv2-wide"
-                  value={tplId}
-                  onValueChange={applyTemplate}
-                  options={[
-                    { value: '', label: 'Без шаблона' },
-                    ...templates.map((t) => ({ value: String(t.id), label: `${t.name}${t.used_count ? ` · ${t.used_count}` : ''}` })),
-                  ]}
-                />
-                {!!chosenTpl && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => dropTemplate(chosenTpl)}
-                    title={`Удалить шаблон «${chosenTpl.name}»`}
-                    aria-label="Удалить шаблон"
-                  >
-                    <Icon name="trash" size={15} />
-                  </Button>
-                )}
-              </div>
+              <TemplatePicker
+                templates={templates}
+                value={tplId}
+                onPick={applyTemplate}
+                onEdit={setTplEdit}
+                onDelete={(t) => void dropTemplate(t)}
+              />
+              {away && (
+                <div className="tv2-callout tv2-callout-info">
+                  <Icon name="folder" size={15} />
+                  <span>Задача уйдёт в проект «{away.name}» — так указано в шаблоне.</span>
+                  <Button size="sm" variant="outline" onClick={() => setAway(null)}>Оставить здесь</Button>
+                </div>
+              )}
             </Field>
           )}
 
@@ -809,6 +812,20 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             )}
             {err && <div className="tv2-callout tv2-callout-danger" role="alert"><Icon name="alert" size={15} /> {err}</div>}
           </div>
+        )}
+
+        {tplEdit && (
+          <TemplateEditDialog
+            template={tplEdit}
+            users={users}
+            onClose={() => setTplEdit(null)}
+            onSaved={(t) => {
+              const next = templates.map((x) => (String(x.id) === String(t.id) ? t : x));
+              setTemplates(next);
+              // правят выбранный — форма сразу берёт новое
+              if (String(t.id) === tplId) applyTemplate(tplId, next);
+            }}
+          />
         )}
 
         <footer className="ui-modal-foot">

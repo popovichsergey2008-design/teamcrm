@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../common/http/app-exception';
-import { TemplateInput, TemplateRow, TemplatesRepository } from './templates.repository';
+import { TemplateInput, TemplateRow, TemplatesRepository, Viewer } from './templates.repository';
 
 /**
  * Шаблоны задач: «сохранить как шаблон» и постановка по образцу.
@@ -10,8 +10,7 @@ import { TemplateInput, TemplateRow, TemplatesRepository } from './templates.rep
  * закрепляет договорённость: вот как у нас ставят эту работу.
  *
  * Чего в шаблоне НЕТ намеренно:
- *   — проекта и колонки. Задача по шаблону заводится там, где человек её заводит;
- *     привязка к проекту сделала бы шаблон одноразовым;
+ *   — колонки. Проект — по желанию (#1377): не указан — задача заводится там, где открыта форма;
  *   — срока датой. У шаблона нет «15 сентября», у него есть «через неделю»;
  *   — файлов. Вложение — это про конкретный случай, а не про способ работы.
  */
@@ -19,8 +18,38 @@ import { TemplateInput, TemplateRow, TemplatesRepository } from './templates.rep
 export class TemplatesService {
   constructor(private readonly repo: TemplatesRepository) {}
 
-  list(tenantId: string): Promise<TemplateRow[]> {
-    return this.repo.list(tenantId);
+  list(tenantId: string, viewer: Viewer): Promise<TemplateRow[]> {
+    return this.repo.list(tenantId, viewer);
+  }
+
+  /** Правка шаблона (#1377): автор, владелец или руководитель. */
+  async update(tenantId: string, id: string, dto: Omit<TemplateInput, 'autoTasks'>, actor: Viewer): Promise<TemplateRow> {
+    const tpl = await this.repo.byId(tenantId, id);
+    if (!tpl) throw AppException.notFound('Шаблон не найден');
+    if (String(tpl.created_by ?? '') !== String(actor.userId) && !['owner', 'manager'].includes(actor.role)) {
+      throw AppException.forbidden('Изменить шаблон может тот, кто его создал, руководитель или владелец');
+    }
+    const name = dto.name.trim();
+    if (name.length < 2) throw AppException.validation('Назовите шаблон — по имени его будут искать');
+    const same = await this.repo.byName(tenantId, name);
+    if (same && String(same.id) !== String(id)) throw AppException.conflict(`Шаблон «${same.name}» уже есть. Выберите другое имя.`);
+    const watcherIds = [...new Set(dto.watcherIds.map(String))].filter((w) => w !== String(dto.assigneeId ?? ''));
+    const labelIds = [...new Set(dto.labelIds.map(String))];
+    const users = [...new Set([...watcherIds, ...(dto.assigneeId ? [String(dto.assigneeId)] : [])])];
+    if (!(await this.repo.known(tenantId, users, labelIds))) throw AppException.validation('Сотрудник или тег не найден — обновите страницу');
+    // проект, который человек не видит, остаётся как был: молча отвязать его нельзя
+    if (dto.projectId && dto.projectId !== tpl.project_id && !(await this.repo.projectVisible(tenantId, dto.projectId, actor))) {
+      throw AppException.notFound('Проект не найден');
+    }
+    const hidden = !dto.projectId && tpl.project_id && !(await this.repo.projectVisible(tenantId, tpl.project_id, actor));
+    const row = await this.repo.update(tenantId, id, {
+      ...dto, name, title: dto.title.trim(), watcherIds, labelIds,
+      projectId: hidden ? tpl.project_id : dto.projectId,
+      deadlineDays: normalizeDays(dto.deadlineDays),
+      checklist: dto.checklist.map((c) => c.trim()).filter(Boolean),
+    });
+    if (hidden && row) { row.project_id = null; row.project_name = null; }
+    return row!;
   }
 
   /**
@@ -35,7 +64,7 @@ export class TemplatesService {
    */
   async saveFromTask(
     tenantId: string, taskId: string, name: string,
-    actor: { userId: string; role: string }, deadlineDays?: number | null,
+    actor: { userId: string; role: string }, deadlineDays?: number | null, withProject = false,
   ): Promise<TemplateRow> {
     const task = await this.repo.taskForTemplate(tenantId, taskId, actor);
     if (!task) throw AppException.notFound('Задача не найдена');
@@ -60,6 +89,8 @@ export class TemplatesService {
       deadlineDays: deadlineDays === undefined ? daysLeft(task.deadline_at) : normalizeDays(deadlineDays),
       checklist: task.checklist,
       labelIds: task.labelIds,
+      projectId: withProject ? task.project_id : null,
+      watcherIds: task.watcherIds,
     };
     return this.repo.create(tenantId, input, actor.userId);
   }

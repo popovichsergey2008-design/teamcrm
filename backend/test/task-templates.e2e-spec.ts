@@ -4,6 +4,7 @@ import { AddressInfo } from 'net';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { TemplateAutoService } from '../src/modules/templates/template-auto.service';
 import { AllExceptionsFilter } from '../src/common/http/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/http/response.interceptor';
 import { RedisIoAdapter } from '../src/common/auth/redis-io.adapter';
@@ -121,6 +122,53 @@ describe('шаблоны задач (e2e)', () => {
 
     const left = (await http.get('/api/task-templates').set(O).expect(200)).body.data;
     expect(left.map((t: any) => t.name)).toEqual(['Ольгин шаблон']);
+  });
+
+  it('десять похожих задач — шаблон собирается сам; его правят, а удалённый не возвращается (#1377)', async () => {
+    const reg = (await http.post('/api/auth/register')
+      .send({ acceptPrivacy: true, tenantName: 'TPLA', email: `tpla_${uniq()}@t.test`, password: 'Test-pass-2026', fullName: 'Ольга' })
+      .expect(201)).body.data;
+    const O = H(reg.accessToken);
+    const email = `tplaw_${uniq()}@t.test`;
+    const doer = (await http.post('/api/users').set(O).send({ email, fullName: 'Иван', password: 'Test-pass-2026', role: 'member' }).expect(201)).body.data;
+    const M = H((await http.post('/api/auth/login').send({ email, password: 'Test-pass-2026' }).expect(201)).body.data.accessToken);
+    const proj = (await http.post('/api/projects').set(O).send({ name: 'Блог' }).expect(201)).body.data;
+    const other = (await http.post('/api/projects').set(O).send({ name: 'Другой' }).expect(201)).body.data;
+    const me = (await http.get('/api/users').set(O).expect(200)).body.data.find((u: any) => String(u.id) !== String(doer.id));
+    const auto = app.get(TemplateAutoService);
+    const put = (n: number) => http.post('/api/tasks').set(O).send({
+      projectId: proj.id, title: `${n} статья про мобильные телефоны`, assigneeId: String(doer.id), watcherIds: [String(me.id)],
+    }).expect(201);
+    const list = async (h = O) => (await http.get('/api/task-templates').set(h).expect(200)).body.data as any[];
+
+    const first = (await put(1)).body.data;
+    const tenantId = String(first.tenant_id);
+    for (let n = 2; n < 10; n++) await put(n);
+    await auto.runTenant(tenantId);
+    expect(await list()).toHaveLength(0);
+
+    await put(10);
+    expect(await auto.runTenant(tenantId)).toBe(1);
+    const [tpl] = await list();
+    expect(tpl).toMatchObject({
+      auto_tasks: 10, project_id: String(proj.id), project_name: 'Блог', assignee_id: String(doer.id), watcher_ids: [String(me.id)],
+    });
+    expect(tpl.title).toContain('статья про мобильные телефоны');
+    expect(await auto.runTenant(tenantId)).toBe(0);
+
+    const body = {
+      name: 'Статья в блог', title: 'Статья …', description: 'По плану', priority: 'high', assigneeId: null, projectId: String(other.id),
+      estimateHours: 2, deadlineDays: 3, requiresApproval: false, checklist: ['Вычитать', ' '], labelIds: [], watcherIds: [String(doer.id)],
+    };
+    await http.put(`/api/task-templates/${tpl.id}`).set(M).send(body).expect(403);
+    await http.put(`/api/task-templates/${tpl.id}`).set(O).send({ ...body, watcherIds: ['999999999'] }).expect(422);
+    const saved = (await http.put(`/api/task-templates/${tpl.id}`).set(O).send(body).expect(200)).body.data;
+    expect(saved).toMatchObject({ name: 'Статья в блог', project_name: 'Другой', deadline_days: 3, checklist: ['Вычитать'], watcher_ids: [String(doer.id)] });
+
+    await http.delete(`/api/task-templates/${tpl.id}`).set(O).expect(200);
+    await put(11);
+    expect(await auto.runTenant(tenantId)).toBe(0);
+    expect(await list()).toHaveLength(0);
   });
 
   it('счётчик использований поднимает частые шаблоны наверх списка', async () => {

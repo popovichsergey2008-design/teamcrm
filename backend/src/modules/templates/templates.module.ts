@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TemplateAutoService } from './template-auto.service';
 import { TemplatesController } from './templates.controller';
 import { TemplatesRepository } from './templates.repository';
 import { TemplatesService } from './templates.service';
@@ -12,7 +13,7 @@ import { TemplatesService } from './templates.service';
  */
 @Module({
   controllers: [TemplatesController],
-  providers: [TemplatesService, TemplatesRepository],
+  providers: [TemplatesService, TemplatesRepository, TemplateAutoService],
   exports: [TemplatesService],
 })
 export class TemplatesModule {}

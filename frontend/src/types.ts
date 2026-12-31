@@ -315,6 +315,12 @@ export interface TaskTemplate {
   created_by_name: string | null;
   /** Сколько раз им уже пользовались: частые стоят в списке выше. */
   used_count: number;
+  /** Куда ставить; null — туда, где открыта форма (#1377). */
+  project_id: string | null;
+  project_name: string | null;
+  watcher_ids: string[];
+  /** Собран автоматически по стольким похожим задачам; null — завёл человек. */
+  auto_tasks: number | null;
   created_at: string;
 }
 

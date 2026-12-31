@@ -15,6 +15,7 @@ export const OWN_INITIATIVE: readonly string[] = [
   'hub_learning', 'hub_librarian',
   'chat_analysis', 'catcher',
   'smart_reply', 'client_followup',
+  'task_template', // шаблоны из похожих задач (#1377)
 ];
 export const isOwnInitiative = (feature: string): boolean => OWN_INITIATIVE.includes(feature);
 

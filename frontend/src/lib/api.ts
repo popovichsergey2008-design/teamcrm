@@ -1253,7 +1253,11 @@ export const api = {
   dismissOnboarding: (dismissed: boolean) => request<OnboardingView>('POST', '/onboarding/dismiss', { dismissed }),
 
   taskTemplates: () => request<TaskTemplate[]>('GET', '/task-templates'),
-  saveTaskTemplate: (taskId: string, body: { name: string; deadlineDays?: number | null }) =>
+  updateTaskTemplate: (id: string, body: {
+    name: string; title: string; description: string; priority: string; assigneeId: string | null; projectId: string | null;
+    estimateHours: number | null; deadlineDays: number | null; requiresApproval: boolean; checklist: string[]; labelIds: string[]; watcherIds: string[];
+  }) => request<TaskTemplate>('PUT', `/task-templates/${id}`, body),
+  saveTaskTemplate: (taskId: string, body: { name: string; deadlineDays?: number | null; withProject?: boolean }) =>
     request<TaskTemplate>('POST', `/task-templates/from-task/${taskId}`, {
       name: body.name,
       // null — «без срока»; поле пропускаем, чтобы сервер не считал его по задаче

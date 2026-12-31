@@ -28,6 +28,7 @@ export const AI_FEATURES: FeatureInfo[] = [
   { key: 'task_assistant', title: 'Помощник в обсуждении задачи', where: 'Карточка задачи → «Обсуждение»', group: 'tasks' },
   { key: 'task_before_after', title: 'Проверка «было/стало» по задаче', where: 'Карточка задачи → «Было/стало», и сама после сдачи', group: 'tasks' },
   { key: 'task_link_check', title: 'Проверка сдачи по ссылке из задачи', where: 'Чат задачи → «Проверка от ИИ», сама после сдачи', group: 'tasks' },
+  { key: 'task_template', title: 'Шаблон из похожих задач', where: 'Новая задача → «Из шаблона», собирается сам', group: 'tasks' },
   { key: 'contract_review', title: 'Проверка договора', where: 'Карточка задачи → Файлы → «Проверить договор»', group: 'knowledge' },
   { key: 'receipt_ocr', title: 'Распознавание чека', where: 'ИИ-агент → Документы → Чеки', group: 'knowledge' },
   { key: 'client_greeting', title: 'Черновик поздравления клиенту', where: 'ИИ-агент → Ждут решения (накануне даты из карточки клиента)', group: 'service' },
