@@ -576,6 +576,8 @@ export interface GateSettings {
   checklist: boolean;
   comment: boolean;
   attachment: boolean;
+  /** #5753: «Проверка от ИИ» сама при сдаче. */
+  autoCheck?: boolean;
 }
 
 /** Режим автономности ассистента: молчит / предлагает / напоминает сам. */

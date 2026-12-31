@@ -532,5 +532,13 @@
  "Команда Qevo": "The Qevo team",
  "в задаче ничего нового": "nothing new in the task",
  "Зарегистрироваться": "Create an account",
- "Ключевой результат {0}": "Key result {0}"
+ "Ключевой результат {0}": "Key result {0}",
+ "подтверждено": "confirmed",
+ "со слов исполнителя": "assignee's word only",
+ "доказательства нет": "no evidence",
+ "не сделано": "not done",
+ "ИИ не посмотрел": "AI has not checked",
+ "Проверить ещё раз": "Check again",
+ "Автоматическая проверка от ИИ": "Automatic AI check",
+ "Со слов исполнителя": "Assignee's word only"
 }

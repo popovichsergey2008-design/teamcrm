@@ -127,7 +127,10 @@ describe('Было/стало (e2e)', () => {
     expect(auto.current.items[1].after.map((s: any) => s.name)).toEqual(['иконка.png']);
     expect(auto.versions).toHaveLength(2);
     const comments = (await http$.get(`/api/tasks/${task.id}/comments`).set(O).expect(200)).body.data;
-    expect(comments.some((c: any) => c.is_ai && /было\/стало/.test(String(c.body)))).toBe(true);
+    expect(comments.some((c: any) => c.is_ai && /Было\/стало/.test(String(c.body)) && c.check_report_id === auto.current.id)).toBe(true);
+    // «Проверить ещё раз» без новых материалов — тот же отчёт; посторонний — 404
+    expect((await http$.post(`/api/tasks/${task.id}/before-after/recheck`).set(doer.H).expect(201)).body.data.unchanged).toBe(true);
+    await http$.post(`/api/tasks/${task.id}/before-after/recheck`).set(stranger.H).expect(404);
 
     // задача другой компании — 404
     const alien = (await http$.post('/api/auth/register')

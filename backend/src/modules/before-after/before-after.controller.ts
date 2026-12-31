@@ -50,6 +50,12 @@ export class BeforeAfterController {
     return this.svc.run(u.tenantId, id, { userId: u.userId, role: u.role });
   }
 
+  /** #5753: «Проверить ещё раз» под итогом в чате задачи. */
+  @Post(':id/before-after/recheck')
+  recheck(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.svc.recheck(u.tenantId, id, { userId: u.userId, role: u.role });
+  }
+
   /** Роль снимка руками — главнее модели и правил при следующей пересборке. */
   @Put(':id/before-after/shots/:fileId')
   setShotRole(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('fileId') fileId: string, @Body() dto: ShotRoleDto) {

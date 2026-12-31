@@ -189,14 +189,10 @@ describe('Рабочий Telegram-бот (e2e)', () => {
     await text(ownerTg, 'Сделал макет главной страницы');
     expect(buttons(last(ownerTg)).map((b) => b.text)).toEqual(['Отчёт за день', 'Задача', 'Стикер', 'Событие в календаре', 'Сообщение']);
     expect(await submissions()).toBe(before);
-    // #5723: вторая подряд — свой ответ, прежнее окно закрыто и без кнопок
+    // #5749: вторая подряд — своё окно, прежнее остаётся открытым и отвечает на нажатие
     const first = buttons(last(ownerTg))[0].callback_data;
     await text(ownerTg, 'Созвонился с подрядчиком');
-    const closed = sent(ownerTg).filter((m) => String(m.text).includes('Отменено, отвечаю на новое сообщение')).at(-1);
-    expect(closed.text).toContain('Сделал макет главной страницы');
-    expect(buttons(closed)).toEqual([]);
-    await press(ownerTg, first);
-    expect(last(ownerTg).text).toContain('уже закрыто');
+    expect(sent(ownerTg).some((m) => /Отменено/.test(String(m.text)))).toBe(false);
     expect(await submissions()).toBe(before);
 
     // быстрые нажатия подряд — один отчёт
@@ -207,6 +203,9 @@ describe('Рабочий Telegram-бот (e2e)', () => {
     // 10 минут — следующие сообщения сразу дейлик, без вопроса
     await text(ownerTg, 'Ещё проверил тексты');
     expect(await submissions()).toBe(before + 2);
+    // первое окно всё ещё живо
+    await press(ownerTg, first);
+    expect(await submissions()).toBe(before + 3);
   });
 
   it('/task — поручение текстом становится задачей; /daily — дейлик', async () => {

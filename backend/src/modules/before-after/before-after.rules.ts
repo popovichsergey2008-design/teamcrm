@@ -89,7 +89,11 @@ export interface CheckItem {
   after: Shot[];
   verdict: Verdict;
   reason: string;
+  /** #5753: чем подтверждено — видно на снимке или в файле (`shown`) или только слова исполнителя (`words`). */
+  basis?: Basis | null;
 }
+
+export type Basis = 'shown' | 'words';
 
 export interface CheckSummary {
   total: number;
@@ -465,6 +469,7 @@ export interface ModelItem {
   to: string | null;
   beforeShots: number[];
   afterShots: number[];
+  basis?: Basis | null;
 }
 
 export interface ModelShotRole { shot: number; role: 'before' | 'example' | 'reference' }
@@ -515,6 +520,7 @@ export function parseCheck(
       to: str(r?.to, 200),
       beforeShots: nums(r?.before_shots ?? r?.beforeShots),
       afterShots: nums(r?.after_shots ?? r?.afterShots),
+      basis: r?.basis === 'shown' || r?.basis === 'words' ? r.basis : null,
     });
   }
   if (!items.length) return null;
@@ -593,6 +599,53 @@ export function settleVerdict(input: {
   const m = input.model;
   if (m.verdict === 'not_fixed' && !m.reason) return { verdict: 'unclear', reason: 'Не удалось понять по материалам.' };
   return { verdict: m.verdict, reason: m.reason || (m.verdict === 'fixed' ? 'По материалам видно, что правка внесена.' : 'Не удалось понять по материалам.') };
+}
+
+// ───────────── итог в чат задачи (#5753) ─────────────
+
+const GENERIC = /^(?:сделан[оаы]?|сделал[аи]?|готов[оаы]?|выполнен[оаы]?|выполнил[аи]?|исправлен[оаы]?|исправил[аи]?|вс[её]|задач[ауи]|работ[ауы]|можно|проверять|проверяй(?:те)?|проверьте|принимай(?:те)?|пожалуйста|ок|окей|да|на|проверку|тест|я|done|ready|completed?|finished|fixed|ok|okay|please|check|it|is|all|the|task|for|review|yes)$/i;
+
+/** Отчёт без содержания: «Сделано», «Готово, проверяйте» — ни один пункт этим не подтверждён. */
+export function emptyReport(body: string): boolean {
+  const words = String(body ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.every((w) => GENERIC.test(w));
+}
+
+/** Нечего сравнивать: ни описания, ни чек-листа, ни снимков постановщика. Пункты из воздуха не берём. */
+export function nothingToCompare(c: { checklist: unknown[]; descText: string; before: unknown[] }): boolean {
+  return !c.checklist.length && !c.descText.trim() && !c.before.length;
+}
+
+export type PointState = 'confirmed' | 'words' | 'none' | 'not_done' | 'eyes';
+
+export function pointState(i: { verdict: Verdict; basis?: Basis | null }): PointState {
+  if (i.verdict === 'fixed') return i.basis === 'words' ? 'words' : 'confirmed';
+  if (i.verdict === 'not_fixed') return 'not_done';
+  return i.verdict === 'eyes' ? 'eyes' : 'none';
+}
+
+const STATE_WORD: Record<PointState, string> = {
+  confirmed: 'подтверждено', words: 'со слов исполнителя', none: 'доказательства нет', not_done: 'не сделано', eyes: 'ИИ не посмотрел',
+};
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/** Одно сообщение на сдачу: пункт — состояние; что постановщику посмотреть самому; где снимки. */
+export function chatReport(items: { n: number; title: string; verdict: Verdict; reason: string; basis?: Basis | null }[], o: { shots: boolean; noAfterReason?: string | null }): string {
+  const by = (st: PointState) => items.filter((i) => pointState(i) === st);
+  const lines = [`Проверка от ИИ: подтверждено ${by('confirmed').length} из ${items.length}`];
+  for (const i of items) {
+    const st = pointState(i);
+    // причина — только там, где она что-то решает: не сделано или по материалам не понять
+    const why = st === 'not_done' || (st === 'none' && i.verdict === 'unclear') ? cut(i.reason.replace(/\s+/g, ' ').trim(), 140) : '';
+    lines.push(`${i.n}. ${cut(i.title.replace(/\s+/g, ' ').trim(), 100)} — ${STATE_WORD[st]}${why ? `: ${why}` : ''}`);
+  }
+  const look = items.filter((i) => pointState(i) !== 'confirmed').map((i) => i.n);
+  if (o.noAfterReason) lines.push('', `Снимков «стало» нет — исполнитель объяснил: «${cut(o.noAfterReason, 200)}».`);
+  if (look.length) lines.push('', `Постановщику посмотреть самому: ${look.length === items.length && items.length > 1 ? 'все пункты' : `${look.length === 1 ? 'пункт' : 'пункты'} ${look.join(', ')}`}.`);
+  if (by('none').length || by('not_done').length) lines.push('Исполнителю: допишите отчёт или приложите снимок, файл, ссылку и нажмите «Проверить ещё раз».');
+  if (o.shots) lines.push('Снимки рядом — во вкладке «Было/стало».');
+  return lines.join('\n');
 }
 
 /**

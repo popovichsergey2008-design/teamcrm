@@ -904,22 +904,22 @@ export class TasksRepository {
   }
 
   /** Условия приёмки компании. Строки нет быть не может — колонки живут в tenants. */
-  async gateSettings(tenantId: string): Promise<GateRequirements> {
-    const row = await this.db.one<{ c: boolean; m: boolean; a: boolean }>(
-      `SELECT gate_require_checklist AS c, gate_require_comment AS m, gate_require_attachment AS a
+  async gateSettings(tenantId: string): Promise<GateRequirements & { autoCheck: boolean }> {
+    const row = await this.db.one<{ c: boolean; m: boolean; a: boolean; ac: boolean }>(
+      `SELECT gate_require_checklist AS c, gate_require_comment AS m, gate_require_attachment AS a, auto_check AS ac
          FROM tenants WHERE id = $1`,
       [tenantId],
     );
-    return { checklist: row?.c !== false, comment: row?.m !== false, attachment: row?.a !== false };
+    return { checklist: row?.c !== false, comment: row?.m !== false, attachment: row?.a !== false, autoCheck: row?.ac !== false };
   }
 
-  async saveGateSettings(tenantId: string, req: GateRequirements): Promise<GateRequirements> {
+  async saveGateSettings(tenantId: string, req: GateRequirements & { autoCheck?: boolean }): Promise<GateRequirements & { autoCheck: boolean }> {
     await this.db.query(
-      `UPDATE tenants SET gate_require_checklist=$2, gate_require_comment=$3, gate_require_attachment=$4
+      `UPDATE tenants SET gate_require_checklist=$2, gate_require_comment=$3, gate_require_attachment=$4, auto_check=COALESCE($5, auto_check)
         WHERE id=$1`,
-      [tenantId, req.checklist, req.comment, req.attachment],
+      [tenantId, req.checklist, req.comment, req.attachment, req.autoCheck ?? null],
     );
-    return req;
+    return this.gateSettings(tenantId);
   }
 
   /**

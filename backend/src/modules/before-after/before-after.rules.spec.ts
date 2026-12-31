@@ -1,5 +1,5 @@
 import {
-  afterReasonNeeded, autoWorthy, noAfterComment, noAfterMessage, noAfterReasonOf, descriptionCallsExample, descriptionImageContext, descriptionImageIds, descriptionText, edits,
+  afterReasonNeeded, autoWorthy, chatReport, emptyReport, nothingToCompare, noAfterComment, noAfterMessage, noAfterReasonOf, descriptionCallsExample, descriptionImageContext, descriptionImageIds, descriptionText, edits,
   fingerprint, hasProblems, headline, initialRole, kindByRules, looksVisual, matchShots, mentionedNumber,
   needsResult, pageUrls, parseChange, parseCheck, parseSplit, points, remarksText, resultMessage, ruleRole,
   saysExample, seesImages, settleVerdict, Shot, sideOf, splitItems, summarize,
@@ -487,5 +487,35 @@ describe('#4748: снимков «после» нет', () => {
   it('с причиной автопроверка запускается и без сообщений исполнителя', () => {
     expect(autoWorthy({ before: [1], after: [], afterMessages: [], afterDocs: [] })).toBe(false);
     expect(autoWorthy({ before: [1], after: [], afterMessages: [], afterDocs: [], noAfterReason: 'не нужно' })).toBe(true);
+  });
+});
+
+describe('#5753 — проверка сама при сдаче', () => {
+  const it4 = [
+    { n: 1, title: 'Кнопка', verdict: 'fixed' as const, basis: 'shown' as const, reason: 'на снимке видно' },
+    { n: 2, title: 'Письмо', verdict: 'fixed' as const, basis: 'words' as const, reason: 'написал' },
+    { n: 3, title: 'Телефон', verdict: 'no_result' as const, reason: 'нет' },
+    { n: 4, title: 'Цвет', verdict: 'not_fixed' as const, reason: 'на снимке прежний цвет' },
+  ];
+  it('четыре состояния по пунктам, одним сообщением', () => {
+    const t = chatReport(it4, { shots: true });
+    expect(t).toContain('подтверждено 1 из 4');
+    expect(t).toContain('2. Письмо — со слов исполнителя');
+    expect(t).toContain('3. Телефон — доказательства нет\n');
+    expect(t).toContain('4. Цвет — не сделано: на снимке прежний цвет');
+    expect(t).toContain('посмотреть самому: пункты 2, 3, 4.');
+    expect(t).toContain('«Было/стало»');
+  });
+  it('«Сделано» — не отчёт, слова по делу — отчёт', () => {
+    for (const b of ['Сделано', 'Готово, проверяйте', 'всё сделал, можно проверять!', 'Done', '👍']) expect(emptyReport(b)).toBe(true);
+    for (const b of ['Кнопка перенесена вправо', 'готово: https://site.ru', 'Done, moved the button']) expect(emptyReport(b)).toBe(false);
+  });
+  it('без описания и чек-листа сравнивать не с чем', () => {
+    expect(nothingToCompare({ checklist: [], descText: '  ', before: [] })).toBe(true);
+    expect(nothingToCompare({ checklist: [], descText: 'Поменять цвет', before: [] })).toBe(false);
+  });
+  it('basis из ответа модели', () => {
+    const p = parseCheck('{"items":[{"n":1,"verdict":"fixed","reason":"x","basis":"words"},{"n":2,"verdict":"fixed","reason":"y","basis":"?"}]}', 2);
+    expect(p!.items.map((i) => i.basis)).toEqual(['words', null]);
   });
 });

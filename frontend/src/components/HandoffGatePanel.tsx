@@ -43,7 +43,7 @@ export function HandoffGatePanel({ canManage, onClose }: { canManage: boolean; o
 
   const toggle = async (key: keyof GateSettings) => {
     if (!gate || !canManage || saving) return;
-    const next = { ...gate, [key]: !gate[key] };
+    const next = { ...gate, [key]: gate[key] === false };
     setGate(next); // сразу: галочка, которая думает, ощущается как сломанная
     setSaving(true);
     setErr('');
@@ -81,6 +81,17 @@ export function HandoffGatePanel({ canManage, onClose }: { canManage: boolean; o
             </span>
           </label>
         ))}
+
+        {gate && (
+          <label className={`gate-item${canManage ? '' : ' gate-item-ro'}`}>
+            <input type="checkbox" checked={gate.autoCheck !== false} disabled={!canManage || saving}
+              onChange={() => toggle('autoCheck')} />
+            <span>
+              <span className="gate-item-title">Автоматическая проверка от ИИ</span>
+              <span className="dim gate-item-hint">Исполнитель сдал задачу — ИИ сам сверит её с описанием и напишет итог в чат задачи. Сдаче не мешает, решение за постановщиком. Тратит лимит ИИ компании. Выключите — останется кнопка «Проверка от ИИ» в чате задачи.</span>
+            </span>
+          </label>
+        )}
 
         {!canManage && <div className="dim gate-panel-hint">Условия приёмки задаёт владелец компании.</div>}
       </aside>

@@ -13,13 +13,13 @@ import { PromptsService } from '../prompts/prompts.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PdfRenderer } from '../reports/pdf.renderer';
 import { renderBeforeAfterHtml } from './before-after.html';
-import { CHECK_FALLBACK, CHECK_PROMPT, SPLIT_FALLBACK, SPLIT_PROMPT } from './before-after.prompt';
+import { BASIS_RULE, CHECK_FALLBACK, CHECK_PROMPT, SPLIT_FALLBACK, SPLIT_PROMPT } from './before-after.prompt';
 import { BeforeAfterRepository, CheckTaskRow, ReportRow } from './before-after.repository';
 import {
-  afterReasonNeeded, ASK_RESULT_TEXT, autoWorthy, CheckItem, CheckKind, descriptionCallsExample, descriptionImageContext, descriptionImageIds,
+  afterReasonNeeded, ASK_RESULT_TEXT, autoWorthy, chatReport, CheckItem, emptyReport, nothingToCompare, CheckKind, descriptionCallsExample, descriptionImageContext, descriptionImageIds,
   descriptionText, fingerprint, hasProblems, headline, initialRole, isImage, ItemSource, kindByRules, MANUAL_ROLES,
   ManualRole, matchShots, MaterialFile, ModelItem, needsResult, pageUrls, parseChange, parseCheck, parseSplit, RawItem,
-  noAfterComment, noAfterMessage, noAfterReasonOf, remarksText, resultMessage, ruleRole, seesImages, settleVerdict, Shot,
+  noAfterComment, noAfterMessage, noAfterReasonOf, resultMessage, ruleRole, seesImages, settleVerdict, Shot,
   sideOf, splitItems, summarize,
 } from './before-after.rules';
 import { PageShooter } from './page-shot';
@@ -264,7 +264,7 @@ export class BeforeAfterService {
    * Идёт проверка — показываем её, а не запускаем вторую; материалы те же, что
    * у последнего готового отчёта, — его же и возвращаем с пометкой unchanged.
    */
-  async run(tenantId: string, taskId: string, viewer: ProjectViewer): Promise<{ report: ReportDto; unchanged: boolean }> {
+  async run(tenantId: string, taskId: string, viewer: ProjectViewer, post = false): Promise<{ report: ReportDto; unchanged: boolean }> {
     if (viewer.role === 'client') throw AppException.forbidden('Проверка доступна сотрудникам компании');
     const task = await this.repo.visibleTask(tenantId, taskId, viewer);
     if (!task) throw AppException.notFound('Задача не найдена');
@@ -276,15 +276,26 @@ export class BeforeAfterService {
     const ready = await this.repo.latestReady(tenantId, taskId);
     if (ready && ready.fingerprint === collected.fp) {
       const row = await this.repo.get(tenantId, taskId, ready.id);
-      if (row) return { report: toDto(row), unchanged: true };
+      // прошлый раз ИИ не ответил — материалы те же, но проверить стоит заново
+      if (row && !(post && row.summary?.aiFail)) return { report: toDto(row), unchanged: true };
     }
 
     await this.checkRate(tenantId, String(viewer.userId));
     const id = await this.repo.create(tenantId, taskId, 'manual', String(viewer.userId), collected.fp);
     const row = id ? await this.repo.get(tenantId, taskId, id) : await this.repo.latest(tenantId, taskId);
     if (!row) throw AppException.conflict('Не удалось начать проверку — попробуйте ещё раз');
-    if (id) void trackBackground(this.execute(tenantId, task, id, 'manual', String(viewer.userId), collected));
+    if (id) void trackBackground(this.execute(tenantId, task, id, 'manual', String(viewer.userId), collected, post));
     return { report: toDto(row), unchanged: false };
+  }
+
+  /** #5753: «Проверить ещё раз» под итогом в чате: исполнитель дополнил отчёт — сообщение обновится на месте. */
+  async recheck(tenantId: string, taskId: string, viewer: ProjectViewer) {
+    const task = await this.repo.visibleTask(tenantId, taskId, viewer);
+    if (!task) throw AppException.notFound('Задача не найдена');
+    if (!this.taskMeta(task, viewer, await this.repo.doers(tenantId, task.id, task.assignee_id)).canSetRoles) {
+      throw AppException.forbidden('Проверить ещё раз могут постановщик, исполнитель или руководитель');
+    }
+    return this.run(tenantId, taskId, viewer, true);
   }
 
   /**
@@ -317,13 +328,15 @@ export class BeforeAfterService {
     if (!task) return null;
     // Проверять некому: постановщика нет или задачу сдаёт он сам — смотрит своими глазами.
     if (!task.created_by || (actorId && String(actorId) === String(task.created_by))) return null;
+    // #5753: проверяем каждую сдачу, есть файлы или только слова; одна сдача — одна проверка
+    if (!(await this.repo.autoCheckOn(tenantId))) return null;
     const collected = await this.collect(tenantId, task);
-    if (!autoWorthy(collected)) return null;
+    // ИИ в компании не подключён вовсе — отчёт глазами имеет смысл только со снимками
+    if (!autoWorthy(collected) && !(await this.ai.hasModel(tenantId)) && !(await this.ai.limitExhausted(tenantId))) return null;
 
     const latest = await this.repo.latest(tenantId, taskId);
     if (latest?.status === 'running') return null;
-    const ready = await this.repo.latestReady(tenantId, taskId);
-    if (ready && ready.fingerprint === collected.fp) return null;
+    if (await this.repo.handoffChecked(tenantId, taskId)) return null;
     if ((await this.repo.countToday(tenantId)) >= PER_TENANT_DAY) return null;
 
     const id = await this.repo.create(tenantId, taskId, 'auto', actorId, collected.fp);
@@ -511,9 +524,19 @@ export class BeforeAfterService {
   // ───────────── сама проверка ─────────────
 
   private async execute(
-    tenantId: string, task: CheckTaskRow, reportId: string, trigger: 'manual' | 'auto', actorId: string | null, c: Collected,
+    tenantId: string, task: CheckTaskRow, reportId: string, trigger: 'manual' | 'auto', actorId: string | null, c: Collected, post = false,
   ): Promise<void> {
     try {
+      if (nothingToCompare(c)) {
+        const message = 'В задаче нет описания и чек-листа — сравнивать не с чем.';
+        await this.repo.finish(tenantId, reportId, {
+          items: [], summary: { ...summarize([]), nothing: true, kind: 'functional', headline: message, message, notes: [] },
+          mode: 'ai', model: null, inputTokens: 0, outputTokens: 0,
+        });
+        this.realtime.emitScoped(tenantId, task.project_id, 'task.before_after', { taskId: task.id, reportId, status: 'ready' }, false);
+        if (trigger === 'auto' || post) await this.postChat(tenantId, task, actorId, `Проверка от ИИ: ${message.charAt(0).toLowerCase()}${message.slice(1)}`, reportId, post);
+        return;
+      }
       const hasModel = await this.ai.hasModel(tenantId);
       let inputTokens = 0;
       let outputTokens = 0;
@@ -561,7 +584,10 @@ export class BeforeAfterService {
       let model: string | null = null;
       let modelSummary = '';
       let modelKind: CheckKind | null = null;
-      if (hasModel) {
+      // «Сделано» и ни одного файла — подтверждать нечем, модель для этого не нужна
+      const bare = !afterAll.length && !c.afterDocs.length && c.afterMessages.every((m) => emptyReport(m.body));
+      const skipped = bare && !c.before.length && !c.examples.length;
+      if (hasModel && !skipped) {
         const res = await this.askModel(tenantId, task, items, looseBefore, looseAfter, examples, afterText, c, actorId);
         inputTokens += res.input; outputTokens += res.output;
         model = res.model;
@@ -611,7 +637,7 @@ export class BeforeAfterService {
       const kind: CheckKind = modelKind ?? kindByRules(items, beforeCount);
 
       // 5. Вердикты — за кодом
-      const hasAfterOther = !!afterText.trim() || looseAfter.length > 0;
+      const hasAfterOther = (!!afterText.trim() && !bare) || looseAfter.length > 0;
       for (const it of items) {
         const m = modelItems.get(it.n) ?? null;
         const v = settleVerdict({
@@ -619,6 +645,7 @@ export class BeforeAfterService {
           hasAfterShots: it.after.length > 0, hasAfterOther, kind,
         });
         it.verdict = v.verdict;
+        if (v.verdict === 'fixed') it.basis = m?.basis ?? (it.after.length && modelSees ? 'shown' : 'words');
         it.reason = v.reason;
         if (!it.after.length && c.noAfterReason) it.reason = `${v.reason} Снимков «после» нет — исполнитель: «${c.noAfterReason}».`;
         if (!it.change && m && (m.from || m.to)) it.change = { from: m.from, to: m.to };
@@ -635,7 +662,11 @@ export class BeforeAfterService {
       }
 
       const s = summarize(items);
-      const mode: 'ai' | 'eyes' = hasModel && modelAnswered ? 'ai' : 'eyes';
+      const mode: 'ai' | 'eyes' = (hasModel && modelAnswered) || skipped ? 'ai' : 'eyes';
+      // #5753, п. 7: ИИ не ответил или лимит закончился — одной строкой, сдаче это не мешает
+      const aiFail = mode === 'ai' ? null
+        : (await this.ai.limitExhausted(tenantId).catch(() => false)) ? 'лимит ИИ закончился'
+          : hasModel ? 'ИИ не ответил' : null;
       // #4748: «было» есть, «стало» нет вовсе — так и говорим, а не «ошибок не нашли»
       const afterGap = afterReasonNeeded(c) && !afterAll.length;
       if (afterGap) {
@@ -647,7 +678,7 @@ export class BeforeAfterService {
       await this.repo.finish(tenantId, reportId, {
         items,
         summary: {
-          ...s, kind, headline: headline(s, kind), message, itemsSource: source,
+          ...s, kind, ...(aiFail ? { aiFail } : {}), headline: headline(s, kind), message, itemsSource: source,
           loose: { before: looseBefore, after: looseAfter }, examples, others, notes, modelSummary,
           afterMessages: c.afterMessages.length, afterDocs: c.afterDocs.map((d) => d.name),
           // отчёт исполнителя словами — в чек-листе приёмки это и есть «стало»
@@ -658,10 +689,19 @@ export class BeforeAfterService {
         mode, model, inputTokens, outputTokens,
       });
       this.realtime.emitScoped(tenantId, task.project_id, 'task.before_after', { taskId: task.id, reportId, status: 'ready' }, false);
-      if (trigger === 'auto') await this.notify(tenantId, task, actorId, s, message, items, c.doers);
+      if (trigger === 'auto' || post) {
+        const shots = c.before.length + afterAll.length > 0;
+        const tab = shots ? ' Снимки рядом — во вкладке «Было/стало».' : '';
+        const body = aiFail ? `Автоматической проверки не было: ${aiFail}. Задача сдана как обычно.${tab}`
+          : mode === 'eyes' ? `${message}${tab}`
+            : chatReport(items, { shots, noAfterReason: c.noAfterReason });
+        await this.postChat(tenantId, task, actorId, body, reportId, post);
+        if (trigger === 'auto' && !aiFail) await this.notify(tenantId, task, s, message, c.doers);
+      }
     } catch (e) {
       this.log.warn(`отчёт «было/стало» по задаче ${task.id}: ${(e as Error).message}`);
       await this.repo.fail(tenantId, reportId, 'Проверка не удалась — попробуйте ещё раз').catch(() => undefined);
+      if (trigger === 'auto') await this.postChat(tenantId, task, actorId, 'Автоматической проверки не было: ИИ не ответил. Задача сдана как обычно.', reportId, false).catch(() => undefined);
       this.realtime.emitScoped(tenantId, task.project_id, 'task.before_after', { taskId: task.id, reportId, status: 'failed' }, false);
     }
   }
@@ -757,7 +797,7 @@ export class BeforeAfterService {
       не_показано: notShown,
     };
     const prompt = await this.prompts.resolve(tenantId, CHECK_PROMPT, {}, actorId ?? undefined).catch(() => null);
-    const system = prompt?.body ?? CHECK_FALLBACK;
+    const system = `${prompt?.body ?? CHECK_FALLBACK}\n${BASIS_RULE}`;
     const user = JSON.stringify(payload, null, 1);
     try {
       const res = await this.ai.generateWithModel(tenantId, system, user, BEFORE_AFTER_FEATURE, {
@@ -836,21 +876,10 @@ export class BeforeAfterService {
    * невнесённые пункты: нехватку материалов так не называем.
    */
   private async notify(
-    tenantId: string, task: CheckTaskRow, actorId: string | null, s: ReturnType<typeof summarize>, message: string,
-    items: CheckItem[], doers: string[],
+    tenantId: string, task: CheckTaskRow, s: ReturnType<typeof summarize>, message: string, doers: string[],
   ): Promise<void> {
-    const remarks = hasProblems(s) || needsResult(s) ? remarksText(items) : '';
     const path = `/projects/${task.project_id}/task/${task.id}/check`;
-    const author = actorId ?? task.created_by;
-    if (author) {
-      const body = [message, remarks, 'Отчёт «было/стало» — во вкладке «Было/стало» карточки задачи.'].filter(Boolean).join('\n\n');
-      const commentId = await this.repo.aiComment(tenantId, task.id, author, body).catch((e) => {
-        this.log.warn(`сообщение в задачу ${task.id}: ${(e as Error).message}`);
-        return null;
-      });
-      if (commentId) this.realtime.emitScoped(tenantId, task.project_id, 'task.comment_added', { taskId: task.id, commentId, authorId: author }, false);
-    }
-    const title = `Было/стало: ${task.title}`.slice(0, 120);
+    const title = `Проверка от ИИ: ${task.title}`.slice(0, 120);
     if (task.created_by) {
       await this.push.personal({ tenantId, userId: String(task.created_by), eventKey: 'task.before_after', title, body: message, path });
     }
@@ -866,6 +895,20 @@ export class BeforeAfterService {
         });
       }
     }
+  }
+
+  /** Итог в обсуждение задачи: новая сдача — новое сообщение, «Проверить ещё раз» обновляет прежнее. */
+  private async postChat(tenantId: string, task: CheckTaskRow, actorId: string | null, body: string, reportId: string, update: boolean): Promise<void> {
+    const author = actorId ?? task.created_by;
+    if (!author) return;
+    let id: string | null = null;
+    try {
+      if (update) id = await this.repo.updateCheckComment(tenantId, task.id, body, reportId);
+      id ??= await this.repo.aiComment(tenantId, task.id, author, body, reportId);
+    } catch (e) {
+      this.log.warn(`сообщение в задачу ${task.id}: ${(e as Error).message}`);
+    }
+    if (id) this.realtime.emitScoped(tenantId, task.project_id, 'task.comment_added', { taskId: task.id, commentId: id, authorId: author }, false);
   }
 
   // ───────────── служебное ─────────────

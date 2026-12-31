@@ -1378,7 +1378,7 @@ ${dto.description ?? ''}`,
     return this.repo.gateSettings(tenantId);
   }
 
-  saveGateSettings(tenantId: string, role: string, req: { checklist: boolean; comment: boolean; attachment: boolean }) {
+  saveGateSettings(tenantId: string, role: string, req: { checklist: boolean; comment: boolean; attachment: boolean; autoCheck?: boolean }) {
     if (role !== 'owner') throw AppException.forbidden('Условия приёмки задаёт владелец');
     return this.repo.saveGateSettings(tenantId, req);
   }

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsOptional } from 'class-validator';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { AuthUser } from '../../common/auth/jwt.types';
 import { TasksService } from './tasks.service';
@@ -9,6 +9,8 @@ class GateDto {
   @IsBoolean() checklist!: boolean;
   @IsBoolean() comment!: boolean;
   @IsBoolean() attachment!: boolean;
+  /** #5753: «Проверка от ИИ» сама при сдаче. */
+  @IsOptional() @IsBoolean() autoCheck?: boolean;
 }
 
 /**

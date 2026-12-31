@@ -42,7 +42,7 @@ interface Shot {
 interface CheckItem {
   n: number; title: string; detail: string | null; done: boolean | null;
   change: { from: string | null; to: string | null } | null;
-  before: Shot[]; after: Shot[]; verdict: Verdict; reason: string;
+  before: Shot[]; after: Shot[]; verdict: Verdict; reason: string; basis?: 'shown' | 'words' | null;
 }
 interface Mark { by?: string; at?: string }
 interface Summary {
@@ -461,7 +461,7 @@ export default function BeforeAfterTab({ taskId, projectId, autoRun, onAutoRunDo
           <ol className="ba-items">
             {shown.items.map((it) => {
               const base = VERDICT[it.verdict] ?? VERDICT.eyes;
-              const label = functional ? FUNCTIONAL_LABEL[it.verdict] ?? base.label : base.label;
+              const label = it.verdict === 'fixed' && it.basis === 'words' ? 'Со слов исполнителя' : functional ? FUNCTIONAL_LABEL[it.verdict] ?? base.label : base.label;
               const mark = s.checked?.[String(it.n)];
               return (
                 <li key={it.n} className="ba-item">

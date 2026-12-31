@@ -254,6 +254,32 @@ export class BeforeAfterRepository {
     );
   }
 
+  /** #5753: «Проверить ещё раз» — итог обновляется в том же сообщении; нет такого — null. */
+  async updateCheckComment(tenantId: string, taskId: string, body: string, reportId: string): Promise<string | null> {
+    const r = await this.db.one<{ id: string }>(
+      `UPDATE task_comments SET body = $3, check_report_id = $4
+        WHERE id = (SELECT id FROM task_comments WHERE tenant_id = $1 AND task_id = $2 AND check_report_id IS NOT NULL ORDER BY id DESC LIMIT 1)
+        RETURNING id::text`, [tenantId, taskId, body, reportId]);
+    return r?.id ?? null;
+  }
+
+  /** Включена ли проверка при сдаче («Настройки → Приёмка работы»). */
+  async autoCheckOn(tenantId: string): Promise<boolean> {
+    return (await this.db.one<{ on: boolean }>(`SELECT auto_check AS on FROM tenants WHERE id = $1`, [tenantId]))?.on !== false;
+  }
+
+  /** Эту сдачу уже проверяли: после последней автопроверки задачу не возвращали в работу. */
+  async handoffChecked(tenantId: string, taskId: string): Promise<boolean> {
+    const r = await this.db.one<{ done: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM task_check_reports r
+                WHERE r.tenant_id = $1 AND r.task_id = $2 AND r.trigger = 'auto'
+                  AND NOT EXISTS (SELECT 1 FROM task_status_transitions s
+                                   WHERE s.task_id = r.task_id AND s.changed_at > r.created_at
+                                     AND s.to_stage NOT IN ('review', 'testing', 'approval', 'done', 'blocked'))) AS done`,
+      [tenantId, taskId]);
+    return !!r?.done;
+  }
+
   // ───── роли снимков руками ─────
 
   /** Роли, которые люди выбрали руками: главнее модели и правил. */
@@ -351,11 +377,11 @@ export class BeforeAfterRepository {
   }
 
   /** Сообщение помощника в обсуждение задачи — как у «Проверить ИИ». */
-  async aiComment(tenantId: string, taskId: string, authorId: string, body: string): Promise<string | null> {
+  async aiComment(tenantId: string, taskId: string, authorId: string, body: string, reportId: string | null = null): Promise<string | null> {
     const r = await this.db.one<{ id: string }>(
-      `INSERT INTO task_comments (tenant_id, task_id, author_id, body, is_client_visible, is_ai)
-       VALUES ($1, $2, $3, $4, false, true) RETURNING id::text`,
-      [tenantId, taskId, authorId, body],
+      `INSERT INTO task_comments (tenant_id, task_id, author_id, body, is_client_visible, is_ai, check_report_id)
+       VALUES ($1, $2, $3, $4, false, true, $5) RETURNING id::text`,
+      [tenantId, taskId, authorId, body, reportId],
     );
     return r?.id ?? null;
   }

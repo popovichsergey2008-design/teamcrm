@@ -3,6 +3,7 @@ import { IS_EN } from '../lib/locale';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { EmptyState } from './EmptyState';
 import { Icon } from './Icon';
+import { Recheck } from './TaskRecheck';
 import { MentionField } from './MentionField';
 import { VoiceStatus } from './VoiceStatus';
 import { ChatAttachment } from './ChatAttachment';
@@ -218,6 +219,8 @@ export function TaskChat({
 }) {
   const { user } = useAuth();
   const [comments, setComments] = useState<any[]>([]);
+  /** #5753: «Проверить ещё раз» — только у последнего итога проверки. */
+  const lastCheckId = String([...comments].reverse().find((c) => c.check_report_id)?.id ?? '');
   const [activity, setActivity] = useState<any[]>([]);
   const [users, setUsers] = useState<{ id: string; fullName: string }[]>([]);
   const [body, setBody] = useState(() => readDraft(`task:${taskId}`));
@@ -1456,7 +1459,8 @@ export function TaskChat({
                   {/* #5178: «×» как в чатах — скрывает карточку у себя; номер с префиксом, чтобы не спутать с сообщением чата */}
                   {c.body && <LinkCards text={c.body} messageId={`tc:${c.id}`} />}
                   {/* #4896: отчёт «было/стало» — одним щелчком, а не поиском по вкладкам */}
-                  {c.is_ai && /вкладке «Было\/стало»/.test(String(c.body ?? '')) && (
+                  {c.is_ai && (c as any).check_report_id && String(c.id) === lastCheckId && <Recheck taskId={String(taskId)} />}
+                  {c.is_ai && ((c as any).check_report_id || /вкладке «Было\/стало»/.test(String(c.body ?? ''))) && (
                     <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent('teamcrm:task-tab', { detail: { taskId: String(taskId), tab: 'check' } }))}>
                       <Icon name="eye" size={13} /> Открыть «Было/стало»
                     </button>
