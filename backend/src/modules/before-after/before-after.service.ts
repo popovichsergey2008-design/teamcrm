@@ -155,7 +155,8 @@ export class BeforeAfterService {
       this.repo.latest(tenantId, taskId),
       this.collect(tenantId, task),
     ]);
-    const lastReady = rows.find((r) => r.status === 'ready');
+    // список и последний отчёт читаются одновременно: отчёт мог дописаться между запросами
+    const lastReady = current?.status === 'ready' ? current : rows.find((r) => r.status === 'ready');
     return {
       task: this.taskMeta(task, viewer, collected.doers),
       versions: rows.map((r) => ({

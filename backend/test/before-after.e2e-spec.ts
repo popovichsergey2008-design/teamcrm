@@ -126,8 +126,14 @@ describe('Было/стало (e2e)', () => {
     expect(auto.current.trigger).toBe('auto');
     expect(auto.current.items[1].after.map((s: any) => s.name)).toEqual(['иконка.png']);
     expect(auto.versions).toHaveLength(2);
-    const comments = (await http$.get(`/api/tasks/${task.id}/comments`).set(O).expect(200)).body.data;
-    expect(comments.some((c: any) => c.is_ai && /Было\/стало/.test(String(c.body)) && c.check_report_id === auto.current.id)).toBe(true);
+    // итог в чат пишется сразу после отчёта — ждём его
+    let posted = false;
+    for (let i = 0; i < 20 && !posted; i++) {
+      const comments = (await http$.get(`/api/tasks/${task.id}/comments`).set(O).expect(200)).body.data;
+      posted = comments.some((c: any) => c.is_ai && /Было\/стало/.test(String(c.body)) && c.check_report_id === auto.current.id);
+      if (!posted) await new Promise((r) => setTimeout(r, 150));
+    }
+    expect(posted).toBe(true);
     // «Проверить ещё раз» без новых материалов — тот же отчёт; посторонний — 404
     expect((await http$.post(`/api/tasks/${task.id}/before-after/recheck`).set(doer.H).expect(201)).body.data.unchanged).toBe(true);
     await http$.post(`/api/tasks/${task.id}/before-after/recheck`).set(stranger.H).expect(404);
