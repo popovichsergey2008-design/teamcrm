@@ -285,7 +285,8 @@ describe('Было/стало (e2e)', () => {
     const has = jest.spyOn(ai, 'hasModel').mockResolvedValue(true);
     const asked: { system: string; user: any; feature: string }[] = [];
     const gen = jest.spyOn(ai, 'generateWithModel').mockImplementation(async (_t: any, system: any, user: any, feature: any) => {
-      asked.push({ system, user: JSON.parse(user), feature });
+      // модель при создании задачи спрашивают и другие места — считаем только эту проверку
+      if (feature === 'task_link_check' || feature === 'task_before_after') asked.push({ system, user: JSON.parse(user), feature });
       return { text: JSON.stringify({ kind: 'visual', shot_roles: [], summary: '', items: [
         { n: 1, verdict: 'fixed', reason: 'в тексте «Цена 200 рублей»', basis: 'shown' },
         { n: 2, verdict: 'not_fixed', reason: 'на странице прежний «Телефон 111»' }] }), model: 'kimi-k3.1-pro', degraded: false } as any;
