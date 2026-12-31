@@ -57,6 +57,20 @@ export function waitEstimate(i: { available: number; online: number; queue: numb
   return { kind: 'offline', text: 'Сейчас инженеров нет на связи', minutes: null };
 }
 
+/**
+ * #5746: когда ответят, если сейчас никого нет. Часы службы — пн–пт 9–21 по Москве (так обещает
+ * справка). В рабочие часы — «до конца смены», иначе — «с начала следующей».
+ */
+export function careReplyAt(now: Date): { kind: 'by' | 'from'; at: string } {
+  const H = 3600_000;
+  const msk = new Date(now.getTime() + 3 * H); // Москва — UTC+3 круглый год
+  const at = (day: number, hour: number) => new Date(Date.UTC(msk.getUTCFullYear(), msk.getUTCMonth(), msk.getUTCDate() + day, hour) - 3 * H).toISOString();
+  const work = (day: number) => ![0, 6].includes(new Date(msk.getTime() + day * 24 * H).getUTCDay());
+  const h = msk.getUTCHours();
+  if (work(0) && h >= 9 && h < 21) return { kind: 'by', at: at(0, 21) };
+  for (let d = h < 9 ? 0 : 1; ; d++) if (work(d)) return { kind: 'from', at: at(d, 9) };
+}
+
 export interface Resolution { problem: string; fixed: string; checked: string; next: string }
 
 /** Итог помощи от модели: JSON из четырёх строк; что угодно другое — null. */

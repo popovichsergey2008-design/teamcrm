@@ -1,3 +1,4 @@
+import { TG_INVITE_KEY, TG_INVITE_OFF, type TgInviteSetting } from '../auth/tg-invite';
 import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from '../../database/db.service';
 import { AppException } from '../../common/http/app-exception';
@@ -28,10 +29,25 @@ const LETTER_NAME: Record<string, string> = {
   // #5545: конец пробного периода; прежние письма об оплате раньше в журнале не показывались
   'trial.1': 'Через 2 дня конец пробного', 'trial.2': 'Пробный закончился',
   'billing.trial_3d': 'Пробный: осталось 3 дня', 'billing.trial_1d': 'Пробный: последний день', 'billing.grace': 'Не оплачен: 3 дня на оплату', 'billing.read_only': 'Режим «только чтение»',
+  'tg.invite.1': 'Подключите Telegram', 'tg.invite.2': 'Подключите Telegram, повтор',
   // #5461: сообщения Telegram-бота от Евгении — в той же колонке
   'tg.t1': 'Telegram: приветствие', 'tg.t2': 'Telegram: подсказка, день 2', 'tg.t3': 'Telegram: всё ли получается', 'tg.t4': 'Telegram: прошла неделя',
   'tg.t5': 'Telegram: конец пробного', 'tg.t6': 'Telegram: спасибо за оплату',
 };
+
+/** Почему письма «Спасибо, что выбрали Qevo» нет (#5759). null — ещё рано или оно этому человеку не положено давно. */
+export function thanksMissing(f: { signupAt: Date; test: boolean; service: boolean; verified: boolean; wasIn: boolean; named: boolean }, now = new Date()): string | null {
+  const age = now.getTime() - f.signupAt.getTime();
+  // письмо появилось 22.12: до него «не ушло» писать не о чем
+  if (age < 24.2 * 3_600_000 || f.signupAt.getTime() < Date.parse('2026-12-22T00:00:00Z')) return null;
+  if (f.test) return 'тестовая регистрация';
+  if (f.service) return 'вход через Telegram, почты нет';
+  if (!f.verified) return 'почта не подтверждена';
+  if (!f.wasIn) return 'не вошёл в приложение';
+  if (!f.named) return 'пространство не создано';
+  if (f.signupAt.getTime() < Date.parse('2026-12-29T18:00:00Z')) return 'вход не был отмечен, исправлено 31.12';
+  return age > 7 * 86_400_000 ? 'всё сделал позже чем через 7 дней' : 'отправится в течение нескольких минут';
+}
 
 @Injectable()
 export class PartnersService {
@@ -190,7 +206,7 @@ export class PartnersService {
       email: string; ua: string | null; mails: number; verified: boolean; logins: number; named: boolean; first_task: boolean; service: boolean;
       letters: { key: string; at: string; status: string; error: string | null }[] | null;
       tg_letters: { key: string; at: string; status: string; error: string | null; replied: boolean }[] | null; tg_stop: string | null;
-      tg_at: string | null; tg_nick: string | null; tg_name: string | null; whatsapp: string | null; letters_stop: string | null; auto_letters: boolean;
+      signup_at: Date; was_in: boolean; tg_at: string | null; tg_nick: string | null; tg_name: string | null; whatsapp: string | null; letters_stop: string | null; auto_letters: boolean;
     }>(
       `SELECT a.account_id::text AS id, a.tenant_id::text, to_char(a.signup_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI') AS at,
               a.signup_utm_source AS src, a.signup_utm_campaign AS camp, a.signup_utm_content AS cont, COALESCE(t.is_test, false) AS is_test,
@@ -212,13 +228,14 @@ export class PartnersService {
               (SELECT json_agg(json_build_object('key', o.event_key, 'at', to_char(COALESCE(o.sent_at, o.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', o.status, 'error', left(o.last_error, 120)) ORDER BY o.created_at)
                  FROM mail_outbox o WHERE lower(o.to_email) = lower(ac.email)
-                  AND ((o.user_id IS NULL AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'stuck.space', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c', 'trial.1', 'trial.2'))
+                  AND ((o.user_id IS NULL AND o.event_key IN ('auth.verify-email', 'auth.verify-remind', 'stuck.space', 'welcome.1', 'welcome.2', 'care.a', 'care.b', 'care.c', 'trial.1', 'trial.2', 'tg.invite.1', 'tg.invite.2'))
                     OR (o.tenant_id = a.tenant_id AND o.event_key IN ('billing.trial_3d', 'billing.trial_1d', 'billing.grace', 'billing.read_only')))) AS letters,
               (SELECT json_agg(json_build_object('key', 'tg.' || c.step, 'at', to_char(COALESCE(c.sent_at, c.created_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'),
                                                  'status', c.status, 'error', c.last_error, 'replied', c.replied_at IS NOT NULL) ORDER BY c.created_at)
                  FROM tg_chain_messages c WHERE c.user_id = a.user_id) AS tg_letters,
               (SELECT st.reason FROM tg_chain_stops st WHERE st.user_id = a.user_id) AS tg_stop,
-              a.letters_stop, a.auto_letters
+              a.letters_stop, a.auto_letters, a.signup_at,
+              (EXISTS (SELECT 1 FROM refresh_tokens rt WHERE rt.user_id = a.user_id) OR EXISTS (SELECT 1 FROM users u WHERE u.id = a.user_id AND u.last_seen_at IS NOT NULL)) AS was_in
          FROM signup_attribution a JOIN accounts ac ON ac.id = a.account_id LEFT JOIN tenants t ON t.id = a.tenant_id
         WHERE ($1::date IS NULL OR a.signup_at >= $1::date) AND ($2::date IS NULL OR a.signup_at < $2::date + 1)
         ORDER BY a.signup_at DESC LIMIT 1000`, [from ?? null, to ?? null]);
@@ -234,9 +251,14 @@ export class PartnersService {
         mails: r.mails, steps, stop, ...(withEmail ? { email: r.email } : {}),
         lettersStop: r.letters_stop, autoLetters: r.auto_letters,
         telegramAt: r.tg_at, ...(withEmail ? { telegramNick: r.tg_nick, telegramName: r.tg_name } : {}), whatsapp: r.whatsapp,
-        letters: [...(r.letters ?? []), ...(r.tg_letters ?? [])].map((l) => ({
-          name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error, replied: 'replied' in l && l.replied,
-        })),
+        letters: [
+          ...[...(r.letters ?? []), ...(r.tg_letters ?? [])].map((l) => ({
+            name: LETTER_NAME[l.key] ?? l.key, at: l.at, status: l.status, error: l.error, replied: 'replied' in l && l.replied,
+          })),
+          // #5759 п. 3: письма «Спасибо» нет — видно, что не ушло и почему
+          ...((why) => (why ? [{ name: LETTER_NAME['welcome.2'], at: '', status: 'missing', error: why, replied: false }] : []))(
+            (r.letters ?? []).some((l) => l.key === 'welcome.2') ? null : thanksMissing({ signupAt: new Date(r.signup_at), test: r.is_test, service: r.service, verified, wasIn: r.was_in, named: r.named })),
+        ],
         telegramStop: r.tg_stop === 'blocked' ? 'остановил бота' : r.tg_stop === 'asked' ? 'просил не писать' : null,
       };
     });
@@ -249,6 +271,29 @@ export class PartnersService {
         WHERE account_id = $1 RETURNING account_id::text AS id`, [accountId, stop]);
     if (!r) throw AppException.notFound('Регистрация не найдена');
     return { id: r.id, lettersStop: stop };
+  }
+
+  /** #5740: приглашение в Telegram письмом и окном — включено ли, сколько человек ещё без бота. */
+  async tgInvite(): Promise<{ on: boolean; at: string | null; waiting: number }> {
+    const [s, n] = await Promise.all([
+      this.db.one<{ value: TgInviteSetting }>(`SELECT value FROM platform_settings WHERE key = $1`, [TG_INVITE_KEY]),
+      this.db.one<{ n: number }>(
+        `SELECT count(*)::int AS n FROM signup_attribution a JOIN tenants t ON t.id = a.tenant_id JOIN accounts ac ON ac.id = a.account_id
+          WHERE NOT COALESCE(t.is_test, FALSE) AND NOT t.is_platform AND ac.email_verified_at IS NOT NULL AND ac.email NOT LIKE '%@users.qevo.one'
+            AND (t.name <> 'Моё пространство' OR a.team_created_at IS NOT NULL) AND a.letters_stop IS DISTINCT FROM 'no_write'
+            AND NOT EXISTS (SELECT 1 FROM telegram_accounts ta WHERE ta.user_id = a.user_id)
+            AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'tg-invite-1:' || a.account_id)`),
+    ]);
+    return { ...(s?.value ?? TG_INVITE_OFF), waiting: n?.n ?? 0 };
+  }
+
+  /** Дата первого включения не меняется: по ней «кто уже был» получает одно письмо, без повтора. */
+  async setTgInvite(on: boolean) {
+    const was = await this.tgInvite();
+    await this.db.query(
+      `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [TG_INVITE_KEY, JSON.stringify({ on, at: was.at ?? (on ? new Date().toISOString() : null) })]);
+    return this.tgInvite();
   }
 
   /** #5301: «Не дошли до пространства» — для письма «что помешало» (файл открывается в Excel). */

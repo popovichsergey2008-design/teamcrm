@@ -248,8 +248,7 @@ export function heardFrom(windowText: string | null | undefined): string | null 
   const m = /^Расслышал: «([\s\S]*?)»\n/.exec(`${windowText ?? ''}\n`);
   return m && m[1].trim() && !m[1].endsWith('…') ? m[1].trim() : null;
 }
-/** #5723 п. 1: человек прислал новое — прежнее окно закрыто, кнопок в нём нет. */
-export const REPLACED = 'Отменено, отвечаю на новое сообщение.';
+export const ANSWER_VOICE_FAILED = 'Не расслышал ответ. Скажите ещё раз или напишите текстом.';
 export const EXPIRED = 'Окно закрыто: прошло больше двух суток.';
 export const TASK_WAIT = 'Секунду, собираю задачу…';
 export const DAILY_TAKEN = 'Принял как отчёт за день.';

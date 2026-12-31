@@ -28,6 +28,7 @@ import { useAuth } from '../state/auth';
 import { confirmAction } from '../components/ui/dialog';
 import { enterQa } from '../lib/qa-switch';
 import { en } from '../lib/locale';
+import { useGoogleReady } from '../lib/google';
 import { useVaultVisible } from '../lib/vault-api';
 
 const VaultCompany = lazy(() => import('./vault/VaultAdmin').then((m) => ({ default: m.VaultCompany })));
@@ -241,9 +242,10 @@ export function SettingsPage({ route, role }: { route: Route; role: string }) {
   const canManage = role === 'owner' || role === 'manager';
   const close = () => navigate({ section: 'settings' });
   const vaultOn = useVaultVisible(role);
+  const googleOn = useGoogleReady();
   const [q, setQ] = useState('');
   const need = q.trim().toLowerCase().replace(/ё/g, 'е');
-  const fits = (c: Card) => (c.tab !== 'vault' || vaultOn) && (!c.roles || c.roles.includes(role)) && (!need || `${c.title} ${c.hint}`.toLowerCase().replace(/ё/g, 'е').includes(need));
+  const fits = (c: Card) => (c.tab !== 'vault' || vaultOn) && (c.tab !== 'google' || googleOn) && (!c.roles || c.roles.includes(role)) && (!need || `${c.title} ${c.hint}`.toLowerCase().replace(/ё/g, 'е').includes(need));
   const groups = GROUPS.map((g) => ({ title: g.title, cards: g.tabs.map((t) => CARDS.find((c) => c.tab === t)).filter((c): c is Card => !!c && fits(c)) })).filter((g) => g.cards.length);
 
   return (

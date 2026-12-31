@@ -23,6 +23,8 @@ export interface DraftData {
   /** Что переспросить: «срок не понял», «не видит проект». */
   note?: string | null;
   voice?: boolean;
+  /** Первая задача из того же сообщения: остальные ждут очереди за ней. */
+  batch?: string;
 }
 
 export type Step = 'who' | 'due' | 'prio' | 'sum' | 'edit' | 'pick' | 'title' | 'done';

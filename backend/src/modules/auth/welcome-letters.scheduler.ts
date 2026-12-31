@@ -18,6 +18,12 @@ export const NOT_TEST = `NOT COALESCE(t.is_test, FALSE)
   AND NOT EXISTS (SELECT 1 FROM signup_attribution sa WHERE sa.account_id = a.id
                    AND concat_ws(' ', sa.signup_utm_source, sa.signup_utm_medium, sa.signup_utm_campaign, sa.signup_utm_content) ~* '(test|тест)')`;
 
+/** #5759: с этой регистрации письмо «Спасибо» уходит по новым правилам; более ранних не догоняем. */
+const THANKS_FROM = `'2026-12-29 18:00:00+00'`;
+/** Вошёл после подтверждения почты: по входу (есть сеанс), а не только по отметке «был в сети» — её ставит живая связь, и у части людей она не поднимается. */
+const LOGGED_IN = `EXISTS (SELECT 1 FROM users s WHERE s.account_id = a.id AND (s.last_seen_at >= a.email_verified_at
+  OR EXISTS (SELECT 1 FROM refresh_tokens rt WHERE rt.user_id = s.id AND rt.created_at >= a.email_verified_at - interval '1 minute')))`;
+
 /**
  * #5443: письма новому пользователю от имени Евгении — само приложение, круглые сутки.
  *
@@ -69,6 +75,11 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
         await this.repo.enqueueMail({ tenantId: r.tenant_id, to: r.email, ...l, eventKey: 'welcome.1', dedupKey: `welcome-1:${r.id}`, fromName: en ? EN_FROM_NAME : WELCOME_FROM_NAME, replyTo: careReplyTo() });
         sent++;
       }
+      // #5759 п. 2: не отправилось из-за связи или сбоя почты — пробуем снова раз в 6 часов. Адрес отвергнут — не повторяем
+      await this.db.query(
+        `UPDATE mail_outbox SET status = 'pending', attempts = 0, next_attempt_at = now(), updated_at = now()
+          WHERE event_key IN ('welcome.2', 'tg.invite.1', 'tg.invite.2') AND status = 'error' AND created_at > now() - interval '7 days'
+            AND updated_at < now() - interval '6 hours' AND COALESCE(last_error, '') !~ '^(Brevo 4|SMTP 5)'`);
       // Письмо 2 (#5462): через сутки — вошёл после подтверждения почты и уже что-то сделал
       const second = await this.db.many<{ id: string; email: string; full_name: string | null; tenant_id: string; workspace: string | null; named: boolean; first_task: boolean; invited: boolean }>(
         `SELECT * FROM (
@@ -80,11 +91,13 @@ export class WelcomeLettersScheduler implements OnModuleInit, OnModuleDestroy {
              FROM accounts a
              JOIN LATERAL (SELECT u.tenant_id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.account_id = a.id AND u.is_active AND r.code = 'owner' ORDER BY u.id LIMIT 1) u ON TRUE
              JOIN tenants t ON t.id = u.tenant_id
-            WHERE a.created_at < now() - interval '24 hours' AND a.created_at > now() - interval '72 hours'
+            WHERE a.created_at < now() - interval '24 hours' AND a.created_at > now() - interval '7 days' AND a.created_at > ${THANKS_FROM}
               AND ${NOT_TEST}
               -- #5459: только подтвердившим почту и вошедшим в приложение после этого
               AND a.email_verified_at IS NOT NULL
-              AND EXISTS (SELECT 1 FROM users s WHERE s.account_id = a.id AND s.last_seen_at >= a.email_verified_at)
+              AND ${LOGGED_IN}
+              -- #5740: в день приглашения в Telegram второе письмо не шлём
+              AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key IN ('tg-invite-1:' || a.id, 'tg-invite-2:' || a.id) AND o.created_at > now() - interval '20 hours')
               AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'welcome-2:' || a.id::text)
          ) x
          WHERE named OR first_task OR invited

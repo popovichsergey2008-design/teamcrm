@@ -283,6 +283,8 @@ export interface SupportConcierge {
   estimate: { kind: 'now' | 'queue' | 'offline'; text: string; minutes: [number, number] | null };
   available: number;
   medianSec?: number | null;
+  /** #5746: никого нет на месте — когда ответят. */
+  replyAt?: { kind: 'by' | 'from'; at: string } | null;
 }
 export interface SupportAccessGrant {
   id: string; engineer: string | null; projectId: string | null; projectName: string | null; reason: string | null;
@@ -1947,7 +1949,7 @@ export const api = {
 
   /** #4779: лимит ИИ пространства — 1 млн токенов в месяц общим ключом. */
   aiLimit: () => request<{ own: boolean; platform: boolean; allowed: boolean; tokensUsed: number; tokensLimit: number | null; resetsAt: string | null; forecast: number | null; serverKey: boolean }>('GET', '/ai/limit'),
-  telegramStatus: () => request<{ linked: boolean; botUrl: string | null }>('GET', '/me/telegram/status'),
+  telegramStatus: () => request<{ linked: boolean; botUrl: string | null; invite?: boolean }>('GET', '/me/telegram/status'),
   telegramUnlink: () => request<{ ok: true }>('DELETE', '/me/telegram/link'),
   /** #5467: номер WhatsApp или ник для связи с командой Qevo. */
   telegramContact: (value: string) => request<{ ok: true }>('POST', '/me/telegram/contact', { value }),

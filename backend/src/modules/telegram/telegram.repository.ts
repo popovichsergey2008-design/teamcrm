@@ -55,6 +55,11 @@ export class TelegramRepository {
         WHERE tenant_id=$1 AND id=$2`, [tenantId, userId, value]);
   }
 
+  /** #5740: выключатель «Приглашение подключить Telegram» в консоли владельца. */
+  async inviteOn(): Promise<boolean> {
+    return !!(await this.db.one(`SELECT 1 FROM platform_settings WHERE key = 'tg_invite' AND (value->>'on') = 'true'`).catch(() => null));
+  }
+
   async unlink(tenantId: string, userId: string): Promise<void> {
     await this.db.query(
       `DELETE FROM telegram_accounts WHERE tenant_id=$1 AND user_id=$2`, [tenantId, userId]);

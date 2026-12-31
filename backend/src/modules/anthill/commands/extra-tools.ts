@@ -22,6 +22,7 @@ import { NextButton } from '../next-steps';
 import { ToolDef } from '../tools';
 import { assigneeOwesSql, personalDeadlineSql } from '../../tasks/responsibility';
 import { USD_PRICE } from '../../billing/billing-rules';
+import { firstSteps } from './first-steps';
 import { personMatches } from './nav-rules';
 import { taskLink } from './work-report';
 
@@ -211,6 +212,28 @@ export function buildExtraTools(d: ExtraDeps): ToolDef[] {
         let events: { id: string; title: string; startsAt: string; endsAt: string; allDay: boolean }[] = [];
         try { events = ((await d.calendar.range(ctx.tenantId, ctx.user, from.toISOString(), to.toISOString(), false)) as any).events ?? []; } catch { events = []; }
         events = events.filter((e) => new Date(e.endsAt).getTime() > ctx.now.getTime() - 15 * 60_000).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+        // #5738: первые дни — простые шаги вместо пустой карточки
+        if (!events.length) {
+          const n = await d.db.one<{ fresh: boolean; mine: number; closed: boolean; mates: number; tg: boolean; task_id: string | null; title: string | null; project_id: string | null; due: Date | null }>(
+            `SELECT u.created_at > now() - interval '7 days' AS fresh,
+                    (SELECT count(*)::int FROM tasks x JOIN projects p ON p.id = x.project_id WHERE x.tenant_id = $1 AND x.assignee_id = $2 AND x.deleted_at IS NULL AND NOT p.is_demo) AS mine,
+                    EXISTS (SELECT 1 FROM tasks x WHERE x.tenant_id = $1 AND x.assignee_id = $2 AND x.closed_at IS NOT NULL AND x.deleted_at IS NULL) AS closed,
+                    (SELECT count(*)::int FROM users x JOIN roles r ON r.id = x.role_id WHERE x.tenant_id = $1 AND x.id <> $2 AND x.is_active AND r.code <> 'client') AS mates,
+                    EXISTS (SELECT 1 FROM telegram_accounts ta WHERE ta.user_id = $2) AS tg, k.id::text AS task_id, k.title, k.project_id::text, k.deadline_at AS due
+               FROM users u LEFT JOIN LATERAL (
+                    SELECT x.id, x.title, x.project_id, x.deadline_at FROM tasks x JOIN projects p ON p.id = x.project_id
+                     WHERE x.tenant_id = $1 AND x.assignee_id = $2 AND x.closed_at IS NULL AND x.deleted_at IS NULL AND NOT p.is_demo AND p.status <> 'archived'
+                     ORDER BY x.deadline_at NULLS LAST, x.id LIMIT 1) k ON TRUE
+              WHERE u.tenant_id = $1 AND u.id = $2`, [ctx.tenantId, ctx.user.userId]).catch(() => null);
+          if (n?.fresh && n.mine <= 5) {
+            const s = firstSteps({
+              task: n.task_id ? { id: n.task_id, title: n.title ?? 'задача', projectId: n.project_id ?? '', due: n.due ? dateRu(n.due, tz) : null } : null,
+              closedAny: n.closed, colleagues: n.mates, canInvite: ctx.user.role === 'owner' || ctx.user.role === 'manager', telegram: n.tg,
+            });
+            if (n.task_id) sources.push({ kind: 'task', id: n.task_id, title: n.title ?? '', url: `${ctx.base}/projects/${n.project_id}/task/${n.task_id}` });
+            return { text: s.text, sources, buttons: s.buttons };
+          }
+        }
         lines.push(`План на ${dateRu(ctx.now, tz)}`);
         if (events.length) {
           lines.push('По часам:');

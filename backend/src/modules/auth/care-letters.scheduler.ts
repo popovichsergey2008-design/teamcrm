@@ -63,6 +63,7 @@ export class CareLettersScheduler implements OnModuleInit, OnModuleDestroy {
             AND ${NOT_TEST}
             AND NOT EXISTS (SELECT 1 FROM tg_chain_stops st WHERE st.user_id = u.id AND st.reason = 'asked')
             AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key = 'care-b:' || a.id)
+            AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.dedup_key IN ('tg-invite-1:' || a.id, 'tg-invite-2:' || a.id) AND o.created_at > $1::timestamptz - interval '20 hours')
           ORDER BY a.id`, [now]);
       const d = (v: unknown) => (v ? new Date(v as string) : null);
       for (const r of rows) {

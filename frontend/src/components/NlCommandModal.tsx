@@ -1286,11 +1286,11 @@ function DraftCard({ draft, created, busy, onPatchTask, onPatchDeal, onPatchDraf
           onChange={(tags) => onPatchDraft({ tags })}
         />
 
-        <Checkbox
+        {people.length > 1 && <Checkbox
           checked={draft.task.requiresApproval ?? approvalHabit}
           onCheckedChange={(on) => { onPatchTask({ requiresApproval: on }); setApprovalHabit(on); }}
           label={<span title="Исполнитель сдаст работу, а завершите её вы">Не завершать без согласования с постановщиком</span>}
-        />
+        />}
 
         {/* Чек-лист приходит из разбора и правится здесь же: шаги, придуманные
             моделью, человек читает первым — и половину обычно переписывает. */}

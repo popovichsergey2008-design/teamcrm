@@ -1,4 +1,4 @@
-import { en } from './locale';
+import { en, UI_LOCALE } from './locale';
 /**
  * Отдел заботы (ТЗ-34, #4620) — чистые правила без браузера: время ответа словами,
  * строка прогресса, детектор заминок и встряхивания. Проверяются в scripts/logic-check.
@@ -46,9 +46,30 @@ export function careTooltip(medianSec: number | null | undefined): string {
   return `Qevo: Помощь быстрее мысли. Живой инженер ответит за ${careLong(medianSec)} и решит любой вопрос по задачам, проектам и команде`;
 }
 
+export interface CareReply { kind: 'by' | 'from'; at: string }
+
+/** #5746: когда ответят — по часам самого человека: «сегодня до 21:00», «в понедельник, 4 января, после 9:00». */
+export function careWhen(reply: CareReply | null | undefined, tz?: string, now = new Date()): string {
+  if (!reply) return '';
+  const at = new Date(reply.at);
+  const f = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString(UI_LOCALE, { ...o, ...(tz ? { timeZone: tz } : {}) });
+  const day = (d: Date) => f(d, { year: 'numeric', month: 'numeric', day: 'numeric' });
+  const time = f(at, { hour: 'numeric', minute: '2-digit' });
+  const word = day(at) === day(now) ? en('сегодня', 'today')
+    : day(at) === day(new Date(now.getTime() + 86_400_000)) ? en('завтра', 'tomorrow')
+      : en(f(at, { weekday: 'short', day: 'numeric', month: 'long' }), `on ${f(at, { weekday: 'short', day: 'numeric', month: 'short' })}`);
+  return reply.kind === 'by' ? en(`${word} до ${time} по вашему времени`, `${word} by ${time} your time`)
+    : en(`${word} после ${time} по вашему времени`, `${word} after ${time} your time`);
+}
+
 /** Строка шапки (п. 2.1): «Отдел заботы Qevo на связи • Среднее время ответа сейчас: 24 сек». */
-export function careHeadline(estimate: CareEstimate | null, medianSec: number | null | undefined): string {
-  if (estimate?.kind === 'offline') return en('Отдел заботы Qevo • Сейчас инженеров нет на связи — ответим, как только подключатся', 'QEVO Care is away right now. Write to us and an engineer will reply when back.');
+export function careHeadline(estimate: CareEstimate | null, medianSec: number | null | undefined, reply?: CareReply | null, tz?: string): string {
+  if (estimate?.kind === 'offline') {
+    const when = careWhen(reply, tz);
+    return when
+      ? en(`Отдел заботы Qevo • Сейчас инженеров нет на связи. Напишите — ответим ${when}`, `QEVO Care is away right now. Write to us and an engineer will reply ${when}.`)
+      : en('Отдел заботы Qevo • Сейчас инженеров нет на связи — ответим, как только подключатся', 'QEVO Care is away right now. Write to us and an engineer will reply when back.');
+  }
   if (estimate?.kind === 'queue' && estimate.minutes) {
     return `Отдел заботы Qevo на связи • Среднее время ответа сейчас: ${estimate.minutes[0]}–${estimate.minutes[1]} мин`;
   }

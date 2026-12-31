@@ -1,4 +1,5 @@
 import type { TourKey } from '../../lib/tour';
+import { en } from '../../lib/locale';
 
 /**
  * Шаги обучения (#4605).
@@ -62,7 +63,7 @@ export const TOURS: Record<TourKey, TourStep[]> = {
     {
       desktop: '[data-tour="nav-calendar"]',
       title: 'Календарь',
-      text: 'Встречи и сроки задач в одном месте. Можно подключить Google Календарь — события подтянутся сами.',
+      text: en('Встречи и сроки задач в одном месте. Можно подключить Google Календарь — события подтянутся сами.', 'Meetings and task deadlines in one place.'),
     },
     {
       desktop: '[data-tour="nav-news"]',
@@ -193,8 +194,8 @@ export const TOURS: Record<TourKey, TourStep[]> = {
     },
     {
       desktop: '.cal-actions [aria-label="Синхронизация календаря"]', mobile: '.cal-actions [aria-label="Синхронизация календаря"]',
-      title: 'Синхронизация с Google',
-      text: 'Эта кнопка подключает Google Календарь: встречи из QEVO появятся в Google, а события из Google — здесь. Кнопка с часами рядом — рабочие часы и выходные дни компании.',
+      title: en('Синхронизация с Google', 'Calendar sync'),
+      text: en('Эта кнопка подключает Google Календарь: встречи из QEVO появятся в Google, а события из Google — здесь. Кнопка с часами рядом — рабочие часы и выходные дни компании.', 'This button syncs QEVO with your other calendars. The clock button next to it sets working hours and company days off.'),
     },
   ],
 

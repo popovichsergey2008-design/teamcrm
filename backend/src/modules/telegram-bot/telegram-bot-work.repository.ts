@@ -86,12 +86,20 @@ export class TelegramBotWorkRepository {
     await this.db.query(`UPDATE telegram_task_drafts SET status = $2::varchar, updated_at = now() WHERE id = $1 AND data->>'kind' = 'ask'`, [id, status]);
   }
 
-  /** Человек прислал новое: все его окна без ответа (и ждущие очереди задачи) закрываются. */
-  closeOpen(tgId: string): Promise<ClosedWindow[]> {
-    return this.db.many<ClosedWindow>(
-      `UPDATE telegram_task_drafts SET status = 'cancelled', updated_at = now()
-        WHERE telegram_user_id = $1 AND status IN ('open', 'queued') AND ${WINDOW_LIVE}
-        RETURNING id::text, telegram_user_id::text AS tg, data, message_id::text`, [tgId]);
+  /** Каким сообщением бот попросил написать ответ (#5752): ответят на него — поймём, о чём речь. */
+  async setPrompt(id: string, messageId: string, step: string): Promise<void> {
+    await this.db.query(
+      `UPDATE telegram_task_drafts SET data = data || jsonb_build_object('ask', $2::text, 'askStep', $3::text), updated_at = now() WHERE id = $1`, [id, messageId, step]);
+  }
+
+  /** Окно, на которое человек ответил в Telegram («Ответить» на само окно или на вопрос бота). */
+  windowOf(own: { tenantId: string; userId: string }, tgId: string, messageId: string): Promise<{ id: string; data: Record<string, any> } | null> {
+    return this.db.one(
+      `SELECT id::text, data FROM telegram_task_drafts
+        WHERE telegram_user_id = $1 AND tenant_id = $2 AND user_id = $3 AND (message_id::text = $4 OR data->>'ask' = $4)
+          AND (status = 'open' OR (status = 'created' AND data->>'ask' = $4 AND data->>'kind' IS NULL))
+          AND data->>'kind' IS DISTINCT FROM 'ask' AND ${WINDOW_LIVE}
+        ORDER BY id DESC LIMIT 1`, [tgId, own.tenantId, own.userId, messageId]);
   }
 
   /** Окна, которым больше двух суток: кнопки в них уже не работают — убираем. */

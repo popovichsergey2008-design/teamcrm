@@ -3,6 +3,7 @@ import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
 import { api, ApiError } from '../../lib/api';
 import { en } from '../../lib/locale';
+import { toastSaved } from '../../lib/notifications';
 
 /** #5467: когда снова предложить после «Позже» — не раньше чем через 2 дня, и только один раз. */
 const LATER_MS = 2 * 24 * 60 * 60 * 1000;
@@ -15,7 +16,7 @@ export type TgOfferPrefs = { due?: string; later?: number; done?: boolean };
  * быстрой. Бот уже подключён — окно не нужно, закрываем молча. «Позже» — ещё один раз
  * через два дня, потом больше не предлагаем.
  */
-export default function TgOffer({ prefs, onClose }: { prefs: TgOfferPrefs; onClose: () => void }) {
+export default function TgOffer({ prefs, again, mail, onClose }: { prefs: TgOfferPrefs; /** не сразу после создания пространства */ again?: boolean; /** пришёл по кнопке письма */ mail?: boolean; onClose: () => void }) {
   const [linked, setLinked] = useState<boolean | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [err, setErr] = useState('');
@@ -31,6 +32,7 @@ export default function TgOffer({ prefs, onClose }: { prefs: TgOfferPrefs; onClo
   useEffect(() => {
     api.telegramStatus().then((s) => {
       // бот уже подключён (или у сервера его нет вовсе) — предлагать нечего
+      if (s.linked && mail) toastSaved(en('Telegram уже подключён', 'Telegram is already connected'), '');
       if (s.linked || !s.botUrl) void finish();
       else setLinked(false);
     }).catch(() => setLinked(false));
@@ -80,7 +82,7 @@ export default function TgOffer({ prefs, onClose }: { prefs: TgOfferPrefs; onClo
   const care = 'https://t.me/qevo_care_ru';
   return (
     <Dialog open onOpenChange={(o) => { if (!o) void (linked ? finish() : later()); }} size="sm"
-      title={en('Пространство готово!', 'Your space is ready!')}
+      title={again ? en('Подключите Telegram', 'Connect Telegram') : en('Пространство готово!', 'Your space is ready!')}
       description={linked
         ? en('Telegram подключён: сюда будут приходить новые сообщения и задачи.', 'Telegram is connected: new messages and tasks will come there.')
         : en('Подключите Telegram-бот Qevo, чтобы не пропускать новые сообщения и задачи, когда вы не за компьютером. Туда же будут приходить советы по работе в Qevo.',

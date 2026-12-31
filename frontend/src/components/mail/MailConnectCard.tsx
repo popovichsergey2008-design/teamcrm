@@ -5,7 +5,7 @@ import { Icon } from '../Icon';
 import { mailApi } from './mail-api';
 import type { MailFirstSummary, MailOAuthProvider, MailOAuthProviderId } from './mail-api';
 import './mail-connect.css';
-import { IS_EN } from '../../lib/locale';
+import { en, IS_EN } from '../../lib/locale';
 
 /** Порядок кнопок: в России чаще Яндекс, потом Google и Mail.ru. */
 const BUTTONS: { id: MailOAuthProviderId; title: string }[] = IS_EN
@@ -92,6 +92,8 @@ export function MailConnectCard({ resume, onConnected, from = 'bot', onOtherMail
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [back]);
 
+  // #5745: в английской версии кнопка почтовика — только когда вход через него включён на сервере
+  const buttons = IS_EN ? BUTTONS.filter((b) => providers?.find((x) => x.id === b.id)?.configured) : BUTTONS;
   const other = () => {
     if (onOtherMail) onOtherMail();
     else navigate('/settings/mail?other=1');
@@ -126,11 +128,11 @@ export function MailConnectCard({ resume, onConnected, from = 'bot', onOtherMail
 
   return (
     <div className="mail-connect">
-      <p className="mail-connect-title"><Icon name="mail" size={18} /> Подключите почту — 20 секунд, без пароля</p>
+      <p className="mail-connect-title"><Icon name="mail" size={18} /> {en('Подключите почту — 20 секунд, без пароля', buttons.length ? 'Connect your email in 20 seconds, no password' : 'Connect your email')}</p>
       <p className="mail-connect-sub">Войдите в свой ящик — секретарь сразу разберёт письма{resume ? ' и выполнит вашу просьбу' : ''}.</p>
       {back && !back.connected && <p className="error-text mail-connect-note">{back.error || 'Подключить не получилось — попробуйте ещё раз'}</p>}
       <div className="mail-connect-row">
-        {BUTTONS.map((b) => (
+        {buttons.map((b) => (
           <button
             key={b.id}
             className={`ui-btn ui-btn-md ${b.id === BUTTONS[0].id ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
@@ -142,7 +144,7 @@ export function MailConnectCard({ resume, onConnected, from = 'bot', onOtherMail
         ))}
       </div>
       {note && <p className="mail-connect-note">{note}</p>}
-      <button className="ui-btn ui-btn-link ui-btn-sm mail-connect-other" onClick={other}>Другая почта</button>
+      <button className={`ui-btn ui-btn-sm ${buttons.length ? 'ui-btn-link mail-connect-other' : 'ui-btn-primary'}`} onClick={other}>{buttons.length ? 'Другая почта' : en('Подключить', 'Connect mailbox')}</button>
     </div>
   );
 }

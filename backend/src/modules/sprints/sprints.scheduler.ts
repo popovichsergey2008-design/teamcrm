@@ -152,7 +152,9 @@ export class SprintsScheduler implements OnModuleInit, OnModuleDestroy {
         if (now.hm >= minus(addMin(s.standup_time || '10:00', 30), 0)) {
           const r = await this.db.one(`UPDATE sprint_standups SET reminded_at = now() WHERE sprint_id = $1 AND user_id = $2 AND day = $3::date AND reminded_at IS NULL AND status = 'draft' RETURNING id`, [cur.id, u.id, now.day]);
           if (r) await this.report.notify(v.tenantId, cur.id, u, `standup_remind:${now.day}`, {
-            title: 'Напоминание: стендап', body: 'Подтвердите черновик стендапа — команда ждёт.', path: sprintPath(cur.id, 'board', true) + '&standup=1',
+            title: 'Напоминание: стендап',
+            body: `Подтвердите черновик стендапа — команда ждёт.\nВчера: ${d.yesterday}\nСегодня: ${d.today}${d.blockers ? `\nМешает: ${d.blockers}` : ''}`,
+            path: sprintPath(cur.id, 'board', true) + '&standup=1',
             buttons: [{ text: 'Открыть', path: sprintPath(cur.id, 'board', true) + '&standup=1' }],
           });
         }

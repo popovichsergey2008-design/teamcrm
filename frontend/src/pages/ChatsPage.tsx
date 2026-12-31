@@ -1572,6 +1572,38 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
   }, [activeId, view, onActiveChat]);
   useEffect(() => () => onActiveChat?.(null), [onActiveChat]); // ушли из раздела — уведомления снова нужны
 
+  /*
+    #5763: на телефоне список и содержимое не помещаются рядом. Раздел («Входящие», «Ветки»,
+    «Сохранённое», «Каналы») кладёт в историю свою запись — «Назад» телефона возвращает к списку,
+    а не уводит из чатов. Кнопка «‹» в шапке раздела делает то же самое.
+  */
+  const sectionLayer = useRef(false);
+  const showList = useCallback(() => {
+    sectionLayer.current = false;
+    setView('chat'); setActiveId(null); setMessages([]); setThread(null);
+  }, []);
+  const inSection = view !== 'chat' && view !== 'anthill';
+  useEffect(() => {
+    if (!inSection || sectionLayer.current || !window.matchMedia('(max-width: 900px)').matches) return;
+    window.history.pushState({ chatSection: true }, '');
+    sectionLayer.current = true;
+  }, [inSection]);
+  useEffect(() => {
+    const onPop = () => {
+      const here = (window.history.state as { chatSection?: boolean } | null)?.chatSection;
+      if (sectionLayer.current && !here && window.location.pathname === '/chat') showList();
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('qevo:chat-list', showList);
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('qevo:chat-list', showList); };
+  }, [showList]);
+  const sectionBack = (
+    <button type="button" className="ui-btn ui-btn-outline ui-btn-sm chat-back" title="К списку чатов" aria-label="К списку чатов"
+      onClick={() => ((window.history.state as { chatSection?: boolean } | null)?.chatSection ? window.history.back() : showList())}>
+      <Icon name="chevron-left" size={18} />
+    </button>
+  );
+
   /**
    * Скриншот из буфера — как в мессенджерах: Ctrl+V, и картинка в переписке.
    *
@@ -2859,7 +2891,8 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
         {/* Разрешение спрашиваем по кнопке: непрошеный запрос браузеры глушат,
             и человек больше не сможет его выдать. */}
         {/* #4902, п. 1: «Вы можете пропустить звонок» — с кнопкой и подсказкой, куда нажать в браузере */}
-        {perm !== 'granted' && perm !== 'unsupported' && (
+        {/* #5738 п. 4: звонить некому, пока в пространстве один человек */}
+        {perm !== 'granted' && perm !== 'unsupported' && users.length > 1 && (
           <div className="dim chat-notify-hint">
             <b>Вы можете пропустить звонок.</b>{' '}
             {perm === 'default' ? (
@@ -3012,6 +3045,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
         {view === 'inbox' && (
           <div className="threads-view">
             <div className="chat-head">
+              {sectionBack}
               <span><Icon name="inbox" size={15} /> <b>Входящие</b></span>
               <button
                 className="chat-pins-btn"
@@ -3162,7 +3196,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
 
         {view === 'channels' && (
           <div className="threads-view">
-            <div className="chat-head"><span><Icon name="hash" size={15} /> <b>Все каналы</b></span></div>
+            <div className="chat-head">{sectionBack}<span><Icon name="hash" size={15} /> <b>Все каналы</b></span></div>
             {channelList.length === 0 && (
               <EmptyState
                 compact
@@ -3190,7 +3224,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
 
         {view === 'saved' && (
           <div className="threads-view">
-            <div className="chat-head"><span><Icon name="star" size={15} /> <b>Сохранённое</b></span></div>
+            <div className="chat-head">{sectionBack}<span><Icon name="star" size={15} /> <b>Сохранённое</b></span></div>
             {saved.length === 0 && (
               <EmptyState
                 compact
@@ -3214,7 +3248,7 @@ export function ChatsPage({ onCall, onActiveChat, initialChatId, initialThreadId
 
         {view === 'threads' && (
           <div className="threads-view">
-            <div className="chat-head"><span><Icon name="chat" size={15} /> <b>Мои ветки</b></span></div>
+            <div className="chat-head">{sectionBack}<span><Icon name="chat" size={15} /> <b>Мои ветки</b></span></div>
             {threads.length === 0 && (
               <EmptyState
                 compact

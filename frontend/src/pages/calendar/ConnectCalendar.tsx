@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Dialog } from '../../components/ui/dialog';
 import { api, ApiError } from '../../lib/api';
-import { connectGoogle } from '../../lib/google';
+import { connectGoogle, useGoogleReady } from '../../lib/google';
 import { toastSaved } from '../../lib/notifications';
 import { clock, isRuBuild } from '../../lib/region';
 
@@ -143,7 +143,11 @@ export type Provider = 'google' | 'yandex' | 'outlook';
 export function useConnect(onConnected: () => void) {
   const [open, setOpen] = useState<Provider | null>(null);
   const start = (p: Provider) => {
-    if (p === 'google') { void connectGoogle('calendar', '/calendar?connected=google'); return; }
+    if (p === 'google') {
+      void connectGoogle('calendar', '/calendar?connected=google')
+        .catch((e) => toastSaved('Google не открылся', e instanceof ApiError ? e.message : 'Попробуйте ещё раз'));
+      return;
+    }
     setOpen(p);
   };
   const done = () => { setOpen(null); onConnected(); };
@@ -163,6 +167,7 @@ export function FirstRun({ prefs, week, onPrefs, onSkip, onConnected, onFix }: {
   onPrefs: (p: CalPrefs) => void; onSkip: () => void; onConnected: () => void; onFix: () => void;
 }) {
   const { start, dialogs } = useConnect(onConnected);
+  const googleOn = useGoogleReady();
   const showInsight = prefs.connected.any && week;
   return (
     <section className="cal-first">
@@ -170,9 +175,9 @@ export function FirstRun({ prefs, week, onPrefs, onSkip, onConnected, onFix }: {
         <div className="cal-first-kicker">Календарь · первый вход</div>
         <h2 className="cal-first-title">Подключите календарь — Qevo покажет, куда уходит ваше время</h2>
         <div className="cal-first-btns">
-          <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.google ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('google')}>
+          {googleOn && <button type="button" className={`ui-btn ui-btn-sm ${prefs.connected.google ? 'ui-btn-outline' : 'ui-btn-primary'}`} onClick={() => start('google')}>
             {prefs.connected.google ? '✓ ' : ''}Google Календарь
-          </button>
+          </button>}
           {/* #5259 п. 3: за рубежом — Google и Outlook, Яндекс последним и не выделенным */}
           {!RU && <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => start('outlook')}>Outlook</button>}
           {/* #5347: за рубежом Яндекса нет — только если уже подключён */}

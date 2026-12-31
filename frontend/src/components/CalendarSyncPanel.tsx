@@ -4,6 +4,7 @@ import { api, ApiError, CalendarLink } from '../lib/api';
 import { overlayProps } from '../lib/overlay';
 import { confirmAction } from './ui/dialog';
 import { navigate } from '../lib/router';
+import { useGoogleReady } from '../lib/google';
 
 /**
  * Синхронизация календаря с Google (и любым другим, понимающим iCalendar).
@@ -20,6 +21,7 @@ import { navigate } from '../lib/router';
  * обещать её нельзя.
  */
 export function CalendarSyncPanel({ onClose }: { onClose: () => void }) {
+  const googleOn = useGoogleReady();
   const [links, setLinks] = useState<CalendarLink[]>([]);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
@@ -80,7 +82,7 @@ export function CalendarSyncPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* #1565: прямое подключение по OAuth — проще ссылок и пишет в Google по-настоящему */}
-        <div className="drawer-section">
+        {googleOn && <div className="drawer-section">
           <div className="drawer-section-title">Google Календарь — напрямую</div>
           <p className="dim">
             Подключите свой Google в один клик: встречи QEVO лягут в ваш Google Календарь и будут меняться вместе
@@ -90,7 +92,7 @@ export function CalendarSyncPanel({ onClose }: { onClose: () => void }) {
           <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => { onClose(); navigate({ section: 'settings', tab: 'google' }); }}>
             <Icon name="calendar" size={14} /> Подключить Google
           </button>
-        </div>
+        </div>}
 
         <div className="drawer-section">
           <div className="drawer-section-title">Наши встречи — в Google</div>

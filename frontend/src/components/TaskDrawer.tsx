@@ -39,7 +39,7 @@ import { DropdownMenu, MenuItem, MenuSeparator } from './ui/dropdown-menu';
 import { Input } from './ui/input';
 import { Select } from './ui/select';
 import { GoogleFilesBlock } from './google/GoogleFilesBlock';
-import { google } from '../lib/google';
+import { google, useGoogleReady } from '../lib/google';
 import { useTitleHint } from '../lib/page-title';
 import { feedback, feedback as fx } from '../lib/feedback';
 import { INBOX_CHANGED, inboxApi } from '../lib/inbox-api';
@@ -1529,11 +1529,12 @@ export function TaskDrawer({ task, users, columns = [], canDelete, timerActive, 
                       <span className="ts-k">Теги</span>
                       <div className="ts-v"><LabelsRow task={task} onRefresh={onRefresh} /></div>
                     </div>
-                    <div className="ts-row">
+                    {/* #5738 п. 3: согласовывать с самим собой не предлагаем */}
+                    {users.length > 1 && <div className="ts-row">
                       <span className="ts-k">Согласование</span>
                       {/* Переключатель согласования — право постановщика, пока задача жива. */}
                       <Checkbox checked={approval} disabled={!isManager || !!task.closed_at} onCheckedChange={setApproval} label="Не завершать без согласования с постановщиком" />
-                    </div>
+                    </div>}
                     {(task.risk_level || (MONETIZATION_ENABLED && cost !== null)) && (
                       <div className="ts-row">
                         <span className="ts-k">Риск и стоимость</span>
@@ -1777,7 +1778,7 @@ function ChecklistTab({ taskId, onRefresh, required, shotsRequired, canSetRequir
             label={(
               <span className="tv2-rule-text">
                 <b>Просить скриншоты результата</b>
-                <span>При сдаче без снимка исполнитель увидит напоминание (сдать всё равно можно — с отметкой в истории). По снимку ИИ и вы проверите результат. Включено по умолчанию.</span>
+                <span>При сдаче без снимка исполнитель увидит напоминание (сдать всё равно можно — с отметкой в истории). По снимку ИИ и вы проверите результат. Включите, если снимки нужны.</span>
               </span>
             )}
           />
@@ -2090,6 +2091,7 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
   });
   const pickRef = useRef<HTMLInputElement>(null);
   const [docBusy, setDocBusy] = useState('');
+  const googleOn = useGoogleReady();
   /** «Создать документ ▾»: Google-документ, таблица или презентация при задаче — откроется в новой вкладке. */
   const createDoc = async (format: 'doc' | 'sheet' | 'slides', label: string) => {
     setErr(''); setDocBusy(label);
@@ -2118,11 +2120,11 @@ function FilesTab({ taskId, onRefresh, onCount }: { taskId: string; onRefresh: (
         <button type="button" className="ts-link" onClick={() => pickRef.current?.click()}><Icon name="plus" size={13} /> Загрузить</button>
         <input ref={pickRef} className="file-pick-input" type="file" multiple aria-label="Загрузить файлы в задачу" hidden
           onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
-        <DropdownMenu trigger={<button type="button" className="ts-link" disabled={!!docBusy}>{docBusy ? `Создаю…` : 'Создать документ'} <Icon name="chevron-down" size={12} /></button>}>
+        {googleOn && <DropdownMenu trigger={<button type="button" className="ts-link" disabled={!!docBusy}>{docBusy ? `Создаю…` : 'Создать документ'} <Icon name="chevron-down" size={12} /></button>}>
           <MenuItem onSelect={() => void createDoc('doc', 'Документ')} icon={<Icon name="file" size={14} />}>Документ</MenuItem>
           <MenuItem onSelect={() => void createDoc('sheet', 'Таблица')} icon={<Icon name="columns" size={14} />}>Таблица</MenuItem>
           <MenuItem onSelect={() => void createDoc('slides', 'Презентация')} icon={<Icon name="chart" size={14} />}>Презентация</MenuItem>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
       {busyName && <div className="ts-note"><span className="ui-spinner" style={{ width: 13, height: 13 }} /> Загружаю «{busyName}»…</div>}
       {done && <div className="ts-note file-ok"><Icon name="check" size={13} /> {done}</div>}

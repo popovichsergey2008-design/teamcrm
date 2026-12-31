@@ -241,7 +241,7 @@ export function TaskFacts(p: {
           <div className="ts-val">
             {manager ? <><Ava name={manager.fullName} user={manager} /><span className="ts-ellipsis">{manager.fullName}</span></> : <span className="ts-faint">не задан</span>}
           </div>
-          {p.approval && <div className="ts-sub">согласует завершение</div>}
+          {p.approval && p.users.length > 1 && <div className="ts-sub">согласует завершение</div>}
           {pop === 'manager' && (
             <div className="ts-pop" onClick={(e) => e.stopPropagation()}>
               <PeoplePick users={p.users} picked={p.managerId ? [String(p.managerId)] : []} multi={false} onPick={(id) => p.setManagerId(id)} onClose={() => setPop(null)} />

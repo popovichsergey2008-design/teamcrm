@@ -824,7 +824,7 @@ body.nav-dragging-body, body.nav-dragging-body * { cursor: grabbing !important; 
 /* Месяц: клетки одинаковой высоты, иначе сетка «пляшет» от количества событий. */
 .cal-month {
   flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-auto-rows: minmax(104px, 1fr); gap: 1px;
+  grid-template-rows: auto; grid-auto-rows: minmax(104px, 1fr); gap: 1px;
   background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto;
 }
 .cal-month-head { background: var(--bg-elev); text-align: center; font-size: calc(11px * var(--fs-scale)); color: var(--text-mut); padding: 4px; }

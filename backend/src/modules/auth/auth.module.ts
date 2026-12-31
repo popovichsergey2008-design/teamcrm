@@ -2,6 +2,7 @@ import { VerifyReminderScheduler } from './verify-reminder.scheduler';
 import { CareLettersScheduler } from './care-letters.scheduler';
 import { TrialLettersScheduler } from './trial-letters.scheduler';
 import { WelcomeLettersScheduler } from './welcome-letters.scheduler';
+import { TgInviteScheduler } from './tg-invite.scheduler';
 import { Module } from '@nestjs/common';
 import { TagsModule } from '../tags/tags.module';
 import { TenantsModule } from '../tenants/tenants.module';
@@ -28,7 +29,7 @@ import { IntegrationCryptoService } from '../integrations/crypto.service';
   imports: [TenantsModule, UsersModule, TagsModule],
   controllers: [AuthController, SessionsController, TelegramWebAppController],
   providers: [AuthService, SocialService, SocialsRepository, RefreshTokenRepository, PasswordResetService, PasswordResetRepository, SessionsService, QaSwitchRepository, QaSwitchService, TelegramWebAppService,
-    AccountSecurityService, AuthSecurityRepository, AuthThrottleService, IntegrationCryptoService, VerifyReminderScheduler, WelcomeLettersScheduler, CareLettersScheduler, TrialLettersScheduler],
+    AccountSecurityService, AuthSecurityRepository, AuthThrottleService, IntegrationCryptoService, VerifyReminderScheduler, WelcomeLettersScheduler, CareLettersScheduler, TrialLettersScheduler, TgInviteScheduler],
   exports: [AuthService, RefreshTokenRepository, SessionsService, QaSwitchService, AccountSecurityService, AuthThrottleService],
 })
 export class AuthModule {}

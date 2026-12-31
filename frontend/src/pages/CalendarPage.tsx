@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { weekOrder } from '../lib/locale';
+import { en, weekOrder } from '../lib/locale';
+import { useGoogleReady } from '../lib/google';
 import { Avatar } from '../components/Avatar';
 import { DatePicker } from '../components/DatePicker';
 import { EmptyState } from '../components/EmptyState';
@@ -364,6 +365,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
 
   useEffect(() => { void reload(); }, [reload]);
   const connect = useConnect(() => { void loadPrefs(); void reload(); });
+  const googleOn = useGoogleReady();
   // фокус переехал из-за встречи, план дня стал блоками, кто-то отказался — сетка обновляется сама
   useEffect(() => {
     const sock = getSocket();
@@ -643,7 +645,7 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
             </MenuGroup>
             <MenuSeparator />
             <MenuItem icon={<Icon name="clock" size={15} />} onSelect={() => setWorkOpen(true)}>Рабочие часы, выходные, праздники</MenuItem>
-            <MenuItem icon={<Icon name="refresh" size={15} />} onSelect={() => setSyncOpen(true)}>Google и другие календари</MenuItem>
+            <MenuItem icon={<Icon name="refresh" size={15} />} onSelect={() => setSyncOpen(true)}>{googleOn ? 'Google и другие календари' : en('Другие календари', 'Calendar sync')}</MenuItem>
             <MenuSeparator />
             <MenuItem icon={<Icon name={showTasks ? 'eye-off' : 'eye'} size={15} />} onSelect={() => toggleTasks()}>
               {showTasks ? 'Скрыть сроки задач' : 'Показывать сроки задач'}
@@ -724,14 +726,14 @@ export function CalendarPage({ onStartCall }: { onStartCall: (roomId: string) =>
           {isRuBuild() ? (
             <>
               <Icon name="plug" size={13} /> Подключить{' '}
-              <button className="cal-link" onClick={() => connect.start('google')}>Google</button> или{' '}
+              {googleOn && <><button className="cal-link" onClick={() => connect.start('google')}>Google</button> или{' '}</>}
               <button className="cal-link" onClick={() => connect.start('yandex')}>Яндекс</button> календарь
               {' · '}<button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
             </>
           ) : (
             <>
               <Icon name="plug" size={13} /> Connect{' '}
-              <button className="cal-link" onClick={() => connect.start('google')}>Google Calendar</button> or{' '}
+              {googleOn && <><button className="cal-link" onClick={() => connect.start('google')}>Google Calendar</button> or{' '}</>}
               <button className="cal-link" onClick={() => connect.start('outlook')}>Outlook</button>
             </>
           )}

@@ -135,6 +135,7 @@ const ConsoleTopBar = lazy(() => import('./components/console/ConsoleTopBar').th
 // #4779: имя и название пространства после регистрации — один раз, отдельным куском
 const SetupNames = lazy(() => import('./components/auth/SetupNames'));
 const TgOffer = lazy(() => import('./components/auth/TgOffer'));
+const TG_BEFORE: { due?: string; later?: number; done?: boolean } = { due: '2026-12-01T00:00:00Z', later: 0 };
 // итоги клиенту (#1525): окно поверх любого экрана, когда итог встречи готов
 const FollowupPopup = lazy(() => import('./components/followup/FollowupPopup'));
 
@@ -772,7 +773,9 @@ export function App() {
   const needNames = !!user?.uiPrefs?.setupNames && !namesLater;
   // #5467: после создания пространства — окно про Telegram; пока оно открыто, приветствие ждёт
   const [tgClosed, setTgClosed] = useState(false);
-  const tgPrefs = user?.uiPrefs?.tgOffer;
+  const tgSaved = user?.uiPrefs?.tgOffer;
+  // #5740: владелец назвал пространство до появления окна — у него нет и отметки; ему — только пока нет первой задачи
+  const tgPrefs = tgSaved ?? (user?.role === 'owner' && user.uiPrefs && !user.uiPrefs.setupNames ? TG_BEFORE : undefined);
   const tgDue = !needNames && !tgClosed && !!tgPrefs && !tgPrefs.done && !!tgPrefs.due && Date.parse(tgPrefs.due) <= Date.now();
   /*
     #5591 п. 2: сначала человек видит свою первую задачу, потом — одно спокойное окно про
@@ -780,8 +783,20 @@ export function App() {
   */
   const newbie = useNewbie(!!user && tgDue);
   const [tgReady, setTgReady] = useState(false);
+  // #5740: первой задачи так и нет — то же окно на следующий день после названия пространства (включается в консоли)
+  const [tgInvite, setTgInvite] = useState(false);
+  const tgWait = tgDue && newbie === true && ((tgPrefs?.later ?? 0) > 0 || new Date(tgPrefs!.due!).toDateString() !== new Date().toDateString());
+  useEffect(() => { if (tgWait) void api.telegramStatus().then((s) => setTgInvite(!!s.invite && !s.linked)).catch(() => undefined); }, [tgWait]);
+  // кнопка письма «Подключить Telegram» — /focus?connect=telegram
+  const [tgMail, setTgMail] = useState(false);
   useEffect(() => {
-    if (!tgDue || newbie !== false || tgReady) return;
+    if (!user || needNames || params.get('connect') !== 'telegram') return;
+    window.history.replaceState(null, '', window.location.pathname);
+    setTgMail(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- адрес читаем при входе, а не на каждый рендер
+  }, [user, needNames]);
+  useEffect(() => {
+    if (!tgDue || tgReady || !(newbie === false ? tgSaved : tgWait && tgInvite)) return;
     let calm = 0;
     const t = window.setInterval(() => {
       const busy = document.hidden || !!document.querySelector('.ui-backdrop, .modal-overlay, .drawer-overlay, .tour-layer, .wl-layer, .wl-bot, .wl-spot, .call-panel, .sheet-overlay, .bb-undo');
@@ -789,8 +804,8 @@ export function App() {
       if (calm >= 4) setTgReady(true);
     }, 1000);
     return () => window.clearInterval(t);
-  }, [tgDue, newbie, tgReady]);
-  const showTg = tgDue && tgReady;
+  }, [tgDue, newbie, tgReady, tgSaved, tgWait, tgInvite]);
+  const showTg = tgMail || (tgDue && tgReady);
   // вошли по кнопке сайта /login или /register — дальше «Фокус дня»
   useEffect(() => { if (user && isAuthPath()) navigate('/focus', { replace: true }); }, [user]);
   // #5670: кнопка письма «Создать первую задачу» — /projects?new=task; приветствие подождёт закрытия формы
@@ -1273,11 +1288,11 @@ export function App() {
 
         «Ещё» открывает ту же панель разделов, что и раньше, — второго меню нет.
       */}
-      {(firstTaskFresh() || tgDue) && <i data-tour-hold hidden />}
+      {(firstTaskFresh() || (tgDue && !!tgSaved) || showTg) && <i data-tour-hold hidden />}
       {tourWanted && <Suspense fallback={null}><TourHost route={route} /></Suspense>}
       {/* пока кусок первого запуска грузится, обучение ждёт (data-tour-hold) */}
       {needNames && <Suspense fallback={null}><SetupNames onDone={() => setNamesLater(true)} /></Suspense>}
-      {showTg && tgPrefs && <Suspense fallback={null}><TgOffer prefs={tgPrefs} onClose={() => setTgClosed(true)} /></Suspense>}
+      {showTg && <Suspense fallback={null}><TgOffer prefs={tgPrefs ?? {}} again={tgMail || newbie === true} mail={tgMail} onClose={() => { setTgClosed(true); setTgMail(false); }} /></Suspense>}
       {welcome > 0 && !needNames && !showTg && !mailTask && <Suspense fallback={<i data-tour-hold hidden />}><WelcomeHost key={welcome} resume={welcome < 2} /></Suspense>}
       {/* ТЗ 10.11: «Порекомендовали бы QEVO коллеге?» — не поверх знакомства с продуктом */}
       {welcome === 0 && !needNames && !showTg && user && <Suspense fallback={null}><NpsPrompt /></Suspense>}

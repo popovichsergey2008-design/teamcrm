@@ -1,4 +1,4 @@
-import { plural } from '../../lib/locale';
+import { en, plural } from '../../lib/locale';
 import { useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { navigate } from '../../lib/router';
@@ -66,7 +66,7 @@ export default function BotServices({ conn, onPick, onConnectMail }: {
                 </header>
                 {shown.map((s) => row(g, s))}
                 {mailOff && (
-                  <button type="button" className="ui-btn ui-btn-primary ui-btn-sm bv-connect" onClick={onConnectMail}>Подключить почту — 20 сек</button>
+                  <button type="button" className="ui-btn ui-btn-primary ui-btn-sm bv-connect" onClick={onConnectMail}>{en('Подключить почту — 20 сек', 'Connect email')}</button>
                 )}
                 {rest > 0 && (
                   <button type="button" className="bv-more" aria-expanded={!!open[g.id]} onClick={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}>
@@ -126,7 +126,7 @@ export function ServiceAsk({ service: s, conn, onRun, onCancel, onConnectMail, o
           </div>
         )}
         {s.note && <div className="bv-ask-note">{s.note}</div>}
-        {needMail && <div className="bv-ask-note">Нужна почта — подключим за 20 секунд, затем выполню эту просьбу.</div>}
+        {needMail && <div className="bv-ask-note">{en('Нужна почта — подключим за 20 секунд, затем выполню эту просьбу.', 'I need your email for this. Connect it, and I’ll finish this request.')}</div>}
         {needWeb && <div className="bv-ask-note">Для этой просьбы боту нужен интернет — его включает владелец в настройках QEVO-бота. <button type="button" className="link-btn" onClick={() => navigate({ section: 'settings', tab: 'ai-plan' })}>Лимиты ИИ</button></div>}
         {edit !== null && <textarea className="input bv-ask-edit" rows={3} value={edit} onChange={(e) => setEdit(e.target.value)} aria-label="Текст запроса" />}
         <div className="bv-ask-acts">

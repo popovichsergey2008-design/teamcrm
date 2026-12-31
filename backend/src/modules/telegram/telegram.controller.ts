@@ -24,13 +24,14 @@ export class TelegramController {
    */
   @Get('status')
   async status(@CurrentUser() user: AuthUser) {
-    const [chatId, botName] = await Promise.all([
+    const [chatId, botName, invite] = await Promise.all([
       this.telegram.chatIdOf(user.tenantId, user.userId),
       this.sender.username(),
+      this.telegram.inviteOn(),
     ]);
     // Ссылка на сам чат с ботом: без неё человек с кодом на руках должен искать
     // бота поиском по имени — и находит в том числе чужих похожих.
-    return { linked: !!chatId, botUrl: botName ? `https://t.me/${botName}` : null };
+    return { linked: !!chatId, botUrl: botName ? `https://t.me/${botName}` : null, invite };
   }
 
   /**

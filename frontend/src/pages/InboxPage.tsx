@@ -331,7 +331,8 @@ export function InboxPage({ tab: tabFromRoute }: { tab?: string }) {
     return out;
   }, [items]);
 
-  const importantN = (counters?.important ?? 0) + decisions.length;
+  // #5746: решения уже входят в «важное» — то же число, что в меню
+  const importantN = counters?.important ?? 0;
   const empty = items !== null && !rows.length && !(tab === 'ai' && (counters?.qevo ?? 0) > 0);
   const checkedIds = (items ?? []).filter((x) => checked.has(x.id)).flatMap((x) => x.ids);
 

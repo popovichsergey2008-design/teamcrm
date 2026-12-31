@@ -145,6 +145,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
         </table></div>
       )}
       <h3>Путь регистраций: где остановились</h3>
+      <TgInvite canManage={canManage} />
       {!funnel ? <p className="dim">Загрузка…</p> : (
         <div className="pc-table-wrap"><table className="pc-table">
           <thead><tr><th>ID</th><th>Простр.</th><th>Дата</th><th>Источник</th><th>Устройство</th><th>Письмо</th><th>Письма</th><th>Почта подтв.</th><th>Вошёл</th><th>Пространство</th><th>Первая задача</th><th>Telegram</th><th>WhatsApp</th><th>Остановился</th></tr></thead>
@@ -159,7 +160,7 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
                   {/* #5443 п. 6: какие письма ушли, когда, ошибка отправки */}
                   <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{(f.letters ?? []).length ? (f.letters ?? []).map((l, i) => (
                     <div key={i} title={l.error ?? undefined} style={l.status === 'error' ? { color: 'var(--danger)' } : undefined}>
-                      {l.name} · {l.at}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}{l.replied ? ' · ответил' : ''}
+                      {l.name}{l.status === 'missing' ? <span className="dim"> · не ушло: {l.error}</span> : ` · ${l.at}`}{l.status === 'error' ? ' · ошибка' : l.status === 'pending' || l.status === 'sending' ? ' · в очереди' : ''}{l.replied ? ' · ответил' : ''}
                     </div>)) : '—'}
                     {f.lettersStop ? (
                       <div className="pc-row" style={{ gap: 6 }}><b>{f.lettersStop === 'replied' ? 'Ответил' : 'Не писать'}</b>
@@ -194,5 +195,22 @@ export default function PartnersTab({ canManage }: { canManage: boolean }) {
       </div>
       <p className="dim">Регистрации: ID, дата, UTM, домен источника, код партнёра, создано ли пространство, сколько приглашений, есть ли первая задача. Офлайн-конверсии за сутки — ClientId, Target (registration_complete), DateTime: регистрации, где дали согласие на Метрику; без ClientID в файл не попадают. По yclid регистрации уходят в Метрику 113818325 сами раз в час, когда в «Ключах» задан токен Метрики.</p>
     </section>
+  );
+}
+
+/** #5740: приглашение в Telegram-бота — письмо на второй день и окно тем, кто без первой задачи. */
+function TgInvite({ canManage }: { canManage: boolean }) {
+  const [s, setS] = useState<{ on: boolean; waiting: number } | null>(null);
+  useEffect(() => { pc<{ on: boolean; waiting: number }>('GET', '/pc/owner/tg-invite').then(setS).catch(() => undefined); }, []);
+  if (!s) return null;
+  const flip = async () => {
+    if (!s.on && !window.confirm(`Включить? Письмо «Подключите Telegram» получат и те, кто уже зарегистрирован и не подключил бота: ${s.waiting}.`)) return;
+    setS(await pc<{ on: boolean; waiting: number }>('POST', '/pc/owner/tg-invite', { on: !s.on }).catch(() => s));
+  };
+  return (
+    <div className="pc-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <span>Приглашение подключить Telegram: <b>{s.on ? 'включено' : 'выключено'}</b>. Ещё не звали: {s.waiting}.</span>
+      {canManage && <button type="button" className="pc-btn pc-btn-ghost" onClick={() => void flip()}>{s.on ? 'Выключить' : 'Включить'}</button>}
+    </div>
   );
 }

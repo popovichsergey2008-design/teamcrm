@@ -22,10 +22,10 @@ import {
 } from './bot-work-rules';
 import * as T from './bot-texts';
 import { TelegramBotRepository } from './telegram-bot.repository';
-import { DraftData } from './draft-rules';
+import { DraftData, nextStep } from './draft-rules';
 import { TelegramBotDraftService } from './telegram-bot-draft.service';
 import { TelegramBotQuickService } from './telegram-bot-quick.service';
-import type { QuickKind } from './quick-rules';
+import { quickNext, type QuickData, type QuickKind } from './quick-rules';
 import { stripDue } from '../nl/due';
 import { stripSelf } from '../nl/self-assign';
 import { ClosedWindow, TelegramBotWorkRepository } from './telegram-bot-work.repository';
@@ -114,6 +114,13 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const chatId = String(msg.chat?.id ?? tgId);
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
 
+    // ответили на конкретное окно — отвечают про него, даже если после него были другие (#5749)
+    const to = msg.reply_to_message?.message_id;
+    const w = to ? await this.work.windowOf(own, tgId, String(to)) : null;
+    if (w) {
+      const step = w.data.ask === String(to) ? w.data.askStep : w.data.kind ? quickNext(w.data as QuickData) : nextStep(w.data as DraftData);
+      await this.work.setDraft(tgId, w.id, step, w.data.kind ? 'quick' : 'task');
+    }
     const state = await this.work.state(tgId);
     let intent = staffIntent(msg, state);
     // расшифровка голосового: распознаём один раз на всё сообщение
@@ -121,6 +128,8 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     // ответ на вопрос черновика текстом или голосом; не ответ — обычным путём, как новое сообщение
     if (intent.kind === 'draft_reply') {
       const said = intent.text || (msg.voice?.file_id && Number(msg.voice.duration ?? 0) <= 30 ? heard = await this.hear(own.tenantId, { fileId: String(msg.voice.file_id) }) : '');
+      // не расслышали ответ — вопрос остаётся в силе, поручение не теряем
+      if (!said && ['own', 'pick', 'text', 'title'].includes(state?.pending?.step)) return this.say(chatId, { text: T.ANSWER_VOICE_FAILED });
       const answer = said && (clockReply(said) !== null || (!explicitTask(said) && !looksLikeSticker(said)));
       if (answer && await (state?.pending?.kind === 'quick' ? this.quick : this.drafts).reply(own, tgId, chatId, said)) return;
       intent = staffIntent(msg, state ? { ...state, pendingKind: null } : null);
@@ -129,9 +138,9 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
       #5600: «напомни…», «поставь напоминание…», «запиши в стикер…» — сразу стикер, что бы ни
       выбрали минуту назад. Пересланное — задача, причина возврата — причина.
     */
-    // не ответ на вопрос бота, а новое сообщение: прежние окна закрываем (#5723 п. 1). Пересланные
-    // подряд сообщения друг друга не отменяют — каждое становится своей задачей.
-    const fresh = () => this.closeWindows(tgId);
+    // не ответ на вопрос бота, а новое сообщение: у него будет своё окно. Прежние окна остаются с
+    // кнопками двое суток (#5749, #5752) — забываем только, на какой вопрос ждали ответа словами.
+    const fresh = () => this.work.take(tgId, 'draft');
     const words = typeof msg.text === 'string' ? msg.text : typeof msg.caption === 'string' ? msg.caption : '';
     if (words && !words.startsWith('/') && !isForwarded(msg) && intent.kind !== 'return_reason' && looksLikeSticker(words)) {
       await fresh();
@@ -200,6 +209,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     const actor = await this.telegram.resolveActor(tgId);
     if (!actor) { await this.say(chatId, { text: T.NO_SPACE }); return true; }
     const own: Own = { tenantId: String(actor.tenant_id), userId: String(actor.user_id) };
+    this.log.log(`кнопка ${action}:${arg}`); // без текста поручения: по журналу видно, дошло ли нажатие
     const id = /^\d{1,18}$/.test(arg) ? arg : '';
     switch (action) {
       case 'td': return this.drafts.button(own, tgId, chatId, arg, cbMessageId).then(() => true);
@@ -232,17 +242,6 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
     await this.work.setWindow(id, await this.put(chatId, messageId, T.askWhat({ report: d.report, heard: d.heard, id })));
   }
 
-  /** Прежние окна без ответа: пишем, что отменили, и убираем кнопки. */
-  private async closeWindows(tgId: string): Promise<void> {
-    await this.work.take(tgId, 'draft');
-    const list = await this.work.closeOpen(tgId);
-    // задачи, ждавшие очереди, своего окна не имели — называем их в том, что было открыто
-    const waiting = list.filter((w) => !w.message_id).map((w) => windowTitle(w.data));
-    for (const w of list.filter((x) => x.message_id)) {
-      await this.shut(w, [T.REPLACED, waiting.length && !w.data.kind ? `Не создано и это: ${waiting.join('; ')}` : ''].filter(Boolean).join('\n'));
-    }
-  }
-
   private async shut(w: ClosedWindow, why: string): Promise<void> {
     if (!w.message_id) return;
     await this.sender.call('editMessageText', {
@@ -261,7 +260,7 @@ export class TelegramBotWorkService implements OnModuleInit, OnModuleDestroy {
       if (row) return { id, messageId: at ?? row.message_id, item: { ...row.data.msg, heard: row.data.heard }, report: row.data.report };
       const status = await this.work.askStatus(own, tgId, id);
       if (status === 'created' || status === 'creating') return null;
-      if (status === 'cancelled') { this.dropButtons(chatId, messageId); await this.say(chatId, { text: 'Это окно уже закрыто: я ответил на следующее сообщение.' }); return null; }
+      if (status === 'cancelled') { this.dropButtons(chatId, messageId); await this.say(chatId, { text: 'Это окно уже закрыто. Пришлите сообщение ещё раз.' }); return null; }
     } else {
       const old = await this.work.take(tgId, 'ask');
       if (Array.isArray(old) && old.length) return { id: null, messageId: at, item: old[old.length - 1] };

@@ -79,18 +79,18 @@ export class TelegramBotQuickService {
         const keep = d.time && !isPast(date, d.time, new Date(), await this.work.tzOf(own.tenantId, own.userId));
         return this.change(row, own, chatId, { date, time: keep ? d.time : null, noDate: false, noTime: false }, !keep);
       }
-      case 'dx': return this.show(row, own, chatId, 'pick', { editing });
+      case 'dx': return this.prompt(row, own, chatId, 'pick', { editing });
       case 't': {
         const time = /^\d{4}$/.test(val) ? `${val.slice(0, 2)}:${val.slice(2)}` : null;
         return this.change(row, own, chatId, { time, noTime: !time });
       }
       case 'e': return this.show(row, own, chatId, 'edit');
-      case 'et': return this.show(row, own, chatId, 'text', { editing: true });
+      case 'et': return this.prompt(row, own, chatId, 'text', { editing: true });
       case 'ew': return this.show(row, own, chatId, 'who', { editing: true });
       case 'ed': return this.show(row, own, chatId, 'when', { editing: true });
       // время без дня напоминанием не станет — сначала день
       case 'ez': return this.show(row, own, chatId, d.date ? 'time' : 'when', { editing: true });
-      case 'to': return this.show(row, own, chatId, 'own', { editing });
+      case 'to': return this.prompt(row, own, chatId, 'own', { editing });
       case 'k': return this.show(row, own, chatId, quickNext(d));
       case 'x': return this.drop(row, own, chatId);
       case 'c': return this.create(row, own, chatId);
@@ -146,10 +146,11 @@ export class TelegramBotQuickService {
             : row.data.date ? { date: null, time: null, unclear: true } : whenOf(`в ${time}`, now, tz);
         }
         if (!asked && !w.date && !w.unclear) return false;
-        await below();
-        if (w.date) { await this.change(row, own, chatId, { date: w.date, time: w.time, noDate: false, noTime: false }, !w.time); return true; }
+        if (w.date) { await below(); await this.change(row, own, chatId, { date: w.date, time: w.time, noDate: false, noTime: false }, !w.time); return true; }
         row.data.note = w.unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял, когда.';
-        await this.show(row, own, chatId, p.step === 'sum' ? 'time' : p.step as QuickStep, { editing: quickNext(row.data) === 'sum' });
+        const editing = quickNext(row.data) === 'sum';
+        if (asked) await this.prompt(row, own, chatId, p.step as QuickStep, { editing });
+        else { await below(); await this.show(row, own, chatId, p.step === 'sum' ? 'time' : p.step as QuickStep, { editing }); }
         row.data.note = null;
         return true;
       }
@@ -258,6 +259,22 @@ export class TelegramBotQuickService {
     await this.put(row, chatId, v);
   }
 
+  /**
+   * #5752: просим написать ответ — отдельным сообщением с открытой строкой ответа, а не правкой окна:
+   * на телефоне правка выглядела так, будто окно пропало и бот молчит. Окно с кнопками остаётся.
+   */
+  private async prompt(row: Row, own: Own, chatId: string, step: QuickStep, o: { editing?: boolean } = {}): Promise<void> {
+    const p = zonedParts(Date.now(), await this.work.tzOf(own.tenantId, own.userId));
+    const v = quickView(step, row.data, { id: row.id, base: this.base, today: `${p.y}-${pad(p.m)}-${pad(p.d)}`, now: `${pad(p.hh)}:${pad(p.mm)}`, editing: o.editing });
+    const sent = await this.sender.call<{ message_id?: number }>('sendMessage', {
+      chat_id: chatId, text: v.text.slice(0, 4096), reply_markup: { force_reply: true, input_field_placeholder: PLACEHOLDER[step] ?? 'Ответ' },
+    });
+    // не ушло — прежним путём, правкой окна: молчать нельзя
+    if (!sent?.message_id) return this.show(row, own, chatId, step, o);
+    await this.work.setDraft(row.tg, row.id, step, 'quick');
+    await this.work.setPrompt(row.id, String(sent.message_id), step);
+  }
+
   /** Весь разговор — в одном сообщении: переписываем его, а не шлём новое. */
   private async put(row: Row, chatId: string, v: { text: string; markup: T.Keyboard }): Promise<void> {
     const body = { chat_id: chatId, text: v.text.slice(0, 4096), reply_markup: v.markup, link_preview_options: { is_disabled: true } };
@@ -285,4 +302,5 @@ export class TelegramBotQuickService {
   }
 }
 
+const PLACEHOLDER: Partial<Record<QuickStep, string>> = { own: 'Например, 14:30', pick: 'Например, 25.12 15:00', text: 'Новый текст' };
 const GONE = 'Это уже закрыто. Пришлите сообщение ещё раз — соберу заново.';

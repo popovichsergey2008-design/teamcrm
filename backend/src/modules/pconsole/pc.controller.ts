@@ -110,6 +110,7 @@ class PartnerDto {
 }
 class PartnerActiveDto { @IsBoolean() active!: boolean }
 /** #5497: null — снять отметку. */
+class OnDto { @IsBoolean() on!: boolean }
 class LettersStopDto { @IsOptional() @IsIn(['replied', 'no_write']) stop?: 'replied' | 'no_write' | null }
 
 /**
@@ -303,6 +304,17 @@ export class PcController {
   async funnelLetters(@CurrentPc() pc: PcAuth, @Param('id', ParseIntPipe) id: number, @Body() dto: LettersStopDto, @Req() req: Request) {
     const r = await this.partners.setLettersStop(String(id), dto.stop ?? null);
     await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'signup.letters', target: String(id), meta: { stop: dto.stop ?? null }, ip: req.ip });
+    return r;
+  }
+
+  /** #5740: приглашение подключить Telegram — письмо и окно; включают, когда бот проверен. */
+  @Get('owner/tg-invite') @PcNeed('owner.view')
+  tgInvite() { return this.partners.tgInvite(); }
+
+  @Post('owner/tg-invite') @PcNeed('owner.manage') @HttpCode(200)
+  async setTgInvite(@CurrentPc() pc: PcAuth, @Body() dto: OnDto, @Req() req: Request) {
+    const r = await this.partners.setTgInvite(dto.on);
+    await this.repo.audit({ accountId: pc.accountId, app: pc.app, action: 'signup.tg_invite', target: String(dto.on), meta: { on: dto.on }, ip: req.ip });
     return r;
   }
 

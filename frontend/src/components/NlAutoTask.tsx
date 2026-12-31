@@ -240,11 +240,11 @@ export function AutoSummary({ draft, index, many, deadline, busy, onPatchTask, o
             value={tagsValue}
             onChange={onTags}
           />
-          <Checkbox
+          {users.length > 1 && <Checkbox
             checked={t.requiresApproval ?? approvalHabit}
             onCheckedChange={(on) => { onPatchTask({ requiresApproval: on }); setApprovalHabit(on); }}
             label={<span title="Исполнитель сдаст работу, а завершите её вы">Не завершать без согласования с постановщиком</span>}
-          />
+          />}
           <div className="nla-why nla-edit-note">Правки сохранятся, пока вы не измените саму фразу выше.</div>
         </div>
       ) : (

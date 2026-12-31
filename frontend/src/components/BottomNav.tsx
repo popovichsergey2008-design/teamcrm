@@ -16,13 +16,18 @@ type Tab = { key: string; label: string; icon: 'target' | 'board' | 'chat' | 'pi
   «Миты» — вкладкой «Встречи» внутри «Чатов» (как «Чаты и встречи» на компьютере), «Ещё» — в
   меню по аватарке вверху справа. Плавающего микрофона больше нет: его заменяет удержание бота.
 */
+/** #5763: «Чаты» снизу — всегда список: открытые «Входящие», ветку или переписку закрываем. */
+function openChatList() {
+  navigate({ section: 'chat' });
+  window.dispatchEvent(new Event('qevo:chat-list'));
+}
 const LEFT: Tab[] = [
   { key: 'focus', label: 'Фокус', icon: 'target', go: () => navigate({ section: 'focus' }), match: (r) => r.section === 'focus' },
   // #5425 п. 10: «Задачи» — все мои задачи (/tasks), проект выбирается там; раньше вело на доску последнего проекта
   { key: 'projects', label: 'Задачи', icon: 'board', go: () => navigate({ section: 'tasks' }), match: (r) => r.section === 'projects' || r.section === 'tasks' },
 ];
 const RIGHT: Tab[] = [
-  { key: 'chat', label: 'Чаты', icon: 'chat', go: () => navigate({ section: 'chat' }), match: (r) => r.section === 'chat' && r.chatId !== 'anthill' },
+  { key: 'chat', label: 'Чаты', icon: 'chat', go: openChatList, match: (r) => r.section === 'chat' && r.chatId !== 'anthill' },
   { key: 'stickers', label: en('Стикеры', 'Notes'), icon: 'pin', go: () => navigate({ section: 'stickers' }), match: (r) => r.section === 'stickers' },
 ];
 

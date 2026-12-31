@@ -14,7 +14,7 @@ import { SupportDeskService } from './support-desk.service';
 import { SupportConciergeRepository } from './support-concierge.repository';
 import { runsBackground } from '../../common/process-role';
 import {
-  ACCESS_MINUTES, engineerStatus, EngineerStatus, MANUAL_STATUSES, ManualStatus, parseResolution, rulesResolution, STATUS_TEXT, waitEstimate,
+  ACCESS_MINUTES, engineerStatus, EngineerStatus, MANUAL_STATUSES, ManualStatus, parseResolution, rulesResolution, STATUS_TEXT, waitEstimate, careReplyAt,
 } from './support-concierge';
 
 type User = { userId: string; role: string; tenantId?: string };
@@ -108,6 +108,7 @@ export class SupportConciergeService implements OnModuleInit, OnModuleDestroy {
       estimate: waitEstimate({ available, online: reachable, queue, medianSec: median }),
       available,
       medianSec: median,
+      replyAt: reachable || available ? null : careReplyAt(new Date()),
     };
   }
 

@@ -65,6 +65,21 @@ const QUICK = [
   'Видео-созвон Huddle с показом экрана за 20 сек',
   'Помочь настроить QEVO-бота, доску или пригласить команду',
 ] as const;
+/** #5746: никого нет на месте — те же просьбы, но без обещаний на секунды и минуты; созвона нет. */
+const QUICK_AWAY: { text: string; icon: 'upload' | 'sparkles' }[] = [
+  { text: en('Перенести мои задачи и проекты из другого сервиса', 'Transfer my tasks and projects from another service'), icon: 'upload' },
+  { text: QUICK[2], icon: 'sparkles' },
+];
+/** Есть ли кто на связи — говорит островок (CareHub). */
+function useCareAway(): boolean {
+  const [away, setAway] = useState(() => !!(window as unknown as { __qevoCareOffline?: boolean }).__qevoCareOffline);
+  useEffect(() => {
+    const on = (e: Event) => setAway(!!(e as CustomEvent<{ offline: boolean }>).detail?.offline);
+    window.addEventListener('qevo:care-status', on);
+    return () => window.removeEventListener('qevo:care-status', on);
+  }, []);
+  return away;
+}
 /** #4675: кнопка удалённой помощи — текст из задачи заказчика дословно. */
 const REMOTE_HELP = 'Получить помощь по ТП через удалённый доступ';
 
@@ -488,6 +503,7 @@ export default function SupportPanel({ embedded = false, request, open: openProp
    * Три кнопки над вводом (п. 2.2): текст кнопки — и есть просьба. Вторая ещё и
    * просит созвон: вторая сторона увидит карточку «Присоединиться».
    */
+  const away = useCareAway();
   const quick = async (label: string) => {
     if (!conv || conv.status === 'closed') await send(label);
     if (label === QUICK[1]) await askCallRef.current?.();
@@ -1297,7 +1313,12 @@ export default function SupportPanel({ embedded = false, request, open: openProp
 
               {mineConversation && (!conv || conv.status === 'closed') && (
                 <div className="support-quick" aria-label="Чем помочь">
-                  {QUICK.map((q, i) => (
+                  {away && QUICK_AWAY.map((q) => (
+                    <button key={q.text} type="button" className="support-quick-btn" disabled={busy} onClick={() => void quick(q.text)}>
+                      <Icon name={q.icon} size={14} /> {q.text}
+                    </button>
+                  ))}
+                  {!away && QUICK.map((q, i) => (
                     <button key={q} type="button" className="support-quick-btn" disabled={busy} onClick={() => void quick(q)}>
                       <Icon name={i === 0 ? 'upload' : i === 1 ? 'video' : 'sparkles'} size={14} /> {q}
                     </button>

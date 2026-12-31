@@ -8,6 +8,7 @@ import { getSocket } from '../../lib/socket';
 import { feedback } from '../../lib/feedback';
 import { useAuth } from '../../state/auth';
 import { careHeadline } from '../../lib/care-rules';
+import { appTimeZone } from '../../lib/app-tz';
 import type { SupportConversation, Project } from '../../types';
 import { DateInput } from '../DateInput';
 
@@ -73,7 +74,7 @@ export function ConciergeHead({ onHelpNow, compact = false }: {
       )}
       <div className="cg-line">
         <span className={`cg-pulse${live ? ' live' : ''}`} aria-hidden="true" />
-        <span>{careHeadline(d.estimate, d.medianSec)}</span>
+        <span>{careHeadline(d.estimate, d.medianSec, d.replyAt, appTimeZone())}</span>
       </div>
       {!compact && <p className="cg-slogan">Вы занимаетесь делами и командой — мы берем всю настройку и рутину на себя. Чем помочь прямо сейчас?</p>}
       {compact && top && (

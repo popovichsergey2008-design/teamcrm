@@ -251,8 +251,9 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     let project = known?.project;
     if (!project && t.projectId) project = (await repo.project(ctx.tenantId, String(t.projectId)))?.name;
     let assignee = known?.assignee;
+    const people = await repo.users(ctx.tenantId);
     if (!assignee && t.assigneeId) {
-      assignee = (await repo.users(ctx.tenantId)).find((u) => String(u.id) === String(t.assigneeId))?.full_name;
+      assignee = people.find((u) => String(u.id) === String(t.assigneeId))?.full_name;
     }
     const lines = [
       `Название: ${t.title}`,
@@ -261,7 +262,8 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       `Срок: ${t.deadlineAt || t.deadline ? dateRu(t.deadlineAt ?? t.deadline, ctx) : 'не задан'}`,
       `Проект: ${project ?? '— не выбран —'}`,
       Array.isArray(t.checklist) && t.checklist.length ? `Чек-лист: ${t.checklist.join('; ')}` : null,
-      'Не завершать без согласования с постановщиком: да',
+      // #5738: в пространстве один человек — согласовывать не с кем
+      people.length > 1 ? 'Не завершать без согласования с постановщиком: да' : null,
     ].filter(Boolean);
     return `Создать задачу?\n${lines.join('\n')}`;
   };

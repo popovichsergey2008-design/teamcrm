@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { request } from './api';
 import { isNativeShell, platform } from '../platform';
 
@@ -49,6 +50,22 @@ export const google = {
     request<GoogleCalendarSettings | null>('PUT', '/google-calendar/settings', b),
   syncCalendar: () => request<{ pushed: number; pulled: number }>('POST', '/google-calendar/sync'),
 };
+
+let ready: Promise<boolean> | null = null;
+/**
+ * #5745: Google включён на сервере? Пока ключей нет — кнопок и обещаний не показываем нигде;
+ * появятся сами, как только подключение настроят. До ответа сервера — false.
+ */
+export function useGoogleReady(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    ready ??= google.status().then((s) => s.configured).catch(() => { ready = null; return false; });
+    void ready.then((v) => { if (alive) setOn(v); });
+    return () => { alive = false; };
+  }, []);
+  return on;
+}
 
 /**
  * Уйти на экран согласия Google. В браузере — в этой же вкладке: Google вернёт сюда же.

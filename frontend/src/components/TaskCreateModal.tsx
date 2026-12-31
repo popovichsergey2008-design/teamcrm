@@ -755,11 +755,11 @@ export function TaskCreateModal({ projectId, columnId, columnName, projectName, 
             </Field>
           )}
 
-          <Checkbox
+          {people.length > 1 && <Checkbox
             checked={requiresApproval}
             onCheckedChange={(on) => { setRequiresApproval(on); rememberApproval(on); }}
             label={<span title="Исполнитель сдаст работу, а завершите её вы">Не завершать задачу без согласования с постановщиком</span>}
-          />
+          />}
 
           {/* Файлы прямо здесь: задача без исходников — это вопрос «а где макет?»
               через десять минут после постановки. */}

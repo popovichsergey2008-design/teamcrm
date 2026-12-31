@@ -1,5 +1,6 @@
 import { wall } from '../../lib/app-tz';
 import { useEffect, useState } from 'react';
+import { plural } from '../../lib/locale';
 import { Dialog } from '../ui/dialog';
 import { ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
@@ -81,7 +82,7 @@ export default function BotStart(p: BotStartProps & { name?: string | null; onAl
           <button key={e.label} type="button" className="bv-example" onClick={() => (e.voice ? p.onVoice() : p.onFill(e.fill ?? e.label))}>{e.label}</button>
         ))}
       </div>
-      <button type="button" className="bv-all" onClick={p.onAllServices}>Все услуги бота{p.compact ? '' : ` — ${SERVICE_COUNT} штук`} →</button>
+      <button type="button" className="bv-all" onClick={p.onAllServices}>Все услуги бота{p.compact ? '' : ` — ${SERVICE_COUNT} ${plural(SERVICE_COUNT, 'услуга', 'услуги', 'услуг')}`} →</button>
     </div>
   );
 }

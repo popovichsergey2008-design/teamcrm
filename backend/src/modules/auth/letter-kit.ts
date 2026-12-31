@@ -16,6 +16,8 @@ export const LETTER_PATH = {
   newTask: '/projects?new=task',
   projects: '/projects',
   bot: '/chat/qevobot',
+  /** #5740: окно «Подключить Telegram» сразу после входа */
+  telegram: '/focus?connect=telegram',
   tasks: '/tasks',
   login: '/login',
   billing: '/settings/billing',

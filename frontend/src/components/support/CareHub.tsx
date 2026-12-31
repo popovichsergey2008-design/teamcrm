@@ -339,7 +339,7 @@ export default function CareHub({ request }: { request: SupportOpen | null }) {
             <button type="button" className="msg-icon" onClick={() => setQuick(null)} aria-label="Закрыть"><Icon name="close" size={15} /></button>
           </div>
           <p className="care-sheet-text">
-            {quick} Сказать голосом, включить созвон с инженером ({careShort({ kind: 'now', minutes: null }, care?.medianSec)}) или написать?
+            {quick} Сказать голосом, включить созвон с инженером{live ? ` (${careShort({ kind: 'now', minutes: null }, care?.medianSec)})` : ''} или написать?
           </p>
           <div className="care-sheet-acts">
             <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => show({ voice: true })}><Icon name="mic" size={14} /> Сказать голосом</button>

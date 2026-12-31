@@ -98,6 +98,10 @@ export class SprintsScrumService {
     const t = String(dto.today ?? d.today ?? '').slice(0, 1000);
     const b = String(dto.blockers ?? d.blockers ?? '').slice(0, 1000).trim();
     await this.db.query(`UPDATE sprint_standups SET yesterday = $2, today = $3, blockers = $4, status = 'sent', sent_at = now() WHERE id = $1`, [d.id, y, t, b || null]);
+    // #5746: отправил — черновик во «Входящих» больше не нужен
+    await this.db.query(
+      `UPDATE notification_inbox SET done_at = now(), read_at = COALESCE(read_at, now())
+        WHERE tenant_id = $1 AND user_id = $2 AND event_key = 'sprint' AND path LIKE '%standup=%' AND done_at IS NULL`, [v.tenantId, v.userId]).catch(() => undefined);
     const me = await this.db.one<{ name: string }>(`SELECT full_name AS name FROM users WHERE id = $1`, [v.userId]);
     if (space.standup_channel === 'chat' && space.kind === 'project' && space.project_id) {
       const chat = await this.chats.ensureProjectChat(v.tenantId, String(space.project_id));

@@ -51,17 +51,21 @@ export class TelegramBotDraftService {
   /** Новые черновики. В сообщении несколько задач — разбираем по очереди, а не всё разом. */
   async start(own: Own, tgId: string, chatId: string, list: DraftData[], messageId: string | null = null): Promise<void> {
     await this.db.query(`DELETE FROM telegram_task_drafts WHERE telegram_user_id = $1 AND created_at < now() - interval '30 days'`, [tgId]);
-    const busy = await this.db.one<{ id: string }>(
-      `SELECT id::text FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status = 'queued' AND ${LIVE} LIMIT 1`, [tgId]);
-    for (const [i, d] of list.entries()) {
-      const row = await this.db.one<Row>(
-        `INSERT INTO telegram_task_drafts (telegram_user_id, tenant_id, user_id, data, status) VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING ${COLS}`,
-        [tgId, own.tenantId, own.userId, JSON.stringify(d), i || busy ? 'queued' : 'open']);
-      // разговор продолжается в том же окне, где нажали «Задача»
-      if (!i && !busy) { if (messageId) await this.work.setWindow(row!.id, messageId); row!.message_id = messageId; await this.show(row!, chatId, nextStep(d)); }
+    // очередь — только внутри одного сообщения: у каждого следующего сообщения своё окно (#5749)
+    let batch: string | null = null;
+    // пришло новое поручение, а в прошлом сообщении остались ждущие задачи — показываем и их, чтобы не потерялись
+    for (const waiting of await this.db.many<Row>(
+      `UPDATE telegram_task_drafts SET status = 'open', updated_at = now() WHERE telegram_user_id = $1 AND status = 'queued' AND ${LIVE} RETURNING ${COLS}`, [tgId])) {
+      await this.show(waiting, chatId, nextStep(waiting.data));
     }
-    // в очереди уже кто-то ждал — значит, перед ним есть открытый; открытого нет — начинаем с первого ждущего
-    if (busy) await this.next(tgId, chatId);
+    for (const [i, d] of list.entries()) {
+      const row: Row | null = await this.db.one<Row>(
+        `INSERT INTO telegram_task_drafts (telegram_user_id, tenant_id, user_id, data, status) VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING ${COLS}`,
+        [tgId, own.tenantId, own.userId, JSON.stringify(batch ? { ...d, batch } : d), i ? 'queued' : 'open']);
+      batch ??= row!.id;
+      // разговор продолжается в том же окне, где нажали «Задача»
+      if (!i) { if (messageId) await this.work.setWindow(row!.id, messageId); row!.message_id = messageId; await this.show(row!, chatId, nextStep(d)); }
+    }
   }
 
   /** Кнопка черновика: arg — «<номер>.<действие>[.<значение>]». */
@@ -83,13 +87,13 @@ export class TelegramBotDraftService {
       }
       case 'wp': return this.show(row, chatId, 'who', { page: Math.max(0, Number(val) || 0), editing: d.who });
       case 'd': return this.change(row, chatId, { ...(await this.dayOf(own, val)), due: true, note: null });
-      case 'dx': return this.show(row, chatId, 'pick', { editing: d.due });
+      case 'dx': await this.show(row, chatId, 'pick', { editing: d.due }); return this.prompt(row, chatId, 'pick');
       case 'p': return this.change(row, chatId, { priority: priorityOf(val) ?? d.priority, prio: true });
       case 'e': return this.show(row, chatId, 'edit');
       case 'ew': return this.show(row, chatId, 'who', { editing: true });
       case 'ed': return this.show(row, chatId, 'due', { editing: true });
       case 'ep': return this.show(row, chatId, 'prio', { editing: true });
-      case 'et': return this.show(row, chatId, 'title', { editing: true });
+      case 'et': return this.prompt(row, chatId, 'title');
       case 'k': return this.show(row, chatId, created ? 'done' : nextStep(d));
       case 'x': return created ? undefined : this.drop(row, chatId);
       case 'c': return created ? this.show(row, chatId, 'done') : this.create(row, own, chatId);
@@ -122,7 +126,7 @@ export class TelegramBotDraftService {
       }
       case 'title': {
         const title = text.replace(/\s+/g, ' ').trim().slice(0, 255);
-        if (title.length < 3) { await below(); await this.show(row, chatId, 'title', { editing: true }); return true; }
+        if (title.length < 3) { await this.prompt(row, chatId, 'title'); return true; }
         await below();
         await this.change(row, chatId, { title });
         return true;
@@ -139,10 +143,7 @@ export class TelegramBotDraftService {
         // бот попросил написать дату — это ответ на вопрос; под кнопками «Сегодня / Завтра» — новое сообщение
         const unclear = short && pickDue(text, new Date(), await this.work.tzOf(own.tenantId, own.userId)).unclear;
         if (p.step !== 'pick' && !unclear) return false;
-        await below();
-        row.data.note = unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял дату.';
-        await this.show(row, chatId, 'pick', { editing: row.data.due });
-        row.data.note = null;
+        await this.prompt(row, chatId, 'pick', unclear ? 'Это время уже прошло или я его не понял.' : 'Не понял дату.');
         return true;
       }
       case 'who': {
@@ -260,22 +261,22 @@ export class TelegramBotDraftService {
       await this.db.query(`UPDATE telegram_task_drafts SET status = 'open' WHERE id = $1 AND status = 'creating'`, [row.id]);
       return this.say(chatId, this.why(e));
     }
-    await this.next(row.telegram_user_id, chatId);
+    await this.next(row, chatId);
   }
 
   private async drop(row: Row, chatId: string): Promise<void> {
     await this.db.query(`UPDATE telegram_task_drafts SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status <> 'created'`, [row.id]);
     await this.put(row, chatId, { text: `Не создаю: «${row.data.title}».`, markup: { inline_keyboard: [] } });
-    await this.next(row.telegram_user_id, chatId);
+    await this.next(row, chatId);
   }
 
-  /** Следующая задача из того же сообщения. Предыдущая ещё не закончена — подождёт. */
-  private async next(tgId: string, chatId: string): Promise<void> {
+  /** Следующая задача из того же сообщения: с предыдущей закончили. */
+  private async next(prev: Row, chatId: string): Promise<void> {
     const row = await this.db.one<Row>(
       `UPDATE telegram_task_drafts SET status = 'open', updated_at = now()
-        WHERE id = (SELECT id FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status = 'queued' AND ${LIVE} ORDER BY id LIMIT 1)
-          AND NOT EXISTS (SELECT 1 FROM telegram_task_drafts WHERE telegram_user_id = $1 AND data->>'kind' IS NULL AND status IN ('open', 'creating') AND updated_at > now() - interval '1 hour')
-        RETURNING ${COLS}`, [tgId]);
+        WHERE id = (SELECT id FROM telegram_task_drafts WHERE telegram_user_id = $1 AND status = 'queued' AND data->>'batch' = $2 AND ${LIVE} ORDER BY id LIMIT 1)
+          AND status = 'queued'
+        RETURNING ${COLS}`, [prev.telegram_user_id, prev.data.batch ?? prev.id]);
     if (row) await this.show(row, chatId, nextStep(row.data));
   }
 
@@ -289,6 +290,18 @@ export class TelegramBotDraftService {
     // на вопрос можно ответить и текстом
     if (['who', 'due', 'pick', 'prio', 'title', 'sum', 'edit'].includes(step)) await this.work.setDraft(row.telegram_user_id, row.id, step === 'edit' ? 'sum' : step);
     await this.put(row, chatId, v);
+  }
+
+  /** #5752: просим написать ответ отдельным сообщением с открытой строкой ответа — окно с кнопками остаётся. */
+  private async prompt(row: Row, chatId: string, step: 'pick' | 'title', note?: string): Promise<void> {
+    const ask = step === 'title' ? 'Напишите новое название ответом.' : 'Напишите дату и время, например: «25.12 15:00» или «в пятницу в 10». Можно голосом.';
+    const sent = await this.sender.call<{ message_id?: number }>('sendMessage', {
+      chat_id: chatId, text: [`Задача: «${row.data.title}»`, note, '', ask].filter((x) => x !== undefined).join('\n').slice(0, 4096),
+      reply_markup: { force_reply: true, input_field_placeholder: step === 'title' ? 'Новое название' : 'Например, 25.12 15:00' },
+    });
+    if (!sent?.message_id) return this.show(row, chatId, step, { editing: true }); // не ушло — правкой окна: молчать нельзя
+    await this.work.setDraft(row.telegram_user_id, row.id, step);
+    await this.work.setPrompt(row.id, String(sent.message_id), step);
   }
 
   /** Переписать сообщение черновика; не вышло или его ещё нет — новое. */

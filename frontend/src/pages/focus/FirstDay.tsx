@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { TimeField } from '../../components/TimeField';
 import { Icon } from '../../components/Icon';
+import { en } from '../../lib/locale';
 import { ApiError } from '../../lib/api';
 import { navigate } from '../../lib/router';
 import { toastSaved } from '../../lib/notifications';
@@ -14,6 +15,8 @@ type Rec = { lang: string; interimResults: boolean; onresult: (e: { results: Arr
  * раскладывается по дню. Календарь — по желанию, одной кнопкой. Пустого экрана нет.
  */
 export function FirstDay({ day, onDone }: { day: PlusDay; onDone: (d: PlusDay) => void }) {
+  // #5738 п. 2: знакомство только что закончилось — второе само не начинается, его открывают по желанию
+  const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [ws, setWs] = useState(day.workStart || '09:00');
   const [we, setWe] = useState(day.workEnd || '18:00');
@@ -47,6 +50,15 @@ export function FirstDay({ day, onDone }: { day: PlusDay; onDone: (d: PlusDay) =
     try { onDone(await focusApi.firstDayAccept(proposal)); toastSaved('План принят', 'задачи стоят в календаре'); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Не получилось'); } finally { setBusy(false); }
   };
+  if (!open) return (
+    <section className="fp-card fp-first" aria-label="План на сегодня">
+      <div>На сегодня срочных дел нет.</div>
+      <div className="fp-acts">
+        <button type="button" className="ui-btn ui-btn-outline ui-btn-md" onClick={() => navigate({ section: 'tasks' })}>Мои задачи</button>
+        <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => setOpen(true)}>Составить план на сегодня</button>
+      </div>
+    </section>
+  );
   return (
     <section className="fp-card fp-first" aria-label="Первый день">
       <div className="fp-head"><b>Соберём ваш первый день — меньше минуты</b><span className="dim fp-small">шаг {step} из 3</span></div>
@@ -80,7 +92,7 @@ export function FirstDay({ day, onDone }: { day: PlusDay; onDone: (d: PlusDay) =
             : <div className="dim fp-small">Задачи созданы; свободных окон сегодня не нашлось — они в тройке дня.</div>}
           <div className="fp-acts">
             <button type="button" className="ui-btn ui-btn-primary ui-btn-md" disabled={busy} onClick={() => void accept()}>Принять план</button>
-            <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => navigate({ section: 'calendar' })}><Icon name="calendar" size={14} /> Подключить Google- или Яндекс-календарь</button>
+            <button type="button" className="ui-btn ui-btn-ghost ui-btn-md" onClick={() => navigate({ section: 'calendar' })}><Icon name="calendar" size={14} /> {en('Подключить Google- или Яндекс-календарь', 'Connect your calendar')}</button>
           </div>
         </>
       )}
