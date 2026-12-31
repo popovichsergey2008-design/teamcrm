@@ -5,6 +5,11 @@ import { AiService } from '../ai/ai.service';
 import { DbService } from '../../database/db.service';
 import { extractAudioChunks } from '../meetings/audio.util';
 
+/** Меньше — запись без звука: кнопку нажали и сразу отпустили. */
+const EMPTY_CLIP_BYTES = 2_000;
+/** Больше распознавание файлом не принимает (предел OpenAI — 25 МБ). */
+const STT_FILE_LIMIT = 24 * 1024 * 1024;
+
 /**
  * Помощник внутри переписки.
  *
@@ -205,6 +210,17 @@ export class ChatsAiService {
         const text = await this.ai.transcribeAudio(tenantId, chunk.buffer, chunk.name).catch((e) => { note(e); return ''; });
         return { segs: [], text: String(text ?? '').trim() };
       }));
+      /*
+        31.12.2026: из сжатого mp3 Whisper на живой речи выдал «Продолжение следует…», фильтр
+        выдумок её убрал — и человек видел «не расшифровано» при каждом нажатии. Исходный
+        файл той же моделью распознаётся; не вышло и так — второй моделью.
+      */
+      if (parts.length === 1 && !error && !parts[0].segs.length && !parts[0].text
+        && buffer.length > EMPTY_CLIP_BYTES && buffer.length <= STT_FILE_LIMIT) {
+        const segs = await this.ai.transcribeSegments(tenantId, buffer, fileName, Math.min(600, Math.max(0, durationSec))).catch((e) => { note(e); return []; });
+        const said = segs.length || error ? '' : await this.ai.transcribeAudio(tenantId, buffer, fileName, undefined, { fast: true }).catch((e) => { note(e); return ''; });
+        parts[0] = { segs, text: String(said ?? '').trim() };
+      }
       const segments = parts.flatMap((p) => p.segs);
       const text = parts.map((p) => (p.segs.length ? p.segs.map((s) => s.text).join(' ') : p.text)).filter(Boolean).join(' ').trim();
       return { text: text.slice(0, 8000), segments, durationSec, ...(text ? {} : { error }) };
