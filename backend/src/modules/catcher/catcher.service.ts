@@ -10,12 +10,15 @@ import { NlService } from '../nl/nl.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { WorkCalendar } from './catcher-dates';
 import { Person } from './catcher-names';
-import { Agreement, detectAgreements, isAck } from './catcher-rules';
+import { Agreement, agreementFrom, detectAgreements, isAck } from './catcher-rules';
+import { DEFAULT_WORDS, parseWords, WIDE_RULE, wordPhrases } from './catcher-words';
 import { AiHelpPrefs, AiHelpSpace, prefsOf, qevoInbox, spaceOf } from './ai-help';
 import { StickersService } from '../stickers/stickers.service';
 
 /** Сколько ждём модель, причёсывающую название: плашка — не позже 3 секунд (Б1). */
-const MODEL_BUDGET_MS = 2000;
+const MODEL_BUDGET_MS = 3000;
+/** #5760: фраза отобрана только по словам — без ответа ИИ окна не будет, поэтому ждём дольше. */
+const WIDE_BUDGET_MS = 10_000;
 /** «Не то» в 30 % случаев и чаще за неделю — порог поднимается сам (А5). */
 const DISMISS_SHARE = 0.3;
 const DISMISS_MIN = 5;
@@ -173,18 +176,23 @@ export class CatcherService implements OnModuleInit {
     return { workEnd: r?.work_end ?? '18:00', weekendDays: r?.weekend_days ?? [0, 6], holidays: r?.holidays ?? [] };
   }
 
-  /** Строже для человека: выключил Ловца, «реже в этом чате» или много «Не то» за неделю (А5). */
-  private async mood(tenantId: string, userId: string, chatId: string): Promise<'off' | 'strict' | 'normal'> {
+  /**
+   * Строже для человека: выключил Ловца, «реже в этом чате» или много «Это не договорённость» за неделю (А5).
+   * #5760: «Пропустить» и простое закрытие — не ошибка Ловца: пять таких закрытий за неделю молча
+   * отключали окна на всё, что без срока. И даже при частых ошибках окно не пропадает, а ждёт
+   * подтверждения ИИ (`careful`).
+   */
+  private async mood(tenantId: string, userId: string, chatId: string): Promise<'off' | 'strict' | 'careful' | 'normal'> {
     const p = await prefsOf(this.db, tenantId, userId);
     if (!p.catcherOn) return 'off';
     // «Как часто предлагать»: реже — только с исполнителем и сроком; чаще — порог сам не поднимается
     if (p.frequency === 'rare' || p.rareChats.includes(String(chatId))) return 'strict';
     if (p.frequency === 'often') return 'normal';
     const w = await this.db.one<{ yes: number; no: number }>(
-      `SELECT count(*) FILTER (WHERE status='accepted')::int AS yes, count(*) FILTER (WHERE status='dismissed' AND dismiss_reason IS DISTINCT FROM 'model')::int AS no
+      `SELECT count(*) FILTER (WHERE status='accepted')::int AS yes, count(*) FILTER (WHERE status='dismissed' AND dismiss_reason='not_agreement')::int AS no
          FROM ai_facts WHERE tenant_id=$1 AND author_id=$2 AND decided_at > now() - interval '7 days'`, [tenantId, userId]);
     const total = (w?.yes ?? 0) + (w?.no ?? 0);
-    return total >= DISMISS_MIN && (w?.no ?? 0) / total >= DISMISS_SHARE ? 'strict' : 'normal';
+    return total >= DISMISS_MIN && (w?.no ?? 0) / total >= DISMISS_SHARE ? 'careful' : 'normal';
   }
 
   private async detect(tenantId: string, chat: ChatRow, messageId: string, authorId: string, text: string, tz: string, fromClient = false): Promise<void> {
@@ -192,16 +200,30 @@ export class CatcherService implements OnModuleInit {
     if (mood === 'off') return;
     const prefs = fromClient ? null : await prefsOf(this.db, tenantId, authorId);
     // уже задача из этого сообщения — плашка не нужна (Б4)
-    const linked = await this.db.one<{ task_id: string | null }>(`SELECT task_id::text FROM chat_messages WHERE tenant_id=$1 AND id=$2`, [tenantId, messageId]);
-    if (linked?.task_id) return;
+    // #5760: пересланное — чужие слова; закрытое окно по тому же сообщению (правка, расшифровка) не возвращается
+    const linked = await this.db.one<{ task_id: string | null; forwarded: boolean; closed: boolean }>(
+      `SELECT task_id::text, (forwarded_from_id IS NOT NULL OR forwarded_author IS NOT NULL) AS forwarded,
+              EXISTS (SELECT 1 FROM ai_facts f WHERE f.tenant_id=$1 AND f.message_id=$2 AND f.status IN ('open','accepting','accepted','dismissed')) AS closed
+         FROM chat_messages WHERE tenant_id=$1 AND id=$2`, [tenantId, messageId]);
+    if (linked?.task_id || linked?.forwarded || linked?.closed) return;
     const members = await this.members(tenantId, chat);
     const cal = await this.calendar(tenantId);
     if (prefs?.workEnd) cal.workEnd = prefs.workEnd; // А4: конец рабочего дня человека
-    const found = detectAgreements(text, {
-      authorId, members, dm: chat.kind === 'dm', now: new Date(), tz, cal, strict: mood === 'strict',
-    }).filter((a) => !fromClient || a.self);
+    const ctx = { authorId, members, dm: chat.kind === 'dm', now: new Date(), tz, cal, strict: mood === 'strict' };
+    let found = detectAgreements(text, ctx).filter((a) => !fromClient || a.self);
+    // #5760: правила не увидели — отбираем с запасом по словам, решает ИИ. «Реже» и клиенту — без этого
+    const wide = !found.length && !fromClient && mood !== 'strict';
+    if (wide) {
+      const words = parseWords(this.botTexts ? await this.botTexts.setting('catcher.words', tenantId, DEFAULT_WORDS) : DEFAULT_WORDS);
+      found = wordPhrases(text, words).map((phrase) => agreementFrom(phrase, text, ctx));
+    }
     if (!found.length) return;
-    const refined = await this.refine(tenantId, chat.id, messageId, text, found);
+    const refined = await this.refine(tenantId, chat.id, messageId, text, found, wide || mood === 'careful');
+    // пока ИИ думал, сообщение могли удалить или сделать из него задачу
+    if (wide) {
+      const now = await this.db.one<{ ok: boolean }>(`SELECT (deleted_at IS NULL AND task_id IS NULL) AS ok FROM chat_messages WHERE tenant_id=$1 AND id=$2`, [tenantId, messageId]);
+      if (!now?.ok) return;
+    }
     const project = await this.projectFor(tenantId, chat, authorId);
     const roles = new Map(members.map((p) => [p.id, p.role]));
     for (const [seq, a] of refined.entries()) {
@@ -224,26 +246,33 @@ export class CatcherService implements OnModuleInit {
     }
   }
 
-  /** Модель — только причесать название и отсеять шутки; не успела — правила как есть. */
-  private async refine(tenantId: string, chatId: string, messageId: string, text: string, found: Agreement[]): Promise<Agreement[]> {
-    if (!(await this.ai.hasModel(tenantId).catch(() => false))) return found;
+  /**
+   * Модель причёсывает название и отсеивает лишнее; не успела — правила как есть.
+   * `must` (#5760): отобрано только по словам — окно лишь при явном «да» от ИИ.
+   */
+  private async refine(tenantId: string, chatId: string, messageId: string, text: string, found: Agreement[], must = false): Promise<Agreement[]> {
+    if (!(await this.ai.hasModel(tenantId).catch(() => false))) return must ? [] : found;
     const prev = await this.db.many<{ body: string }>(
       `SELECT body FROM chat_messages WHERE tenant_id=$1 AND chat_id=$2 AND id < $3 AND deleted_at IS NULL AND body <> '' ORDER BY id DESC LIMIT 3`,
       [tenantId, chatId, messageId]).catch(() => []);
     const ctx = prev.reverse().map((r) => r.body.slice(0, 300)).join('\n');
-    const system = (await this.prompts.resolve(tenantId, 'catcher.refine', {}).catch(() => null))?.body ?? REFINE_SYSTEM;
+    const system = `${(await this.prompts.resolve(tenantId, 'catcher.refine', {}).catch(() => null))?.body ?? REFINE_SYSTEM}\n${WIDE_RULE}`;
+    const budget = must ? WIDE_BUDGET_MS : MODEL_BUDGET_MS;
     const out: Agreement[] = [];
     for (const a of found) {
       try {
         const raw = await Promise.race([
-          this.ai.generate(tenantId, system, JSON.stringify({ phrase: a.quote, message: text.slice(0, 1200), before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 120, timeoutMs: MODEL_BUDGET_MS }),
-          new Promise<string>((_, rej) => setTimeout(() => rej(new Error('timeout')), MODEL_BUDGET_MS)),
+          this.ai.generate(tenantId, system, JSON.stringify({ phrase: a.quote, message: text.slice(0, 3000), before: ctx }), CATCHER_FEATURE, { fast: true, maxTokens: 300, timeoutMs: budget }),
+          new Promise<string>((_, rej) => setTimeout(() => rej(new Error('timeout')), budget)),
         ]);
         const j = JSON.parse(String(raw).replace(/^[^{]*/, '').replace(/[^}]*$/, '')) as { ok?: boolean; title?: string };
-        if (j.ok === false) continue;
+        if (j.ok === false || (must && j.ok !== true)) continue;
         const t = String(j.title ?? '').trim().replace(/[.«»"]+$/g, '');
         out.push(t.length >= 3 && t.length <= 70 ? { ...a, title: t.slice(0, 60) } : a);
-      } catch { out.push(a); }
+      } catch (e) {
+        if (must) this.log.warn(`сообщение ${messageId}: ИИ не ответил — ${(e as Error).message}`);
+        else out.push(a);
+      }
     }
     return out;
   }

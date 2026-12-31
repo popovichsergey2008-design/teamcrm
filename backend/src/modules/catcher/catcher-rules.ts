@@ -12,7 +12,7 @@
  */
 import { Due, parseDue, WorkCalendar } from './catcher-dates';
 import { Person, peopleNamed, wordIsPerson } from './catcher-names';
-import { detectAgreementsEn, isAckEn, isEnglish } from './catcher-en';
+import { detectAgreementsEn, isAckEn, isEnglish, parseDueEn } from './catcher-en';
 
 export interface Agreement {
   /** название задачи: глагол и объект, до 60 знаков */
@@ -294,6 +294,28 @@ export function detectAgreements(text: string, ctx: DetectContext): Agreement[] 
     if (out.length >= 3) break;
   }
   return out;
+}
+
+/**
+ * #5760: фраза отобрана по словам, правила договорённости в ней не увидели — исполнитель и срок
+ * всё равно считаются правилами, а поручение ли это и как его назвать, решает ИИ.
+ */
+export function agreementFrom(phrase: string, text: string, ctx: DetectContext): Agreement {
+  const en = isEnglish(phrase);
+  const flat = (x: string) => clean(x).replace(/https?:\/\/\S+/g, ' ').replace(/[^а-яa-z0-9@?:\- ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const due = en ? parseDueEn(phrase.toLowerCase(), ctx.now, ctx.tz, ctx.cal) : parseDue(flat(phrase), ctx.now, ctx.tz, ctx.cal);
+  const self = en ? /\b(?:i'll|i will|i'm going to)\b/i.test(phrase) : !!actionOf(flat(phrase))?.self;
+  const others = ctx.members.filter((p) => p.id !== String(ctx.authorId));
+  let named = self ? [] : peopleNamed(phrase, others);
+  // имя бывает в начале сообщения, а просьба — в конце
+  if (!self && !named.length) named = peopleNamed(text.slice(0, 600), others);
+  const assigneeId = self ? String(ctx.authorId) : named.length === 1 ? named[0].id : !named.length && ctx.dm && others.length === 1 ? others[0].id : null;
+  const candidates = named.length > 1 ? named.slice(0, 4).map((p) => p.id) : [];
+  const title = phrase.replace(/\s+/g, ' ').trim();
+  return {
+    title: cap(title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title),
+    assigneeId, candidates, self, due, uncertain: !!due?.uncertain || candidates.length > 0, quote: phrase.slice(0, 500),
+  };
 }
 
 /** «Ок, сделаю», «принял», «беру» — ответ исполнителя на договорённость выше. */

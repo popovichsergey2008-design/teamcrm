@@ -583,8 +583,10 @@ function KeysPane() {
 }
 
 // ── #5228, Б8: качество Ловца договорённостей — отчёт для разработки ──
+interface CatcherCost { calls: number; tokens: number; usd: number }
 interface CatcherReport {
   days: number;
+  cost?: { now: CatcherCost; before: CatcherCost };
   chat: { shown: number; yes: number; no: number; open: number; model_no: number; sticker: number; yesShare: number | null; noShare: number | null };
   meetings: { yes: number; no: number; open: number; yesShare: number | null };
   reasons: { reason: string | null; n: number }[];
@@ -627,6 +629,53 @@ function HubRunsPane() {
   );
 }
 
+const costText = (c: CatcherCost) => `${fmtNum(c.calls)} проверок, ${fmtNum(c.tokens)} токенов, $${c.usd.toFixed(3)}`;
+
+/** #5760: слова, по которым сообщение уходит на разбор ИИ. Сохранили — работает в чатах через полминуты. */
+interface WordsVersion { version: number; status: string; created_by: string | null; created_at: string }
+function CatcherWords() {
+  const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
+  const [versions, setVersions] = useState<WordsVersion[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    const [all, v] = await Promise.all([
+      pc<{ key: string; value: unknown }[]>('GET', '/pc/agent/settings'),
+      pc<{ versions: WordsVersion[] }>('GET', '/pc/agent/settings/catcher.words/versions'),
+    ]);
+    const cur = String(all.find((s) => s.key === 'catcher.words')?.value ?? '');
+    setText(cur); setSaved(cur); setVersions(v.versions);
+  }, []);
+  useEffect(() => { load().catch((e) => setErr(errText(e, 'Не загрузилось'))); }, [load]);
+  const act = async (f: () => Promise<unknown>, done: string) => {
+    setBusy(true); setErr(''); setMsg('');
+    try { await f(); await load(); setMsg(done); } catch (e) { setErr(errText(e, 'Не сохранилось')); } finally { setBusy(false); }
+  };
+  const save = () => act(async () => {
+    const v = await pc<{ version: number }>('PUT', '/pc/agent/settings/catcher.words', { value: text });
+    await pc('POST', `/pc/agent/settings/catcher.words/versions/${v.version}/activate`);
+  }, 'Сохранено. В чатах заработает через полминуты.');
+  if (text === null) return err ? <p className="pc-err">{err}</p> : <p className="dim">Загружаю список слов…</p>;
+  return (
+    <details className="pc-gap">
+      <summary><b>Слова для окна «Создать задачу»</b></summary>
+      <p className="dim">Есть в сообщении слово из списка — его читает ИИ и решает, поручение ли это. Каждая группа с новой строки: «Группа: слово, слово». Формы слова подставлять не нужно: «исправить» находит и «исправь», и «исправил бы». Слова короче пяти букв ищутся точно как написаны.</p>
+      <textarea className="pc-prompt" rows={18} aria-label="Список слов" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+      <div className="pc-row pc-gap">
+        <button type="button" className="pc-btn" disabled={busy || text === saved} onClick={() => void save()}>{busy ? 'Сохраняю…' : 'Сохранить и включить'}</button>
+        {versions.some((v) => v.status === 'active') && (
+          <button type="button" className="pc-tab" disabled={busy} onClick={() => { if (window.confirm('Вернуть прежний список слов?')) void act(() => pc('POST', '/pc/agent/settings/catcher.words/rollback'), 'Вернули прежний список.'); }}>Вернуть прежний</button>
+        )}
+      </div>
+      {msg && <p role="status">{msg}</p>}
+      {err && <p className="pc-err">{err}</p>}
+      {versions[0] && <p className="dim">Последняя правка: {fmtDate(versions[0].created_at)}{versions[0].created_by ? `, ${versions[0].created_by}` : ''}.</p>}
+    </details>
+  );
+}
+
 function CatcherPane() {
   const [days, setDays] = useState(7);
   const [r, setR] = useState<CatcherReport | null>(null);
@@ -635,6 +684,7 @@ function CatcherPane() {
   return (
     <>
       <p className="dim">Плашки «Ловца договорённостей» по всем компаниям: сколько приняли и отклонили, почему, и 20 случайных ошибок для разбора. Обезличено: без компаний, имён, почты, телефонов и ссылок. Цель пилота — «Создать задачу» или «Взять себе» на 50 % плашек и больше.</p>
+      <CatcherWords />
       <div className="pc-row pc-gap">
         {[7, 14, 30].map((d) => <button key={d} type="button" className="pc-tab" aria-pressed={days === d} onClick={() => setDays(d)}>{d} дней</button>)}
       </div>
@@ -650,7 +700,9 @@ function CatcherPane() {
               </tbody>
             </table>
           </div>
-          <p className="dim pc-meta">Модель отсеяла как шутку или не договорённость: {fmtNum(r.chat.model_no)}.</p>
+          {r.cost && (
+            <p className="pc-meta">Расход ИИ на разбор сообщений: за {r.days} дней — {costText(r.cost.now)}; за {r.days} дней до этого — {costText(r.cost.before)}.</p>
+          )}
           <b>«Не то» по причинам</b>
           <ul>{r.reasons.map((x) => <li key={x.reason ?? '-'}>{x.reason ? REASON[x.reason] ?? x.reason : 'без причины'} — {x.n}</li>)}{!r.reasons.length && <li className="dim">отказов нет</li>}</ul>
           <b>20 случайных ошибок</b>

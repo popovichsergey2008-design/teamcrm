@@ -23,6 +23,7 @@ import { maskSecrets } from '../../common/secrets';
 import { AI_PLACES, usedIn } from './ai-places';
 import { BotTextsService, BotTextKind } from '../bot-texts/bot-texts.service';
 import { SETTINGS, settingValue } from '../bot-texts/settings';
+import { rowUsd } from '../ai/ai-spend-rules';
 import { checkCase, EvalExpected } from './eval-rules';
 import { HandbookService } from '../knowledge/handbook.service';
 import { QA_BASE, qaMerged } from '../support/qa-base';
@@ -727,8 +728,18 @@ export class AgentStudioService implements OnApplicationBootstrap {
       return s2;
     };
     const share = (y: number, n: number) => (y + n ? Math.round((y / (y + n)) * 100) : null);
+    // #5760, п. 10: расход ИИ на Ловца — этот период и такой же перед ним
+    const spend = await this.db.many<{ prev: boolean; model: string; calls: number; input: string; output: string; cached: string | null }>(
+      `SELECT created_at <= now() - make_interval(days => $1) AS prev, model, count(*)::int AS calls,
+              sum(coalesce(real_input_tokens, input_tokens))::bigint AS input, sum(coalesce(real_output_tokens, output_tokens))::bigint AS output, sum(cached_tokens)::bigint AS cached
+         FROM ai_usage WHERE feature='catcher' AND created_at > now() - make_interval(days => $1 * 2) GROUP BY 1, 2`, [d]);
+    const cost = (prev: boolean) => spend.filter((x) => x.prev === prev).reduce((s3, x) => ({
+      calls: s3.calls + x.calls, tokens: s3.tokens + Number(x.input) + Number(x.output),
+      usd: s3.usd + rowUsd({ model: x.model, input: Number(x.input), output: Number(x.output), stored: 0, cached: Number(x.cached ?? 0), hour: 0 }),
+    }), { calls: 0, tokens: 0, usd: 0 });
     return {
       days: d,
+      cost: { now: cost(false), before: cost(true) },
       chat: { ...chat, yesShare: share(chat?.yes ?? 0, chat?.no ?? 0), noShare: share(chat?.no ?? 0, chat?.yes ?? 0) },
       meetings: { ...meet, yesShare: share(meet?.yes ?? 0, meet?.no ?? 0) },
       reasons,
